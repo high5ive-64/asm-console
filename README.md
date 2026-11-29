@@ -16,7 +16,7 @@
 <img alt="gitleaks" src="https://img.shields.io/badge/gitleaks-secret_scan-DC2626?style=flat-square">
 </p>
 
-> **Status: milestones 1–6 of 7.** Discovery & scope, authorisation, the light-touch pipeline (parallel stages, live view, pause/resume, ZAP host picker), results (overview with RAG, surface map, trends, attack paths, assets, IPs, DNS, findings with embedded evidence, triage, file browser) and reports (a full document plus a redacted share-zip). Next: AI providers (M7).
+> **Status: all 7 milestones complete.** Discovery & scope, authorisation, the light-touch pipeline (parallel stages, live view, pause/resume, ZAP host picker), results (overview with RAG, surface map, trends, attack paths, assets, IPs, DNS, findings with embedded evidence, triage, file browser), reports (a full document plus a redacted share-zip), and **AI providers** — local-model board narratives, technical appendices and triage hints drafted from a scan’s own data under strict guardrails.
 
 ## What it does
 
@@ -281,6 +281,7 @@ When a scan finishes, its **Results** step opens with ten tabs:
 - **Outbound fetches** are SSRF-guarded — per-host requests and redirects are refused if the target resolves to a loopback, link-local (incl. cloud-metadata), private or reserved address.
 - **Active traffic** can't run without a completed, SOC-notified authorisation record, and each active stage requires an explicit per-stage confirmation.
 - **Container** runs as a non-root user with all Linux capabilities dropped and `no-new-privileges`.
+- **AI generation is read-only and local.** Optional narratives, appendices and triage hints are drafted by a *local* model (Ollama / LM Studio / OpenAI-compatible); outbound calls are refused to anything but a loopback/private host, the model is never given tools or actions, prompts are masked against the secret store, and a human approves anything before it enters a report.
 
 ### Standards & frameworks
 
@@ -296,7 +297,7 @@ A **gate** fails the build and blocks merge; **advisory** steps run and report b
 
 | Job (runner) | Step | Exactly what runs | |
 |---|---|---|---|
-| **backend** · Python 3.12 | Tests | `python -m pytest -q` — full suite, 191 tests | ✅ gate |
+| **backend** · Python 3.12 | Tests | `python -m pytest -q` — full suite, 198 tests | ✅ gate |
 | | Dependency audit | `pip-audit -r backend/requirements.txt` | advisory |
 | **frontend** · Node 20 | Typecheck | `npx tsc --noEmit` | advisory |
 | | Build | `node build.mjs` — esbuild production bundle | ✅ gate |
@@ -321,7 +322,7 @@ A local **gitleaks pre-commit hook** (`.githooks/pre-commit`, config in `.gitlea
 | `backend/asm/reports.py` | Builds the Typst reports (full document and redacted share-zip) |
 | `backend/asm/report_refs.py` | Canonical reference URLs (NVD/KEV/EPSS, CWE, OWASP, NIST, MITRE) |
 | `backend/asm/runner.py` | Runs allowlisted commands, streams masked output, handles cancel/timeouts |
-| `backend/tests/` | 191 tests: unit (allowlist, scope, crypto, SSRF, redaction) + integration (full pipeline with stubbed tools) |
+| `backend/tests/` | 198 tests: unit (allowlist, scope, crypto, SSRF, redaction) + integration (full pipeline with stubbed tools) |
 | `frontend/src/` | React + TypeScript UI, bundled by esbuild |
 | `docker/` | Dockerfile and pinned tool versions |
 | `data/` | Database, run folders, exports — created on first start (git-ignored) |
@@ -339,16 +340,18 @@ Downstream stages loop back to pick up hosts found after the initial sweep; host
 
 ## Tests
 
-`make test` runs the full suite (191 tests) inside the image; the same tests gate every push in CI. Bare/stubbed runs and the dev loop are in [DEV.md](DEV.md).
+`make test` runs the full suite (198 tests) inside the image; the same tests gate every push in CI. Bare/stubbed runs and the dev loop are in [DEV.md](DEV.md).
 
 
 ## Roadmap
 
-Built in milestones; **1–6 of 7 are done** — discovery & scope, authorisation, the light-touch pipeline, results, and reports.
+Built in milestones; **all 7 are done** — discovery & scope, authorisation, the light-touch pipeline, results, reports, and AI providers.
 
-**Next — M7: AI providers.** Optional AI-assisted analysis and triage over scan data, plus modelling of the AI-agent / MCP attack surface (OWASP LLM Top 10, MITRE ATLAS). Guardrails-first by design: provider keys live in the encrypted secret store, agent permissions are least-privilege, no secret egress, and every action is auditable — consistent with the theoretical-only approach the attack-path engine already takes (reason over exposure, send no traffic).
+**M7 — AI providers (shipped).** Optional board narratives, technical appendices and triage hints, drafted from a scan’s own data. **Local providers only** (Ollama, LM Studio, or any OpenAI-compatible local server), so scan data never leaves your machine. Guardrails-first: the model only reads data and writes text — never tools or actions; outbound calls are refused to anything but a loopback/private host; keys live in the encrypted secret store and never enter a prompt; and a human approves anything before it enters a report.
 
-Full change history and what's planned next: **[CHANGELOG.md](CHANGELOG.md)**.
+**Next up.** Promote the advisory CI steps (pip-audit, npm audit, tsc) to gates; scheduled / recurring scans with change diffing; multi-tenant hardening if it ever moves beyond single-operator self-host.
+
+Full change history: **[CHANGELOG.md](CHANGELOG.md)**.
 
 ## Open-source tools & data sources
 
