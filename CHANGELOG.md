@@ -1,11 +1,17 @@
 # Changelog
 
 Notable changes to Outsider ASM. The project is pre-1.0 and ships from `main`; the
-version tracks `frontend/package.json` (currently **0.6.0**). Newest first.
+version tracks `frontend/package.json` (currently **0.7.0**). Newest first.
 
 ## Unreleased
 
 ### Added
+- **M7 — local AI providers.** Optional, read-only AI generation from a scan’s own data: a
+  board narrative, a technical appendix and per-host triage hints. **Local providers only**
+  (Ollama / LM Studio / OpenAI-compatible), so data stays on the machine. Guardrails: outbound
+  refused to any non-loopback/private host; the model is given facts, never tools or actions;
+  prompts masked against the secret store; a human approves a narrative before it enters a report.
+  Settings → AI models manages providers and per-feature model assignment.
 - **Redacted demo** — the full results UI running against a frozen, redacted snapshot
   of a real scan, with no backend. Served both as an in-app **Demo** tab (`/demo`) and
   as a static **GitHub Pages** build under `docs/`. `tools/export_demo_snapshot.py`
@@ -40,13 +46,6 @@ version tracks `frontend/package.json` (currently **0.6.0**). Newest first.
 - **Reports** — a full board-to-engineering document plus a redacted share pack.
 
 ## Planned
-
-### M7 — AI providers (next)
-- Optional AI-assisted analysis and triage over scan data, with provider keys held in
-  the encrypted secret store.
-- Modelling of the AI-agent / MCP attack surface (OWASP LLM Top 10, MITRE ATLAS),
-  consistent with the theoretical-only attack-path approach.
-- Guardrails first: least-privilege tool/action permissions, no secret egress, auditable.
 
 ### Later
 - Promote the advisory CI steps (`pip-audit`, `npm audit`, `tsc`) to gates.
