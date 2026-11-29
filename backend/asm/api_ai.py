@@ -1,0 +1,208 @@
+"""M7 routes: local AI providers and read-only generation (board narrative, appendix, triage hints).
+
+Providers are local only in this build (see ai.py). Generation is read-only and a human approves a
+narrative/appendix before it can enter a report. Blocking model calls run in a worker thread so they
+never stall the event loop.
+"""
+from __future__ import annotations
+
+import asyncio
+import secrets as _rand
+
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
+
+from . import ai
+from .secrets_store import SecretError, SecretStore, valid_name
+
+
+def routes(state) -> list[Route]:
+    from .app import err
+
+    def store(db):
+        return SecretStore(db, state.master_key)
+
+    def _scan_exists(db, sid: str) -> bool:
+        return bool(db.one("SELECT 1 FROM scans WHERE id = ?", sid))
+
+    # ---- providers --------------------------------------------------------
+    async def providers_list(request: Request) -> Response:
+        db = state.db()
+        try:
+            return JSONResponse({"providers": ai.list_providers(db),
+                                 "kinds": sorted(ai.LOCAL_KINDS), "features": ai.get_features(db)})
+        finally:
+            db.close()
+
+    async def providers_create(request: Request) -> Response:
+        try:
+            body = await request.json()
+        except (ValueError, TypeError):
+            return err(400, "invalid JSON body")
+        kind = str(body.get("kind", "")).strip()
+        label = str(body.get("label", "")).strip()
+        base_url = str(body.get("base_url", "")).strip()
+        key = body.get("key")
+        if kind not in ai.LOCAL_KINDS:
+            return err(400, "kind must be one of: " + ", ".join(sorted(ai.LOCAL_KINDS)))
+        if not (2 <= len(label) <= 80):
+            return err(400, "label must be 2-80 characters")
+        pid = _rand.token_hex(6)
+        db = state.db()
+        try:
+            secret_name = None
+            if key:
+                secret_name = f"ai:{pid}"
+                if not valid_name(secret_name):
+                    return err(400, "could not derive a valid secret name")
+                store(db).set(secret_name, str(key))
+            ai.add_provider(db, pid, kind, label, base_url, secret_name)
+        except (ai.AIError, SecretError) as e:
+            return err(400, str(e))
+        finally:
+            db.close()
+        return JSONResponse({"id": pid, "created": True})
+
+    async def providers_delete(request: Request) -> Response:
+        pid = request.path_params["pid"]
+        db = state.db()
+        try:
+            prov = ai.get_provider(db, pid)
+            if not prov:
+                return err(404, "provider not found")
+            ai.delete_provider(db, pid)
+            if prov.get("secret_name"):
+                store(db).delete(prov["secret_name"])
+        finally:
+            db.close()
+        return JSONResponse({"id": pid, "removed": True})
+
+    async def providers_test(request: Request) -> Response:
+        pid = request.path_params["pid"]
+        try:
+            body = await request.json()
+        except (ValueError, TypeError):
+            body = {}
+        model = str(body.get("model", "")).strip()
+        if not model:
+            return err(400, "a model name is required to test the provider")
+        db = state.db()
+        try:
+            prov = ai.get_provider(db, pid)
+            if not prov:
+                return err(404, "provider not found")
+            sec = store(db)
+            try:
+                res = await asyncio.to_thread(ai.test_provider, prov, sec, model)
+            except ai.AIError as e:
+                return JSONResponse({"ok": False, "message": str(e)})
+            return JSONResponse(res)
+        finally:
+            db.close()
+
+    # ---- feature assignments ---------------------------------------------
+    async def features_get(request: Request) -> Response:
+        db = state.db()
+        try:
+            return JSONResponse({"features": ai.get_features(db)})
+        finally:
+            db.close()
+
+    async def features_put(request: Request) -> Response:
+        try:
+            body = await request.json()
+        except (ValueError, TypeError):
+            return err(400, "invalid JSON body")
+        feature = str(body.get("feature", "")).strip()
+        provider_id = body.get("provider_id") or None
+        model = (str(body.get("model", "")).strip() or None)
+        if feature not in ai.FEATURES:
+            return err(400, "feature must be one of: " + ", ".join(ai.FEATURES))
+        db = state.db()
+        try:
+            if provider_id and not ai.get_provider(db, provider_id):
+                return err(400, "unknown provider_id")
+            ai.set_feature(db, feature, provider_id, model)
+        except ai.AIError as e:
+            return err(400, str(e))
+        finally:
+            db.close()
+        return JSONResponse({"feature": feature, "saved": True})
+
+    # ---- per-scan generation ---------------------------------------------
+    async def scan_ai_list(request: Request) -> Response:
+        sid = request.path_params["id"]
+        db = state.db()
+        try:
+            if not _scan_exists(db, sid):
+                return err(404, "scan not found")
+            return JSONResponse({"outputs": ai.list_outputs(db, sid)})
+        finally:
+            db.close()
+
+    async def scan_ai_generate(request: Request) -> Response:
+        sid = request.path_params["id"]
+        feature = request.path_params["feature"]
+        if feature not in ai.FEATURES:
+            return err(404, "unknown feature")
+        try:
+            body = await request.json()
+        except (ValueError, TypeError):
+            body = {}
+        redact = bool(body.get("redact", False))
+        db = state.db()
+        try:
+            if not _scan_exists(db, sid):
+                return err(404, "scan not found")
+            feats = ai.get_features(db)
+            assigned = feats.get(feature, {})
+            provider_id = body.get("provider_id") or assigned.get("provider_id")
+            model = (str(body.get("model", "")).strip() or assigned.get("model"))
+            if not provider_id or not model:
+                return err(400, "assign a provider and model to this feature first (Settings)")
+            prov = ai.get_provider(db, provider_id)
+            if not prov:
+                return err(400, "the assigned provider no longer exists")
+            sec = store(db)
+            try:
+                content = await asyncio.to_thread(
+                    ai.generate, db, sid, feature, prov, model, sec,
+                    data_dir=state.cfg.data_dir, redact=redact)
+            except ai.AIError as e:
+                return err(502, str(e))
+            ai.save_output(db, sid, feature, content, provider_id, model, redact)
+            return JSONResponse(ai.get_output(db, sid, feature))
+        finally:
+            db.close()
+
+    async def scan_ai_approve(request: Request) -> Response:
+        sid = request.path_params["id"]
+        feature = request.path_params["feature"]
+        if feature not in ai.FEATURES:
+            return err(404, "unknown feature")
+        try:
+            body = await request.json()
+        except (ValueError, TypeError):
+            body = {}
+        approved = bool(body.get("approved", True))
+        db = state.db()
+        try:
+            if not ai.get_output(db, sid, feature):
+                return err(404, "nothing generated for this feature yet")
+            ai.approve_output(db, sid, feature, approved)
+            return JSONResponse(ai.get_output(db, sid, feature))
+        finally:
+            db.close()
+
+    return [
+        Route("/api/ai/providers", providers_list, methods=["GET"]),
+        Route("/api/ai/providers", providers_create, methods=["POST"]),
+        Route("/api/ai/providers/{pid:str}", providers_delete, methods=["DELETE"]),
+        Route("/api/ai/providers/{pid:str}/test", providers_test, methods=["POST"]),
+        Route("/api/ai/features", features_get, methods=["GET"]),
+        Route("/api/ai/features", features_put, methods=["PUT"]),
+        Route("/api/scans/{id:str}/ai", scan_ai_list, methods=["GET"]),
+        Route("/api/scans/{id:str}/ai/{feature:str}", scan_ai_generate, methods=["POST"]),
+        Route("/api/scans/{id:str}/ai/{feature:str}/approve", scan_ai_approve, methods=["PUT"]),
+    ]

@@ -222,7 +222,13 @@ def collect(db: DB, sid: str, against: str | None = None, data_dir=None) -> dict
                    key=lambda x: (SEV_ORDER.get(x["severity"], 9), x["host"] or ""))
     brand = sorted((x for x in findings if x["area"] == "brand"),
                    key=lambda x: (SEV_ORDER.get(x["severity"], 9), x["title"]))
+    try:
+        ai_out = {r["feature"]: r["content"] for r in db.all(
+            "SELECT feature, content FROM ai_outputs WHERE scan_id = ? AND approved = 1", sid)}
+    except Exception:
+        ai_out = {}
     return {
+        "ai": ai_out,
         "scan": dict(scan), "overview": overview, "changes": changes, "paths": paths, "graph": gsummary,
         "findings": findings, "assets": assets, "assets_by_host": assets_by_host, "dns": dns,
         "stages": stages, "cves": cves, "agent_hosts": overview.get("agent_hosts", []),
@@ -758,11 +764,26 @@ def _incomplete_banner(d: dict) -> str:
             'and the rating below may understate risk. Re-run the failed stage(s) for a complete picture.]]\n#v(6pt)\n')
 
 
+def _sec_ai(d: dict, R: Redactor) -> str:
+    """Approved, AI-assisted executive narrative (local model, human-reviewed). Board narrative only;
+    the appendix and triage hints stay in-app. Redaction still applies for the share pack."""
+    nar = (d.get("ai") or {}).get("board_narrative")
+    if not nar:
+        return ""
+    out = ["== AI-assisted summary\n",
+           '#text(size: 8pt, fill: rgb("#7f8c8d"))[Drafted by a local model from this scan\u2019s own data and '
+           'reviewed before inclusion. Advisory; the evidence-backed sections below are authoritative.]\n#v(4pt)\n']
+    for para in [x.strip() for x in nar.split("\n\n") if x.strip()]:
+        out.append(f'{_t(R.text(para))}\n\n')
+    return "".join(out)
+
+
 def master_typ(d: dict, R: Redactor) -> str:
     parts = [
         _preamble(d, R.on),
         _incomplete_banner(d),
         _sec_exec(d, R),
+        _sec_ai(d, R),
         _sec_scope(d, R),
         _sec_findings(d, R),
         _sec_attack_paths(d, R),

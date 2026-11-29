@@ -1,0 +1,299 @@
+"""Local AI providers (M7) — read-only text generation from a scan's own data.
+
+v1 supports LOCAL providers only: Ollama, LM Studio, and any OpenAI-compatible
+local server. The operator's scan data stays on their machine / LAN.
+
+Guardrails (see README "Security"):
+  * Read-only. The model is given scan FACTS and asked for text. It is never
+    given tools, functions or actions to call, and nothing it returns triggers a
+    scan or any other side effect — a human reviews and approves the output.
+  * Bounded egress. The request goes ONLY to the operator-configured provider
+    base_url (never a URL derived from scan content), and this build refuses a
+    base_url that is not loopback/private. That is a deliberate, narrow exception
+    to the public-only SSRF guard the discovery client uses — here the whole
+    point is to reach a local model, and the destination is operator config.
+  * No secret egress. Prompts are built from result data (which holds no keys)
+    and are additionally masked against the secret store as a backstop.
+  * Optional redaction pseudonymises hosts / IPs / emails before sending.
+"""
+from __future__ import annotations
+
+import ipaddress
+import json
+import socket
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import defaultdict
+
+from .db import DB, now
+from . import reports as reports_mod
+from .secrets_store import SecretStore, mask
+
+LOCAL_KINDS = {"ollama", "lmstudio", "openai_compat"}
+HOSTED_KINDS = {"anthropic", "openai", "gemini"}
+FEATURES = ("board_narrative", "appendix", "triage_hints")
+GEN_TIMEOUT = 180
+
+
+class AIError(ValueError):
+    pass
+
+
+# --------------------------------------------------------------- provider store
+def list_providers(db: DB) -> list[dict]:
+    return [dict(r) for r in db.all(
+        "SELECT id, kind, label, base_url, secret_name, is_local, enabled FROM ai_providers ORDER BY label")]
+
+
+def get_provider(db: DB, pid: str) -> dict | None:
+    r = db.one("SELECT id, kind, label, base_url, secret_name, is_local, enabled FROM ai_providers WHERE id = ?", pid)
+    return dict(r) if r else None
+
+
+def add_provider(db: DB, pid: str, kind: str, label: str, base_url: str, secret_name: str | None = None) -> None:
+    if kind not in LOCAL_KINDS:
+        raise AIError("this build supports local providers only (ollama, lmstudio, openai_compat)")
+    validate_local_base_url(base_url)
+    with db.tx():
+        db.run("INSERT INTO ai_providers (id, kind, label, base_url, secret_name, is_local, enabled) "
+               "VALUES (?, ?, ?, ?, ?, 1, 1)", pid, kind, label, base_url, secret_name)
+
+
+def delete_provider(db: DB, pid: str) -> None:
+    with db.tx():
+        db.run("DELETE FROM ai_providers WHERE id = ?", pid)
+        db.run("UPDATE ai_feature_models SET provider_id = NULL WHERE provider_id = ?", pid)
+
+
+def get_features(db: DB) -> dict:
+    rows = {r["feature"]: dict(r) for r in db.all("SELECT feature, provider_id, model FROM ai_feature_models")}
+    return {f: rows.get(f, {"feature": f, "provider_id": None, "model": None}) for f in FEATURES}
+
+
+def set_feature(db: DB, feature: str, provider_id: str | None, model: str | None) -> None:
+    if feature not in FEATURES:
+        raise AIError(f"unknown feature {feature!r}")
+    with db.tx():
+        db.run("INSERT INTO ai_feature_models (feature, provider_id, model) VALUES (?, ?, ?) "
+               "ON CONFLICT(feature) DO UPDATE SET provider_id = excluded.provider_id, model = excluded.model",
+               feature, provider_id, model)
+
+
+# ------------------------------------------------------------------ host safety
+def _host_is_local(host: str) -> bool:
+    host = (host or "").strip().lower()
+    if not host:
+        return False
+    if host == "localhost" or host == "host.docker.internal" or host.endswith((".local", ".internal")):
+        return True
+    try:
+        return not ipaddress.ip_address(host).is_global
+    except ValueError:
+        pass
+    try:
+        addrs = {i[4][0] for i in socket.getaddrinfo(host, None)}
+    except OSError:
+        return False
+    if not addrs:
+        return False
+    for a in addrs:
+        try:
+            if ipaddress.ip_address(a).is_global:
+                return False
+        except ValueError:
+            return False
+    return True
+
+
+def validate_local_base_url(base_url: str) -> None:
+    parts = urllib.parse.urlsplit((base_url or "").strip())
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise AIError("provider base_url must be an http(s) URL")
+    if not _host_is_local(parts.hostname):
+        raise AIError("local providers only: base_url must point to a loopback or private host "
+                      "(e.g. http://host.docker.internal:11434 for Ollama, http://host.docker.internal:1234 for LM Studio)")
+
+
+# --------------------------------------------------------------------- client
+def chat(provider: dict, secrets: SecretStore, model: str, system: str, user: str,
+         *, timeout: int = GEN_TIMEOUT, max_tokens: int = 1400) -> str:
+    """One read-only chat completion against a local OpenAI-compatible endpoint."""
+    if provider.get("kind") not in LOCAL_KINDS:
+        raise AIError(f"provider kind {provider.get('kind')!r} is not supported in this build (local only)")
+    base = (provider["base_url"] or "").rstrip("/")
+    validate_local_base_url(base)
+    url = base + "/v1/chat/completions"
+
+    secret_values = secrets.all_values()
+    system = mask(system, secret_values)
+    user = mask(user, secret_values)
+
+    headers = {"Content-Type": "application/json"}
+    key = secrets.get(provider["secret_name"]) if provider.get("secret_name") else None
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    body = {
+        "model": model,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "stream": False, "temperature": 0.2, "max_tokens": max_tokens,
+    }
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
+    try:
+        # Deliberately NOT the public-only SSRF opener: a local model lives on a private host,
+        # and the destination is operator-configured, not derived from scan content.
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (local, operator-configured)
+            payload = json.loads(r.read().decode("utf-8", "replace"))
+    except urllib.error.URLError as e:
+        raise AIError(f"could not reach the AI provider at {base}: {getattr(e, 'reason', e)}")
+    except (ValueError, OSError) as e:
+        raise AIError(f"AI provider error: {e}")
+    try:
+        return (payload["choices"][0]["message"]["content"] or "").strip()
+    except (KeyError, IndexError, TypeError):
+        raise AIError("unexpected response from the AI provider")
+
+
+def test_provider(provider: dict, secrets: SecretStore, model: str) -> dict:
+    out = chat(provider, secrets, model, "You are a connectivity check.",
+               "Reply with the single word: OK", max_tokens=8, timeout=30)
+    return {"ok": True, "sample": out[:120]}
+
+
+# ---------------------------------------------------------------- prompt builders
+SYSTEM = {
+    "board_narrative": (
+        "You are a security analyst writing a short executive summary of an external attack-surface scan "
+        "for a board / leadership audience. Use ONLY the facts given below — never invent hosts, IPs, CVEs, "
+        "counts or vendors, and never contradict the numbers. Be concrete and businesslike. Write 2-3 short "
+        "paragraphs, no headings and no bullet lists, and end with the single most important action. This is "
+        "advisory and a human will review it before use."),
+    "appendix": (
+        "You are a security engineer writing a technical appendix for an external attack-surface scan, for the "
+        "engineers who will remediate. Use ONLY the facts given — never invent findings, hosts or CVEs. Group by "
+        "theme, reference the findings provided, and give practical, specific remediation. Use short Markdown "
+        "sections. This is advisory and a human will review it."),
+    "triage_hints": (
+        "You help triage unknown internet-facing hosts from an external scan. For EACH host listed, suggest the "
+        "most likely classification and a one-line reason, using ONLY the evidence provided — never invent "
+        "evidence. Classification must be exactly one of: ours_unrecorded, third_party_ours, should_not_exist. "
+        "Output STRICT JSON only: an array of objects {\"host\":..., \"suggestion\":..., \"reason\":...}. "
+        "No text outside the JSON array."),
+}
+
+
+def _board_input(d: dict) -> str:
+    ov = d["overview"]
+    psum = d["paths"]["summary"]
+    sev = ov.get("severity", {})
+    v = ov.get("values", {})
+    lines = [f"Target: {d['scan']['root_domain']}",
+             f"Overall rating (RAG): {str(ov.get('rag', '')).upper()}",
+             "Reasons for the rating:"]
+    for r in ov.get("reasons", [])[:10]:
+        lines.append(f"  - [{r.get('level')}] {r.get('text')}")
+    lines.append("Top risks:")
+    for t in ov.get("top_risks", [])[:8]:
+        lines.append(f"  - [{t.get('severity')}] {t.get('title')} ({t.get('area', '')})")
+    lines.append(f"Finding counts: critical {sev.get('critical', 0)}, high {sev.get('high', 0)}, "
+                 f"medium {sev.get('medium', 0)}, low {sev.get('low', 0)}.")
+    lines.append(f"Hosts in scope: {v.get('hosts_in_scope', 0)}; unknown/untriaged: {v.get('unknown_hosts', 0)}; "
+                 f"KEV CVEs (verify): {v.get('kev_cves', 0)}; AI-agent/MCP surface: {v.get('agent_surface', 0)}.")
+    lines.append(f"Attack paths modelled: {psum.get('total', 0)} ({psum.get('agent_related', 0)} agent-related).")
+    return "\n".join(lines)
+
+
+def _appendix_input(d: dict) -> str:
+    by = defaultdict(list)
+    for f in d["findings"]:
+        if f["severity"] in ("critical", "high", "medium"):
+            by[f["area"]].append(f)
+    lines = [f"Target: {d['scan']['root_domain']}", "Material findings by area:"]
+    for area in sorted(by):
+        lines.append(f"[{area}] ({len(by[area])} findings)")
+        for f in by[area][:8]:
+            lines.append(f"  - [{f['severity']}] {f['title']} ({f.get('host') or '-'}; {f['source_tool']})")
+    lines.append("Modelled attack paths:")
+    for p in d["paths"]["paths"][:12]:
+        lines.append(f"  - [{p['severity']}] {p['title']} ({p['category']}, {p['likelihood']})")
+    return "\n".join(lines)
+
+
+def _triage_input(db: DB, sid: str) -> str:
+    rows = db.all("SELECT host, is_live, http_status, tech, cdn, third_party, ports "
+                  "FROM assets WHERE scan_id = ? AND in_cmdb = 0 ORDER BY is_live DESC, host", sid)
+    out = []
+    for a in rows[:40]:
+        ev = ["live" if a["is_live"] else "not live"]
+        if a["http_status"]:
+            ev.append(f"HTTP {a['http_status']}")
+        try:
+            tech = json.loads(a["tech"]) if a["tech"] else []
+        except (ValueError, TypeError):
+            tech = []
+        if tech:
+            ev.append("tech: " + ", ".join(str(t) for t in tech[:5]))
+        try:
+            ports = json.loads(a["ports"]) if a["ports"] else []
+        except (ValueError, TypeError):
+            ports = []
+        if ports:
+            ev.append("ports: " + ", ".join(str(p) for p in ports[:8]))
+        if a["cdn"]:
+            ev.append("behind CDN")
+        if a["third_party"]:
+            ev.append("third-party infrastructure")
+        out.append(f"- {a['host']}: {'; '.join(ev)}")
+    if not out:
+        return "No unknown (not-in-CMDB) hosts to triage."
+    return "Unknown (not-in-CMDB) hosts and their evidence:\n" + "\n".join(out)
+
+
+def build_input(db: DB, sid: str, feature: str, d: dict) -> str:
+    if feature == "triage_hints":
+        return _triage_input(db, sid)
+    if feature == "appendix":
+        return _appendix_input(d)
+    return _board_input(d)
+
+
+def generate(db: DB, sid: str, feature: str, provider: dict, model: str, secrets: SecretStore,
+             *, data_dir=None, redact: bool = False) -> str:
+    if feature not in FEATURES:
+        raise AIError(f"unknown feature {feature!r}")
+    d = reports_mod.collect(db, sid, data_dir=data_dir)
+    user = build_input(db, sid, feature, d)
+    if redact:
+        user = reports_mod.Redactor(True).text(user)
+    max_tokens = 900 if feature == "board_narrative" else 1800
+    return chat(provider, secrets, model, SYSTEM[feature], user, max_tokens=max_tokens)
+
+
+# ---------------------------------------------------------------- stored outputs
+def save_output(db: DB, sid: str, feature: str, content: str, provider_id: str | None,
+                model: str | None, redacted: bool) -> None:
+    with db.tx():
+        db.run("INSERT INTO ai_outputs (scan_id, feature, content, provider_id, model, redacted, approved, created_at) "
+               "VALUES (?, ?, ?, ?, ?, ?, 0, ?) "
+               "ON CONFLICT(scan_id, feature) DO UPDATE SET content = excluded.content, "
+               "provider_id = excluded.provider_id, model = excluded.model, redacted = excluded.redacted, "
+               "approved = 0, created_at = excluded.created_at",
+               sid, feature, content, provider_id, model, 1 if redacted else 0, now())
+
+
+def list_outputs(db: DB, sid: str) -> list[dict]:
+    return [dict(r) for r in db.all(
+        "SELECT feature, content, provider_id, model, redacted, approved, created_at "
+        "FROM ai_outputs WHERE scan_id = ? ORDER BY feature", sid)]
+
+
+def get_output(db: DB, sid: str, feature: str) -> dict | None:
+    r = db.one("SELECT feature, content, provider_id, model, redacted, approved, created_at "
+               "FROM ai_outputs WHERE scan_id = ? AND feature = ?", sid, feature)
+    return dict(r) if r else None
+
+
+def approve_output(db: DB, sid: str, feature: str, approved: bool = True) -> None:
+    with db.tx():
+        db.run("UPDATE ai_outputs SET approved = ? WHERE scan_id = ? AND feature = ?",
+               1 if approved else 0, sid, feature)

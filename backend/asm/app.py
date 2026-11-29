@@ -316,6 +316,8 @@ def create_app(cfg: config_mod.Config | None = None, check_tools: bool = True) -
     api += run_routes(state)
     api += results_routes(state)
     api += scan_routes(state)
+    from .api_ai import routes as ai_routes  # noqa: E402
+    api += ai_routes(state)
 
     routes = list(api)
     assets = cfg.static_dir / "assets"
