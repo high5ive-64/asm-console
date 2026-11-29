@@ -575,3 +575,33 @@ export interface EolInfo {
 export interface HarvestedEmail { email: string; host: string | null; sources: string[] }
 export interface EmailsResponse { emails: HarvestedEmail[]; count: number; flagged: boolean }
 export interface EmailCheckResult { email: string; breaches: string[]; ok: boolean; error?: string }
+
+// ---- AI (M7) -----------------------------------------------------------
+export interface AiProvider {
+  id: string;
+  kind: string;
+  label: string;
+  base_url: string;
+  secret_name: string | null;
+  is_local: number;
+  enabled: number;
+}
+export interface AiFeatureCfg {
+  feature: string;
+  provider_id: string | null;
+  model: string | null;
+}
+export interface AiProvidersResponse {
+  providers: AiProvider[];
+  kinds: string[];
+  features: Record<string, AiFeatureCfg>;
+}
+export interface AiOutput {
+  feature: string;
+  content: string;
+  provider_id: string | null;
+  model: string | null;
+  redacted: number;
+  approved: number;
+  created_at: string;
+}

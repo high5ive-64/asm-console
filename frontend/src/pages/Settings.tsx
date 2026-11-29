@@ -1,5 +1,5 @@
 import { ChangeEvent, useEffect, useState } from "react";
-import { api, ApiError, CloudlistImport, SecretStatus, Settings } from "../api";
+import { api, ApiError, AiProvider, AiProvidersResponse, CloudlistImport, SecretStatus, Settings } from "../api";
 import { Badge, Button, Card, Empty, Field, fmtDate, useToast } from "../components/ui";
 
 const TABS = [
@@ -43,11 +43,7 @@ export function SettingsPage() {
         ))}
       </div>
       {tab === "keys" && <KeysTab />}
-      {tab === "ai" && (
-        <Card title="AI models">
-          <Empty>Local and cloud model providers arrive in milestone 7. Reports work without AI.</Empty>
-        </Card>
-      )}
+      {tab === "ai" && <AiTab />}
       {tab === "defaults" && <DefaultsTab />}
       {tab === "cmdb" && <CmdbTab />}
     </div>
@@ -377,6 +373,190 @@ function CmdbTab() {
           </ul>
         )}
       </Card>
+    </div>
+  );
+}
+
+// ---- AI models (M7) — local providers only --------------------------------
+const AI_KIND_LABEL: Record<string, string> = {
+  ollama: "Ollama",
+  lmstudio: "LM Studio",
+  openai_compat: "OpenAI-compatible (local)",
+};
+const AI_KIND_URL: Record<string, string> = {
+  ollama: "http://host.docker.internal:11434",
+  lmstudio: "http://host.docker.internal:1234",
+  openai_compat: "http://host.docker.internal:8000",
+};
+const AI_FEATURE_LABEL: Record<string, string> = {
+  board_narrative: "Board narrative",
+  appendix: "Technical appendix",
+  triage_hints: "Triage hints",
+};
+const AI_FEATURES = ["board_narrative", "appendix", "triage_hints"];
+
+function AiTab() {
+  const [data, setData] = useState<AiProvidersResponse | null>(null);
+  const load = () => api<AiProvidersResponse>("/api/ai/providers").then(setData);
+  useEffect(() => {
+    load().catch(() => setData({ providers: [], kinds: ["ollama", "lmstudio", "openai_compat"], features: {} }));
+  }, []);
+  if (!data) return <Empty>Loading…</Empty>;
+  return (
+    <div className="stack">
+      <Card title="Local AI models">
+        <p className="muted small">
+          Draft an executive summary, a technical appendix and triage hints from a scan's own data. This build supports
+          <strong> local providers only</strong> — Ollama, LM Studio, or any OpenAI-compatible local server — so your scan
+          data never leaves your machine. The model only reads the data and writes text; it is never given tools or actions,
+          and a human approves anything before it enters a report.
+        </p>
+      </Card>
+      <AiAddProvider kinds={data.kinds.length ? data.kinds : ["ollama", "lmstudio", "openai_compat"]} onAdded={load} />
+      {data.providers.length > 0 && (
+        <Card title="Providers">
+          <div className="stack">
+            {data.providers.map((pr) => (
+              <AiProviderRow key={pr.id} p={pr} onChange={load} />
+            ))}
+          </div>
+        </Card>
+      )}
+      <Card title="Which model does what">
+        {data.providers.length === 0 ? (
+          <Empty>Add a provider above, then assign a model to each feature.</Empty>
+        ) : (
+          <div className="stack">
+            {AI_FEATURES.map((f) => (
+              <AiFeatureRow key={f} feature={f} cfg={data.features[f]} providers={data.providers} onSaved={load} />
+            ))}
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function AiAddProvider(props: { kinds: string[]; onAdded: () => void }) {
+  const [kind, setKind] = useState("ollama");
+  const [label, setLabel] = useState("");
+  const [baseUrl, setBaseUrl] = useState(AI_KIND_URL["ollama"]);
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const changeKind = (k: string) => {
+    setKind(k);
+    setBaseUrl(AI_KIND_URL[k] ?? "");
+  };
+  const add = async () => {
+    setBusy(true);
+    try {
+      await api("/api/ai/providers", { method: "POST", json: { kind, label: label || AI_KIND_LABEL[kind], base_url: baseUrl, key: key || undefined } });
+      toast("Provider added", "good");
+      setLabel("");
+      setKey("");
+      props.onAdded();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Add failed", "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card title="Add a local provider">
+      <div className="stack">
+        <Field label="Type">
+          <select value={kind} onChange={(e) => changeKind(e.target.value)}>
+            {props.kinds.map((k) => (
+              <option key={k} value={k}>{AI_KIND_LABEL[k] ?? k}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Name"><input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={AI_KIND_LABEL[kind]} /></Field>
+        <Field label="Base URL" hint="Must be a loopback / private host. From the container, your own machine is host.docker.internal.">
+          <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+        </Field>
+        <Field label="API key (optional)" hint="Only if your local server needs a bearer token. Stored encrypted and never placed in a prompt.">
+          <input type="password" value={key} onChange={(e) => setKey(e.target.value)} />
+        </Field>
+        <div><Button kind="primary" small onClick={add} disabled={busy || !baseUrl.trim()}>Add provider</Button></div>
+      </div>
+    </Card>
+  );
+}
+
+function AiProviderRow(props: { p: AiProvider; onChange: () => void }) {
+  const { p } = props;
+  const [model, setModel] = useState("");
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const test = async () => {
+    if (!model.trim()) {
+      toast("Enter a model name to test", "info");
+      return;
+    }
+    setBusy(true);
+    try {
+      const r = await api<{ ok: boolean; message?: string; sample?: string }>(`/api/ai/providers/${p.id}/test`, { method: "POST", json: { model } });
+      toast(r.ok ? `Works — model replied: ${r.sample}` : `Failed: ${r.message}`, r.ok ? "good" : "bad");
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Test failed", "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    await api(`/api/ai/providers/${p.id}`, { method: "DELETE" });
+    toast("Provider removed", "info");
+    props.onChange();
+  };
+  return (
+    <div className="ai-provider stack">
+      <div className="toolbar" style={{ justifyContent: "space-between" }}>
+        <span className="inline">
+          <strong>{p.label}</strong> <Badge tone="muted">{AI_KIND_LABEL[p.kind] ?? p.kind}</Badge>
+          {p.secret_name && <Badge tone="info">key</Badge>}
+        </span>
+        <Button small kind="ghost" onClick={remove} disabled={busy}>Remove</Button>
+      </div>
+      <div className="muted small mono">{p.base_url}</div>
+      <div className="ai-row">
+        <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="model name (e.g. llama3.1)" />
+        <Button small kind="ghost" onClick={test} disabled={busy}>Test</Button>
+      </div>
+    </div>
+  );
+}
+
+function AiFeatureRow(props: { feature: string; cfg?: { provider_id: string | null; model: string | null }; providers: AiProvider[]; onSaved: () => void }) {
+  const [pid, setPid] = useState(props.cfg?.provider_id ?? "");
+  const [model, setModel] = useState(props.cfg?.model ?? "");
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api("/api/ai/features", { method: "PUT", json: { feature: props.feature, provider_id: pid || null, model: model || null } });
+      toast(`${AI_FEATURE_LABEL[props.feature]} saved`, "good");
+      props.onSaved();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Save failed", "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="ai-row ai-feature">
+      <Field label={AI_FEATURE_LABEL[props.feature]}>
+        <select value={pid} onChange={(e) => setPid(e.target.value)}>
+          <option value="">— none —</option>
+          {props.providers.map((p) => (
+            <option key={p.id} value={p.id}>{p.label}</option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Model"><input value={model} onChange={(e) => setModel(e.target.value)} placeholder="e.g. llama3.1" /></Field>
+      <Button small kind="primary" onClick={save} disabled={busy}>Save</Button>
     </div>
   );
 }

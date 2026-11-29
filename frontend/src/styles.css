@@ -769,3 +769,10 @@ fieldset.plain[disabled] .cand input { cursor: not-allowed; }
 .email-list { display: flex; flex-direction: column; gap: 4px; }
 .email-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 3px 0; border-top: 1px solid var(--border); }
 .email-row:first-child { border-top: none; }
+
+/* M7 — AI assistant surfaces */
+.ai-output { white-space: pre-wrap; font-size: 13px; line-height: 1.55; background: var(--bg-raised, #0b1220); border: 1px solid var(--border, #2a3344); border-radius: 8px; padding: 12px; margin-top: 6px; }
+.ai-provider { border: 1px solid var(--border, #2a3344); border-radius: 8px; padding: 10px 12px; }
+.ai-provider + .ai-provider { margin-top: 8px; }
+.ai-feature { margin-top: 12px; }
+.ai-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
