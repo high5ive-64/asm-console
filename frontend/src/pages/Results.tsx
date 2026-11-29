@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, isDemo, ApiError, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, Scan, SearchResponse, TriageHost } from "../api";
+import { api, isDemo, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, Scan, SearchResponse, TriageHost } from "../api";
 import { Badge, Button, Card, Empty, fmtDate, useToast } from "../components/ui";
 
 const TABS: { key: ResultsTab; label: string }[] = [
@@ -1524,6 +1524,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
         Hosts in scope that aren't in your CMDB. Decide what each one is: anything left undecided counts as an unknown asset (amber). "Add to CMDB"
         records a host as known for future scans. Each undecided host carries an auto-suggested category from the scan evidence — confirm or override it.
       </p>
+      {!isDemo() && <AiTriageHints scanId={props.scanId} />}
       {highSug.length > 0 && (
         <div className="suggest-bar">
           <span><strong>{highSug.length}</strong> undecided host{highSug.length === 1 ? "" : "s"} have a high-confidence suggestion.</span>
@@ -1880,6 +1881,7 @@ function ReportsTab(props: { scanId: string }) {
           </div>
         )}
       </Card>
+      {!isDemo() && <AiReportCard scanId={props.scanId} />}
     </div>
   );
 }
@@ -3012,5 +3014,127 @@ function AttackGraph(props: { paths: AttackPath[]; onEntity: (kind: EntityKind, 
         })}
       </svg>
     </div>
+  );
+}
+
+// ---- AI assistant surfaces (M7) -------------------------------------------------
+function AiReportCard(props: { scanId: string }) {
+  const [outputs, setOutputs] = useState<AiOutput[] | null>(null);
+  const [busy, setBusy] = useState<string>("");
+  const toast = useToast();
+  const load = useCallback(() => {
+    api<{ outputs: AiOutput[] }>(`/api/scans/${props.scanId}/ai`).then((r) => setOutputs(r.outputs)).catch(() => setOutputs([]));
+  }, [props.scanId]);
+  useEffect(() => { load(); }, [load]);
+  const byFeature = (f: string) => outputs?.find((o) => o.feature === f);
+  const gen = async (f: string) => {
+    setBusy(f);
+    try {
+      await api(`/api/scans/${props.scanId}/ai/${f}`, { method: "POST", json: {} });
+      toast("Generated", "good");
+      load();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Generation failed", "bad");
+    } finally {
+      setBusy("");
+    }
+  };
+  const approve = async (f: string, v: boolean) => {
+    try {
+      await api(`/api/scans/${props.scanId}/ai/${f}/approve`, { method: "PUT", json: { approved: v } });
+      load();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Could not update approval", "bad");
+    }
+  };
+  if (!outputs) return null;
+  return (
+    <Card title="AI-assisted summary (local model)">
+      <p className="muted small">
+        Draft a board summary or a technical appendix from this scan's data using your local model
+        (set one up in Settings → AI models). The model only reads the data — nothing is sent to a cloud service.
+        Approve the board narrative to include it in the master report; the appendix stays here.
+      </p>
+      {(["board_narrative", "appendix"] as const).map((f) => {
+        const o = byFeature(f);
+        const label = f === "board_narrative" ? "Board narrative" : "Technical appendix";
+        return (
+          <div key={f} className="stack ai-feature">
+            <div className="toolbar" style={{ justifyContent: "space-between" }}>
+              <strong>{label}</strong>
+              <span className="inline">
+                <Button small kind="ghost" onClick={() => gen(f)} disabled={busy === f}>
+                  {busy === f ? "Generating…" : o ? "Regenerate" : "Generate"}
+                </Button>
+                {o && f === "board_narrative" && (
+                  <Button small kind={o.approved ? "primary" : "ghost"} onClick={() => approve(f, !o.approved)}>
+                    {o.approved ? "Approved for report ✓" : "Approve for report"}
+                  </Button>
+                )}
+              </span>
+            </div>
+            {o && <div className="ai-output">{o.content}</div>}
+          </div>
+        );
+      })}
+    </Card>
+  );
+}
+
+function AiTriageHints(props: { scanId: string }) {
+  const [hint, setHint] = useState<AiOutput | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const load = useCallback(() => {
+    api<{ outputs: AiOutput[] }>(`/api/scans/${props.scanId}/ai`)
+      .then((r) => setHint(r.outputs.find((o) => o.feature === "triage_hints") ?? null))
+      .catch(() => setHint(null));
+  }, [props.scanId]);
+  useEffect(() => { load(); }, [load]);
+  const gen = async () => {
+    setBusy(true);
+    try {
+      await api(`/api/scans/${props.scanId}/ai/triage_hints`, { method: "POST", json: {} });
+      toast("Generated", "good");
+      load();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Generation failed", "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+  let rows: { host: string; suggestion: string; reason: string }[] = [];
+  if (hint) {
+    try {
+      const parsed = JSON.parse(hint.content);
+      if (Array.isArray(parsed)) rows = parsed;
+    } catch {
+      rows = [];
+    }
+  }
+  return (
+    <Card
+      title="AI triage hints (local model)"
+      actions={<Button small kind="ghost" onClick={gen} disabled={busy}>{busy ? "Generating…" : hint ? "Regenerate" : "Suggest with AI"}</Button>}
+    >
+      <p className="muted small">
+        Suggestions from your local model for the unknown hosts below — advisory only, you decide. Set up a model in
+        Settings → AI models.
+      </p>
+      {hint === undefined ? null : !hint ? (
+        <Empty>No AI hints yet.</Empty>
+      ) : rows.length === 0 ? (
+        <div className="ai-output">{hint.content}</div>
+      ) : (
+        <table className="data">
+          <thead><tr><th>Host</th><th>Suggestion</th><th>Why</th></tr></thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i}><td className="mono">{r.host}</td><td>{r.suggestion}</td><td className="muted small">{r.reason}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
   );
 }
