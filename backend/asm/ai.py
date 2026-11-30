@@ -297,12 +297,14 @@ SYSTEM = {
         "You are a security analyst writing a short executive summary of an external attack-surface scan "
         "for a board / leadership audience. Use ONLY the facts given below — never invent hosts, IPs, CVEs, "
         "counts or vendors, and never contradict the numbers. Be concrete and businesslike. Write 2-3 short "
-        "paragraphs, no headings and no bullet lists, and end with the single most important action. This is "
+        "paragraphs, no headings and no bullet lists, and end with the single most important action. Name the "
+        "specific affected hosts and CVE IDs where the facts include them, written exactly as given. This is "
         "advisory and a human will review it before use."),
     "appendix": (
         "You are a security engineer writing a technical appendix for an external attack-surface scan, for the "
         "engineers who will remediate. Use ONLY the facts given — never invent findings, hosts or CVEs. Group by "
-        "theme, reference the findings provided, and give practical, specific remediation. Use short Markdown "
+        "theme, reference the findings provided, and give practical, specific remediation. For every item, name "
+        "the exact affected host(s) and any CVE IDs from the facts, written exactly as given. Use short Markdown "
         "sections. This is advisory and a human will review it."),
     "triage_hints": (
         "You help triage unknown internet-facing hosts from an external scan. For EACH host listed, suggest the "
@@ -331,6 +333,13 @@ def _board_input(d: dict) -> str:
     lines.append(f"Hosts in scope: {v.get('hosts_in_scope', 0)}; unknown/untriaged: {v.get('unknown_hosts', 0)}; "
                  f"KEV CVEs (verify): {v.get('kev_cves', 0)}; AI-agent/MCP surface: {v.get('agent_surface', 0)}.")
     lines.append(f"Attack paths modelled: {psum.get('total', 0)} ({psum.get('agent_related', 0)} agent-related).")
+    counts: dict[str, int] = {}
+    for f in d["findings"]:
+        if f["severity"] in ("critical", "high", "medium") and f.get("host"):
+            counts[f["host"]] = counts.get(f["host"], 0) + 1
+    if counts:
+        top = sorted(counts.items(), key=lambda kv: -kv[1])[:6]
+        lines.append("Most-affected hosts: " + ", ".join(f"{h} ({n})" for h, n in top))
     return "\n".join(lines)
 
 
