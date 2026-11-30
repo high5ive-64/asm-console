@@ -40038,6 +40038,858 @@
   },
   "/findings/9009/ai": {
    "content": "This tls finding (TLS certificate has expired) affects asset-55. In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: prioritise within this week — a high-severity exposure on asset-55 should not sit open."
+  },
+  "/findings/1840/paths": {
+   "paths": [
+    {
+     "id": "phish-agent",
+     "title": "Email spoofing / lookalike into a phishing or agent-injection attack",
+     "category": "phishing",
+     "severity": "high",
+     "likelihood": "observed",
+     "score": 12.6
+    }
+   ]
+  },
+  "/findings/1861/paths": {
+   "paths": []
+  },
+  "/findings/2079/paths": {
+   "paths": []
+  },
+  "/findings/2077/paths": {
+   "paths": []
+  },
+  "/findings/1892/paths": {
+   "paths": []
+  },
+  "/findings/1925/paths": {
+   "paths": [
+    {
+     "id": "kev-1925",
+     "title": "Known-exploited CVE as a breach entry point (asset-04)",
+     "category": "breach",
+     "severity": "high",
+     "likelihood": "observed",
+     "score": 12.6
+    }
+   ]
+  },
+  "/findings/1912/paths": {
+   "paths": []
+  },
+  "/findings/1868/paths": {
+   "paths": [
+    {
+     "id": "kev-1868",
+     "title": "Known-exploited CVE as a breach entry point (asset-01)",
+     "category": "breach",
+     "severity": "high",
+     "likelihood": "observed",
+     "score": 12.6
+    }
+   ]
+  },
+  "/findings/1839/paths": {
+   "paths": []
+  },
+  "/findings/1862/paths": {
+   "paths": []
+  },
+  "/findings/1865/paths": {
+   "paths": []
+  },
+  "/findings/1848/paths": {
+   "paths": []
+  },
+  "/findings/1849/paths": {
+   "paths": []
+  },
+  "/findings/1851/paths": {
+   "paths": []
+  },
+  "/findings/1836/paths": {
+   "paths": []
+  },
+  "/findings/1902/paths": {
+   "paths": []
+  },
+  "/findings/1873/paths": {
+   "paths": []
+  },
+  "/findings/1885/paths": {
+   "paths": []
+  },
+  "/findings/1872/paths": {
+   "paths": []
+  },
+  "/findings/1884/paths": {
+   "paths": []
+  },
+  "/findings/1895/paths": {
+   "paths": []
+  },
+  "/findings/1887/paths": {
+   "paths": []
+  },
+  "/findings/1893/paths": {
+   "paths": []
+  },
+  "/findings/1888/paths": {
+   "paths": []
+  },
+  "/findings/1896/paths": {
+   "paths": []
+  },
+  "/findings/1874/paths": {
+   "paths": []
+  },
+  "/findings/1894/paths": {
+   "paths": []
+  },
+  "/findings/1889/paths": {
+   "paths": []
+  },
+  "/findings/1891/paths": {
+   "paths": []
+  },
+  "/findings/1876/paths": {
+   "paths": []
+  },
+  "/findings/1877/paths": {
+   "paths": []
+  },
+  "/findings/1890/paths": {
+   "paths": []
+  },
+  "/findings/1919/paths": {
+   "paths": []
+  },
+  "/findings/1924/paths": {
+   "paths": []
+  },
+  "/findings/1900/paths": {
+   "paths": []
+  },
+  "/findings/1916/paths": {
+   "paths": []
+  },
+  "/findings/1871/paths": {
+   "paths": []
+  },
+  "/findings/1928/paths": {
+   "paths": []
+  },
+  "/findings/1927/paths": {
+   "paths": []
+  },
+  "/findings/1880/paths": {
+   "paths": []
+  },
+  "/findings/1911/paths": {
+   "paths": []
+  },
+  "/findings/1917/paths": {
+   "paths": []
+  },
+  "/findings/1926/paths": {
+   "paths": []
+  },
+  "/findings/1909/paths": {
+   "paths": []
+  },
+  "/findings/1918/paths": {
+   "paths": []
+  },
+  "/findings/1883/paths": {
+   "paths": []
+  },
+  "/findings/1904/paths": {
+   "paths": []
+  },
+  "/findings/1905/paths": {
+   "paths": []
+  },
+  "/findings/1920/paths": {
+   "paths": []
+  },
+  "/findings/1878/paths": {
+   "paths": []
+  },
+  "/findings/1879/paths": {
+   "paths": []
+  },
+  "/findings/1881/paths": {
+   "paths": []
+  },
+  "/findings/1901/paths": {
+   "paths": []
+  },
+  "/findings/1903/paths": {
+   "paths": []
+  },
+  "/findings/1899/paths": {
+   "paths": []
+  },
+  "/findings/1907/paths": {
+   "paths": []
+  },
+  "/findings/1910/paths": {
+   "paths": []
+  },
+  "/findings/1908/paths": {
+   "paths": []
+  },
+  "/findings/1923/paths": {
+   "paths": []
+  },
+  "/findings/1886/paths": {
+   "paths": []
+  },
+  "/findings/1915/paths": {
+   "paths": []
+  },
+  "/findings/1898/paths": {
+   "paths": []
+  },
+  "/findings/1897/paths": {
+   "paths": []
+  },
+  "/findings/1913/paths": {
+   "paths": []
+  },
+  "/findings/1921/paths": {
+   "paths": []
+  },
+  "/findings/1875/paths": {
+   "paths": []
+  },
+  "/findings/1906/paths": {
+   "paths": []
+  },
+  "/findings/1922/paths": {
+   "paths": []
+  },
+  "/findings/1882/paths": {
+   "paths": []
+  },
+  "/findings/1914/paths": {
+   "paths": []
+  },
+  "/findings/1869/paths": {
+   "paths": []
+  },
+  "/findings/1867/paths": {
+   "paths": []
+  },
+  "/findings/1965/paths": {
+   "paths": []
+  },
+  "/findings/1998/paths": {
+   "paths": []
+  },
+  "/findings/2025/paths": {
+   "paths": []
+  },
+  "/findings/2044/paths": {
+   "paths": []
+  },
+  "/findings/1954/paths": {
+   "paths": []
+  },
+  "/findings/1999/paths": {
+   "paths": []
+  },
+  "/findings/2045/paths": {
+   "paths": []
+  },
+  "/findings/2000/paths": {
+   "paths": []
+  },
+  "/findings/2046/paths": {
+   "paths": []
+  },
+  "/findings/2001/paths": {
+   "paths": []
+  },
+  "/findings/2047/paths": {
+   "paths": []
+  },
+  "/findings/2002/paths": {
+   "paths": []
+  },
+  "/findings/2048/paths": {
+   "paths": []
+  },
+  "/findings/1946/paths": {
+   "paths": []
+  },
+  "/findings/1966/paths": {
+   "paths": []
+  },
+  "/findings/1975/paths": {
+   "paths": []
+  },
+  "/findings/1989/paths": {
+   "paths": []
+  },
+  "/findings/2003/paths": {
+   "paths": []
+  },
+  "/findings/2026/paths": {
+   "paths": []
+  },
+  "/findings/2049/paths": {
+   "paths": []
+  },
+  "/findings/1938/paths": {
+   "paths": []
+  },
+  "/findings/1930/paths": {
+   "paths": []
+  },
+  "/findings/1955/paths": {
+   "paths": []
+  },
+  "/findings/2027/paths": {
+   "paths": []
+  },
+  "/findings/2050/paths": {
+   "paths": []
+  },
+  "/findings/1947/paths": {
+   "paths": []
+  },
+  "/findings/1976/paths": {
+   "paths": []
+  },
+  "/findings/1990/paths": {
+   "paths": []
+  },
+  "/findings/2004/paths": {
+   "paths": []
+  },
+  "/findings/2028/paths": {
+   "paths": []
+  },
+  "/findings/2051/paths": {
+   "paths": []
+  },
+  "/findings/1939/paths": {
+   "paths": []
+  },
+  "/findings/1931/paths": {
+   "paths": []
+  },
+  "/findings/1956/paths": {
+   "paths": []
+  },
+  "/findings/1977/paths": {
+   "paths": []
+  },
+  "/findings/1991/paths": {
+   "paths": []
+  },
+  "/findings/2005/paths": {
+   "paths": []
+  },
+  "/findings/2029/paths": {
+   "paths": []
+  },
+  "/findings/2052/paths": {
+   "paths": []
+  },
+  "/findings/1957/paths": {
+   "paths": []
+  },
+  "/findings/2030/paths": {
+   "paths": []
+  },
+  "/findings/2053/paths": {
+   "paths": []
+  },
+  "/findings/1958/paths": {
+   "paths": []
+  },
+  "/findings/1841/paths": {
+   "paths": []
+  },
+  "/findings/1838/paths": {
+   "paths": []
+  },
+  "/findings/1837/paths": {
+   "paths": []
+  },
+  "/findings/2076/paths": {
+   "paths": []
+  },
+  "/findings/1850/paths": {
+   "paths": []
+  },
+  "/findings/2080/paths": {
+   "paths": []
+  },
+  "/findings/2078/paths": {
+   "paths": []
+  },
+  "/findings/2075/paths": {
+   "paths": []
+  },
+  "/findings/1847/paths": {
+   "paths": []
+  },
+  "/findings/1845/paths": {
+   "paths": []
+  },
+  "/findings/1846/paths": {
+   "paths": []
+  },
+  "/findings/1844/paths": {
+   "paths": []
+  },
+  "/findings/1843/paths": {
+   "paths": []
+  },
+  "/findings/1978/paths": {
+   "paths": []
+  },
+  "/findings/2006/paths": {
+   "paths": []
+  },
+  "/findings/2031/paths": {
+   "paths": []
+  },
+  "/findings/2054/paths": {
+   "paths": []
+  },
+  "/findings/1967/paths": {
+   "paths": []
+  },
+  "/findings/1979/paths": {
+   "paths": []
+  },
+  "/findings/2007/paths": {
+   "paths": []
+  },
+  "/findings/2032/paths": {
+   "paths": []
+  },
+  "/findings/2055/paths": {
+   "paths": []
+  },
+  "/findings/1968/paths": {
+   "paths": []
+  },
+  "/findings/1980/paths": {
+   "paths": []
+  },
+  "/findings/2008/paths": {
+   "paths": []
+  },
+  "/findings/2033/paths": {
+   "paths": []
+  },
+  "/findings/2056/paths": {
+   "paths": []
+  },
+  "/findings/1981/paths": {
+   "paths": []
+  },
+  "/findings/1992/paths": {
+   "paths": []
+  },
+  "/findings/2009/paths": {
+   "paths": []
+  },
+  "/findings/2034/paths": {
+   "paths": []
+  },
+  "/findings/2057/paths": {
+   "paths": []
+  },
+  "/findings/2010/paths": {
+   "paths": []
+  },
+  "/findings/2058/paths": {
+   "paths": []
+  },
+  "/findings/1959/paths": {
+   "paths": []
+  },
+  "/findings/2011/paths": {
+   "paths": []
+  },
+  "/findings/2059/paths": {
+   "paths": []
+  },
+  "/findings/2012/paths": {
+   "paths": []
+  },
+  "/findings/2060/paths": {
+   "paths": []
+  },
+  "/findings/2035/paths": {
+   "paths": []
+  },
+  "/findings/2061/paths": {
+   "paths": []
+  },
+  "/findings/2013/paths": {
+   "paths": []
+  },
+  "/findings/2062/paths": {
+   "paths": []
+  },
+  "/findings/1982/paths": {
+   "paths": []
+  },
+  "/findings/1993/paths": {
+   "paths": []
+  },
+  "/findings/2014/paths": {
+   "paths": []
+  },
+  "/findings/2036/paths": {
+   "paths": []
+  },
+  "/findings/2063/paths": {
+   "paths": []
+  },
+  "/findings/1940/paths": {
+   "paths": []
+  },
+  "/findings/1932/paths": {
+   "paths": []
+  },
+  "/findings/1960/paths": {
+   "paths": []
+  },
+  "/findings/1948/paths": {
+   "paths": []
+  },
+  "/findings/1969/paths": {
+   "paths": []
+  },
+  "/findings/1983/paths": {
+   "paths": []
+  },
+  "/findings/1994/paths": {
+   "paths": []
+  },
+  "/findings/2015/paths": {
+   "paths": []
+  },
+  "/findings/2037/paths": {
+   "paths": []
+  },
+  "/findings/2064/paths": {
+   "paths": []
+  },
+  "/findings/1941/paths": {
+   "paths": []
+  },
+  "/findings/1933/paths": {
+   "paths": []
+  },
+  "/findings/1949/paths": {
+   "paths": []
+  },
+  "/findings/2016/paths": {
+   "paths": []
+  },
+  "/findings/2065/paths": {
+   "paths": []
+  },
+  "/findings/1950/paths": {
+   "paths": []
+  },
+  "/findings/1970/paths": {
+   "paths": []
+  },
+  "/findings/1984/paths": {
+   "paths": []
+  },
+  "/findings/1995/paths": {
+   "paths": []
+  },
+  "/findings/2017/paths": {
+   "paths": []
+  },
+  "/findings/2038/paths": {
+   "paths": []
+  },
+  "/findings/2066/paths": {
+   "paths": []
+  },
+  "/findings/1942/paths": {
+   "paths": []
+  },
+  "/findings/1934/paths": {
+   "paths": []
+  },
+  "/findings/1961/paths": {
+   "paths": []
+  },
+  "/findings/1842/paths": {
+   "paths": []
+  },
+  "/findings/1864/paths": {
+   "paths": []
+  },
+  "/findings/1863/paths": {
+   "paths": []
+  },
+  "/findings/1866/paths": {
+   "paths": []
+  },
+  "/findings/1852/paths": {
+   "paths": []
+  },
+  "/findings/1853/paths": {
+   "paths": []
+  },
+  "/findings/1854/paths": {
+   "paths": []
+  },
+  "/findings/1855/paths": {
+   "paths": []
+  },
+  "/findings/1856/paths": {
+   "paths": []
+  },
+  "/findings/1857/paths": {
+   "paths": []
+  },
+  "/findings/1858/paths": {
+   "paths": []
+  },
+  "/findings/1859/paths": {
+   "paths": []
+  },
+  "/findings/1860/paths": {
+   "paths": []
+  },
+  "/findings/1870/paths": {
+   "paths": []
+  },
+  "/findings/1929/paths": {
+   "paths": []
+  },
+  "/findings/1971/paths": {
+   "paths": []
+  },
+  "/findings/1996/paths": {
+   "paths": []
+  },
+  "/findings/2018/paths": {
+   "paths": []
+  },
+  "/findings/2039/paths": {
+   "paths": []
+  },
+  "/findings/2067/paths": {
+   "paths": []
+  },
+  "/findings/1962/paths": {
+   "paths": []
+  },
+  "/findings/2019/paths": {
+   "paths": []
+  },
+  "/findings/2068/paths": {
+   "paths": []
+  },
+  "/findings/2020/paths": {
+   "paths": []
+  },
+  "/findings/2069/paths": {
+   "paths": []
+  },
+  "/findings/1951/paths": {
+   "paths": []
+  },
+  "/findings/1985/paths": {
+   "paths": []
+  },
+  "/findings/2021/paths": {
+   "paths": []
+  },
+  "/findings/2040/paths": {
+   "paths": []
+  },
+  "/findings/2070/paths": {
+   "paths": []
+  },
+  "/findings/1943/paths": {
+   "paths": []
+  },
+  "/findings/1935/paths": {
+   "paths": []
+  },
+  "/findings/1963/paths": {
+   "paths": []
+  },
+  "/findings/1952/paths": {
+   "paths": []
+  },
+  "/findings/1972/paths": {
+   "paths": []
+  },
+  "/findings/1986/paths": {
+   "paths": []
+  },
+  "/findings/2041/paths": {
+   "paths": []
+  },
+  "/findings/2071/paths": {
+   "paths": []
+  },
+  "/findings/1944/paths": {
+   "paths": []
+  },
+  "/findings/1936/paths": {
+   "paths": []
+  },
+  "/findings/1964/paths": {
+   "paths": []
+  },
+  "/findings/1953/paths": {
+   "paths": []
+  },
+  "/findings/1973/paths": {
+   "paths": []
+  },
+  "/findings/1987/paths": {
+   "paths": []
+  },
+  "/findings/1997/paths": {
+   "paths": []
+  },
+  "/findings/2022/paths": {
+   "paths": []
+  },
+  "/findings/2042/paths": {
+   "paths": []
+  },
+  "/findings/2072/paths": {
+   "paths": []
+  },
+  "/findings/1945/paths": {
+   "paths": []
+  },
+  "/findings/1937/paths": {
+   "paths": []
+  },
+  "/findings/1974/paths": {
+   "paths": []
+  },
+  "/findings/1988/paths": {
+   "paths": []
+  },
+  "/findings/2023/paths": {
+   "paths": []
+  },
+  "/findings/2073/paths": {
+   "paths": []
+  },
+  "/findings/2024/paths": {
+   "paths": []
+  },
+  "/findings/2043/paths": {
+   "paths": []
+  },
+  "/findings/2074/paths": {
+   "paths": []
+  },
+  "/findings/9001/paths": {
+   "paths": [
+    {
+     "id": "mcp-open-asset-50",
+     "title": "Open agent/MCP endpoint (asset-50)",
+     "category": "agent-abuse",
+     "severity": "critical",
+     "likelihood": "plausible",
+     "score": 14.2
+    }
+   ]
+  },
+  "/findings/9002/paths": {
+   "paths": [
+    {
+     "id": "secret-asset-04",
+     "title": "Leaked secret reused against its API (asset-04)",
+     "category": "exfiltration",
+     "severity": "high",
+     "likelihood": "observed",
+     "score": 12.6
+    }
+   ]
+  },
+  "/findings/9003/paths": {
+   "paths": [
+    {
+     "id": "takeover-asset-51",
+     "title": "Subdomain takeover of a trusted name (asset-51)",
+     "category": "takeover",
+     "severity": "high",
+     "likelihood": "observed",
+     "score": 12.0
+    }
+   ]
+  },
+  "/findings/9004/paths": {
+   "paths": [
+    {
+     "id": "mcp-inconsistent-agentsvc",
+     "title": "Inconsistent auth on an agent/MCP service (asset-50)",
+     "category": "agent-abuse",
+     "severity": "high",
+     "likelihood": "plausible",
+     "score": 12.4
+    }
+   ]
+  },
+  "/findings/9005/paths": {
+   "paths": [
+    {
+     "id": "ssrf-transform",
+     "title": "SSRF via a file/transform service into cloud metadata (asset-52)",
+     "category": "exfiltration",
+     "severity": "high",
+     "likelihood": "theoretical",
+     "score": 11.8
+    }
+   ]
+  },
+  "/findings/9006/paths": {
+   "paths": []
+  },
+  "/findings/9007/paths": {
+   "paths": [
+    {
+     "id": "cloud-bucket-asset-53",
+     "title": "Public cloud storage exposure (asset-53)",
+     "category": "exfiltration",
+     "severity": "medium",
+     "likelihood": "observed",
+     "score": 7.6
+    }
+   ]
+  },
+  "/findings/9008/paths": {
+   "paths": []
+  },
+  "/findings/9009/paths": {
+   "paths": [
+    {
+     "id": "tls-mitm-asset-55",
+     "title": "Weak TLS trust boundary invites adversary-in-the-middle (asset-55)",
+     "category": "mitm",
+     "severity": "medium",
+     "likelihood": "plausible",
+     "score": 6.4
+    }
+   ]
   }
  },
  "meta": {
