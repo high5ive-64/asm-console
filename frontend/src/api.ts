@@ -34,6 +34,10 @@ export function enableDemo(snap: { scanId: string; meta: Record<string, unknown>
   demo = { scanId: DEMO_ID, meta: { ...snap.meta, id: DEMO_ID }, endpoints: snap.endpoints };
   demoStandalone = standalone;
 }
+export function disableDemo() {
+  demo = null;
+  demoStandalone = false;
+}
 export function isDemo(): boolean {
   return demo !== null;
 }
