@@ -110,6 +110,35 @@ INSTANCES_RE = re.compile(r"\s*\(\d+ instances\)$")
 LOOKALIKE_RE = re.compile(r"^(Registered lookalike[^:]*): \S+$")
 
 
+def _triage_detail(ad: dict, cname: list, ptr: list, asn: list, findings: list) -> dict:
+    """The scan evidence an analyst needs to decide what an unknown host is."""
+    tls = json.loads(ad.get("tls") or "{}")
+    edge = json.loads(ad.get("edge") or "{}")
+    provider = edge.get("cdn") or edge.get("cloud") or edge.get("waf")
+    ports = ad.get("ports_confirmed") or ad.get("ports") or "[]"
+    tls_out = None
+    if tls:
+        tls_out = {
+            "subject": tls.get("subject_cn"),
+            "issuer": tls.get("issuer") or tls.get("issuer_cn") or tls.get("issuer_o"),
+            "expires": tls.get("not_after"),
+            "san": (tls.get("san") or tls.get("sans") or tls.get("dns_names") or [])[:24],
+            "flags": [k for k in ("mismatched", "self_signed", "expired") if tls.get(k)],
+        }
+    return {
+        "ips": json.loads(ad.get("ips") or "[]"),
+        "ports": json.loads(ports) if isinstance(ports, str) else (ports or []),
+        "tech": json.loads(ad.get("tech") or "[]"),
+        "web_url": ad.get("web_url"),
+        "provider": provider,
+        "cname": cname,
+        "ptr": ptr,
+        "asn": asn,
+        "tls": tls_out,
+        "findings": findings[:12],
+    }
+
+
 def suggest_triage(a, has_takeover: bool) -> dict:
     """A best-guess triage classification for an undecided host, from the scan's own evidence, with a
     confidence level and the plain-English reasons behind it. The analyst confirms or overrides — nothing
@@ -876,6 +905,18 @@ def routes(state) -> list[Route]:
             marks = ",".join("?" * len(TAKEOVER_TOOLS))
             takeover = {r["host"] for r in db.all(
                 f"SELECT DISTINCT host FROM findings WHERE scan_id = ? AND source_tool IN ({marks}) AND severity != 'low'", sid, *TAKEOVER_TOOLS)}
+            cname: dict[str, list[str]] = {}
+            ptr: dict[str, list[str]] = {}
+            for r in db.all("SELECT host, rtype, value FROM dns_records WHERE scan_id = ? AND rtype IN ('CNAME','PTR')", sid):
+                (cname if r["rtype"] == "CNAME" else ptr).setdefault(r["host"], []).append(r["value"])
+            asn_t: dict[str, list[str]] = {}
+            for r in db.all("SELECT host, title FROM findings WHERE scan_id = ? AND source_tool = 'asn'", sid):
+                asn_t.setdefault(r["host"], []).append(r["title"])
+            ftitles: dict[str, list[dict]] = {}
+            for r in db.all("SELECT host, severity, title FROM findings WHERE scan_id = ? AND status != 'false_positive' "
+                            "AND severity IN ('critical','high','medium') "
+                            "ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, title", sid):
+                ftitles.setdefault(r["host"], []).append({"severity": r["severity"], "title": r["title"]})
         finally:
             db.close()
         hosts = sorted(set(items) | {scan["root_domain"]})
@@ -893,6 +934,7 @@ def routes(state) -> list[Route]:
                 "cdn": bool(a and a["cdn"]), "issues": fcount.get(h, 0),
                 "decision": d["decision"] if d else None, "note": d["note"] if d else None, "decided_at": d["decided_at"] if d else None,
                 "suggestion": suggest_triage(a, h in takeover),
+                "detail": _triage_detail(dict(a) if a else {}, cname.get(h, []), ptr.get(h, []), asn_t.get(h, []), ftitles.get(h, [])),
             })
         return JSONResponse({"hosts": out, "decisions": TRIAGE_DECISIONS})
 

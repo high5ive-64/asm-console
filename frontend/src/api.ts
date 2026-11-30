@@ -553,6 +553,18 @@ export interface TriageHost {
   note: string | null;
   decided_at: string | null;
   suggestion?: { decision: string; confidence: "high" | "medium" | "low"; reasons: string[] };
+  detail?: {
+    ips: string[];
+    ports: (number | string)[];
+    tech: string[];
+    web_url: string | null;
+    provider: string | null;
+    cname: string[];
+    ptr: string[];
+    asn: string[];
+    tls: { subject: string | null; issuer: string | null; expires: string | null; san: string[]; flags: string[] } | null;
+    findings: { severity: string; title: string }[];
+  };
 }
 
 export interface FileEntry {
