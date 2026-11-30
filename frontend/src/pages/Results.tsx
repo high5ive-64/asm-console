@@ -403,7 +403,7 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
           Findings and the rating below may understate risk — re-run the failed stage(s).
         </div>
       )}
-      {!isDemo() && <AiOverviewTeaser scanId={props.scanId} go={props.go} />}
+      <AiOverviewTeaser scanId={props.scanId} go={props.go} />
       <div className={`status-strip rag-${o.rag}`}>
         <span className="rag-dot" aria-hidden="true" />
         <strong>{o.rag.toUpperCase()}</strong>
@@ -1607,7 +1607,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
         Hosts in scope that aren't in your CMDB. Decide what each one is: anything left undecided counts as an unknown asset (amber). "Add to CMDB"
         records a host as known for future scans. Each undecided host carries an auto-suggested category from the scan evidence — confirm or override it.
       </p>
-      {!isDemo() && <AiTriageHints hint={aiHint} busy={aiBusy} decisions={decisions} onGenerate={genAi} onAccept={(host, dec) => save([host], { decision: dec })} />}
+      <AiTriageHints hint={aiHint} busy={aiBusy} decisions={decisions} onGenerate={genAi} onAccept={(host, dec) => save([host], { decision: dec })} />
       {highSug.length > 0 && (
         <div className="suggest-bar">
           <span><strong>{highSug.length}</strong> undecided host{highSug.length === 1 ? "" : "s"} have a high-confidence suggestion.</span>

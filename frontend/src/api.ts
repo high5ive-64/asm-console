@@ -50,6 +50,7 @@ function demoResolve(path: string, method: string): unknown | undefined {
     if (path === "/api/auth/status") return { authenticated: true, csrf: null };
     if (path === "/api/health") return { ok: true };
     if (path === "/api/about") return {};
+    if (path === "/api/ai/config") return { configured: true, base_url: "", has_key: false, model: "qwen2.5-coder-14b", provider_id: null, autorun: false, advanced: false };
   }
   const base = `/api/scans/${DEMO_ID}`;
   if (path === base) return demo.meta;
