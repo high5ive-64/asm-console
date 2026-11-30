@@ -132,11 +132,16 @@ _CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}", re.I)
 
 SYSTEM_FINDING = (
     "You are a security analyst explaining ONE external attack-surface finding to the engineers who will "
-    "fix it. Use ONLY the facts given — never invent hosts, CVEs, versions or details. In 2-4 short "
-    "sentences of plain English, explain what the issue is, why it matters, and the concrete impact for "
-    "the affected host. Then, on a final line beginning 'Fix first: ', give a one-line priority verdict — "
-    "how urgently to act and why, taking account of the severity and any known-exploited (KEV) or EPSS "
-    "signal. No headings, no bullet lists, no markdown. This is advisory and a human will review it.")
+    "fix it. Use ONLY the facts given — never invent hosts, CVEs, versions or details. The facts include "
+    "the finding's existing what/why summary, its already-written remediation guidance, the mapped "
+    "reference frameworks (NIST / CWE / OWASP / CISA / KEV / EPSS) and every affected host. BUILD ON that "
+    "material: tailor it to the specific affected host(s) and do NOT contradict it or merely repeat it "
+    "verbatim; you may cite the mapped frameworks by name. In 2-4 short sentences of plain English, "
+    "explain what the issue is, why it matters here, and the concrete impact. Then, on a final line "
+    "beginning 'Fix first: ', give a one-line priority verdict — how urgently to act and why, taking "
+    "account of the severity, the number of affected hosts and any known-exploited (KEV) or EPSS signal, "
+    "and point to the existing remediation. No headings, no bullet lists, no markdown. This is advisory "
+    "and a human will review it.")
 
 
 def resolve_assigned(db: DB):
@@ -158,22 +163,46 @@ def _finding_input(db: DB, sid: str, fid: int) -> str:
                "WHERE scan_id = ? AND id = ?", sid, fid)
     if not r:
         raise AIError("finding not found")
-    title = r["title"]
-    blob = f"{title} {r['evidence_ref'] or ''}"
+    from .api_results import group_title            # local import: avoids any import cycle
+    from . import report_refs as refs
+
+    title, area, tool = r["title"], r["area"], r["source_tool"]
+    group = group_title(title)
+    sib = db.all("SELECT severity, title, host, evidence_ref FROM findings "
+                 "WHERE scan_id = ? AND status != 'false_positive'", sid)
+    members = [m for m in sib if group_title(m["title"]) == group] or [r]
+    hosts = sorted({m["host"] for m in members if m["host"]})
+    blob = " ".join(f"{m['title']} {m['evidence_ref'] or ''}" for m in members)
     cves = sorted({c.upper() for c in _CVE_RE.findall(blob)})
-    kev = "CISA KEV" in title or "known-exploited" in title.lower()
-    epss = "EPSS" in title or "likely-exploited" in title.lower()
-    lines = [f"Finding: {title}", f"Severity: {r['severity']}", f"Category: {r['area']}",
-             f"Affected host: {r['host'] or '(domain-wide)'}", f"Detected by: {r['source_tool']}"]
+    kev = any("CISA KEV" in m["title"] or "known-exploited" in m["title"].lower() for m in members)
+    epss = any("EPSS" in m["title"] or "likely-exploited" in m["title"].lower() for m in members)
+    guide = refs.guidance_for(group, area, tool)
+    references = refs.finding_references(guide, cves=cves, kev=kev, epss=epss)
+
+    lines = [f"Finding: {group}", f"Severity: {r['severity']}", f"Category: {area}", f"Detected by: {tool}"]
+    if hosts:
+        lines.append(f"Affected hosts ({len(hosts)}): " + ", ".join(hosts[:12]) + (" …" if len(hosts) > 12 else ""))
+    else:
+        lines.append("Affected host: (domain-wide)")
     if cves:
         lines.append("CVEs: " + ", ".join(cves))
     if kev:
         lines.append("On CISA KEV — known to be exploited in the wild.")
     if epss:
         lines.append("Elevated EPSS — statistically likely to be exploited.")
+    if guide.get("what"):
+        lines.append("Existing summary (what this is): " + guide["what"])
+    if guide.get("why"):
+        lines.append("Existing summary (why it matters): " + guide["why"])
+    if guide.get("fix"):
+        lines.append("Existing remediation guidance: " + guide["fix"])
+    if references:
+        names = ", ".join(x["label"] for x in references[:8] if x.get("label"))
+        if names:
+            lines.append("Mapped references: " + names)
     ev = (r["evidence_ref"] or "").strip()
     if ev and ev != title:
-        lines.append("Evidence: " + ev[:300])
+        lines.append("Evidence sample: " + ev[:200])
     return "\n".join(lines)
 
 
