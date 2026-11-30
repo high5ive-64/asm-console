@@ -230,10 +230,16 @@ def chat(provider: dict, secrets: SecretStore, model: str, system: str, user: st
         raise AIError(f"AI provider error: {e}")
     try:
         choice = payload["choices"][0]
-        content = (choice.get("message") or {}).get("content")
+        msg = choice.get("message") or {}
+        content = msg.get("content")
         if isinstance(content, list):  # some servers return content as parts
             content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
         content = (content or "").strip()
+        if not content:
+            # Reasoning models (e.g. Gemma via LM Studio) stream their prose into a
+            # separate reasoning channel and leave "content" empty. Fall back to it.
+            rc = msg.get("reasoning_content") or msg.get("reasoning") or ""
+            content = str(rc).strip()
     except (KeyError, IndexError, TypeError):
         raise AIError("unexpected response from the AI provider")
     if not content:
@@ -242,9 +248,10 @@ def chat(provider: dict, secrets: SecretStore, model: str, system: str, user: st
             reason = payload["choices"][0].get("finish_reason") or ""
         except Exception:
             reason = ""
-        hint = (" (the model hit its output-token limit)" if reason == "length"
-                else " (the model returned nothing — it may have declined the prompt or run low "
-                     "on context; try a different local model)")
+        hint = (" (the model ran out of output tokens before replying — raise the limit, or "
+                "use a non-reasoning instruct model)" if reason == "length"
+                else " (the model returned nothing — it may have declined the prompt; try a "
+                     "different local model)")
         raise AIError(f"the AI provider returned an empty response{hint}")
     return content
 
@@ -252,7 +259,7 @@ def chat(provider: dict, secrets: SecretStore, model: str, system: str, user: st
 def test_provider(provider: dict, secrets: SecretStore, model: str) -> dict:
     # Enough room that models which emit a little preamble still return text.
     out = chat(provider, secrets, model, "You are a connectivity check.",
-               "Reply with the single word: OK", max_tokens=64, timeout=30)
+               "Reply with the single word: OK", max_tokens=512, timeout=30)
     return {"ok": True, "sample": out[:120]}
 
 
@@ -389,7 +396,7 @@ def generate(db: DB, sid: str, feature: str, provider: dict, model: str, secrets
     user = build_input(db, sid, feature, d)
     if redact:
         user = reports_mod.Redactor(True).text(user)
-    max_tokens = 900 if feature == "board_narrative" else 1800
+    max_tokens = 2500 if feature == "board_narrative" else 3000
     return chat(provider, secrets, model, SYSTEM[feature], user, max_tokens=max_tokens)
 
 
