@@ -19,6 +19,21 @@ const NAV = [
   { to: "/demo", label: "Demo" },
 ];
 
+function AiChip({ path }: { path: string }) {
+  const [cfg, setCfg] = useState<{ configured: boolean; model: string } | null>(null);
+  useEffect(() => {
+    api<{ configured: boolean; model: string }>("/api/ai/config").then(setCfg).catch(() => setCfg(null));
+  }, [path]);
+  if (!cfg) return null;
+  const on = cfg.configured && !!cfg.model;
+  return (
+    <Link to="/settings" className={`ai-chip ${on ? "on" : "off"}`} >
+      <span className="ai-chip-dot" aria-hidden="true" />
+      {on ? <>AI · <b title={cfg.model}>{cfg.model}</b></> : <>Set up AI →</>}
+    </Link>
+  );
+}
+
 export function App() {
   const path = usePath();
   const [authed, setAuthed] = useState<boolean | null>(null);
@@ -82,6 +97,7 @@ export function App() {
         </ul>
         <ScanList path={path} />
         <div className="sidebar-foot">
+          <AiChip path={path} />
           <span className="pill" title="Active options exist but are off unless you switch them on per scan, with a warning">Passive + light-touch by default</span>
           <button className="linklike" onClick={logout}>
             Sign out
