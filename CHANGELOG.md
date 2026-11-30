@@ -1,7 +1,7 @@
 # Changelog
 
 Notable changes to Outsider ASM. The project is pre-1.0 and ships from `main`; the
-version tracks `frontend/package.json` (currently **0.7.0**). Newest first.
+version tracks `frontend/package.json` (currently **0.8.0**). Newest first.
 
 ## Unreleased
 
@@ -12,6 +12,14 @@ version tracks `frontend/package.json` (currently **0.7.0**). Newest first.
   refused to any non-loopback/private host; the model is given facts, never tools or actions;
   prompts masked against the secret store; a human approves a narrative before it enters a report.
   Settings → AI models manages providers and per-feature model assignment.
+- **AI in the UI** — a one-field model setup (Base URL · Model · optional key · Test · Save) with a
+  live model dropdown read from the provider’s `/v1/models` (Advanced keeps multi-provider and
+  per-feature control); an optional **auto-generate summaries after each scan** toggle; a sidebar
+  model chip, a per-scan **AI** tab, an overview summary teaser, and a consistent “advisory” spark
+  marker so AI content is distinct from hard scan facts.
+- **Per-host triage evidence** — each unknown host expands to the scan evidence needed to triage it
+  (resolved IPs, reverse DNS / CNAME, hosting / ASN owner, open ports, technology, TLS
+  subject/issuer/expiry, and its findings), with the AI’s suggestion shown inline next to each host.
 - **Redacted demo** — the full results UI running against a frozen, redacted snapshot
   of a real scan, with no backend. Served both as an in-app **Demo** tab (`/demo`) and
   as a static **GitHub Pages** build under `docs/`. `tools/export_demo_snapshot.py`
@@ -27,10 +35,19 @@ version tracks `frontend/package.json` (currently **0.7.0**). Newest first.
 
 ### Changed
 - Dropped `gowitness` from the default light pipeline; screenshots stay opt-in.
+- AI narratives and appendices now render as Markdown; the board narrative and appendix live in the
+  new **AI** tab (Reports keeps PDF generation).
+- The redacted demo now includes the AI examples — board narrative, appendix, triage hints and the
+  per-host triage evidence panel.
 
 ### Fixed
 - Repaired double-encoded UTF-8 ("mojibake") in the results UI.
 - Hardened a plan-only pipeline path (`_spa_hosts`) and refreshed stale tests.
+- AI generation with **reasoning models** (e.g. Gemma via LM Studio) that return their text in a
+  separate `reasoning_content` channel and leave `content` empty; raised the generation and
+  connectivity token budgets so such models finish before the limit.
+- AI provider errors now surface the model’s own message instead of a bare “Bad Request”, and an
+  unset model is no longer stored as the string `"None"`.
 
 ## 0.6.0 — Milestones 1–6
 
