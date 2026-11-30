@@ -844,3 +844,8 @@ tr.triage-detail-row > td { background: rgba(127,127,127,.05); border-top: 0; }
 /* Per-finding AI explainer */
 .dsec.ai-finding { border-left: 3px solid #8b7cf6; padding-left: 12px; background: rgba(139,124,246,.05); border-radius: 8px; }
 .dsec.ai-finding h4 { color: var(--text, #e6e9ef); }
+
+/* Finding -> kill chain links */
+.killchain-link { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border: 1px solid var(--border, #2a2f3a); border-radius: 8px; background: transparent; color: var(--text, #e6e9ef); cursor: pointer; }
+.killchain-link:hover { border-color: #8b7cf6; background: rgba(139,124,246,.06); }
+.killchain-link .kc-title { flex: 1; font-size: 13.5px; }

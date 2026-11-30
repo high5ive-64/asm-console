@@ -785,6 +785,33 @@ def routes(state) -> list[Route]:
                          "host": m["host"], "evidence_ref": m.get("evidence_ref")} for m in members],
         })
 
+    async def finding_paths(request: Request) -> Response:
+        """Which modelled kill chains include this finding (or any host in its group). Lazily
+        fetched by the finding detail so the simulation only runs when a finding is open."""
+        sid = request.path_params["id"]; fid = request.path_params["fid"]
+        db = state.db()
+        try:
+            if not scan_row(db, sid):
+                return err(404, "scan not found")
+            row = db.one("SELECT title FROM findings WHERE scan_id = ? AND id = ?", sid, fid)
+            if not row:
+                return err(404, "finding not found")
+            group = group_title(row["title"])
+            members = {r["id"] for r in db.all(
+                "SELECT id, title FROM findings WHERE scan_id = ? AND status != 'false_positive'", sid)
+                if group_title(r["title"]) == group}
+            members.add(fid)
+            sim = simulate(db, sid)
+        finally:
+            db.close()
+        out = []
+        for pth in sim["paths"]:
+            step_fids = {s.get("evidence", {}).get("finding_id") for s in pth["steps"]}
+            if members & {x for x in step_fids if x is not None}:
+                out.append({"id": pth["id"], "title": pth["title"], "category": pth["category"],
+                            "severity": pth["severity"], "likelihood": pth["likelihood"], "score": pth["score"]})
+        return JSONResponse({"paths": out})
+
     async def ips_view(request: Request) -> Response:
         sid = request.path_params["id"]
         db = state.db()
@@ -1339,6 +1366,7 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/findings", findings, methods=["GET"]),
         Route("/api/scans/{id:str}/findings", findings_patch, methods=["PATCH"]),
         Route("/api/scans/{id:str}/findings/{fid:int}", finding_detail, methods=["GET"]),
+        Route("/api/scans/{id:str}/findings/{fid:int}/paths", finding_paths, methods=["GET"]),
         Route("/api/scans/{id:str}/triage", triage_list, methods=["GET"]),
         Route("/api/scans/{id:str}/triage", triage_put, methods=["PUT"]),
         Route("/api/scans/{id:str}/triage/cmdb", triage_cmdb, methods=["POST"]),

@@ -2779,6 +2779,34 @@ function EvidenceView(props: { scanId: string; ev: FindingEvidence; onEntity: (k
   );
 }
 
+type KillChainRef = { id: string; title: string; category: string; severity: string; likelihood: string };
+
+function FindingKillChains(props: { scanId: string; id: number; onEntity: (kind: EntityKind, id: string | number) => void }) {
+  const [paths, setPaths] = useState<KillChainRef[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    api<{ paths: KillChainRef[] }>(`/api/scans/${props.scanId}/findings/${props.id}/paths`)
+      .then((r) => { if (live) setPaths(r.paths ?? []); })
+      .catch(() => { if (live) setPaths([]); });
+    return () => { live = false; };
+  }, [props.scanId, props.id]);
+  if (!paths || paths.length === 0) return null;
+  return (
+    <div className="dsec">
+      <h4>Part of {paths.length === 1 ? "a kill chain" : `${paths.length} kill chains`}</h4>
+      <div className="stack" style={{ gap: 6 }}>
+        {paths.map((p) => (
+          <button key={p.id} className="killchain-link" onClick={() => props.onEntity("path", p.id)} title="Open this attack path">
+            <span className={`chip sev-${p.severity}`}>{p.severity}</span>
+            <span className="kc-title">{p.title}</span>
+            <span className="muted small">{p.category} · {p.likelihood} ›</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function AiFindingExplainer(props: { scanId: string; id: number }) {
   const [content, setContent] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -2840,6 +2868,8 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
       </div>
 
       <AiFindingExplainer scanId={props.scanId} id={d.id} />
+
+      <FindingKillChains scanId={props.scanId} id={d.id} onEntity={props.onEntity} />
 
       {d.hosts.length > 0 && (
         <div className="dsec">
