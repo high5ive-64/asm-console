@@ -130,6 +130,32 @@ def routes(state) -> list[Route]:
             db.close()
         return JSONResponse({"feature": feature, "saved": True})
 
+    # ---- list models a provider has loaded (GET /v1/models) ----
+    async def models_list(request: Request) -> Response:
+        try:
+            body = await request.json()
+        except (ValueError, TypeError):
+            body = {}
+        base_url = str(body.get("base_url") or "").strip()
+        pid = body.get("provider_id")
+        if not base_url:
+            return err(400, "a base URL is required")
+        db = state.db()
+        try:
+            secret_name = None
+            if pid:
+                pr = ai.get_provider(db, pid)
+                if pr:
+                    secret_name = pr.get("secret_name")
+            prov = {"base_url": base_url, "secret_name": secret_name, "kind": "openai_compat"}
+            try:
+                models = await asyncio.to_thread(ai.list_models, prov, store(db))
+            except ai.AIError as e:
+                return err(502, str(e))
+            return JSONResponse({"models": models})
+        finally:
+            db.close()
+
     # ---- simple one-field config (URL + key + model, applies to all features) ----
     async def config_get(request: Request) -> Response:
         db = state.db()
@@ -270,6 +296,7 @@ def routes(state) -> list[Route]:
         Route("/api/ai/providers/{pid:str}/test", providers_test, methods=["POST"]),
         Route("/api/ai/features", features_get, methods=["GET"]),
         Route("/api/ai/features", features_put, methods=["PUT"]),
+        Route("/api/ai/models", models_list, methods=["POST"]),
         Route("/api/ai/config", config_get, methods=["GET"]),
         Route("/api/ai/config", config_put, methods=["PUT"]),
         Route("/api/scans/{id:str}/ai", scan_ai_list, methods=["GET"]),

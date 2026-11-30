@@ -250,9 +250,38 @@ def chat(provider: dict, secrets: SecretStore, model: str, system: str, user: st
 
 
 def test_provider(provider: dict, secrets: SecretStore, model: str) -> dict:
+    # Enough room that models which emit a little preamble still return text.
     out = chat(provider, secrets, model, "You are a connectivity check.",
-               "Reply with the single word: OK", max_tokens=8, timeout=30)
+               "Reply with the single word: OK", max_tokens=64, timeout=30)
     return {"ok": True, "sample": out[:120]}
+
+
+def list_models(provider: dict, secrets: SecretStore) -> list[str]:
+    """Ask a local OpenAI-compatible server which models it has loaded (GET /v1/models)."""
+    base = (provider.get("base_url") or "").rstrip("/")
+    validate_local_base_url(base)
+    headers = {}
+    key = secrets.get(provider["secret_name"]) if provider.get("secret_name") else None
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    req = urllib.request.Request(base + "/v1/models", headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:  # noqa: S310 (local, operator-configured)
+            payload = json.loads(r.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        raise AIError(f"the AI provider at {base} returned HTTP {e.code} {e.reason} for /v1/models")
+    except urllib.error.URLError as e:
+        raise AIError(f"could not reach the AI provider at {base}: {getattr(e, 'reason', e)}")
+    except (ValueError, OSError) as e:
+        raise AIError(f"AI provider error: {e}")
+    data = payload.get("data") if isinstance(payload, dict) else None
+    out: list[str] = []
+    if isinstance(data, list):
+        for m in data:
+            mid = m.get("id") if isinstance(m, dict) else None
+            if mid:
+                out.append(str(mid))
+    return out
 
 
 # ---------------------------------------------------------------- prompt builders
