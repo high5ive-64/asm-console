@@ -209,7 +209,7 @@ Every reason is a deep link into the tab and filter that explains it. Around the
 - **Metric cards** surface the counts that matter (hosts in scope, live web hosts, unknown hosts, risky services, open ports, KEV CVEs, agent surface, expiring certs…), each comparing against the previous scan.
 - **Top risks** are the worst issue *groups*, ranked by a risk weight (severity × spread) and capped to the few that deserve attention first.
 - **Surface map** has two lenses: a **treemap** sized by severity × affected hosts for "where is the risk concentrated", and an **attack graph** wiring exposed hosts to the attack paths they enable for "how would someone chain this".
-- **Ten result tabs** go deep — Overview, Changes, Assets, IPs, DNS, Attack paths, Findings (with embedded per-tool evidence), Triage, Files (raw output) and Reports; see [Results](#results) for what each one holds.
+- **Eleven result tabs** go deep — Overview, AI, Changes, Assets, IPs, DNS, Attack paths, Findings (with embedded per-tool evidence), Triage, Files (raw output) and Reports; see [Results](#results) for what each one holds.
 - **Changes** diffs this scan against the previous one — new and resolved findings, hosts that appeared or disappeared, newly opened ports, DNS drift — so a new deployment's fresh exposure surfaces immediately.
 - **Reports** render from the same data (so nothing disagrees with the dashboard): a full board-to-engineering document, and a **share pack** that is force-redacted — host names, IPs and emails replaced with `asset-01` / `ip-07` / `email-01` pseudonyms — safe to hand to a vendor, insurer or the board.
 
@@ -265,7 +265,8 @@ When a scan finishes, its **Results** step opens with ten tabs:
 - **DNS** — every resolved record (A/AAAA, CNAME, NS/MX, TXT, CAA).
 - **Attack paths** — kill chains with precondition, impact, assets, MITRE ATT&CK/ATLAS links, agent-risk tags, likelihood and remediation. Theoretical only.
 - **Findings** — grouped by issue, each with structured evidence and authoritative references; mark observation / verified / false positive.
-- **Triage** — hosts not in your CMDB; decide what each is. Undecided = unknown (amber).
+- **Triage** — hosts not in your CMDB; decide what each is. Undecided = unknown (amber). Each host expands to the evidence needed to decide — IPs, reverse DNS / CNAME, hosting / ASN owner, ports, technology, TLS and its findings — with heuristic **and** local-model suggestions you can accept in one click.
+- **AI** — optional local-model board narrative and technical appendix for the scan, Markdown-rendered, with Generate / Regenerate and an approve-for-report gate. Set a model up in Settings → AI models; triage hints appear on the Triage tab.
 - **Files** — read-only browser of the run folder (HTML downloads rather than opens, since tool output can be hostile).
 - **Reports** — a full board-to-engineering document, plus a **redacted share-zip** (hosts/IPs → `asset-01`/`ip-07`, IPv6 and emails included) safe to send outside the team.
 
@@ -347,7 +348,7 @@ Downstream stages loop back to pick up hosts found after the initial sweep; host
 
 Built in milestones; **all 7 are done** — discovery & scope, authorisation, the light-touch pipeline, results, reports, and AI providers.
 
-**M7 — AI providers (shipped).** Optional board narratives, technical appendices and triage hints, drafted from a scan’s own data. **Local providers only** (Ollama, LM Studio, or any OpenAI-compatible local server), so scan data never leaves your machine. Guardrails-first: the model only reads data and writes text — never tools or actions; outbound calls are refused to anything but a loopback/private host; keys live in the encrypted secret store and never enter a prompt; and a human approves anything before it enters a report.
+**M7 — AI providers (shipped).** Optional board narratives, technical appendices and triage hints, drafted from a scan’s own data. **Local providers only** (Ollama, LM Studio, or any OpenAI-compatible local server), so scan data never leaves your machine. Guardrails-first: the model only reads data and writes text — never tools or actions; outbound calls are refused to anything but a loopback/private host; keys live in the encrypted secret store and never enter a prompt; and a human approves anything before it enters a report. In the UI a one-field setup (Base URL · Model · Test) with a live model-list dropdown configures it (Advanced keeps multi-provider / per-feature), an optional toggle auto-drafts summaries after each scan, and output is surfaced in a dedicated **AI** tab, an overview teaser and inline in triage — always marked advisory.
 
 **Next up.** Promote the advisory CI steps (pip-audit, npm audit, tsc) to gates; scheduled / recurring scans with change diffing; multi-tenant hardening if it ever moves beyond single-operator self-host.
 
