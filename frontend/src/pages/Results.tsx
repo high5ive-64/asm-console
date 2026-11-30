@@ -3125,13 +3125,21 @@ function AttackGraph(props: { paths: AttackPath[]; onEntity: (kind: EntityKind, 
 }
 
 // ---- AI assistant surfaces (M7) -------------------------------------------------
-function renderMd(src: string): string {
+function renderMd(src: string, hosts?: string[]): string {
   const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const inline = (t: string) =>
-    esc(t)
+  const hostRe = hosts && hosts.length
+    ? new RegExp("\\b(" + hosts.slice().filter(Boolean).sort((a, b) => b.length - a.length)
+        .map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")\\b", "g")
+    : null;
+  const inline = (t: string) => {
+    let h = esc(t)
       .replace(/`([^`]+)`/g, "<code>$1</code>")
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-      .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
+      .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>")
+      .replace(/\b(CVE-\d{4}-\d{4,7})\b/g, '<a href="https://nvd.nist.gov/vuln/detail/$1" target="_blank" rel="noreferrer" class="md-link">$1</a>');
+    if (hostRe) h = h.replace(hostRe, (m) => `<a href="#" data-host="${m}" class="md-link md-host">${m}</a>`);
+    return h;
+  };
   const lines = src.replace(/\r\n/g, "\n").split("\n");
   const out: string[] = [];
   let para: string[] = [];
@@ -3167,14 +3175,23 @@ function renderMd(src: string): string {
   return out.join("");
 }
 
-function Md({ text }: { text: string }) {
-  return <div className="ai-output md" dangerouslySetInnerHTML={{ __html: renderMd(text) }} />;
+function Md({ text, hosts, onHost }: { text: string; hosts?: string[]; onHost?: (h: string) => void }) {
+  return (
+    <div
+      className="ai-output md"
+      onClick={(e) => {
+        const el = (e.target as HTMLElement).closest?.("[data-host]") as HTMLElement | null;
+        if (el && onHost) { e.preventDefault(); onHost(el.getAttribute("data-host")!); }
+      }}
+      dangerouslySetInnerHTML={{ __html: renderMd(text, hosts) }}
+    />
+  );
 }
 
 function AiScanTab(props: { scanId: string; go: (l: NavLink) => void }) {
   return (
     <div className="stack">
-      <AiReportCard scanId={props.scanId} />
+      <AiReportCard scanId={props.scanId} go={props.go} />
       <Card title={<span className="inline"><AiMark /> Triage hints</span>}>
         <p className="muted small">Per-host AI suggestions for untriaged assets live on the Triage tab, right next to each host.</p>
         <Button small kind="ghost" onClick={() => props.go({ tab: "triage", filter: {} })}>Open Triage →</Button>
@@ -3209,9 +3226,11 @@ function AiOverviewTeaser(props: { scanId: string; go: (l: NavLink) => void }) {
   );
 }
 
-function AiReportCard(props: { scanId: string }) {
+function AiReportCard(props: { scanId: string; go?: (l: NavLink) => void }) {
   const [outputs, setOutputs] = useState<AiOutput[] | null>(null);
   const [busy, setBusy] = useState<string>("");
+  const [hosts, setHosts] = useState<string[]>([]);
+  useEffect(() => { api<{ assets: { host: string }[] }>(`/api/scans/${props.scanId}/assets`).then((r) => setHosts(r.assets.map((a) => a.host))).catch(() => setHosts([])); }, [props.scanId]);
   const toast = useToast();
   const load = useCallback(() => {
     api<{ outputs: AiOutput[] }>(`/api/scans/${props.scanId}/ai`).then((r) => setOutputs(r.outputs)).catch(() => setOutputs([]));
@@ -3264,7 +3283,7 @@ function AiReportCard(props: { scanId: string }) {
                 )}
               </span>
             </div>
-            {o && <Md text={o.content} />}
+            {o && <Md text={o.content} hosts={hosts} onHost={(h) => props.go?.({ tab: "findings", filter: { q: h } })} />}
           </div>
         );
       })}
