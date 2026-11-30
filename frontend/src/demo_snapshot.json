@@ -39276,6 +39276,768 @@
      "created_at": "2026-11-24T10:00:00Z"
     }
    ]
+  },
+  "/findings/1840/ai": {
+   "content": "This email finding (No DMARC record: the domain can be spoofed) affects asset-01. In practical terms it lets an attacker spoof mail from your domain, aiding phishing against staff and customers. Confirm the exposure is real for your environment before acting.\nFix first: prioritise within this week — a high-severity exposure on asset-01 should not sit open."
+  },
+  "/findings/1861/ai": {
+   "content": "This exposure finding (Redis exposed on port 6379) affects asset-01. In practical terms it widens the externally reachable attack surface an outsider can probe without authentication. Confirm the exposure is real for your environment before acting.\nFix first: prioritise within this week — a high-severity exposure on asset-01 should not sit open."
+  },
+  "/findings/2079/ai": {
+   "content": "This tls finding (TLS (cert_trust): certificate does not match supplied URI (same w/o SNI)) affects 2 hosts (asset-02, asset-03…). In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: prioritise within this week — a high-severity exposure on asset-02 should not sit open."
+  },
+  "/findings/2077/ai": {
+   "content": "This tls finding (TLS (cert_trust): certificate does not match supplied URI (same w/o SNI)) affects 2 hosts (asset-02, asset-03…). In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: prioritise within this week — a high-severity exposure on asset-02 should not sit open."
+  },
+  "/findings/1892/ai": {
+   "content": "This vulns finding (Known-exploited vulnerability for apache http_server 2.4.25 (CISA KEV, version confirmed in affected range): CVE-2019-0211) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2019-0211, which CISA lists as known-exploited in the wild. Confirm the exposure is real for your environment before acting.\nFix first: treat as urgent — a known-exploited vulnerability on an internet-facing host is a prime target; patch or take offline today."
+  },
+  "/findings/1925/ai": {
+   "content": "This vulns finding (Known-exploited vulnerability for apache http_server 2.4.25 (CISA KEV, version confirmed in affected range): CVE-2024-38475) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2024-38475, which CISA lists as known-exploited in the wild. Confirm the exposure is real for your environment before acting.\nFix first: treat as urgent — a known-exploited vulnerability on an internet-facing host is a prime target; patch or take offline today."
+  },
+  "/findings/1912/ai": {
+   "content": "This vulns finding (Known-exploited vulnerability for apache http_server 2.4.25 (CISA KEV, version from page fingerprint, unverified): CVE-2021-40438) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2021-40438, which CISA lists as known-exploited in the wild. Confirm the exposure is real for your environment before acting.\nFix first: treat as urgent — a known-exploited vulnerability on an internet-facing host is a prime target; patch or take offline today."
+  },
+  "/findings/1868/ai": {
+   "content": "This vulns finding (Known-exploited vulnerability reported (CISA KEV, unverified version match): CVE-2020-11023) affects asset-01. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2020-11023, which CISA lists as known-exploited in the wild. Confirm the exposure is real for your environment before acting.\nFix first: treat as urgent — a known-exploited vulnerability on an internet-facing host is a prime target; patch or take offline today."
+  },
+  "/findings/1839/ai": {
+   "content": "This email finding (No SPF record) affects asset-01. In practical terms it lets an attacker spoof mail from your domain, aiding phishing against staff and customers. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1862/ai": {
+   "content": "This exposure finding (SSH exposed on port 22 (confirmed, not in Shodan's data)) affects 2 hosts (asset-08, asset-11…). In practical terms it widens the externally reachable attack surface an outsider can probe without authentication. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1865/ai": {
+   "content": "This exposure finding (SSH exposed on port 22 (confirmed, not in Shodan's data)) affects 2 hosts (asset-08, asset-11…). In practical terms it widens the externally reachable attack surface an outsider can probe without authentication. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1848/ai": {
+   "content": "This tls finding (TLS (cert_expirationStatus): expires < 30 days (28)) affects asset-01. In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1849/ai": {
+   "content": "This tls finding (TLS (cert_notAfter): 2026-12-21 18:46) affects asset-01. In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1851/ai": {
+   "content": "This tls finding (TLS (security_headers): --) affects asset-01. In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1836/ai": {
+   "content": "This tls finding (TLS certificate expires within 30 days) affects asset-01. In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1902/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 12%, version from page fingerprint): CVE-2020-13938) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2020-13938. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1873/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 13%, version from page fingerprint): CVE-2013-4365) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2013-4365. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1885/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 13%, version from page fingerprint): CVE-2018-1302) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2018-1302. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1872/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 14%, version from page fingerprint): CVE-2013-2765) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2013-2765. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1884/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 14%, version from page fingerprint): CVE-2018-1301) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2018-1301. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1895/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 14%, version from page fingerprint): CVE-2019-10081) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2019-10081. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1887/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 16%, version from page fingerprint): CVE-2018-1312) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2018-1312. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1893/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 16%, version from page fingerprint): CVE-2019-0217) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2019-0217. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1888/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 17%, version from page fingerprint): CVE-2018-1333) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2018-1333. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1896/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 17%, version from page fingerprint): CVE-2019-10082) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2019-10082. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1874/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 18%, version from page fingerprint): CVE-2017-15710) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2017-15710. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1894/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 18%, version from page fingerprint): CVE-2019-0220) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2019-0220. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1889/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 19%, version from page fingerprint): CVE-2018-17189) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2018-17189. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1891/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 19%, version from page fingerprint): CVE-2019-0196) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2019-0196. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1876/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 20%, version from page fingerprint): CVE-2017-3167) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2017-3167. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1877/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 20%, version from page fingerprint): CVE-2017-3169) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2017-3169. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1890/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 20%, version from page fingerprint): CVE-2018-17199) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2018-17199. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1919/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 21%, version from page fingerprint): CVE-2022-26377) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2022-26377. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1924/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 26%, version from page fingerprint): CVE-2024-38473) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2024-38473. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1900/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 27%, version from page fingerprint): CVE-2019-9517) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2019-9517. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1916/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 28%, version from page fingerprint): CVE-2022-22720) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2022-22720. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1871/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 31%, version from page fingerprint): CVE-2009-0796) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2009-0796. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1928/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 32%, version from page fingerprint): CVE-2026-49975) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2026-49975. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1927/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 35%, version from page fingerprint): CVE-2024-39573) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2024-39573. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1880/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 39%, version from page fingerprint): CVE-2017-7679) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2017-7679. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1911/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 39%, version from page fingerprint): CVE-2021-39275) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2021-39275. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1917/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 42%, version from page fingerprint): CVE-2022-22721) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2022-22721. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1926/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 42%, version from page fingerprint): CVE-2024-38476) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2024-38476. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1909/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 46%, version from page fingerprint): CVE-2021-33193) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2021-33193. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1918/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 50%, version from page fingerprint): CVE-2022-23943) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2022-23943. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1883/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 51%, version from page fingerprint): CVE-2018-11763) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2018-11763. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1904/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 52%, version from page fingerprint): CVE-2020-1934) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2020-1934. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1905/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 53%, version from page fingerprint): CVE-2020-35452) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2020-35452. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1920/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 53%, version from page fingerprint): CVE-2022-37436) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2022-37436. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1878/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 54%, version from page fingerprint): CVE-2017-7659) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2017-7659. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1879/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 57%, version from page fingerprint): CVE-2017-7668) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2017-7668. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1881/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 57%, version from page fingerprint): CVE-2017-9788) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2017-9788. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1901/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 57%, version from page fingerprint): CVE-2020-11993) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2020-11993. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1903/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 57%, version from page fingerprint): CVE-2020-1927) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2020-1927. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1899/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 60%, version from page fingerprint): CVE-2019-17567) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2019-17567. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1907/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 65%, version from page fingerprint): CVE-2021-26690) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2021-26690. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1910/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 65%, version from page fingerprint): CVE-2021-34798) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2021-34798. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1908/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 68%, version from page fingerprint): CVE-2021-26691) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2021-26691. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1923/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 69%, version from page fingerprint): CVE-2024-38472) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2024-38472. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1886/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 70%, version from page fingerprint): CVE-2018-1303) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2018-1303. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1915/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 70%, version from page fingerprint): CVE-2022-22719) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2022-22719. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1898/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 74%, version from page fingerprint): CVE-2019-10098) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2019-10098. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1897/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 81%, version from page fingerprint): CVE-2019-10092) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2019-10092. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1913/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 82%, version from page fingerprint): CVE-2021-44224) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2021-44224. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1921/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 84%, version from page fingerprint): CVE-2023-25690) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2023-25690. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1875/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 86%, version from page fingerprint): CVE-2017-15715) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2017-15715. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1906/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 89%, version from page fingerprint): CVE-2020-9490) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2020-9490. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1922/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 89%, version from page fingerprint): CVE-2024-27316) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2024-27316. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1882/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 95%, version from page fingerprint): CVE-2017-9798) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2017-9798. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1914/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability for apache http_server 2.4.25 (EPSS 97%, version from page fingerprint): CVE-2021-44790) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2021-44790. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1869/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability reported (EPSS 30%, unverified): CVE-2021-32761) affects asset-01. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2021-32761. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1867/ai": {
+   "content": "This vulns finding (Likely-exploited vulnerability reported (EPSS 99%, unverified): CVE-2020-11022) affects asset-01. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2020-11022. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1965/ai": {
+   "content": "This web finding (Absence of Anti-CSRF Tokens) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1998/ai": {
+   "content": "This web finding (Absence of Anti-CSRF Tokens) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2025/ai": {
+   "content": "This web finding (Absence of Anti-CSRF Tokens) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2044/ai": {
+   "content": "This web finding (Absence of Anti-CSRF Tokens) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1954/ai": {
+   "content": "This web finding (Absence of Anti-CSRF Tokens) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1999/ai": {
+   "content": "This web finding (Application Error Disclosure) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2045/ai": {
+   "content": "This web finding (Application Error Disclosure) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2000/ai": {
+   "content": "This web finding (CSP: Failure to Define Directive with No Fallback) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2046/ai": {
+   "content": "This web finding (CSP: Failure to Define Directive with No Fallback) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2001/ai": {
+   "content": "This web finding (CSP: Wildcard Directive) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2047/ai": {
+   "content": "This web finding (CSP: Wildcard Directive) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2002/ai": {
+   "content": "This web finding (CSP: style-src unsafe-inline) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2048/ai": {
+   "content": "This web finding (CSP: style-src unsafe-inline) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1946/ai": {
+   "content": "This web finding (Content Security Policy (CSP) Header Not Set) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1966/ai": {
+   "content": "This web finding (Content Security Policy (CSP) Header Not Set) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1975/ai": {
+   "content": "This web finding (Content Security Policy (CSP) Header Not Set) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1989/ai": {
+   "content": "This web finding (Content Security Policy (CSP) Header Not Set) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2003/ai": {
+   "content": "This web finding (Content Security Policy (CSP) Header Not Set) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2026/ai": {
+   "content": "This web finding (Content Security Policy (CSP) Header Not Set) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2049/ai": {
+   "content": "This web finding (Content Security Policy (CSP) Header Not Set) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1938/ai": {
+   "content": "This web finding (Content Security Policy (CSP) Header Not Set) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1930/ai": {
+   "content": "This web finding (Content Security Policy (CSP) Header Not Set) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1955/ai": {
+   "content": "This web finding (Content Security Policy (CSP) Header Not Set) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2027/ai": {
+   "content": "This web finding (Cross-Domain Misconfiguration) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2050/ai": {
+   "content": "This web finding (Cross-Domain Misconfiguration) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1947/ai": {
+   "content": "This web finding (Missing Anti-clickjacking Header) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1976/ai": {
+   "content": "This web finding (Missing Anti-clickjacking Header) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1990/ai": {
+   "content": "This web finding (Missing Anti-clickjacking Header) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2004/ai": {
+   "content": "This web finding (Missing Anti-clickjacking Header) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2028/ai": {
+   "content": "This web finding (Missing Anti-clickjacking Header) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2051/ai": {
+   "content": "This web finding (Missing Anti-clickjacking Header) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1939/ai": {
+   "content": "This web finding (Missing Anti-clickjacking Header) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1931/ai": {
+   "content": "This web finding (Missing Anti-clickjacking Header) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1956/ai": {
+   "content": "This web finding (Missing Anti-clickjacking Header) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1977/ai": {
+   "content": "This web finding (Sub Resource Integrity Attribute Missing) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1991/ai": {
+   "content": "This web finding (Sub Resource Integrity Attribute Missing) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2005/ai": {
+   "content": "This web finding (Sub Resource Integrity Attribute Missing) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2029/ai": {
+   "content": "This web finding (Sub Resource Integrity Attribute Missing) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2052/ai": {
+   "content": "This web finding (Sub Resource Integrity Attribute Missing) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1957/ai": {
+   "content": "This web finding (Sub Resource Integrity Attribute Missing) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2030/ai": {
+   "content": "This web finding (Vulnerable JS Library) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2053/ai": {
+   "content": "This web finding (Vulnerable JS Library) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1958/ai": {
+   "content": "This web finding (Vulnerable JS Library) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1841/ai": {
+   "content": "This email finding (No valid MTA-STS policy: mail to you can be downgraded to plaintext) affects asset-01. In practical terms it lets an attacker spoof mail from your domain, aiding phishing against staff and customers. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1838/ai": {
+   "content": "This tls finding (Certificate name doesn't match host) affects 2 hosts (asset-02, asset-03…). In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1837/ai": {
+   "content": "This tls finding (Certificate name doesn't match host) affects 2 hosts (asset-02, asset-03…). In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2076/ai": {
+   "content": "This tls finding (TLS (HSTS): not offered) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1850/ai": {
+   "content": "This tls finding (TLS (HSTS): not offered) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2080/ai": {
+   "content": "This tls finding (TLS (HSTS): not offered) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2078/ai": {
+   "content": "This tls finding (TLS (HSTS): not offered) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2075/ai": {
+   "content": "This tls finding (TLS (TLS_session_ticket): valid for 604800 seconds (>daily)) affects asset-06. In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1847/ai": {
+   "content": "This tls finding (TLS (cipher-tls1_2_xc009): TLSv1.2   xc009   ECDHE-ECDSA-AES128-SHA            ECDH 253   AES         128      TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA) affects asset-01. In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1845/ai": {
+   "content": "This tls finding (TLS (cipher-tls1_2_xc00a): TLSv1.2   xc00a   ECDHE-ECDSA-AES256-SHA            ECDH 253   AES         256      TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA) affects asset-01. In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1846/ai": {
+   "content": "This tls finding (TLS (cipher-tls1_2_xc023): TLSv1.2   xc023   ECDHE-ECDSA-AES128-SHA256         ECDH 253   AES         128      TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256) affects asset-01. In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1844/ai": {
+   "content": "This tls finding (TLS (cipher-tls1_2_xc024): TLSv1.2   xc024   ECDHE-ECDSA-AES256-SHA384         ECDH 253   AES         256      TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384) affects asset-01. In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1843/ai": {
+   "content": "This tls finding (TLS (cipherlist_OBSOLETED): offered) affects asset-01. In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1978/ai": {
+   "content": "This web finding (Cookie No HttpOnly Flag) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2006/ai": {
+   "content": "This web finding (Cookie No HttpOnly Flag) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2031/ai": {
+   "content": "This web finding (Cookie No HttpOnly Flag) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2054/ai": {
+   "content": "This web finding (Cookie No HttpOnly Flag) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1967/ai": {
+   "content": "This web finding (Cookie Without Secure Flag) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1979/ai": {
+   "content": "This web finding (Cookie Without Secure Flag) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2007/ai": {
+   "content": "This web finding (Cookie Without Secure Flag) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2032/ai": {
+   "content": "This web finding (Cookie Without Secure Flag) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2055/ai": {
+   "content": "This web finding (Cookie Without Secure Flag) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1968/ai": {
+   "content": "This web finding (Cookie without SameSite Attribute) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1980/ai": {
+   "content": "This web finding (Cookie without SameSite Attribute) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2008/ai": {
+   "content": "This web finding (Cookie without SameSite Attribute) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2033/ai": {
+   "content": "This web finding (Cookie without SameSite Attribute) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2056/ai": {
+   "content": "This web finding (Cookie without SameSite Attribute) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1981/ai": {
+   "content": "This web finding (Cross-Domain JavaScript Source File Inclusion) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1992/ai": {
+   "content": "This web finding (Cross-Domain JavaScript Source File Inclusion) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2009/ai": {
+   "content": "This web finding (Cross-Domain JavaScript Source File Inclusion) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2034/ai": {
+   "content": "This web finding (Cross-Domain JavaScript Source File Inclusion) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2057/ai": {
+   "content": "This web finding (Cross-Domain JavaScript Source File Inclusion) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2010/ai": {
+   "content": "This web finding (In Page Banner Information Leak) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2058/ai": {
+   "content": "This web finding (In Page Banner Information Leak) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1959/ai": {
+   "content": "This web finding (In Page Banner Information Leak) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2011/ai": {
+   "content": "This web finding (Information Disclosure - Debug Error Messages) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2059/ai": {
+   "content": "This web finding (Information Disclosure - Debug Error Messages) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2012/ai": {
+   "content": "This web finding (Private IP Disclosure) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2060/ai": {
+   "content": "This web finding (Private IP Disclosure) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2035/ai": {
+   "content": "This web finding (Secure Pages Include Mixed Content) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2061/ai": {
+   "content": "This web finding (Secure Pages Include Mixed Content) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2013/ai": {
+   "content": "This web finding (Server Leaks Information via \"X-Powered-By\" HTTP Response Header Field(s)) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2062/ai": {
+   "content": "This web finding (Server Leaks Information via \"X-Powered-By\" HTTP Response Header Field(s)) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1982/ai": {
+   "content": "This web finding (Server Leaks Version Information via \"Server\" HTTP Response Header Field) affects 4 hosts (asset-01, asset-02, asset-03…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1993/ai": {
+   "content": "This web finding (Server Leaks Version Information via \"Server\" HTTP Response Header Field) affects 4 hosts (asset-01, asset-02, asset-03…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2014/ai": {
+   "content": "This web finding (Server Leaks Version Information via \"Server\" HTTP Response Header Field) affects 4 hosts (asset-01, asset-02, asset-03…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2036/ai": {
+   "content": "This web finding (Server Leaks Version Information via \"Server\" HTTP Response Header Field) affects 4 hosts (asset-01, asset-02, asset-03…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2063/ai": {
+   "content": "This web finding (Server Leaks Version Information via \"Server\" HTTP Response Header Field) affects 4 hosts (asset-01, asset-02, asset-03…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1940/ai": {
+   "content": "This web finding (Server Leaks Version Information via \"Server\" HTTP Response Header Field) affects 4 hosts (asset-01, asset-02, asset-03…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1932/ai": {
+   "content": "This web finding (Server Leaks Version Information via \"Server\" HTTP Response Header Field) affects 4 hosts (asset-01, asset-02, asset-03…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1960/ai": {
+   "content": "This web finding (Server Leaks Version Information via \"Server\" HTTP Response Header Field) affects 4 hosts (asset-01, asset-02, asset-03…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1948/ai": {
+   "content": "This web finding (Strict-Transport-Security Header Not Set) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1969/ai": {
+   "content": "This web finding (Strict-Transport-Security Header Not Set) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1983/ai": {
+   "content": "This web finding (Strict-Transport-Security Header Not Set) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1994/ai": {
+   "content": "This web finding (Strict-Transport-Security Header Not Set) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2015/ai": {
+   "content": "This web finding (Strict-Transport-Security Header Not Set) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2037/ai": {
+   "content": "This web finding (Strict-Transport-Security Header Not Set) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2064/ai": {
+   "content": "This web finding (Strict-Transport-Security Header Not Set) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1941/ai": {
+   "content": "This web finding (Strict-Transport-Security Header Not Set) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1933/ai": {
+   "content": "This web finding (Strict-Transport-Security Header Not Set) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1949/ai": {
+   "content": "This web finding (Timestamp Disclosure - Unix) affects 2 hosts (asset-06, asset-01…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2016/ai": {
+   "content": "This web finding (Timestamp Disclosure - Unix) affects 2 hosts (asset-06, asset-01…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2065/ai": {
+   "content": "This web finding (Timestamp Disclosure - Unix) affects 2 hosts (asset-06, asset-01…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1950/ai": {
+   "content": "This web finding (X-Content-Type-Options Header Missing) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1970/ai": {
+   "content": "This web finding (X-Content-Type-Options Header Missing) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1984/ai": {
+   "content": "This web finding (X-Content-Type-Options Header Missing) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1995/ai": {
+   "content": "This web finding (X-Content-Type-Options Header Missing) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2017/ai": {
+   "content": "This web finding (X-Content-Type-Options Header Missing) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2038/ai": {
+   "content": "This web finding (X-Content-Type-Options Header Missing) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2066/ai": {
+   "content": "This web finding (X-Content-Type-Options Header Missing) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1942/ai": {
+   "content": "This web finding (X-Content-Type-Options Header Missing) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1934/ai": {
+   "content": "This web finding (X-Content-Type-Options Header Missing) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1961/ai": {
+   "content": "This web finding (X-Content-Type-Options Header Missing) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1842/ai": {
+   "content": "This email finding (No TLS-RPT record (SMTP TLS failure reports)) affects asset-01. In practical terms it lets an attacker spoof mail from your domain, aiding phishing against staff and customers. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1864/ai": {
+   "content": "This exposure finding (1 open port not in Shodan's data) affects asset-01. In practical terms it widens the externally reachable attack surface an outsider can probe without authentication. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1863/ai": {
+   "content": "This exposure finding (2 open ports not in Shodan's data) affects 2 hosts (asset-08, asset-11…). In practical terms it widens the externally reachable attack surface an outsider can probe without authentication. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1866/ai": {
+   "content": "This exposure finding (2 open ports not in Shodan's data) affects 2 hosts (asset-08, asset-11…). In practical terms it widens the externally reachable attack surface an outsider can probe without authentication. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1852/ai": {
+   "content": "This surface finding (Historical subdomain, no longer resolves (historical/unresolved)) affects 9 hosts (asset-29, asset-30, asset-31…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1853/ai": {
+   "content": "This surface finding (Historical subdomain, no longer resolves (historical/unresolved)) affects 9 hosts (asset-29, asset-30, asset-31…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1854/ai": {
+   "content": "This surface finding (Historical subdomain, no longer resolves (historical/unresolved)) affects 9 hosts (asset-29, asset-30, asset-31…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1855/ai": {
+   "content": "This surface finding (Historical subdomain, no longer resolves (historical/unresolved)) affects 9 hosts (asset-29, asset-30, asset-31…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1856/ai": {
+   "content": "This surface finding (Historical subdomain, no longer resolves (historical/unresolved)) affects 9 hosts (asset-29, asset-30, asset-31…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1857/ai": {
+   "content": "This surface finding (Historical subdomain, no longer resolves (historical/unresolved)) affects 9 hosts (asset-29, asset-30, asset-31…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1858/ai": {
+   "content": "This surface finding (Historical subdomain, no longer resolves (historical/unresolved)) affects 9 hosts (asset-29, asset-30, asset-31…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1859/ai": {
+   "content": "This surface finding (Historical subdomain, no longer resolves (historical/unresolved)) affects 9 hosts (asset-29, asset-30, asset-31…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1860/ai": {
+   "content": "This surface finding (Historical subdomain, no longer resolves (historical/unresolved)) affects 9 hosts (asset-29, asset-30, asset-31…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1870/ai": {
+   "content": "This vulns finding (5 CVEs suggested by service banners (low exploit likelihood)) affects asset-01. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2015-8080, CVE-2020-14147, CVE-2020-21468. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1929/ai": {
+   "content": "This vulns finding (77 CVEs listed for apache http_server 2.4.25 (low exploit likelihood)) affects asset-04. In practical terms it increases the risk of compromise on the affected host. It is tied to CVE-2006-20001, CVE-2007-4723, CVE-2009-2299. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1971/ai": {
+   "content": "This web finding (Authentication Request Identified) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1996/ai": {
+   "content": "This web finding (Authentication Request Identified) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2018/ai": {
+   "content": "This web finding (Authentication Request Identified) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2039/ai": {
+   "content": "This web finding (Authentication Request Identified) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2067/ai": {
+   "content": "This web finding (Authentication Request Identified) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1962/ai": {
+   "content": "This web finding (Authentication Request Identified) affects 2 hosts (asset-01, asset-04…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2019/ai": {
+   "content": "This web finding (Cookie Poisoning) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2068/ai": {
+   "content": "This web finding (Cookie Poisoning) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2020/ai": {
+   "content": "This web finding (Information Disclosure - Sensitive Information in URL) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2069/ai": {
+   "content": "This web finding (Information Disclosure - Sensitive Information in URL) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1951/ai": {
+   "content": "This web finding (Information Disclosure - Suspicious Comments) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1985/ai": {
+   "content": "This web finding (Information Disclosure - Suspicious Comments) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2021/ai": {
+   "content": "This web finding (Information Disclosure - Suspicious Comments) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2040/ai": {
+   "content": "This web finding (Information Disclosure - Suspicious Comments) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2070/ai": {
+   "content": "This web finding (Information Disclosure - Suspicious Comments) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1943/ai": {
+   "content": "This web finding (Information Disclosure - Suspicious Comments) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1935/ai": {
+   "content": "This web finding (Information Disclosure - Suspicious Comments) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1963/ai": {
+   "content": "This web finding (Information Disclosure - Suspicious Comments) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1952/ai": {
+   "content": "This web finding (Modern Web Application) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1972/ai": {
+   "content": "This web finding (Modern Web Application) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1986/ai": {
+   "content": "This web finding (Modern Web Application) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2041/ai": {
+   "content": "This web finding (Modern Web Application) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2071/ai": {
+   "content": "This web finding (Modern Web Application) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1944/ai": {
+   "content": "This web finding (Modern Web Application) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1936/ai": {
+   "content": "This web finding (Modern Web Application) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1964/ai": {
+   "content": "This web finding (Modern Web Application) affects 5 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1953/ai": {
+   "content": "This web finding (Re-examine Cache-control Directives) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1973/ai": {
+   "content": "This web finding (Re-examine Cache-control Directives) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1987/ai": {
+   "content": "This web finding (Re-examine Cache-control Directives) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1997/ai": {
+   "content": "This web finding (Re-examine Cache-control Directives) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2022/ai": {
+   "content": "This web finding (Re-examine Cache-control Directives) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2042/ai": {
+   "content": "This web finding (Re-examine Cache-control Directives) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2072/ai": {
+   "content": "This web finding (Re-examine Cache-control Directives) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1945/ai": {
+   "content": "This web finding (Re-examine Cache-control Directives) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1937/ai": {
+   "content": "This web finding (Re-examine Cache-control Directives) affects 4 hosts (asset-06, asset-01, asset-02…). In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1974/ai": {
+   "content": "This web finding (Session Management Response Identified) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/1988/ai": {
+   "content": "This web finding (Session Management Response Identified) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2023/ai": {
+   "content": "This web finding (Session Management Response Identified) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2073/ai": {
+   "content": "This web finding (Session Management Response Identified) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2024/ai": {
+   "content": "This web finding (User Controllable HTML Element Attribute (Potential XSS)) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2043/ai": {
+   "content": "This web finding (User Controllable HTML Element Attribute (Potential XSS)) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/2074/ai": {
+   "content": "This web finding (User Controllable HTML Element Attribute (Potential XSS)) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/9001/ai": {
+   "content": "This exposure finding (Unauthenticated agent/MCP endpoint exposes tool-calling) affects asset-50. In practical terms it widens the externally reachable attack surface an outsider can probe without authentication. Confirm the exposure is real for your environment before acting.\nFix first: prioritise within this week — a critical-severity exposure on asset-50 should not sit open."
+  },
+  "/findings/9002/ai": {
+   "content": "This web finding (Live API secret in historical JavaScript still authenticates) affects asset-04. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: prioritise within this week — a critical-severity exposure on asset-04 should not sit open."
+  },
+  "/findings/9003/ai": {
+   "content": "This surface finding (Subdomain takeover: dangling CNAME to a deprovisioned host) affects asset-51. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: prioritise within this week — a high-severity exposure on asset-51 should not sit open."
+  },
+  "/findings/9004/ai": {
+   "content": "This exposure finding (Agent/MCP service authenticated in one region, open in another) affects asset-50. In practical terms it widens the externally reachable attack surface an outsider can probe without authentication. Confirm the exposure is real for your environment before acting.\nFix first: prioritise within this week — a high-severity exposure on asset-50 should not sit open."
+  },
+  "/findings/9005/ai": {
+   "content": "This web finding (File/transform service accepts user-supplied fetch URLs (SSRF)) affects asset-52. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: prioritise within this week — a high-severity exposure on asset-52 should not sit open."
+  },
+  "/findings/9006/ai": {
+   "content": "This dns finding (No CAA record: any CA can issue certificates for the domain) affects asset-01. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/9007/ai": {
+   "content": "This cloud finding (Public cloud storage bucket is world-readable) affects asset-53. In practical terms it increases the risk of compromise on the affected host. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/9008/ai": {
+   "content": "This brand finding (Registered lookalike domain with a live mail server) affects asset-54. In practical terms it creates a channel for impersonation and credential phishing against your users. Confirm the exposure is real for your environment before acting.\nFix first: schedule with routine remediation unless it chains with a higher-severity issue on the same host."
+  },
+  "/findings/9009/ai": {
+   "content": "This tls finding (TLS certificate has expired) affects asset-55. In practical terms clients can't trust the connection, enabling interception or eroding confidence in the service. Confirm the exposure is real for your environment before acting.\nFix first: prioritise within this week — a high-severity exposure on asset-55 should not sit open."
   }
  },
  "meta": {

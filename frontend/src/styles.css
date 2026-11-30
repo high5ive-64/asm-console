@@ -840,3 +840,7 @@ tr.triage-detail-row > td { background: rgba(127,127,127,.05); border-top: 0; }
 .ai-output.md .md-link { color: #8b7cf6; text-decoration: none; border-bottom: 1px dotted rgba(139,124,246,.5); }
 .ai-output.md .md-link:hover { border-bottom-style: solid; }
 .ai-output.md .md-host { cursor: pointer; }
+
+/* Per-finding AI explainer */
+.dsec.ai-finding { border-left: 3px solid #8b7cf6; padding-left: 12px; background: rgba(139,124,246,.05); border-radius: 8px; }
+.dsec.ai-finding h4 { color: var(--text, #e6e9ef); }
