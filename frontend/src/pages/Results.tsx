@@ -1475,6 +1475,44 @@ function parseTriageHints(content: string): { host: string; suggestion: string; 
   return [];
 }
 
+function TriageDetail({ d }: { d: NonNullable<TriageHost["detail"]> }) {
+  const Row = ({ label, children }: { label: string; children: any }) => (
+    <div className="td-row"><span className="td-k">{label}</span><span className="td-v">{children}</span></div>
+  );
+  const empty = d.ips.length === 0 && d.cname.length === 0 && !d.web_url && d.findings.length === 0 && d.tech.length === 0;
+  return (
+    <div className="triage-detail">
+      {d.ips.length > 0 && <Row label="Resolves to">{d.ips.join(", ")}</Row>}
+      {d.cname.length > 0 && <Row label="CNAME">{d.cname.join(", ")}</Row>}
+      {d.ptr.length > 0 && <Row label="Reverse DNS">{d.ptr.join(", ")}</Row>}
+      {d.provider && <Row label="Hosting / edge">{d.provider}</Row>}
+      {d.asn.length > 0 && <Row label="Netblock / ASN">{d.asn.join(" · ")}</Row>}
+      {d.ports.length > 0 && <Row label="Open ports">{d.ports.join(", ")}</Row>}
+      {d.tech.length > 0 && <Row label="Technology">{d.tech.join(", ")}</Row>}
+      {d.tls && (
+        <Row label="TLS certificate">
+          <span>
+            {d.tls.subject && <>subject <b>{d.tls.subject}</b></>}
+            {d.tls.issuer && <> · issued by {d.tls.issuer}</>}
+            {d.tls.expires && <> · expires {d.tls.expires}</>}
+            {d.tls.flags.length > 0 && <> · <span className="td-warn">{d.tls.flags.join(", ")}</span></>}
+            {d.tls.san.length > 0 && <div className="muted small">SAN: {d.tls.san.join(", ")}</div>}
+          </span>
+        </Row>
+      )}
+      {d.web_url && <Row label="Web"><a href={d.web_url} target="_blank" rel="noreferrer">{d.web_url}</a></Row>}
+      {d.findings.length > 0 && (
+        <Row label="Findings">
+          <ul className="td-findings">
+            {d.findings.map((f, i) => <li key={i}><span className={`sev sev-${f.severity}`}>{f.severity}</span> {f.title}</li>)}
+          </ul>
+        </Row>
+      )}
+      {empty && <div className="muted small">No additional evidence was collected for this host.</div>}
+    </div>
+  );
+}
+
 function TriageTab(props: { scanId: string; initial: Record<string, string | boolean> }) {
   const [hosts, setHosts] = useState<TriageHost[] | null>(null);
   const [decisions, setDecisions] = useState<Record<string, string>>({});
@@ -1483,6 +1521,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
   const [liveOnly, setLiveOnly] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [bulk, setBulk] = useState("");
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const toast = useToast();
   const load = useCallback(
     () =>
@@ -1629,7 +1668,8 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
           </thead>
           <tbody>
             {rows.slice(0, 400).map((h) => (
-              <tr key={h.host}>
+              <Fragment key={h.host}>
+              <tr>
                 <td>
                   <input
                     type="checkbox"
@@ -1646,6 +1686,11 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
                 <td>
                   <span className="mono">{h.host}</span>
                   <div className="muted small">{h.reasons.slice(0, 2).join(" · ")}</div>
+                  {h.detail && (
+                    <button className="linklike small triage-toggle" onClick={() => setOpen((cur) => { const n = new Set(cur); if (n.has(h.host)) n.delete(h.host); else n.add(h.host); return n; })}>
+                      {open.has(h.host) ? "Hide evidence" : "Evidence ▸"}
+                    </button>
+                  )}
                 </td>
                 <td className="small">
                   {h.is_live ? `live${h.http_status ? ` (${h.http_status})` : ""}` : h.group.replace(/_/g, " ")}
@@ -1689,6 +1734,13 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
                   <NoteBox initial={h.note ?? ""} placeholder="Owner, ticket…" onSave={(n) => save([h.host], { note: n })} compact />
                 </td>
               </tr>
+              {open.has(h.host) && h.detail && (
+                <tr className="triage-detail-row">
+                  <td />
+                  <td colSpan={5}><TriageDetail d={h.detail} /></td>
+                </tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>
