@@ -62,6 +62,18 @@ export function Badge(props: { tone?: "good" | "warn" | "bad" | "info" | "muted"
   return <span className={`badge badge-${props.tone ?? "muted"}`}>{props.children}</span>;
 }
 
+export function AiMark(props: { label?: string; advisory?: boolean }) {
+  return (
+    <span className="ai-mark" title="AI-generated — advisory, review before use">
+      <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" className="ai-spark">
+        <path d="M12 2l1.7 5.1a3 3 0 0 0 1.9 1.9L21 11l-5.4 2a3 3 0 0 0-1.9 1.9L12 20l-1.7-5.1a3 3 0 0 0-1.9-1.9L3 11l5.4-2a3 3 0 0 0 1.9-1.9L12 2z" fill="currentColor"/>
+      </svg>
+      {props.label && <span className="ai-mark-lbl">{props.label}</span>}
+      {props.advisory && <span className="ai-mark-tag">advisory</span>}
+    </span>
+  );
+}
+
 export function Empty(props: { children: ReactNode }) {
   return <div className="empty">{props.children}</div>;
 }

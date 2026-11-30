@@ -429,7 +429,7 @@ function AiSimpleConfig(props: { onSaved: () => void }) {
   };
   const onSave = async () => {
     setBusy("save");
-    try { await persist(); toast("Saved", "good"); }
+    try { await persist(); toast(cfg.configured ? "Saved" : "AI is ready — open a scan's AI tab to generate a summary.", "good"); }
     catch (e) { toast(e instanceof ApiError ? e.message : "Save failed", "bad"); }
     finally { setBusy(""); }
   };

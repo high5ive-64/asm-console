@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, isDemo, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, Scan, SearchResponse, TriageHost } from "../api";
-import { Badge, Button, Card, Empty, fmtDate, useToast } from "../components/ui";
+import { AiMark, Badge, Button, Card, Empty, fmtDate, useToast } from "../components/ui";
 
 const TABS: { key: ResultsTab; label: string }[] = [
   { key: "overview", label: "Overview" },
+  { key: "ai", label: "AI" },
   { key: "changes", label: "Changes" },
   { key: "assets", label: "Assets" },
   { key: "ips", label: "IPs" },
@@ -143,6 +144,7 @@ export function Results(props: { scan: Scan }) {
         ))}
       </nav>
       {tab === "overview" && <OverviewTab key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
+      {tab === "ai" && <AiScanTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "changes" && <ChangesTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "assets" && <AssetsTab key={nav} scanId={props.scan.id} initial={filter} go={go} />}
       {tab === "ips" && <IpsTab key={nav} scanId={props.scan.id} go={go} initial={filter} />}
@@ -401,6 +403,7 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
           Findings and the rating below may understate risk — re-run the failed stage(s).
         </div>
       )}
+      {!isDemo() && <AiOverviewTeaser scanId={props.scanId} go={props.go} />}
       <div className={`status-strip rag-${o.rag}`}>
         <span className="rag-dot" aria-hidden="true" />
         <strong>{o.rag.toUpperCase()}</strong>
@@ -1986,7 +1989,6 @@ function ReportsTab(props: { scanId: string }) {
           </div>
         )}
       </Card>
-      {!isDemo() && <AiReportCard scanId={props.scanId} />}
     </div>
   );
 }
@@ -3169,6 +3171,44 @@ function Md({ text }: { text: string }) {
   return <div className="ai-output md" dangerouslySetInnerHTML={{ __html: renderMd(text) }} />;
 }
 
+function AiScanTab(props: { scanId: string; go: (l: NavLink) => void }) {
+  return (
+    <div className="stack">
+      <AiReportCard scanId={props.scanId} />
+      <Card title={<span className="inline"><AiMark /> Triage hints</span>}>
+        <p className="muted small">Per-host AI suggestions for untriaged assets live on the Triage tab, right next to each host.</p>
+        <Button small kind="ghost" onClick={() => props.go({ tab: "triage", filter: {} })}>Open Triage →</Button>
+      </Card>
+    </div>
+  );
+}
+
+function AiOverviewTeaser(props: { scanId: string; go: (l: NavLink) => void }) {
+  const [out, setOut] = useState<AiOutput[] | null>(null);
+  useEffect(() => {
+    api<{ outputs: AiOutput[] }>(`/api/scans/${props.scanId}/ai`).then((r) => setOut(r.outputs)).catch(() => setOut([]));
+  }, [props.scanId]);
+  if (out === null) return null;
+  const nar = out.find((o) => o.feature === "board_narrative");
+  const teaser = nar ? nar.content.replace(/\s+/g, " ").trim().slice(0, 260) : "";
+  return (
+    <div className="ai-teaser">
+      <div className="ai-teaser-head"><AiMark advisory /> <strong>AI summary</strong></div>
+      {nar ? (
+        <>
+          <p className="muted small ai-teaser-body">{teaser}{nar.content.length > 260 ? "…" : ""}</p>
+          <Button small kind="ghost" onClick={() => props.go({ tab: "ai", filter: {} })}>Read full summary →</Button>
+        </>
+      ) : (
+        <>
+          <p className="muted small">Draft a board summary and technical appendix from this scan with your local model — nothing leaves your machine.</p>
+          <Button small kind="ghost" onClick={() => props.go({ tab: "ai", filter: {} })}>Generate AI summary →</Button>
+        </>
+      )}
+    </div>
+  );
+}
+
 function AiReportCard(props: { scanId: string }) {
   const [outputs, setOutputs] = useState<AiOutput[] | null>(null);
   const [busy, setBusy] = useState<string>("");
@@ -3200,7 +3240,7 @@ function AiReportCard(props: { scanId: string }) {
   };
   if (!outputs) return null;
   return (
-    <Card title="AI-assisted summary (local model)">
+    <Card title={<span className="inline"><AiMark advisory /> AI-assisted summary <span className="muted small">(local model)</span></span>}>
       <p className="muted small">
         Draft a board summary or a technical appendix from this scan's data using your local model
         (set one up in Settings → AI models). The model only reads the data — nothing is sent to a cloud service.
@@ -3243,7 +3283,7 @@ function AiTriageHints(props: {
   const rows = hint ? parseTriageHints(hint.content) : [];
   return (
     <Card
-      title="AI triage hints (local model)"
+      title={<span className="inline"><AiMark advisory /> AI triage hints <span className="muted small">(local model)</span></span>}
       actions={<Button small kind="ghost" onClick={props.onGenerate} disabled={busy}>{busy ? "Generating…" : hint ? "Regenerate" : "Suggest with AI"}</Button>}
     >
       <p className="muted small">

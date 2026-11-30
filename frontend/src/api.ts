@@ -321,7 +321,7 @@ export interface ZapInfo {
 }
 
 export type NavLink = { tab: ResultsTab; filter: Record<string, string | boolean> };
-export type ResultsTab = "overview" | "changes" | "assets" | "ips" | "paths" | "findings" | "triage" | "dns" | "files" | "reports";
+export type ResultsTab = "overview" | "ai" | "changes" | "assets" | "ips" | "paths" | "findings" | "triage" | "dns" | "files" | "reports";
 
 export interface ReportKind {
   kind: string;
