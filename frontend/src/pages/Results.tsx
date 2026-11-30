@@ -1459,6 +1459,22 @@ function NoteBox(props: { initial: string; placeholder: string; onSave: (n: stri
 
 // ---- triage ---------------------------------------------------------------------------------
 
+function parseTriageHints(content: string): { host: string; suggestion: string; reason: string }[] {
+  if (!content) return [];
+  let txt = content.trim();
+  const a = txt.indexOf("["), b = txt.lastIndexOf("]");   // tolerate code fences / stray prose
+  if (a >= 0 && b > a) txt = txt.slice(a, b + 1);
+  try {
+    const parsed = JSON.parse(txt);
+    if (Array.isArray(parsed)) {
+      return parsed
+        .filter((x) => x && typeof x === "object" && x.host)
+        .map((x) => ({ host: String(x.host), suggestion: String(x.suggestion ?? ""), reason: String(x.reason ?? "") }));
+    }
+  } catch { /* fall through */ }
+  return [];
+}
+
 function TriageTab(props: { scanId: string; initial: Record<string, string | boolean> }) {
   const [hosts, setHosts] = useState<TriageHost[] | null>(null);
   const [decisions, setDecisions] = useState<Record<string, string>>({});
@@ -1479,6 +1495,31 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
   useEffect(() => {
     load();
   }, [load]);
+  const [aiHint, setAiHint] = useState<AiOutput | null | undefined>(undefined);
+  const [aiBusy, setAiBusy] = useState(false);
+  const loadAi = useCallback(() => {
+    api<{ outputs: AiOutput[] }>(`/api/scans/${props.scanId}/ai`)
+      .then((r) => setAiHint(r.outputs.find((o) => o.feature === "triage_hints") ?? null))
+      .catch(() => setAiHint(null));
+  }, [props.scanId]);
+  useEffect(() => { loadAi(); }, [loadAi]);
+  const genAi = async () => {
+    setAiBusy(true);
+    try {
+      await api(`/api/scans/${props.scanId}/ai/triage_hints`, { method: "POST", json: {} });
+      toast("Generated", "good");
+      loadAi();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Generation failed", "bad");
+    } finally {
+      setAiBusy(false);
+    }
+  };
+  const aiMap = useMemo(() => {
+    const m: Record<string, { suggestion: string; reason: string }> = {};
+    if (aiHint) for (const r of parseTriageHints(aiHint.content)) m[r.host] = { suggestion: r.suggestion, reason: r.reason };
+    return m;
+  }, [aiHint]);
   const rows = useMemo(() => {
     if (!hosts) return [];
     const ql = q.trim().toLowerCase();
@@ -1524,7 +1565,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
         Hosts in scope that aren't in your CMDB. Decide what each one is: anything left undecided counts as an unknown asset (amber). "Add to CMDB"
         records a host as known for future scans. Each undecided host carries an auto-suggested category from the scan evidence — confirm or override it.
       </p>
-      {!isDemo() && <AiTriageHints scanId={props.scanId} />}
+      {!isDemo() && <AiTriageHints hint={aiHint} busy={aiBusy} decisions={decisions} onGenerate={genAi} onAccept={(host, dec) => save([host], { decision: dec })} />}
       {highSug.length > 0 && (
         <div className="suggest-bar">
           <span><strong>{highSug.length}</strong> undecided host{highSug.length === 1 ? "" : "s"} have a high-confidence suggestion.</span>
@@ -1629,6 +1670,18 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
                         <button className="linklike small sg-accept" onClick={() => save([h.host], { decision: h.suggestion!.decision })}>Accept</button>
                       </span>
                       {h.suggestion.reasons[0] && <span className="sg-why muted">{h.suggestion.reasons[0]}</span>}
+                    </div>
+                  )}
+                  {!h.decision && aiMap[h.host] && (
+                    <div className="suggest">
+                      <span className="sg-line">
+                        <span className="sg-dot sg-ai" aria-hidden="true" />
+                        <span className="sg-txt">AI: <b>{decisions[aiMap[h.host].suggestion] ?? aiMap[h.host].suggestion}</b></span>
+                        {decisions[aiMap[h.host].suggestion] && (
+                          <button className="linklike small sg-accept" onClick={() => save([h.host], { decision: aiMap[h.host].suggestion })}>Accept</button>
+                        )}
+                      </span>
+                      {aiMap[h.host].reason && <span className="sg-why muted">{aiMap[h.host].reason}</span>}
                     </div>
                   )}
                 </td>
@@ -3127,57 +3180,42 @@ function AiReportCard(props: { scanId: string }) {
   );
 }
 
-function AiTriageHints(props: { scanId: string }) {
-  const [hint, setHint] = useState<AiOutput | null | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
-  const toast = useToast();
-  const load = useCallback(() => {
-    api<{ outputs: AiOutput[] }>(`/api/scans/${props.scanId}/ai`)
-      .then((r) => setHint(r.outputs.find((o) => o.feature === "triage_hints") ?? null))
-      .catch(() => setHint(null));
-  }, [props.scanId]);
-  useEffect(() => { load(); }, [load]);
-  const gen = async () => {
-    setBusy(true);
-    try {
-      await api(`/api/scans/${props.scanId}/ai/triage_hints`, { method: "POST", json: {} });
-      toast("Generated", "good");
-      load();
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Generation failed", "bad");
-    } finally {
-      setBusy(false);
-    }
-  };
-  let rows: { host: string; suggestion: string; reason: string }[] = [];
-  if (hint) {
-    try {
-      const parsed = JSON.parse(hint.content);
-      if (Array.isArray(parsed)) rows = parsed;
-    } catch {
-      rows = [];
-    }
-  }
+function AiTriageHints(props: {
+  hint: AiOutput | null | undefined;
+  busy: boolean;
+  decisions: Record<string, string>;
+  onGenerate: () => void;
+  onAccept: (host: string, decision: string) => void;
+}) {
+  const { hint, busy, decisions } = props;
+  const rows = hint ? parseTriageHints(hint.content) : [];
   return (
     <Card
       title="AI triage hints (local model)"
-      actions={<Button small kind="ghost" onClick={gen} disabled={busy}>{busy ? "Generating…" : hint ? "Regenerate" : "Suggest with AI"}</Button>}
+      actions={<Button small kind="ghost" onClick={props.onGenerate} disabled={busy}>{busy ? "Generating…" : hint ? "Regenerate" : "Suggest with AI"}</Button>}
     >
       <p className="muted small">
-        Suggestions from your local model for the unknown hosts below — advisory only, you decide. Set up a model in
-        Settings → AI models.
+        Your local model's best guess for each unknown host — advisory only, you decide. Accept applies it to that host; the same hint also appears beside the host below.
       </p>
       {hint === undefined ? null : !hint ? (
-        <Empty>No AI hints yet.</Empty>
+        <Empty>No AI hints yet — click “Suggest with AI”. Set up a model in Settings → AI models.</Empty>
       ) : rows.length === 0 ? (
         <Md text={hint.content} />
       ) : (
-        <table className="data">
-          <thead><tr><th>Host</th><th>Suggestion</th><th>Why</th></tr></thead>
+        <table className="data ai-hints">
+          <thead><tr><th>Host</th><th>Suggestion</th><th>Why</th><th aria-label="actions"></th></tr></thead>
           <tbody>
-            {rows.map((r, i) => (
-              <tr key={i}><td className="mono">{r.host}</td><td>{r.suggestion}</td><td className="muted small">{r.reason}</td></tr>
-            ))}
+            {rows.map((r, i) => {
+              const known = !!decisions[r.suggestion];
+              return (
+                <tr key={i}>
+                  <td className="mono">{r.host}</td>
+                  <td><span className="sg-dot sg-ai" aria-hidden="true" /> {decisions[r.suggestion] ?? r.suggestion}</td>
+                  <td className="muted small">{r.reason}</td>
+                  <td>{known && <button className="linklike small" onClick={() => props.onAccept(r.host, r.suggestion)}>Accept</button>}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}
