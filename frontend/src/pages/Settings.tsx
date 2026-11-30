@@ -402,10 +402,20 @@ function AiSimpleConfig(props: { onSaved: () => void }) {
   const [key, setKey] = useState("");          // blank = keep existing
   const [autorun, setAutorun] = useState(false);
   const [busy, setBusy] = useState<"" | "save" | "test">("");
+  const [models, setModels] = useState<string[]>([]);
+  const [modelsBusy, setModelsBusy] = useState(false);
+  const loadModels = async (url: string, pid: string | null) => {
+    if (!url.trim()) { setModels([]); return; }
+    setModelsBusy(true);
+    try {
+      const r = await api<{ models: string[] }>("/api/ai/models", { method: "POST", json: { base_url: url.trim(), provider_id: pid } });
+      setModels(r.models || []);
+    } catch { setModels([]); } finally { setModelsBusy(false); }
+  };
   const toast = useToast();
   useEffect(() => {
     api<AiConfig>("/api/ai/config")
-      .then((c) => { setCfg(c); setBaseUrl(c.base_url || "http://host.docker.internal:1234"); setModel(c.model || ""); setAutorun(c.autorun); })
+      .then((c) => { setCfg(c); setBaseUrl(c.base_url || "http://host.docker.internal:1234"); setModel(c.model || ""); setAutorun(c.autorun); void loadModels(c.base_url || "http://host.docker.internal:1234", c.provider_id); })
       .catch(() => setCfg({ configured: false, base_url: "", has_key: false, model: "", provider_id: null, autorun: false, advanced: false }));
   }, []);
   const persist = async (): Promise<string | null> => {
@@ -440,8 +450,16 @@ function AiSimpleConfig(props: { onSaved: () => void }) {
         <Field label="Base URL" hint="Your local model server. From the container, your own machine is host.docker.internal.">
           <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://host.docker.internal:1234" />
         </Field>
-        <Field label="Model" hint="The model id your server has loaded (in LM Studio, the id shown in its server / developer panel).">
-          <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="e.g. qwen2.5 / llama3.1" />
+        <Field label="Model" hint={models.length ? `${models.length} model(s) loaded on the server — pick one, or type an id.` : "The model id your server has loaded (in LM Studio, the id shown in its server / developer panel)."}>
+          <input list="ai-model-list" value={model} onChange={(e) => setModel(e.target.value)} placeholder="e.g. qwen2.5 / llama3.1" />
+          <datalist id="ai-model-list">
+            {models.map((m) => <option key={m} value={m} />)}
+          </datalist>
+          <div className="inline" style={{ marginTop: 6, gap: 8 }}>
+            <Button small kind="ghost" onClick={() => loadModels(baseUrl, cfg.provider_id)} disabled={modelsBusy}>
+              {modelsBusy ? "Loading models…" : "Refresh models"}
+            </Button>
+          </div>
         </Field>
         <Field label="API key (optional)" hint={cfg.has_key ? "A key is saved. Leave blank to keep it, or type a new one to replace it." : "Only if your local server needs a bearer token. Stored encrypted, never placed in a prompt."}>
           <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={cfg.has_key ? "•••••• (saved)" : ""} />
