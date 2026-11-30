@@ -404,6 +404,7 @@ function AiSimpleConfig(props: { onSaved: () => void }) {
   const [busy, setBusy] = useState<"" | "save" | "test">("");
   const [models, setModels] = useState<string[]>([]);
   const [modelsBusy, setModelsBusy] = useState(false);
+  const [custom, setCustom] = useState(false);
   const loadModels = async (url: string, pid: string | null) => {
     if (!url.trim()) { setModels([]); return; }
     setModelsBusy(true);
@@ -450,15 +451,28 @@ function AiSimpleConfig(props: { onSaved: () => void }) {
         <Field label="Base URL" hint="Your local model server. From the container, your own machine is host.docker.internal.">
           <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://host.docker.internal:1234" />
         </Field>
-        <Field label="Model" hint={models.length ? `${models.length} model(s) loaded on the server — pick one, or type an id.` : "The model id your server has loaded (in LM Studio, the id shown in its server / developer panel)."}>
-          <input list="ai-model-list" value={model} onChange={(e) => setModel(e.target.value)} placeholder="e.g. qwen2.5 / llama3.1" />
-          <datalist id="ai-model-list">
-            {models.map((m) => <option key={m} value={m} />)}
-          </datalist>
+        <Field label="Model" hint={models.length ? `${models.length} model(s) loaded on the server — pick the one you want.` : "Click Refresh models, or type the id your server has loaded."}>
+          {models.length > 0 && !custom ? (
+            <select
+              value={models.includes(model) ? model : ""}
+              onChange={(e) => { if (e.target.value === "__custom__") setCustom(true); else setModel(e.target.value); }}
+            >
+              <option value="" disabled>— choose a model —</option>
+              {models.map((m) => <option key={m} value={m}>{m}</option>)}
+              <option value="__custom__">Custom id…</option>
+            </select>
+          ) : (
+            <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="e.g. qwen2.5-instruct" />
+          )}
           <div className="inline" style={{ marginTop: 6, gap: 8 }}>
             <Button small kind="ghost" onClick={() => loadModels(baseUrl, cfg.provider_id)} disabled={modelsBusy}>
               {modelsBusy ? "Loading models…" : "Refresh models"}
             </Button>
+            {models.length > 0 && (
+              <Button small kind="ghost" onClick={() => setCustom((v) => !v)}>
+                {custom ? "Pick from list" : "Type a custom id"}
+              </Button>
+            )}
           </div>
         </Field>
         <Field label="API key (optional)" hint={cfg.has_key ? "A key is saved. Leave blank to keep it, or type a new one to replace it." : "Only if your local server needs a bearer token. Stored encrypted, never placed in a prompt."}>
