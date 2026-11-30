@@ -797,3 +797,8 @@ fieldset.plain[disabled] .cand input { cursor: not-allowed; }
 details.ai-advanced { border: 1px solid var(--border, #2a2f3a); border-radius: 10px; padding: 10px 14px; }
 details.ai-advanced > summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--muted, #9aa4b2); list-style: revert; }
 details.ai-advanced[open] > summary { margin-bottom: 4px; color: var(--text, #e6e9ef); }
+
+/* AI triage suggestion marker (distinct from heuristic dots) */
+.sg-dot.sg-ai { background: #8b7cf6; box-shadow: 0 0 0 2px rgba(139,124,246,.18); }
+table.ai-hints td { vertical-align: top; }
+table.ai-hints .sg-dot { display: inline-block; vertical-align: middle; margin-right: 6px; }
