@@ -395,6 +395,70 @@ const AI_FEATURE_LABEL: Record<string, string> = {
 };
 const AI_FEATURES = ["board_narrative", "appendix", "triage_hints"];
 
+function AiSimpleConfig(props: { onSaved: () => void }) {
+  const [cfg, setCfg] = useState<AiConfig | null>(null);
+  const [baseUrl, setBaseUrl] = useState("");
+  const [model, setModel] = useState("");
+  const [key, setKey] = useState("");          // blank = keep existing
+  const [autorun, setAutorun] = useState(false);
+  const [busy, setBusy] = useState<"" | "save" | "test">("");
+  const toast = useToast();
+  useEffect(() => {
+    api<AiConfig>("/api/ai/config")
+      .then((c) => { setCfg(c); setBaseUrl(c.base_url || "http://host.docker.internal:1234"); setModel(c.model || ""); setAutorun(c.autorun); })
+      .catch(() => setCfg({ configured: false, base_url: "", has_key: false, model: "", provider_id: null, autorun: false, advanced: false }));
+  }, []);
+  const persist = async (): Promise<string | null> => {
+    const body: Record<string, unknown> = { base_url: baseUrl.trim(), model: model.trim(), autorun };
+    if (key.trim()) body.key = key.trim();
+    const r = await api<{ saved: boolean; provider_id: string }>("/api/ai/config", { method: "PUT", json: body });
+    setKey("");
+    props.onSaved();
+    return r.provider_id;
+  };
+  const onSave = async () => {
+    setBusy("save");
+    try { await persist(); toast("Saved", "good"); }
+    catch (e) { toast(e instanceof ApiError ? e.message : "Save failed", "bad"); }
+    finally { setBusy(""); }
+  };
+  const onTest = async () => {
+    setBusy("test");
+    try {
+      const pid = await persist();
+      if (!pid) throw new Error("not saved");
+      const r = await api<{ ok: boolean; sample?: string; message?: string }>(`/api/ai/providers/${pid}/test`, { method: "POST", json: { model: model.trim() } });
+      toast(r.ok ? `Works — model replied: ${r.sample}` : `Failed: ${r.message}`, r.ok ? "good" : "bad");
+    } catch (e) { toast(e instanceof ApiError ? e.message : "Test failed", "bad"); }
+    finally { setBusy(""); }
+  };
+  if (!cfg) return <Empty>Loading…</Empty>;
+  const disabled = busy !== "" || !baseUrl.trim() || !model.trim();
+  return (
+    <Card title="AI model">
+      <div className="stack">
+        <Field label="Base URL" hint="Your local model server. From the container, your own machine is host.docker.internal.">
+          <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://host.docker.internal:1234" />
+        </Field>
+        <Field label="Model" hint="The model id your server has loaded (in LM Studio, the id shown in its server / developer panel).">
+          <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="e.g. qwen2.5 / llama3.1" />
+        </Field>
+        <Field label="API key (optional)" hint={cfg.has_key ? "A key is saved. Leave blank to keep it, or type a new one to replace it." : "Only if your local server needs a bearer token. Stored encrypted, never placed in a prompt."}>
+          <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={cfg.has_key ? "•••••• (saved)" : ""} />
+        </Field>
+        <label className="ai-check">
+          <input type="checkbox" checked={autorun} onChange={(e) => setAutorun(e.target.checked)} />
+          <span>Automatically generate AI summaries after each scan</span>
+        </label>
+        <div className="inline" style={{ gap: 8 }}>
+          <Button kind="primary" small onClick={onSave} disabled={disabled}>{busy === "save" ? "Saving…" : "Save"}</Button>
+          <Button kind="ghost" small onClick={onTest} disabled={disabled}>{busy === "test" ? "Testing…" : "Test"}</Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 function AiTab() {
   const [data, setData] = useState<AiProvidersResponse | null>(null);
   const load = () => api<AiProvidersResponse>("/api/ai/providers").then(setData);
@@ -412,27 +476,33 @@ function AiTab() {
           and a human approves anything before it enters a report.
         </p>
       </Card>
-      <AiAddProvider kinds={data.kinds.length ? data.kinds : ["ollama", "lmstudio", "openai_compat"]} onAdded={load} />
-      {data.providers.length > 0 && (
-        <Card title="Providers">
-          <div className="stack">
-            {data.providers.map((pr) => (
-              <AiProviderRow key={pr.id} p={pr} onChange={load} />
-            ))}
-          </div>
-        </Card>
-      )}
-      <Card title="Which model does what">
-        {data.providers.length === 0 ? (
-          <Empty>Add a provider above, then assign a model to each feature.</Empty>
-        ) : (
-          <div className="stack">
-            {AI_FEATURES.map((f) => (
-              <AiFeatureRow key={f} feature={f} cfg={data.features[f]} providers={data.providers} onSaved={load} />
-            ))}
-          </div>
-        )}
-      </Card>
+      <AiSimpleConfig onSaved={load} />
+      <details className="ai-advanced">
+        <summary>Advanced — multiple providers &amp; per-feature models</summary>
+        <div className="stack" style={{ marginTop: 12 }}>
+          <AiAddProvider kinds={data.kinds.length ? data.kinds : ["ollama", "lmstudio", "openai_compat"]} onAdded={load} />
+          {data.providers.length > 0 && (
+            <Card title="Providers">
+              <div className="stack">
+                {data.providers.map((pr) => (
+                  <AiProviderRow key={pr.id} p={pr} onChange={load} />
+                ))}
+              </div>
+            </Card>
+          )}
+          <Card title="Which model does what">
+            {data.providers.length === 0 ? (
+              <Empty>Add a provider above, then assign a model to each feature.</Empty>
+            ) : (
+              <div className="stack">
+                {AI_FEATURES.map((f) => (
+                  <AiFeatureRow key={f} feature={f} cfg={data.features[f]} providers={data.providers} onSaved={load} />
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      </details>
     </div>
   );
 }

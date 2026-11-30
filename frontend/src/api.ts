@@ -600,6 +600,16 @@ export interface AiProvidersResponse {
   kinds: string[];
   features: Record<string, AiFeatureCfg>;
 }
+export interface AiConfig {
+  configured: boolean;
+  base_url: string;
+  has_key: boolean;
+  model: string;
+  provider_id: string | null;
+  autorun: boolean;
+  advanced: boolean;
+}
+
 export interface AiOutput {
   feature: string;
   content: string;

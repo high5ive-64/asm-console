@@ -40,9 +40,9 @@ def routes(state) -> list[Route]:
             body = await request.json()
         except (ValueError, TypeError):
             return err(400, "invalid JSON body")
-        kind = str(body.get("kind", "")).strip()
-        label = str(body.get("label", "")).strip()
-        base_url = str(body.get("base_url", "")).strip()
+        kind = str(body.get("kind") or "").strip()
+        label = str(body.get("label") or "").strip()
+        base_url = str(body.get("base_url") or "").strip()
         key = body.get("key")
         if kind not in ai.LOCAL_KINDS:
             return err(400, "kind must be one of: " + ", ".join(sorted(ai.LOCAL_KINDS)))
@@ -84,7 +84,7 @@ def routes(state) -> list[Route]:
             body = await request.json()
         except (ValueError, TypeError):
             body = {}
-        model = str(body.get("model", "")).strip()
+        model = str(body.get("model") or "").strip()
         if not model:
             return err(400, "a model name is required to test the provider")
         db = state.db()
@@ -116,7 +116,7 @@ def routes(state) -> list[Route]:
             return err(400, "invalid JSON body")
         feature = str(body.get("feature", "")).strip()
         provider_id = body.get("provider_id") or None
-        model = (str(body.get("model", "")).strip() or None)
+        model = (str(body.get("model") or "").strip() or None)
         if feature not in ai.FEATURES:
             return err(400, "feature must be one of: " + ", ".join(ai.FEATURES))
         db = state.db()
@@ -129,6 +129,74 @@ def routes(state) -> list[Route]:
         finally:
             db.close()
         return JSONResponse({"feature": feature, "saved": True})
+
+    # ---- simple one-field config (URL + key + model, applies to all features) ----
+    async def config_get(request: Request) -> Response:
+        db = state.db()
+        try:
+            feats = ai.get_features(db)
+            provs = ai.list_providers(db)
+            # the "primary" provider is whatever board_narrative points at, else the first one
+            pid = feats.get("board_narrative", {}).get("provider_id") or (provs[0]["id"] if provs else None)
+            prov = ai.get_provider(db, pid) if pid else None
+            models = {f: feats[f].get("model") for f in ai.FEATURES}
+            uniform = len(set(models.values())) == 1
+            return JSONResponse({
+                "configured": bool(prov and feats.get("board_narrative", {}).get("model")),
+                "base_url": prov["base_url"] if prov else "",
+                "has_key": bool(prov and prov.get("secret_name")),
+                "model": feats.get("board_narrative", {}).get("model") or "",
+                "provider_id": pid,
+                "autorun": ai.get_autorun(db),
+                "advanced": not uniform or len(provs) > 1,  # hint the UI to open Advanced
+            })
+        finally:
+            db.close()
+
+    async def config_put(request: Request) -> Response:
+        try:
+            body = await request.json()
+        except (ValueError, TypeError):
+            return err(400, "invalid JSON body")
+        base_url = str(body.get("base_url") or "").strip()
+        model = str(body.get("model") or "").strip()
+        key = body.get("key")  # None = leave unchanged, "" = clear
+        autorun = body.get("autorun")
+        if not base_url:
+            return err(400, "a base URL is required (e.g. http://host.docker.internal:1234)")
+        if not model:
+            return err(400, "a model name is required")
+        db = state.db()
+        try:
+            feats = ai.get_features(db)
+            provs = ai.list_providers(db)
+            pid = feats.get("board_narrative", {}).get("provider_id") or (provs[0]["id"] if provs else None)
+            if pid and ai.get_provider(db, pid):
+                ai.update_provider(db, pid, base_url=base_url)
+                prov = ai.get_provider(db, pid)
+            else:
+                pid = _rand.token_hex(6)
+                ai.add_provider(db, pid, "openai_compat", "Local model", base_url, None)
+                prov = ai.get_provider(db, pid)
+            # API key (optional): only touch the secret when a value was sent
+            if key is not None:
+                secret_name = prov.get("secret_name") or f"ai:{pid}"
+                if str(key).strip():
+                    if not valid_name(secret_name):
+                        return err(400, "could not derive a valid secret name")
+                    store(db).set(secret_name, str(key))
+                    ai.update_provider(db, pid, secret_name=secret_name)
+                else:
+                    ai.update_provider(db, pid, secret_name=None)
+            for f in ai.FEATURES:
+                ai.set_feature(db, f, pid, model)
+            if autorun is not None:
+                ai.set_autorun(db, bool(autorun))
+        except (ai.AIError, SecretError) as e:
+            return err(400, str(e))
+        finally:
+            db.close()
+        return JSONResponse({"saved": True, "provider_id": pid})
 
     # ---- per-scan generation ---------------------------------------------
     async def scan_ai_list(request: Request) -> Response:
@@ -158,7 +226,7 @@ def routes(state) -> list[Route]:
             feats = ai.get_features(db)
             assigned = feats.get(feature, {})
             provider_id = body.get("provider_id") or assigned.get("provider_id")
-            model = (str(body.get("model", "")).strip() or assigned.get("model"))
+            model = (str(body.get("model") or "").strip() or assigned.get("model"))
             if not provider_id or not model:
                 return err(400, "assign a provider and model to this feature first (Settings)")
             prov = ai.get_provider(db, provider_id)
@@ -202,6 +270,8 @@ def routes(state) -> list[Route]:
         Route("/api/ai/providers/{pid:str}/test", providers_test, methods=["POST"]),
         Route("/api/ai/features", features_get, methods=["GET"]),
         Route("/api/ai/features", features_put, methods=["PUT"]),
+        Route("/api/ai/config", config_get, methods=["GET"]),
+        Route("/api/ai/config", config_put, methods=["PUT"]),
         Route("/api/scans/{id:str}/ai", scan_ai_list, methods=["GET"]),
         Route("/api/scans/{id:str}/ai/{feature:str}", scan_ai_generate, methods=["POST"]),
         Route("/api/scans/{id:str}/ai/{feature:str}/approve", scan_ai_approve, methods=["PUT"]),

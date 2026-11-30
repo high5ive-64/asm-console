@@ -3018,6 +3018,52 @@ function AttackGraph(props: { paths: AttackPath[]; onEntity: (kind: EntityKind, 
 }
 
 // ---- AI assistant surfaces (M7) -------------------------------------------------
+function renderMd(src: string): string {
+  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const inline = (t: string) =>
+    esc(t)
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
+  const lines = src.replace(/\r\n/g, "\n").split("\n");
+  const out: string[] = [];
+  let para: string[] = [];
+  const flush = () => { if (para.length) { out.push(`<p>${inline(para.join(" "))}</p>`); para = []; } };
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (/^```/.test(line)) {
+      flush(); const buf: string[] = []; i++;
+      while (i < lines.length && !/^```/.test(lines[i])) { buf.push(esc(lines[i])); i++; }
+      i++; out.push(`<pre class="md-code">${buf.join("\n")}</pre>`); continue;
+    }
+    const h = line.match(/^(#{1,4})\s+(.*)$/);
+    if (h) { flush(); const n = Math.min(h[1].length + 2, 6); out.push(`<h${n} class="md-h">${inline(h[2])}</h${n}>`); i++; continue; }
+    if (/^\s*([-*])\s+/.test(line)) {
+      flush(); const items: string[] = [];
+      while (i < lines.length && /^\s*([-*])\s+/.test(lines[i])) {
+        const indent = (lines[i].match(/^(\s*)/)?.[1].length ?? 0);
+        items.push(`<li class="${indent >= 2 ? "md-sub" : ""}">${inline(lines[i].replace(/^\s*([-*])\s+/, ""))}</li>`); i++;
+      }
+      out.push(`<ul class="md-ul">${items.join("")}</ul>`); continue;
+    }
+    if (/^\s*\d+\.\s+/.test(line)) {
+      flush(); const items: string[] = [];
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) { items.push(`<li>${inline(lines[i].replace(/^\s*\d+\.\s+/, ""))}</li>`); i++; }
+      out.push(`<ol class="md-ol">${items.join("")}</ol>`); continue;
+    }
+    if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { flush(); out.push('<hr class="md-hr"/>'); i++; continue; }
+    if (/^\s*$/.test(line)) { flush(); i++; continue; }
+    para.push(line); i++;
+  }
+  flush();
+  return out.join("");
+}
+
+function Md({ text }: { text: string }) {
+  return <div className="ai-output md" dangerouslySetInnerHTML={{ __html: renderMd(text) }} />;
+}
+
 function AiReportCard(props: { scanId: string }) {
   const [outputs, setOutputs] = useState<AiOutput[] | null>(null);
   const [busy, setBusy] = useState<string>("");
@@ -3073,7 +3119,7 @@ function AiReportCard(props: { scanId: string }) {
                 )}
               </span>
             </div>
-            {o && <div className="ai-output">{o.content}</div>}
+            {o && <Md text={o.content} />}
           </div>
         );
       })}
@@ -3124,7 +3170,7 @@ function AiTriageHints(props: { scanId: string }) {
       {hint === undefined ? null : !hint ? (
         <Empty>No AI hints yet.</Empty>
       ) : rows.length === 0 ? (
-        <div className="ai-output">{hint.content}</div>
+        <Md text={hint.content} />
       ) : (
         <table className="data">
           <thead><tr><th>Host</th><th>Suggestion</th><th>Why</th></tr></thead>
