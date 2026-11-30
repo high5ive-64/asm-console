@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { enableDemo, demoScan } from "../api";
+import { enableDemo, disableDemo, demoScan } from "../api";
 import { Results } from "./Results";
 
 type Snapshot = { scanId: string; meta: Record<string, unknown>; endpoints: Record<string, unknown> };
@@ -22,6 +22,9 @@ function DemoBanner() {
 export function DemoView({ snap, standalone }: { snap: Snapshot; standalone?: boolean }) {
   // enable synchronously so Results' first data fetches resolve from the snapshot
   enableDemo(snap, standalone);
+  // when the in-app Demo tab unmounts, turn demo mode back off so real scans aren't
+  // treated as demo (which would, e.g., hide the AI cards behind the isDemo() guard)
+  useEffect(() => () => { if (!standalone) disableDemo(); }, [standalone]);
   return (
     <div className="page">
       <div className="results-head">
