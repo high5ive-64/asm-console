@@ -1,7 +1,7 @@
 # Changelog
 
 Notable changes to Outsider ASM. The project is pre-1.0 and ships from `main`; the
-version tracks `frontend/package.json` (currently **0.8.0**). Newest first.
+version tracks `frontend/package.json` (currently **0.9.0**). Newest first.
 
 ## Unreleased
 
@@ -20,6 +20,12 @@ version tracks `frontend/package.json` (currently **0.8.0**). Newest first.
 - **Per-host triage evidence** — each unknown host expands to the scan evidence needed to triage it
   (resolved IPs, reverse DNS / CNAME, hosting / ASN owner, open ports, technology, TLS
   subject/issuer/expiry, and its findings), with the AI’s suggestion shown inline next to each host.
+- **Per-finding AI risk explainer** — a spark button on each finding drafts a plain-English
+  what / why / impact and a “Fix first:” priority verdict from your local model, built on the
+  finding’s own curated guidance, its mapped references (NIST / CWE / OWASP / CISA / KEV / EPSS)
+  and every affected host. Stored per finding; reuses the configured model.
+- **Finding ↔ kill-chain links** — a finding’s detail lists the modelled attack paths it is part
+  of (matched on the finding ids the path engine records) and opens any of them inline.
 - **Redacted demo** — the full results UI running against a frozen, redacted snapshot
   of a real scan, with no backend. Served both as an in-app **Demo** tab (`/demo`) and
   as a static **GitHub Pages** build under `docs/`. `tools/export_demo_snapshot.py`
@@ -37,8 +43,10 @@ version tracks `frontend/package.json` (currently **0.8.0**). Newest first.
 - Dropped `gowitness` from the default light pipeline; screenshots stay opt-in.
 - AI narratives and appendices now render as Markdown; the board narrative and appendix live in the
   new **AI** tab (Reports keeps PDF generation).
-- The redacted demo now includes the AI examples — board narrative, appendix, triage hints and the
-  per-host triage evidence panel.
+- AI narratives, appendices and explainers auto-link CVE IDs (→ NVD) and the scan’s own hostnames
+  (→ that host’s findings); the prompts name the specific affected assets.
+- The redacted demo now includes the AI examples — board narrative, appendix, triage hints, the
+  per-host triage evidence panel, per-finding explainers and finding→kill-chain links.
 
 ### Fixed
 - Repaired double-encoded UTF-8 ("mojibake") in the results UI.
