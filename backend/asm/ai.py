@@ -66,6 +66,66 @@ def delete_provider(db: DB, pid: str) -> None:
         db.run("UPDATE ai_feature_models SET provider_id = NULL WHERE provider_id = ?", pid)
 
 
+_UNSET = object()
+
+
+def update_provider(db: DB, pid: str, *, base_url: str | None = None, label: str | None = None,
+                    kind: str | None = None, secret_name=_UNSET) -> None:
+    """Patch an existing provider in place (used by the simple settings form)."""
+    sets, args = [], []
+    if base_url is not None:
+        validate_local_base_url(base_url)
+        sets.append("base_url = ?"); args.append(base_url)
+    if label is not None:
+        sets.append("label = ?"); args.append(label)
+    if kind is not None:
+        if kind not in LOCAL_KINDS:
+            raise AIError("this build supports local providers only (ollama, lmstudio, openai_compat)")
+        sets.append("kind = ?"); args.append(kind)
+    if secret_name is not _UNSET:
+        sets.append("secret_name = ?"); args.append(secret_name)
+    if not sets:
+        return
+    args.append(pid)
+    with db.tx():
+        db.run(f"UPDATE ai_providers SET {', '.join(sets)} WHERE id = ?", *args)
+
+
+# ------------------------------------------------------- auto-run after a scan
+AUTORUN_KEY = "ai_autorun"
+
+
+def get_autorun(db: DB) -> bool:
+    return bool(db.get_setting(AUTORUN_KEY, False))
+
+
+def set_autorun(db: DB, on: bool) -> None:
+    db.set_setting(AUTORUN_KEY, bool(on))
+
+
+def autorun_scan(db: DB, sid: str, secrets: SecretStore, data_dir=None) -> list[tuple[str, bool, str]]:
+    """Generate every assigned AI feature for a finished scan. Never raises — a model
+    that is down or unconfigured must not break the scan. Outputs are NOT approved;
+    a human still approves the board narrative before it can enter a report."""
+    results: list[tuple[str, bool, str]] = []
+    feats = get_features(db)
+    for feature in FEATURES:
+        a = feats.get(feature, {})
+        pid, model = a.get("provider_id"), a.get("model")
+        if not pid or not model:
+            continue
+        prov = get_provider(db, pid)
+        if not prov:
+            continue
+        try:
+            content = generate(db, sid, feature, prov, model, secrets, data_dir=data_dir, redact=False)
+            save_output(db, sid, feature, content, pid, model, False)
+            results.append((feature, True, ""))
+        except Exception as e:  # noqa: BLE001 - deliberately swallow; report per-feature
+            results.append((feature, False, str(e)))
+    return results
+
+
 def get_features(db: DB) -> dict:
     rows = {r["feature"]: dict(r) for r in db.all("SELECT feature, provider_id, model FROM ai_feature_models")}
     return {f: rows.get(f, {"feature": f, "provider_id": None, "model": None}) for f in FEATURES}
@@ -144,14 +204,49 @@ def chat(provider: dict, secrets: SecretStore, model: str, system: str, user: st
         # and the destination is operator-configured, not derived from scan content.
         with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (local, operator-configured)
             payload = json.loads(r.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        # The model answered, but rejected the request. Its body carries the real
+        # reason (LM Studio/Ollama most often: no model loaded, or a model-name
+        # mismatch). Surface it instead of the bare "Bad Request" reason phrase.
+        detail = ""
+        try:
+            raw = e.read().decode("utf-8", "replace")
+            doc = json.loads(raw)
+            err = doc.get("error")
+            detail = (err.get("message") if isinstance(err, dict) else err) or doc.get("message") or raw
+        except Exception:
+            detail = ""
+        detail = mask((detail or "").strip(), secret_values)
+        msg = f"the AI provider at {base} returned HTTP {e.code} {e.reason}"
+        if detail:
+            msg += f": {detail[:300]}"
+        if e.code in (400, 404) and (not detail or "model" in detail.lower()):
+            msg += (f" (check that a model is loaded in the provider and that its id "
+                    f"matches {model!r})")
+        raise AIError(msg)
     except urllib.error.URLError as e:
         raise AIError(f"could not reach the AI provider at {base}: {getattr(e, 'reason', e)}")
     except (ValueError, OSError) as e:
         raise AIError(f"AI provider error: {e}")
     try:
-        return (payload["choices"][0]["message"]["content"] or "").strip()
+        choice = payload["choices"][0]
+        content = (choice.get("message") or {}).get("content")
+        if isinstance(content, list):  # some servers return content as parts
+            content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+        content = (content or "").strip()
     except (KeyError, IndexError, TypeError):
         raise AIError("unexpected response from the AI provider")
+    if not content:
+        reason = ""
+        try:
+            reason = payload["choices"][0].get("finish_reason") or ""
+        except Exception:
+            reason = ""
+        hint = (" (the model hit its output-token limit)" if reason == "length"
+                else " (the model returned nothing — it may have declined the prompt or run low "
+                     "on context; try a different local model)")
+        raise AIError(f"the AI provider returned an empty response{hint}")
+    return content
 
 
 def test_provider(provider: dict, secrets: SecretStore, model: str) -> dict:

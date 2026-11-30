@@ -1474,6 +1474,37 @@ STAGE_FUNCS: dict[str, Callable[[Ctx], Awaitable[dict]]] = {
 
 # ---- orchestration ----------------------------------------------------------------------
 
+async def _maybe_autorun_ai(state, scan_id: str, runner) -> None:
+    """After a scan completes, optionally draft AI summaries. Fully best-effort:
+    off by default, and any failure is logged to the scan, never raised."""
+    try:
+        from . import ai
+        from .secrets_store import SecretStore
+    except Exception:
+        return
+    db = state.db()
+    try:
+        if not ai.get_autorun(db):
+            return
+        sec = SecretStore(db, state.master_key)
+        runner.event(None, "Auto-generating AI summaries from this scan…")
+        results = await asyncio.to_thread(ai.autorun_scan, db, scan_id, sec, state.cfg.data_dir)
+        if not results:
+            runner.event(None, "AI auto-run is on, but no model is configured (Settings - AI model).", "warn")
+            return
+        for feature, ok, msg in results:
+            name = feature.replace("_", " ")
+            runner.event(None, f"AI {name} ready" if ok else f"AI {name} skipped: {msg}",
+                         "info" if ok else "warn")
+    except Exception as exc:  # noqa: BLE001
+        try:
+            runner.event(None, f"AI auto-run skipped: {type(exc).__name__}: {exc}", "warn")
+        except Exception:
+            pass
+    finally:
+        db.close()
+
+
 def _set_status(state, scan_id: str, status: str, **extra) -> None:
     db = state.db()
     try:
@@ -1578,6 +1609,8 @@ async def run_pipeline(state, scan_id: str, only: list[str] | None = None, provi
         failed = [k for k, v in st.items() if v == "failed"]
         final = "cancelled" if unfinished else "completed_with_errors" if (errors or failed) else "completed"
         _set_status(state, scan_id, final, finished_at=now())
+        if final in ("completed", "completed_with_errors"):
+            await _maybe_autorun_ai(state, scan_id, runner)
     except StageCancelled:
         db = state.db()
         try:
