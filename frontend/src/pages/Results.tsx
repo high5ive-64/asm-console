@@ -2779,6 +2779,45 @@ function EvidenceView(props: { scanId: string; ev: FindingEvidence; onEntity: (k
   );
 }
 
+function AiFindingExplainer(props: { scanId: string; id: number }) {
+  const [content, setContent] = useState<string | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  useEffect(() => {
+    let live = true;
+    api<{ content: string | null }>(`/api/scans/${props.scanId}/findings/${props.id}/ai`)
+      .then((r) => { if (live) setContent(r.content ?? null); })
+      .catch(() => { if (live) setContent(null); });
+    return () => { live = false; };
+  }, [props.scanId, props.id]);
+  const gen = async () => {
+    setBusy(true);
+    try {
+      const r = await api<{ content: string }>(`/api/scans/${props.scanId}/findings/${props.id}/ai`, { method: "POST", json: {} });
+      setContent(r.content);
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn't generate", "bad");
+    } finally { setBusy(false); }
+  };
+  if (content === undefined) return null;                 // still loading / none in demo
+  if (isDemo() && !content) return null;
+  return (
+    <div className="dsec ai-finding">
+      <div className="toolbar" style={{ justifyContent: "space-between" }}>
+        <h4 className="inline" style={{ margin: 0 }}><AiMark advisory /> AI risk explainer</h4>
+        {!isDemo() && (
+          <Button small kind="ghost" onClick={gen} disabled={busy}>
+            {busy ? "Thinking…" : content ? "Regenerate" : "Explain with AI"}
+          </Button>
+        )}
+      </div>
+      {content
+        ? <Md text={content} />
+        : <p className="muted small">Get a plain-English what / why / impact and a priority verdict for this finding, drafted by your local model.</p>}
+    </div>
+  );
+}
+
 function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
   const { d } = props;
   const filesLink: NavLink = { tab: "files", filter: d.raw.files_path ? { path: d.raw.files_path } : {} };
@@ -2799,6 +2838,8 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
           </span>
         ))}
       </div>
+
+      <AiFindingExplainer scanId={props.scanId} id={d.id} />
 
       {d.hosts.length > 0 && (
         <div className="dsec">

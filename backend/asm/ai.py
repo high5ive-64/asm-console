@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import re
 import socket
 import urllib.error
 import urllib.parse
@@ -124,6 +125,75 @@ def autorun_scan(db: DB, sid: str, secrets: SecretStore, data_dir=None) -> list[
         except Exception as e:  # noqa: BLE001 - deliberately swallow; report per-feature
             results.append((feature, False, str(e)))
     return results
+
+
+# ---------------------------------------------------- per-finding risk explainer
+_CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}", re.I)
+
+SYSTEM_FINDING = (
+    "You are a security analyst explaining ONE external attack-surface finding to the engineers who will "
+    "fix it. Use ONLY the facts given — never invent hosts, CVEs, versions or details. In 2-4 short "
+    "sentences of plain English, explain what the issue is, why it matters, and the concrete impact for "
+    "the affected host. Then, on a final line beginning 'Fix first: ', give a one-line priority verdict — "
+    "how urgently to act and why, taking account of the severity and any known-exploited (KEV) or EPSS "
+    "signal. No headings, no bullet lists, no markdown. This is advisory and a human will review it.")
+
+
+def resolve_assigned(db: DB):
+    """The provider+model to use for ad-hoc generation (per-finding explainer): the first feature that
+    has one assigned. The simple settings form assigns every feature to one model, so this 'just works'."""
+    feats = get_features(db)
+    for f in FEATURES:
+        a = feats.get(f, {})
+        pid, model = a.get("provider_id"), a.get("model")
+        if pid and model:
+            prov = get_provider(db, pid)
+            if prov:
+                return prov, model
+    return None
+
+
+def _finding_input(db: DB, sid: str, fid: int) -> str:
+    r = db.one("SELECT area, severity, title, host, source_tool, evidence_ref FROM findings "
+               "WHERE scan_id = ? AND id = ?", sid, fid)
+    if not r:
+        raise AIError("finding not found")
+    title = r["title"]
+    blob = f"{title} {r['evidence_ref'] or ''}"
+    cves = sorted({c.upper() for c in _CVE_RE.findall(blob)})
+    kev = "CISA KEV" in title or "known-exploited" in title.lower()
+    epss = "EPSS" in title or "likely-exploited" in title.lower()
+    lines = [f"Finding: {title}", f"Severity: {r['severity']}", f"Category: {r['area']}",
+             f"Affected host: {r['host'] or '(domain-wide)'}", f"Detected by: {r['source_tool']}"]
+    if cves:
+        lines.append("CVEs: " + ", ".join(cves))
+    if kev:
+        lines.append("On CISA KEV — known to be exploited in the wild.")
+    if epss:
+        lines.append("Elevated EPSS — statistically likely to be exploited.")
+    ev = (r["evidence_ref"] or "").strip()
+    if ev and ev != title:
+        lines.append("Evidence: " + ev[:300])
+    return "\n".join(lines)
+
+
+def explain_finding(db: DB, sid: str, fid: int, provider: dict, model: str, secrets: SecretStore) -> str:
+    user = _finding_input(db, sid, fid)
+    return chat(provider, secrets, model, SYSTEM_FINDING, user, max_tokens=500)
+
+
+def save_finding_ai(db: DB, sid: str, fid: int, content: str, provider_id: str | None, model: str | None) -> None:
+    with db.tx():
+        db.run("INSERT INTO ai_findings (scan_id, finding_id, content, provider_id, model, created_at) "
+               "VALUES (?, ?, ?, ?, ?, ?) "
+               "ON CONFLICT(scan_id, finding_id) DO UPDATE SET content = excluded.content, "
+               "provider_id = excluded.provider_id, model = excluded.model, created_at = excluded.created_at",
+               sid, fid, content, provider_id, model, now())
+
+
+def get_finding_ai(db: DB, sid: str, fid: int) -> dict | None:
+    r = db.one("SELECT content, provider_id, model, created_at FROM ai_findings WHERE scan_id = ? AND finding_id = ?", sid, fid)
+    return dict(r) if r else None
 
 
 def get_features(db: DB) -> dict:

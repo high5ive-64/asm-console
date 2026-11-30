@@ -289,6 +289,38 @@ def routes(state) -> list[Route]:
         finally:
             db.close()
 
+    # ---- per-finding risk explainer -------------------------------------
+    async def finding_ai_get(request: Request) -> Response:
+        sid = request.path_params["id"]; fid = request.path_params["fid"]
+        db = state.db()
+        try:
+            if not _scan_exists(db, sid):
+                return err(404, "scan not found")
+            row = ai.get_finding_ai(db, sid, fid)
+            return JSONResponse({"content": row["content"] if row else None})
+        finally:
+            db.close()
+
+    async def finding_ai_generate(request: Request) -> Response:
+        sid = request.path_params["id"]; fid = request.path_params["fid"]
+        db = state.db()
+        try:
+            if not _scan_exists(db, sid):
+                return err(404, "scan not found")
+            assigned = ai.resolve_assigned(db)
+            if not assigned:
+                return err(400, "set up a local model first (Settings → AI models)")
+            prov, model = assigned
+            sec = store(db)
+            try:
+                content = await asyncio.to_thread(ai.explain_finding, db, sid, fid, prov, model, sec)
+            except ai.AIError as e:
+                return err(502, str(e))
+            ai.save_finding_ai(db, sid, fid, content, prov["id"], model)
+            return JSONResponse({"content": content})
+        finally:
+            db.close()
+
     return [
         Route("/api/ai/providers", providers_list, methods=["GET"]),
         Route("/api/ai/providers", providers_create, methods=["POST"]),
@@ -302,4 +334,6 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/ai", scan_ai_list, methods=["GET"]),
         Route("/api/scans/{id:str}/ai/{feature:str}", scan_ai_generate, methods=["POST"]),
         Route("/api/scans/{id:str}/ai/{feature:str}/approve", scan_ai_approve, methods=["PUT"]),
+        Route("/api/scans/{id:str}/findings/{fid:int}/ai", finding_ai_get, methods=["GET"]),
+        Route("/api/scans/{id:str}/findings/{fid:int}/ai", finding_ai_generate, methods=["POST"]),
     ]
