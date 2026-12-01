@@ -438,7 +438,7 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
                 const word = c.trend === "better" ? "better than last scan" : c.trend === "worse" ? "worse than last scan" : "changed since last scan";
                 return (
                   <span className={`mcard-c-trend trend-${c.trend}`} title={`Was ${(c.previous ?? 0).toLocaleString()} last scan — ${word}`} aria-label={`${up ? "up" : "down"} ${delta.toLocaleString()} vs last scan, ${word}`}>
-                    {up ? "▲" : "▼"}{delta.toLocaleString()}
+                    {up ? "▲" : "▼"} {delta.toLocaleString()} vs last
                   </span>
                 );
               })()}
@@ -775,7 +775,7 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
   return (
     <div className="stack">
       <div className="toolbar wrap">
-        <input className="search" placeholder="Search host, IP or technology…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="search" placeholder="Search" aria-label="Search this scan by host, IP or technology" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="chips">
           {ASSET_FILTERS.map((f) => (
             <button key={f.key} className={`chip ${on.has(f.key) ? "on" : ""}`} onClick={() => toggle(f.key)}>
@@ -1625,7 +1625,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
         </div>
       )}
       <div className="toolbar wrap">
-        <input className="search" placeholder="Filter hosts…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="search" placeholder="Filter" aria-label="Filter hosts" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="chips">
           {["undecided", ...Object.keys(decisions), "all"].map((k) => (
             <button key={k} className={`chip ${show === k ? "on" : ""}`} onClick={() => setShow(k)}>

@@ -637,11 +637,11 @@ fieldset.plain[disabled] .cand input { cursor: not-allowed; }
 @media (max-width: 720px) { .wl-row { grid-template-columns: 4px auto 1fr auto; } .wl-meta { display: none; } }
 
 .metrics-compact { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
-.mcard-c { position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; cursor: pointer; text-align: left; transition: border-color .12s; }
+.mcard-c { position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; cursor: pointer; text-align: left; transition: border-color .12s; }
 .mcard-c:hover { border-color: var(--accent); }
 .mcard-c-value { display: block; font-size: 18px; font-weight: 700; line-height: 1.1; }
 .mcard-c-label { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.25; }
-.mcard-c-trend { position: absolute; top: 8px; right: 9px; font-size: 10px; }
+.mcard-c-trend { display: block; margin-top: 4px; font-size: 11px; font-variant-numeric: tabular-nums; }
 .trend-worse { color: var(--bad); } .trend-better { color: var(--good); } .trend-changed { color: var(--muted); }
 
 .secondary-detail { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
