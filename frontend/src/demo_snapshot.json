@@ -1469,7 +1469,17 @@
      "ports": [
       443,
       8080
-     ]
+     ],
+     "ports_confirmed": [],
+     "tech": [],
+     "shared": false,
+     "live": false,
+     "netblock": null,
+     "asn": null,
+     "owner": null,
+     "net_kind": null,
+     "ptr": [],
+     "agent_hosts": []
     },
     {
      "ip": "ip-09",
@@ -1479,7 +1489,17 @@
      "host_count": 1,
      "ports": [
       443
-     ]
+     ],
+     "ports_confirmed": [],
+     "tech": [],
+     "shared": false,
+     "live": false,
+     "netblock": null,
+     "asn": null,
+     "owner": null,
+     "net_kind": null,
+     "ptr": [],
+     "agent_hosts": []
     }
    ],
    "summary": {
