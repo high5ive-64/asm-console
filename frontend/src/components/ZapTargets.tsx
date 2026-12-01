@@ -109,7 +109,7 @@ export function ZapTargets(props: { scanId: string; mode: "pick" | "edit" | "vie
 
       {!ro && (
         <div className="toolbar">
-          <input className="search" placeholder="Filter hosts…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="search" aria-label="Filter hosts" placeholder="Filter hosts…" value={q} onChange={(e) => setQ(e.target.value)} />
           <span className="seg" role="group" aria-label="Show">
             {FILTERS.map((f) => (
               <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>

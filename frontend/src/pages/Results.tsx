@@ -815,7 +815,7 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
           <tbody>
             {rows.slice(0, limit).map((a) => (
               <Fragment key={a.host}>
-                <tr className={open === a.host ? "sel" : ""} onClick={() => setOpen(open === a.host ? null : a.host)}>
+                <tr className={open === a.host ? "sel" : ""} tabIndex={0} role="button" aria-expanded={open === a.host} onClick={() => setOpen(open === a.host ? null : a.host)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(open === a.host ? null : a.host); } }}>
                   <td className="thumb-cell">
                     {a.screenshot ? <img className="thumb" src={fileUrl(props.scanId, a.screenshot)} alt="" loading="lazy" /> : <span className="thumb none" />}
                   </td>
@@ -954,7 +954,7 @@ function IpsTab(props: { scanId: string; go: (l: NavLink) => void; initial?: Rec
         (AWS, Cloudflare…) are the provider's, not yours.
       </p>
       <div className="toolbar wrap">
-        <input className="search" placeholder="Search IP, host or owner…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="search" aria-label="Search IPs" placeholder="Search IP, host or owner…" value={q} onChange={(e) => setQ(e.target.value)} />
         <label className="check small">
           <input type="checkbox" checked={onlyOwn} onChange={(e) => setOnlyOwn(e.target.checked)} /> Hide shared-platform IPs
         </label>
@@ -1288,7 +1288,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
   return (
     <div className="stack">
       <div className="toolbar wrap">
-        <input className="search" placeholder="Search title or host…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="search" aria-label="Search findings" placeholder="Search title or host…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="chips">
           {SEVS.map((s) => (
             <button
@@ -1459,6 +1459,7 @@ function NoteBox(props: { initial: string; placeholder: string; onSave: (n: stri
   return (
     <input
       className={`note ${props.compact ? "note-compact" : ""}`}
+      aria-label={props.placeholder || "Note"}
       value={v}
       placeholder={props.placeholder}
       maxLength={2000}
@@ -2095,7 +2096,7 @@ function EntityDrawer(props: {
   }, [props]);
   return (
     <>
-      <div className="drawer-scrim" onClick={props.onClose} />
+      <div className="drawer-scrim" aria-hidden="true" onClick={props.onClose} />
       <aside className="drawer" role="dialog" aria-label="Detail">
         <div className="drawer-head">
           {props.stack.length > 1 && (
@@ -2322,7 +2323,7 @@ function DnsTab(props: { scanId: string }) {
     <Card title={`DNS records (${data.total})`}>
       <p className="muted small" style={{ marginTop: 0, marginBottom: 10 }}>Every resolved record across the scan — A/AAAA, CNAME chains, NS/MX delegations, TXT (SPF, DKIM, verification) and CAA.</p>
       <div className="inline wrap" style={{ gap: 8, marginBottom: 10 }}>
-        <input className="search" placeholder="Filter host or value…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="search" aria-label="Filter DNS records" placeholder="Filter host or value…" value={q} onChange={(e) => setQ(e.target.value)} />
         <button className={"chip" + (type === "" ? " chip-on" : "")} onClick={() => setType("")}>All</button>
         {types.map((t) => (
           <button key={t} className={"chip mono" + (type === t ? " chip-on" : "")} onClick={() => setType(type === t ? "" : t)}>{t} · {data.types[t]}</button>
@@ -3260,6 +3261,11 @@ function Md({ text, hosts, onHost }: { text: string; hosts?: string[]; onHost?: 
     <div
       className="ai-output md"
       onClick={(e) => {
+        const el = (e.target as HTMLElement).closest?.("[data-host]") as HTMLElement | null;
+        if (el && onHost) { e.preventDefault(); onHost(el.getAttribute("data-host")!); }
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter") return;
         const el = (e.target as HTMLElement).closest?.("[data-host]") as HTMLElement | null;
         if (el && onHost) { e.preventDefault(); onHost(el.getAttribute("data-host")!); }
       }}

@@ -65,7 +65,7 @@ export function HomePage() {
             </thead>
             <tbody>
               {scans.map((s) => (
-                <tr key={s.id} className="row-link" onClick={() => navigate(`/scans/${s.id}`)}>
+                <tr key={s.id} className="row-link" tabIndex={0} role="link" onClick={() => navigate(`/scans/${s.id}`)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); navigate(`/scans/${s.id}`); } }}>
                   <td>{fmtDate(s.created_at)}</td>
                   <td className="mono">{s.root_domain}</td>
                   <td>

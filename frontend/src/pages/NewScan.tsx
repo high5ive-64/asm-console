@@ -47,7 +47,7 @@ export function NewScanPage() {
       const scan = await api<Scan>("/api/scans", { method: "POST", json: { root_domain: domain } });
       navigate(`/scans/${scan.id}`);
     } catch (err) {
-      setError(err instanceof ApiError ? (err.issues?.[0]?.message ?? err.message) : "Something went wrong");
+      setError(err instanceof ApiError ? (err.issues?.[0]?.message ?? err.message) : "The scan could not be started — the server did not respond. Check it is running and try again.");
     } finally {
       setBusy(false);
     }
