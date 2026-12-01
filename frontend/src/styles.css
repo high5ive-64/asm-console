@@ -855,3 +855,6 @@ button.chip.chip-btn { font: inherit; color: inherit; cursor: pointer; backgroun
 
 /* Error boundary fallback (a crashing tab no longer blanks the app) */
 .errbox { border: 1px solid var(--border); border-left: 3px solid var(--bad); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; background: var(--panel); }
+
+/* Copy-for-AI export preview */
+.ai-export-preview { width: 100%; margin-top: 12px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12px; line-height: 1.5; resize: vertical; white-space: pre; }

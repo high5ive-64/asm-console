@@ -14,6 +14,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from . import ai
+from . import reports
 from .secrets_store import SecretError, SecretStore, valid_name
 
 
@@ -321,6 +322,29 @@ def routes(state) -> list[Route]:
         finally:
             db.close()
 
+    # ---- copy-for-AI structured export ------------------------------------
+    async def ai_export(request: Request) -> Response:
+        sid = request.path_params["id"]
+        fmt = (request.query_params.get("format") or "md").lower()
+        if fmt not in ("md", "json"):
+            fmt = "md"
+        redact = (request.query_params.get("redact") or "0") in ("1", "true", "yes")
+        preamble = (request.query_params.get("preamble") or "1") in ("1", "true", "yes")
+        db = state.db()
+        try:
+            if not _scan_exists(db, sid):
+                return err(404, "scan not found")
+            try:
+                d = reports.collect(db, sid, data_dir=state.cfg.data_dir)
+            except KeyError:
+                return err(404, "scan not found")
+            content = reports.ai_digest(d, fmt, preamble)
+            if redact:
+                content = reports.Redactor(True).text(content)
+        finally:
+            db.close()
+        return JSONResponse({"content": content, "format": fmt, "bytes": len(content.encode("utf-8"))})
+
     return [
         Route("/api/ai/providers", providers_list, methods=["GET"]),
         Route("/api/ai/providers", providers_create, methods=["POST"]),
@@ -334,6 +358,7 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/ai", scan_ai_list, methods=["GET"]),
         Route("/api/scans/{id:str}/ai/{feature:str}", scan_ai_generate, methods=["POST"]),
         Route("/api/scans/{id:str}/ai/{feature:str}/approve", scan_ai_approve, methods=["PUT"]),
+        Route("/api/scans/{id:str}/ai-export", ai_export, methods=["GET"]),
         Route("/api/scans/{id:str}/findings/{fid:int}/ai", finding_ai_get, methods=["GET"]),
         Route("/api/scans/{id:str}/findings/{fid:int}/ai", finding_ai_generate, methods=["POST"]),
     ]

@@ -3276,10 +3276,60 @@ function Md({ text, hosts, onHost }: { text: string; hosts?: string[]; onHost?: 
   );
 }
 
+function AiExportCard(props: { scanId: string }) {
+  const [fmt, setFmt] = useState<"md" | "json">("md");
+  const [redact, setRedact] = useState(false);
+  const [preamble, setPreamble] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<string | null>(null);
+  const toast = useToast();
+  const url = () => `/api/scans/${props.scanId}/ai-export?format=${fmt}&redact=${redact ? 1 : 0}&preamble=${preamble ? 1 : 0}`;
+  const load = () => api<{ content: string; bytes: number }>(url());
+  const copy = async () => {
+    setBusy(true);
+    try {
+      const r = await load();
+      await navigator.clipboard.writeText(r.content);
+      setPreview(r.content);
+      toast(`Copied to clipboard (${Math.max(1, Math.round(r.bytes / 1024))} KB)`, "good");
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn't copy — select and copy the preview instead", "bad");
+      try { setPreview((await load()).content); } catch { /* ignore */ }
+    } finally { setBusy(false); }
+  };
+  const doPreview = async () => {
+    setBusy(true);
+    try { setPreview((await load()).content); }
+    catch (e) { toast(e instanceof ApiError ? e.message : "Couldn't load", "bad"); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Card title={<span className="inline"><AiMark /> Copy for AI</span>}>
+      <p className="muted small">
+        A structured digest of this scan — verdict, scope, material findings, CVE register and attack paths —
+        to paste into another AI platform. It is only copied to your clipboard; nothing is sent anywhere.
+      </p>
+      <div className="toolbar wrap" style={{ gap: 10 }}>
+        <span className="seg">
+          <button className={fmt === "md" ? "on" : ""} onClick={() => setFmt("md")}>Markdown</button>
+          <button className={fmt === "json" ? "on" : ""} onClick={() => setFmt("json")}>JSON</button>
+        </span>
+        <label className="check small"><input type="checkbox" checked={redact} onChange={(e) => setRedact(e.target.checked)} /> Redact hosts / IPs</label>
+        <label className="check small"><input type="checkbox" checked={preamble} onChange={(e) => setPreamble(e.target.checked)} /> Include prompt preamble</label>
+        <span className="spacer" />
+        <Button small kind="ghost" onClick={doPreview} disabled={busy}>Preview</Button>
+        <Button small kind="primary" onClick={copy} disabled={busy}>{busy ? "…" : "Copy"}</Button>
+      </div>
+      {preview !== null && <textarea className="ai-export-preview mono" readOnly value={preview} rows={14} aria-label="Export preview" />}
+    </Card>
+  );
+}
+
 function AiScanTab(props: { scanId: string; go: (l: NavLink) => void }) {
   return (
     <div className="stack">
       <AiReportCard scanId={props.scanId} go={props.go} />
+      {!isDemo() && <AiExportCard scanId={props.scanId} />}
       <Card title={<span className="inline"><AiMark /> Triage hints</span>}>
         <p className="muted small">Per-host AI suggestions for untriaged assets live on the Triage tab, right next to each host.</p>
         <Button small kind="ghost" onClick={() => props.go({ tab: "triage", filter: {} })}>Open Triage →</Button>
