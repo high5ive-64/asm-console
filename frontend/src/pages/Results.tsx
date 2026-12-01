@@ -3278,12 +3278,13 @@ function Md({ text, hosts, onHost }: { text: string; hosts?: string[]; onHost?: 
 
 function AiExportCard(props: { scanId: string }) {
   const [fmt, setFmt] = useState<"md" | "json">("md");
+  const [detail, setDetail] = useState<"full" | "core">("full");
   const [redact, setRedact] = useState(false);
   const [preamble, setPreamble] = useState(true);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const toast = useToast();
-  const url = () => `/api/scans/${props.scanId}/ai-export?format=${fmt}&redact=${redact ? 1 : 0}&preamble=${preamble ? 1 : 0}`;
+  const url = () => `/api/scans/${props.scanId}/ai-export?format=${fmt}&detail=${detail}&redact=${redact ? 1 : 0}&preamble=${preamble ? 1 : 0}`;
   const load = () => api<{ content: string; bytes: number }>(url());
   const copy = async () => {
     setBusy(true);
@@ -3306,13 +3307,19 @@ function AiExportCard(props: { scanId: string }) {
   return (
     <Card title={<span className="inline"><AiMark /> Copy for AI</span>}>
       <p className="muted small">
-        A structured digest of this scan — verdict, scope, material findings, CVE register and attack paths —
-        to paste into another AI platform. It is only copied to your clipboard; nothing is sent anywhere.
+        A structured export of this scan for another AI platform to correlate and enrich. <strong>Full</strong> hands over
+        the observed signals — assets, DNS, TLS, technologies, open ports, every finding with its id and evidence, and
+        pre-computed infrastructure correlations — so the model can form its own assumptions. <strong>Core</strong> is the
+        verdict-and-summary digest only. It is copied to your clipboard; nothing is sent anywhere.
       </p>
       <div className="toolbar wrap" style={{ gap: 10 }}>
         <span className="seg">
           <button className={fmt === "md" ? "on" : ""} onClick={() => setFmt("md")}>Markdown</button>
           <button className={fmt === "json" ? "on" : ""} onClick={() => setFmt("json")}>JSON</button>
+        </span>
+        <span className="seg">
+          <button className={detail === "full" ? "on" : ""} onClick={() => setDetail("full")}>Full data</button>
+          <button className={detail === "core" ? "on" : ""} onClick={() => setDetail("core")}>Core</button>
         </span>
         <label className="check small"><input type="checkbox" checked={redact} onChange={(e) => setRedact(e.target.checked)} /> Redact hosts / IPs</label>
         <label className="check small"><input type="checkbox" checked={preamble} onChange={(e) => setPreamble(e.target.checked)} /> Include prompt preamble</label>

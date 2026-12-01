@@ -26,6 +26,15 @@ version tracks `frontend/package.json` (currently **0.9.0**). Newest first.
   and every affected host. Stored per finding; reuses the configured model.
 - **Finding ↔ kill-chain links** — a finding’s detail lists the modelled attack paths it is part
   of (matched on the finding ids the path engine records) and opens any of them inline.
+- **Copy for AI** — a structured export of a scan for a separate internal AI security agent to
+  correlate, enrich and reason over, on the scan's **AI** tab (Markdown or JSON, optional host/IP
+  redaction, optional prompt preamble). Two depths: **Full** hands over the platform's observed
+  signals — per-host assets (IPs, open/confirmed ports, technologies, TLS issuer/expiry/SAN, hosting
+  provider), DNS records, every finding with its id and evidence, the AI-agent/MCP surface, the
+  entity-graph counts, and pre-computed infrastructure correlations (co-hosting, shared certificates,
+  shared technologies, external dependencies) — so the agent forms its own assumptions and can trace
+  each attack-path step back to the finding id behind it; **Core** is the verdict-and-summary digest.
+  Served read-only from the backend (`GET /api/scans/{id}/ai-export`); nothing leaves the machine.
 - **Redacted demo** — the full results UI running against a frozen, redacted snapshot
   of a real scan, with no backend. Served both as an in-app **Demo** tab (`/demo`) and
   as a static **GitHub Pages** build under `docs/`. `tools/export_demo_snapshot.py`

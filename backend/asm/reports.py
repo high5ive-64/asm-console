@@ -204,12 +204,12 @@ def collect(db: DB, sid: str, against: str | None = None, data_dir=None) -> dict
     except Exception:
         gsummary = {"nodes": {}, "edges": 0}
     findings = [dict(r) for r in db.all(
-        "SELECT area, severity, title, host, source_tool, evidence_ref, status, note "
+        "SELECT id, area, severity, title, host, source_tool, evidence_ref, status, note "
         "FROM findings WHERE scan_id = ? AND status != 'false_positive'", sid)]
     for x in findings:
         x["group"] = group_title(x["title"])
     assets = [dict(r) for r in db.all(
-        "SELECT host, is_live, ips, tech, tls, ports, ports_confirmed, cdn, third_party, http_status, web_url "
+        "SELECT host, is_live, ips, tech, tls, ports, ports_confirmed, cdn, third_party, http_status, web_url, edge "
         "FROM assets WHERE scan_id = ?", sid)]
     assets_by_host = {a["host"]: a for a in assets}
     dns = {}
@@ -860,9 +860,20 @@ def _share_zip(d, out_dir, base, stamp) -> Path:
 
 
 # ---------------------------------------------------------------- AI export
-def ai_digest(d: dict, fmt: str = "md", preamble: bool = True) -> str:
-    """A compact, structured digest of a scan for pasting into an AI platform.
-    fmt: 'md' (Markdown) or 'json'. Redaction is applied by the caller on the string."""
+def ai_digest(d: dict, fmt: str = "md", preamble: bool = True, detail: str = "full") -> str:
+    """A structured export of a scan for an internal AI security agent to correlate, enrich and
+    reason over. fmt: 'md' (Markdown) or 'json'. detail: 'full' (observed signals, DNS, TLS, tech,
+    ports, per-finding evidence and pre-computed infrastructure correlations) or 'core' (verdict +
+    grouped summary only). Redaction is applied by the caller on the returned string."""
+    from .surface import dedup_tech
+
+    def _j(val, default):
+        try:
+            return json.loads(val) if val else default
+        except Exception:
+            return default
+
+    full = (detail or "full") != "core"
     ov = d.get("overview", {}) or {}
     v = ov.get("values", {}) or {}
     sev = ov.get("severity", {}) or {}
@@ -872,8 +883,13 @@ def ai_digest(d: dict, fmt: str = "md", preamble: bool = True) -> str:
     ch = d.get("changes")
     cves = d.get("cves", {}) or {}
     paths = (d.get("paths", {}) or {}).get("paths", [])
+    assets = d.get("assets", []) or []
+    dns = d.get("dns", {}) or {}
+    graph = d.get("graph", {}) or {}
+    agent_hosts = d.get("agent_hosts", []) or []
 
-    mats = [f for f in d.get("findings", []) if f.get("severity") in ("critical", "high", "medium")]
+    all_findings = d.get("findings", []) or []
+    mats = [f for f in all_findings if f.get("severity") in ("critical", "high", "medium")]
     groups: dict[str, dict] = {}
     for f in mats:
         g = f.get("group") or f.get("title")
@@ -889,13 +905,20 @@ def ai_digest(d: dict, fmt: str = "md", preamble: bool = True) -> str:
     cve_list = sorted(
         ({"cve": c, "hosts": sorted(r.get("hosts", set())), "kev": bool(r.get("kev")),
           "epss": r.get("epss"), "cvss": r.get("cvss"), "severity": r.get("severity"),
-          "product": r.get("product") or None} for c, r in cves.items()),
+          "product": (r.get("product") or "").strip() or None} for c, r in cves.items()),
         key=lambda r: (not r["kev"], -(r["cvss"] or 0), r["cve"]))
+
+    def _step_detail(s):
+        ev = s.get("evidence") or {}
+        return {"step": s.get("description", ""), "technique": s.get("technique"),
+                "mitre": s.get("mitre", []), "agent_tags": s.get("agent_tags", []),
+                "host": ev.get("host") or None, "finding_id": ev.get("finding_id")}
 
     path_list = [{"title": p.get("title"), "category": p.get("category"), "severity": p.get("severity"),
                   "likelihood": p.get("likelihood"), "mitre": p.get("mitre", []),
                   "agent_tags": p.get("agent_tags", []),
                   "chain": [s.get("description", "") for s in p.get("steps", [])],
+                  "steps": [_step_detail(s) for s in p.get("steps", [])],
                   "recommendation": p.get("recommendation")} for p in paths]
 
     mitre_techs = sorted({m for p in paths for m in p.get("mitre", [])})
@@ -928,9 +951,110 @@ def ai_digest(d: dict, fmt: str = "md", preamble: bool = True) -> str:
         "frameworks": {"mitre_techniques": mitre_techs, "attack_paths": len(path_list)},
     }
 
-    PRE = (f"You are a senior external attack-surface analyst. Below is a structured export of a scan of "
-           f"{target or 'the target'}. Use ONLY this data — never invent hosts, IPs, CVEs or counts. "
-           f"When you reference a finding, name the affected host and any CVE.\n\n---\n\n")
+    # ---- observation layer: the raw signals an agent correlates over (detail='full') ----
+    assets_out: list[dict] = []
+    dns_capped: dict[str, dict] = {}
+    correlations: dict = {}
+    findings_out: list[dict] = []
+    email_out: list[dict] = []
+    brand_out: list[dict] = []
+    if full:
+        def _asset_row(a):
+            tls = _j(a.get("tls"), {})
+            edge = _j(a.get("edge"), {})
+            provider = edge.get("cdn") or edge.get("cloud") or edge.get("waf")
+            klass = "third_party" if a.get("third_party") else ("cdn" if a.get("cdn") else "own")
+            tls_out = None
+            if tls:
+                tls_out = {"issuer": tls.get("issuer") or tls.get("issuer_cn") or tls.get("issuer_o"),
+                           "subject": tls.get("subject_cn"),
+                           "expires": (str(tls.get("not_after"))[:10] if tls.get("not_after") else None),
+                           "san": (tls.get("san") or tls.get("sans") or tls.get("dns_names") or [])[:12],
+                           "flags": [k for k in ("mismatched", "self_signed", "expired") if tls.get(k)]}
+            pc = a.get("ports_confirmed")
+            return {"host": a.get("host"), "live": bool(a.get("is_live")), "class": klass,
+                    "provider": provider or None, "http_status": a.get("http_status") or None,
+                    "web_url": a.get("web_url") or None, "ips": _j(a.get("ips"), []),
+                    "ports": _j(a.get("ports"), []), "ports_confirmed": (_j(pc, []) if pc else []),
+                    "tech": dedup_tech(_j(a.get("tech"), []))[:16], "tls": tls_out}
+
+        assets_sorted = sorted(assets, key=lambda a: (0 if a.get("is_live") else 1, a.get("host") or ""))
+        ASSET_CAP = 400
+        assets_out = [_asset_row(a) for a in assets_sorted[:ASSET_CAP]]
+        assets_trunc = max(0, len(assets_sorted) - ASSET_CAP)
+
+        dns_by_host: dict[str, dict] = {}
+        for key, vals in dns.items():
+            try:
+                h, rt = key
+            except Exception:
+                continue
+            dns_by_host.setdefault(h, {})[rt] = list(vals)[:12]
+        for h in sorted(dns_by_host)[:300]:
+            dns_capped[h] = dns_by_host[h]
+
+        tech_hosts: dict[str, set] = {}
+        for a in assets:
+            for t in dedup_tech(_j(a.get("tech"), [])):
+                tech_hosts.setdefault(t, set()).add(a.get("host"))
+        shared_tech = sorted(
+            ({"tech": t, "host_count": len(hs), "hosts": sorted(x for x in hs if x)[:12]}
+             for t, hs in tech_hosts.items() if len(hs) > 1),
+            key=lambda r: -r["host_count"])[:30]
+        ext_deps = sorted(
+            ({"host": a.get("host"),
+              "class": ("third_party" if a.get("third_party") else "cdn"),
+              "provider": (lambda e: e.get("cdn") or e.get("cloud") or e.get("waf"))(_j(a.get("edge"), {})) or None}
+             for a in assets if (a.get("third_party") or a.get("cdn"))),
+            key=lambda r: r["host"] or "")[:80]
+        correlations = {
+            "co_hosting": graph.get("co_hosting", []),
+            "shared_certs": graph.get("shared_certs", []),
+            "shared_tech": shared_tech,
+            "external_dependencies": ext_deps,
+        }
+
+        FIND_CAP = 800
+        findings_sorted = sorted(all_findings,
+                                 key=lambda f: (sev_rank(f.get("severity")), f.get("area") or "", f.get("host") or ""))
+        findings_out = [{"id": f.get("id"), "severity": f.get("severity"), "area": f.get("area"),
+                         "title": f.get("title"), "host": f.get("host") or None,
+                         "tool": f.get("source_tool"), "status": f.get("status"),
+                         "evidence_ref": f.get("evidence_ref") or None, "note": (f.get("note") or None)}
+                        for f in findings_sorted[:FIND_CAP]]
+        findings_trunc = max(0, len(findings_sorted) - FIND_CAP)
+
+        email_out = [{"severity": x.get("severity"), "issue": group_title(x.get("title", "")),
+                      "host": x.get("host") or None, "evidence_ref": x.get("evidence_ref") or None}
+                     for x in d.get("email", [])]
+
+        def _brand_dom(x):
+            t = x.get("title", "")
+            return t.rsplit(": ", 1)[-1] if ": " in t else (x.get("host") or "")
+        brand_out = [{"severity": x.get("severity"), "observed": group_title(x.get("title", "")),
+                      "domain": _brand_dom(x)} for x in d.get("brand", [])[:60]]
+
+        D["entity_graph"] = {"nodes": graph.get("nodes", {}), "edges": graph.get("edges", 0)}
+        D["agent_surface_hosts"] = sorted(agent_hosts)
+        D["assets"] = assets_out
+        if assets_trunc:
+            D["assets_truncated"] = assets_trunc
+        D["dns"] = dns_capped
+        D["correlations"] = correlations
+        D["findings"] = findings_out
+        if findings_trunc:
+            D["findings_truncated"] = findings_trunc
+        D["email_auth"] = email_out
+        D["brand"] = brand_out
+
+    PRE = (f"You are an internal security analysis agent. Below is a structured export of an external "
+           f"attack-surface scan of {target or 'the target'}, produced by a passive/light-touch ASM platform. "
+           f"It carries the platform's observed signals (assets, DNS, TLS, technologies, open ports), the "
+           f"findings and CVEs it raised, pre-computed infrastructure correlations (co-hosting, shared certs, "
+           f"shared tech), the AI-agent/MCP surface, and theoretical attack paths. Correlate and enrich this "
+           f"data and form your own hypotheses — but ground every claim in the data below: never invent hosts, "
+           f"IPs, CVEs or counts, and cite the host (and finding id or CVE) behind each conclusion. Findings "
+           f"carry ids so attack-path steps can be traced back to the evidence that supports them.\n\n---\n\n")
 
     if fmt == "json":
         import json as _json
@@ -953,7 +1077,13 @@ def ai_digest(d: dict, fmt: str = "md", preamble: bool = True) -> str:
     L.append(f"- Own public IPs: {sc['own_public_ips']}; open ports: {sc['open_ports']}; "
              f"risky services: {sc['risky_services']}; AI-agent/MCP surface: {sc['agent_surface']}")
     L.append(f"- Findings: critical {fc['critical']} · high {fc['high']} · medium {fc['medium']} "
-             f"· low {fc['low']}; KEV CVEs: {D['kev_cves']}\n")
+             f"· low {fc['low']}; KEV CVEs: {D['kev_cves']}")
+    if full and D.get("entity_graph"):
+        n = D["entity_graph"]["nodes"]
+        L.append(f"- Entity graph: {n.get('host', 0)} hosts · {n.get('ip', 0)} IPs · {n.get('cert', 0)} certs "
+                 f"· {n.get('tech', 0)} technologies · {n.get('lookalike', 0)} lookalikes · "
+                 f"{D['entity_graph']['edges']} edges")
+    L.append("")
     if D["changed"]:
         L.append("## What changed since the previous scan")
         L += [f"- {h}" for h in D["changed"]["headline"]]
@@ -979,6 +1109,63 @@ def ai_digest(d: dict, fmt: str = "md", preamble: bool = True) -> str:
             L.append(f"| {r['cve']} | {'yes' if r['kev'] else '—'} | {epss} | {r['cvss'] or '—'} | "
                      f"{r['product'] or '—'} | {', '.join(r['hosts'][:8]) or '—'} |")
         L.append("")
+    if full and D.get("assets"):
+        total = len(D["assets"]) + D.get("assets_truncated", 0)
+        head = f"{len(D['assets'])} of {total}" if D.get("assets_truncated") else str(len(D["assets"]))
+        L.append(f"## Observed assets ({head})")
+        L.append("| Host | Class | Status | IPs | Ports | Tech | TLS exp |")
+        L.append("|---|---|---|---|---|---|---|")
+        for a in D["assets"][:120]:
+            ips = ", ".join(a["ips"][:3]) + ("…" if len(a["ips"]) > 3 else "")
+            ports = ", ".join(str(p) for p in a["ports"][:8]) or "—"
+            tech = ", ".join(a["tech"][:5]) or "—"
+            exp = a["tls"]["expires"] if (a.get("tls") and a["tls"].get("expires")) else "—"
+            cls = a["class"] + (f"/{a['provider']}" if a.get("provider") else "")
+            L.append(f"| {a['host']} | {cls} | {a['http_status'] or '—'} | {ips or '—'} | {ports} | {tech} | {exp} |")
+        if len(D["assets"]) > 120:
+            L.append(f"\n_+{len(D['assets']) - 120} more assets in this export — see JSON for the full list._")
+        L.append("")
+    if full and D.get("dns"):
+        L.append("## DNS records")
+        for h in list(D["dns"])[:80]:
+            recs = D["dns"][h]
+            parts = []
+            for rt in ("A", "AAAA", "CNAME", "MX", "NS", "TXT"):
+                if rt in recs:
+                    parts.append(f"{rt}: {'; '.join(recs[rt][:4])}")
+            if parts:
+                L.append(f"- **{h}** — " + " · ".join(parts))
+        L.append("")
+    if full and D.get("correlations"):
+        co = D["correlations"]["co_hosting"]; cert = D["correlations"]["shared_certs"]
+        st = D["correlations"]["shared_tech"]; ed = D["correlations"]["external_dependencies"]
+        if co or cert or st or ed:
+            L.append("## Infrastructure correlations")
+            if co:
+                L.append("**Co-hosted names (shared IP):**")
+                for c in co[:12]:
+                    ah = f" — agent hosts: {', '.join(c['agent_hosts'])}" if c.get("agent_hosts") else ""
+                    L.append(f"- {c['ip']} → {c['host_count']} hosts: {', '.join(c['hosts'][:8])}{ah}")
+            if cert:
+                L.append("**Shared certificates:**")
+                for c in cert[:10]:
+                    L.append(f"- {c.get('cert')} → {c['host_count']} hosts: {', '.join(c['hosts'][:8])}")
+            if st:
+                L.append("**Shared technologies:**")
+                for t in st[:12]:
+                    L.append(f"- {t['tech']} → {t['host_count']} hosts: {', '.join(t['hosts'][:8])}")
+            if ed:
+                L.append("**External / third-party dependencies:**")
+                L.append(", ".join(f"{e['host']} ({e['provider'] or e['class']})" for e in ed[:30]))
+            L.append("")
+    if full and D.get("email_auth"):
+        L.append("## Email authentication")
+        L += [f"- [{x['severity']}] {x['issue']} — {x['host'] or '—'}" for x in D["email_auth"]]
+        L.append("")
+    if full and D.get("brand"):
+        L.append("## Lookalike & brand domains")
+        L += [f"- [{x['severity']}] {x['observed']} — {x['domain']}" for x in D["brand"][:30]]
+        L.append("")
     if D["attack_paths"]:
         L.append(f"## Attack paths ({len(D['attack_paths'])})")
         for p in D["attack_paths"]:
@@ -987,11 +1174,33 @@ def ai_digest(d: dict, fmt: str = "md", preamble: bool = True) -> str:
                 L.append(f"- MITRE: {', '.join(p['mitre'])}")
             if p["agent_tags"]:
                 L.append(f"- Agent risk: {', '.join(p['agent_tags'])}")
-            if p["chain"]:
+            if p.get("steps"):
+                L.append("- Chain:")
+                for s in p["steps"]:
+                    refs = []
+                    if s.get("host"):
+                        refs.append(s["host"])
+                    if s.get("finding_id"):
+                        refs.append(f"finding #{s['finding_id']}")
+                    reftxt = f"  [{', '.join(refs)}]" if refs else ""
+                    tech = f" ({s['technique']})" if s.get("technique") else ""
+                    L.append(f"  - {s['step']}{tech}{reftxt}")
+            elif p.get("chain"):
                 L.append(f"- Chain: {' → '.join(s for s in p['chain'] if s)}")
             if p["recommendation"]:
                 L.append(f"- Fix: {p['recommendation']}")
             L.append("")
+    if full and D.get("findings"):
+        shown = D["findings"][:200]
+        extra = "+" if D.get("findings_truncated") else ""
+        L.append(f"## All findings ({len(D['findings'])}{extra}) — ids for correlation")
+        L.append("| ID | Sev | Area | Host | Finding | Tool |")
+        L.append("|---|---|---|---|---|---|")
+        for f in shown:
+            L.append(f"| {f['id']} | {f['severity']} | {f['area']} | {f['host'] or '—'} | {f['title']} | {f['tool']} |")
+        if len(D["findings"]) > 200:
+            L.append(f"\n_+{len(D['findings']) - 200} more findings — see JSON for the full list._")
+        L.append("")
     if mitre_techs:
         L.append("## Framework signals")
         L.append(f"- MITRE ATT&CK/ATLAS techniques observed: {', '.join(mitre_techs)}")

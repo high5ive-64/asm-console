@@ -330,6 +330,9 @@ def routes(state) -> list[Route]:
             fmt = "md"
         redact = (request.query_params.get("redact") or "0") in ("1", "true", "yes")
         preamble = (request.query_params.get("preamble") or "1") in ("1", "true", "yes")
+        detail = (request.query_params.get("detail") or "full").lower()
+        if detail not in ("full", "core"):
+            detail = "full"
         db = state.db()
         try:
             if not _scan_exists(db, sid):
@@ -338,7 +341,7 @@ def routes(state) -> list[Route]:
                 d = reports.collect(db, sid, data_dir=state.cfg.data_dir)
             except KeyError:
                 return err(404, "scan not found")
-            content = reports.ai_digest(d, fmt, preamble)
+            content = reports.ai_digest(d, fmt, preamble, detail)
             if redact:
                 content = reports.Redactor(True).text(content)
         finally:
