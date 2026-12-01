@@ -857,3 +857,144 @@ def _share_zip(d, out_dir, base, stamp) -> Path:
         z.write(readme, "README.txt")
     shutil.rmtree(tmp, ignore_errors=True)
     return zpath
+
+
+# ---------------------------------------------------------------- AI export
+def ai_digest(d: dict, fmt: str = "md", preamble: bool = True) -> str:
+    """A compact, structured digest of a scan for pasting into an AI platform.
+    fmt: 'md' (Markdown) or 'json'. Redaction is applied by the caller on the string."""
+    ov = d.get("overview", {}) or {}
+    v = ov.get("values", {}) or {}
+    sev = ov.get("severity", {}) or {}
+    scan = d.get("scan", {}) or {}
+    target = scan.get("root_domain", "")
+    prev = ov.get("previous")
+    ch = d.get("changes")
+    cves = d.get("cves", {}) or {}
+    paths = (d.get("paths", {}) or {}).get("paths", [])
+
+    mats = [f for f in d.get("findings", []) if f.get("severity") in ("critical", "high", "medium")]
+    groups: dict[str, dict] = {}
+    for f in mats:
+        g = f.get("group") or f.get("title")
+        e = groups.setdefault(g, {"severity": f["severity"], "hosts": set(), "area": f.get("area")})
+        if SEV_ORDER.get(f["severity"], 9) < SEV_ORDER.get(e["severity"], 9):
+            e["severity"] = f["severity"]
+        if f.get("host"):
+            e["hosts"].add(f["host"])
+
+    def sev_rank(c):
+        return SEV_ORDER.get(c, 9)
+
+    cve_list = sorted(
+        ({"cve": c, "hosts": sorted(r.get("hosts", set())), "kev": bool(r.get("kev")),
+          "epss": r.get("epss"), "cvss": r.get("cvss"), "severity": r.get("severity"),
+          "product": r.get("product") or None} for c, r in cves.items()),
+        key=lambda r: (not r["kev"], -(r["cvss"] or 0), r["cve"]))
+
+    path_list = [{"title": p.get("title"), "category": p.get("category"), "severity": p.get("severity"),
+                  "likelihood": p.get("likelihood"), "mitre": p.get("mitre", []),
+                  "agent_tags": p.get("agent_tags", []),
+                  "chain": [s.get("description", "") for s in p.get("steps", [])],
+                  "recommendation": p.get("recommendation")} for p in paths]
+
+    mitre_techs = sorted({m for p in paths for m in p.get("mitre", [])})
+
+    D = {
+        "target": target,
+        "rating": ov.get("rag"),
+        "rating_reasons": [r.get("text") for r in ov.get("reasons", [])],
+        "scan_finished_at": str(scan.get("finished_at") or ""),
+        "compared_with": str(prev.get("finished_at")) if prev else None,
+        "scope": {"hosts_in_scope": v.get("hosts_in_scope", 0), "live_web_hosts": v.get("live_web_hosts", 0),
+                  "unknown_hosts": v.get("unknown_hosts", 0), "own_public_ips": v.get("own_public_ips", 0),
+                  "open_ports": v.get("open_ports", 0), "risky_services": v.get("risky_services", 0),
+                  "agent_surface": v.get("agent_surface", 0)},
+        "finding_counts": {"critical": sev.get("critical", 0), "high": sev.get("high", 0),
+                           "medium": sev.get("medium", 0), "low": sev.get("low", 0)},
+        "kev_cves": v.get("kev_cves", 0),
+        "changed": ({"headline": ch.get("headline", []),
+                     "new": len(ch.get("findings", {}).get("new", [])),
+                     "resolved": len(ch.get("findings", {}).get("resolved", []))} if ch else None),
+        "top_risks": [{"severity": t.get("severity"), "title": t.get("title"), "area": t.get("area")}
+                      for t in ov.get("top_risks", [])[:10]],
+        "material_findings": sorted(
+            ({"severity": e["severity"], "finding": g, "area": e.get("area"),
+              "hosts": sorted(e["hosts"])[:12], "host_count": len(e["hosts"])}
+             for g, e in groups.items()),
+            key=lambda r: (sev_rank(r["severity"]), -r["host_count"], r["finding"])),
+        "cves": cve_list,
+        "attack_paths": path_list,
+        "frameworks": {"mitre_techniques": mitre_techs, "attack_paths": len(path_list)},
+    }
+
+    PRE = (f"You are a senior external attack-surface analyst. Below is a structured export of a scan of "
+           f"{target or 'the target'}. Use ONLY this data — never invent hosts, IPs, CVEs or counts. "
+           f"When you reference a finding, name the affected host and any CVE.\n\n---\n\n")
+
+    if fmt == "json":
+        import json as _json
+        body = _json.dumps(D, indent=2, default=str)
+        return (PRE + body) if preamble else body
+
+    # ---- Markdown ----
+    L: list[str] = []
+    L.append(f"# Attack-surface scan export — {target}")
+    comp = f"; compared with {D['compared_with']}" if D["compared_with"] else ""
+    L.append(f"*Rating: {str(D['rating']).upper()} · scan {D['scan_finished_at']}{comp}*\n")
+    if D["rating_reasons"]:
+        L.append("## Why this rating")
+        L += [f"- {r}" for r in D["rating_reasons"]]
+        L.append("")
+    sc = D["scope"]; fc = D["finding_counts"]
+    L.append("## Scope and counts")
+    L.append(f"- Hosts in scope: {sc['hosts_in_scope']} (live {sc['live_web_hosts']}); "
+             f"not in CMDB / untriaged: {sc['unknown_hosts']}")
+    L.append(f"- Own public IPs: {sc['own_public_ips']}; open ports: {sc['open_ports']}; "
+             f"risky services: {sc['risky_services']}; AI-agent/MCP surface: {sc['agent_surface']}")
+    L.append(f"- Findings: critical {fc['critical']} · high {fc['high']} · medium {fc['medium']} "
+             f"· low {fc['low']}; KEV CVEs: {D['kev_cves']}\n")
+    if D["changed"]:
+        L.append("## What changed since the previous scan")
+        L += [f"- {h}" for h in D["changed"]["headline"]]
+        L.append("")
+    if D["top_risks"]:
+        L.append("## Top risks")
+        L += [f"- [{t['severity']}] {t['title']} ({t['area']})" for t in D["top_risks"]]
+        L.append("")
+    if D["material_findings"]:
+        L.append(f"## Material findings ({len(D['material_findings'])})")
+        L.append("| Severity | Finding | Hosts |")
+        L.append("|---|---|---|")
+        for r in D["material_findings"]:
+            hosts = ", ".join(r["hosts"]) + (f" +{r['host_count']-len(r['hosts'])}" if r["host_count"] > len(r["hosts"]) else "")
+            L.append(f"| {r['severity']} | {r['finding']} | {hosts or '—'} |")
+        L.append("")
+    if D["cves"]:
+        L.append(f"## CVE register ({len(D['cves'])})")
+        L.append("| CVE | KEV | EPSS | CVSS | Product | Hosts |")
+        L.append("|---|---|---|---|---|---|")
+        for r in D["cves"]:
+            epss = f"{round(r['epss']*100)}%" if r["epss"] is not None else "—"
+            L.append(f"| {r['cve']} | {'yes' if r['kev'] else '—'} | {epss} | {r['cvss'] or '—'} | "
+                     f"{r['product'] or '—'} | {', '.join(r['hosts'][:8]) or '—'} |")
+        L.append("")
+    if D["attack_paths"]:
+        L.append(f"## Attack paths ({len(D['attack_paths'])})")
+        for p in D["attack_paths"]:
+            L.append(f"### [{p['severity']} · {p['likelihood']}] {p['title']} ({p['category']})")
+            if p["mitre"]:
+                L.append(f"- MITRE: {', '.join(p['mitre'])}")
+            if p["agent_tags"]:
+                L.append(f"- Agent risk: {', '.join(p['agent_tags'])}")
+            if p["chain"]:
+                L.append(f"- Chain: {' → '.join(s for s in p['chain'] if s)}")
+            if p["recommendation"]:
+                L.append(f"- Fix: {p['recommendation']}")
+            L.append("")
+    if mitre_techs:
+        L.append("## Framework signals")
+        L.append(f"- MITRE ATT&CK/ATLAS techniques observed: {', '.join(mitre_techs)}")
+        L.append("")
+    body = "\n".join(L).rstrip() + "\n"
+    return (PRE + body) if preamble else body
