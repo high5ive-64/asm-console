@@ -849,3 +849,6 @@ tr.triage-detail-row > td { background: rgba(127,127,127,.05); border-top: 0; }
 .killchain-link { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border: 1px solid var(--border, #2a2f3a); border-radius: 8px; background: transparent; color: var(--text, #e6e9ef); cursor: pointer; }
 .killchain-link:hover { border-color: #8b7cf6; background: rgba(139,124,246,.06); }
 .killchain-link .kc-title { flex: 1; font-size: 13.5px; }
+
+/* host chip rendered as a real button (keyboard-reachable) — match the li chip */
+button.chip.chip-btn { font: inherit; color: inherit; cursor: pointer; background: var(--panel-2); }

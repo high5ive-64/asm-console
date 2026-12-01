@@ -432,7 +432,16 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
             <button key={c.key} className={`mcard-c${tone ? " tone-" + tone : ""}`} onClick={() => (exposed ? props.onEntity("exposed", "") : props.go(c.link))} title={exposed ? "See the exposed services" : "Open the source of this number"}>
               <span className="mcard-c-value">{c.value.toLocaleString()}</span>
               <span className="mcard-c-label">{c.label}</span>
-              {c.previous !== null && c.trend && <span className={`mcard-c-trend trend-${c.trend}`}>{c.value > c.previous ? "▲" : "▼"}</span>}
+              {c.previous !== null && c.trend && (() => {
+                const up = c.value > (c.previous ?? 0);
+                const delta = Math.abs(c.value - (c.previous ?? 0));
+                const word = c.trend === "better" ? "better than last scan" : c.trend === "worse" ? "worse than last scan" : "changed since last scan";
+                return (
+                  <span className={`mcard-c-trend trend-${c.trend}`} title={`Was ${(c.previous ?? 0).toLocaleString()} last scan — ${word}`} aria-label={`${up ? "up" : "down"} ${delta.toLocaleString()} vs last scan, ${word}`}>
+                    {up ? "▲" : "▼"}{delta.toLocaleString()}
+                  </span>
+                );
+              })()}
             </button>
           );
         })}
@@ -451,7 +460,7 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
                 <p className="muted small">Live hosts whose names mark them as agent, MCP, model or digital-twin infrastructure. Review authentication, rate limits and tool scope on each.</p>
                 <ul className="chips">
                   {o.agent_hosts.slice(0, 40).map((h) => (
-                    <li key={h} className="chip mono" onClick={() => props.onEntity("host", h)} style={{ cursor: "pointer" }}>{h}</li>
+                    <li key={h}><button type="button" className="chip mono chip-btn" onClick={() => props.onEntity("host", h)}>{h}</button></li>
                   ))}
                   {o.agent_hosts.length > 40 && <li className="muted small">…and {o.agent_hosts.length - 40} more</li>}
                 </ul>
