@@ -480,7 +480,7 @@ function ScopeStep(props: { data: CandidatesResponse; reload: () => void; onCont
       )}
 
       <div className="toolbar">
-        <input className="search" placeholder="Filter by name or reason…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <input className="search" aria-label="Filter scope items" placeholder="Filter by name or reason…" value={filter} onChange={(e) => setFilter(e.target.value)} />
         <span className="muted small">
           Discovery {discovery?.status ?? "-"}
           {discovery?.finished_at ? `, ${fmtDate(discovery.finished_at)}` : ""}
@@ -555,7 +555,7 @@ function ScopeStep(props: { data: CandidatesResponse; reload: () => void; onCont
       </fieldset>
       {!ro && <div className="grid-2">
         <Card title="Add domains by hand">
-          <textarea rows={3} value={addText} onChange={(e) => setAddText(e.target.value)} placeholder={"extra.example.com\nexample-shop.co.uk"} spellCheck={false} />
+          <textarea rows={3} aria-label="Domains to add to scope" value={addText} onChange={(e) => setAddText(e.target.value)} placeholder={"extra.example.com\nexample-shop.co.uk"} spellCheck={false} />
           <div className="actions gap-top">
             <Button
               small
@@ -570,7 +570,7 @@ function ScopeStep(props: { data: CandidatesResponse; reload: () => void; onCont
           </div>
         </Card>
         <Card title={`Exclusions (${exclusions.length})`}>
-          <textarea rows={3} value={exclText} onChange={(e) => setExclText(e.target.value)} placeholder={"pay.example.com"} spellCheck={false} />
+          <textarea rows={3} aria-label="Domains to exclude from scope" value={exclText} onChange={(e) => setExclText(e.target.value)} placeholder={"pay.example.com"} spellCheck={false} />
           <p className="muted small">An excluded domain also excludes its subdomains. Use it for hosted pages run by others, e.g. payments.</p>
           {exclusions.length > 0 && (
             <ul className="chips">

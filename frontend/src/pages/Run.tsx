@@ -396,6 +396,7 @@ function OptionsStep(props: { scanId: string; onDone: () => void; onBack: () => 
         <Card title="Extra public IPs (optional)">
           <textarea
             rows={5}
+            aria-label="Extra public IPs"
             value={ips}
             onChange={(e) => setIps(e.target.value)}
             placeholder={"Cloud, ISP or NAT addresses DNS doesn't reveal\n198.51.100.10"}

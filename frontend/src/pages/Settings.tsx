@@ -205,6 +205,7 @@ function KeyCard(props: { s: SecretStatus; onChange: () => void }) {
         <input
           type="password"
           autoComplete="off"
+          aria-label={`${s.label} key`}
           placeholder={s.set ? "Replace key…" : "Paste key…"}
           value={value}
           onChange={(e) => setValue(e.target.value)}
@@ -350,7 +351,7 @@ function CmdbTab() {
           Hostnames and public IPs from your CMDB or asset register. Used to flag discovered assets that aren't recorded. Text or CSV; any
           column layout works.
         </p>
-        <textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder={"www.example.com\nshop.example.com\n203.0.113.10"} spellCheck={false} />
+        <textarea rows={5} aria-label="Known assets to import" value={text} onChange={(e) => setText(e.target.value)} placeholder={"www.example.com\nshop.example.com\n203.0.113.10"} spellCheck={false} />
         <div className="actions">
           <Button kind="primary" small onClick={() => importText(text)} disabled={!text.trim()}>
             Import
