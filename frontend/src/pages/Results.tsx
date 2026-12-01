@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, isDemo, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, Scan, SearchResponse, TriageHost } from "../api";
-import { AiMark, Badge, Button, Card, Empty, fmtDate, useToast } from "../components/ui";
+import { AiMark, Badge, Button, Card, Empty, ErrorBoundary, fmtDate, useToast } from "../components/ui";
 
 const TABS: { key: ResultsTab; label: string }[] = [
   { key: "overview", label: "Overview" },
@@ -143,6 +143,7 @@ export function Results(props: { scan: Scan }) {
           </button>
         ))}
       </nav>
+      <ErrorBoundary resetKey={tab}>
       {tab === "overview" && <OverviewTab key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
       {tab === "ai" && <AiScanTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "changes" && <ChangesTab key={nav} scanId={props.scan.id} go={go} />}
@@ -154,6 +155,7 @@ export function Results(props: { scan: Scan }) {
       {tab === "dns" && <DnsTab key={nav} scanId={props.scan.id} />}
       {tab === "files" && <FilesTab key={nav} scanId={props.scan.id} initial={filter} />}
       {tab === "reports" && <ReportsTab key={nav} scanId={props.scan.id} />}
+      </ErrorBoundary>
       {detail.length > 0 && (
         <EntityDrawer
           scanId={props.scan.id}

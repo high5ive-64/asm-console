@@ -852,3 +852,6 @@ tr.triage-detail-row > td { background: rgba(127,127,127,.05); border-top: 0; }
 
 /* host chip rendered as a real button (keyboard-reachable) — match the li chip */
 button.chip.chip-btn { font: inherit; color: inherit; cursor: pointer; background: var(--panel-2); }
+
+/* Error boundary fallback (a crashing tab no longer blanks the app) */
+.errbox { border: 1px solid var(--border); border-left: 3px solid var(--bad); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; background: var(--panel); }

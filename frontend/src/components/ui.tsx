@@ -1,4 +1,4 @@
-import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import { Component, createContext, ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { navigate } from "../router";
 
 export function Button(props: {
@@ -72,6 +72,26 @@ export function AiMark(props: { label?: string; advisory?: boolean }) {
       {props.advisory && <span className="ai-mark-tag">advisory</span>}
     </span>
   );
+}
+
+export class ErrorBoundary extends Component<{ resetKey?: string | number; children: ReactNode }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null };
+  static getDerivedStateFromError(error: Error) { return { error }; }
+  componentDidUpdate(prev: { resetKey?: string | number }) {
+    if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null });
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="errbox">
+          <strong>This view hit an error and could not render.</strong>
+          <p className="muted small">{this.state.error.message}</p>
+          <button className="btn btn-secondary btn-sm" onClick={() => this.setState({ error: null })}>Try again</button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 export function Empty(props: { children: ReactNode }) {
