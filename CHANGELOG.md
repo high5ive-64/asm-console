@@ -35,6 +35,7 @@ version tracks `frontend/package.json` (currently **0.9.0**). Newest first.
   shared technologies, external dependencies) — so the agent forms its own assumptions and can trace
   each attack-path step back to the finding id behind it; **Core** is the verdict-and-summary digest.
   Served read-only from the backend (`GET /api/scans/{id}/ai-export`); nothing leaves the machine.
+  A redacted **Full** sample ships in the Demo tab and the public demo site.
 - **Redacted demo** — the full results UI running against a frozen, redacted snapshot
   of a real scan, with no backend. Served both as an in-app **Demo** tab (`/demo`) and
   as a static **GitHub Pages** build under `docs/`. `tools/export_demo_snapshot.py`

@@ -140,6 +140,23 @@ def main() -> int:
         for k in [x["kind"] for x in pv.get("kinds", [])] or ["master"]:
             snap["endpoints"][f"/report/preview?kind={k}"] = red.walk(g(f"/report/preview?kind={k}"))
 
+        # Copy-for-AI export: the real endpoint, redacted with the SAME alias map, stored as
+        # reusable pieces (body per detail/format + the shared preamble) so the offline demo can
+        # honour the Markdown/JSON, Full/Core and preamble toggles without a backend.
+        def gexp(detail, fmt, pre):
+            r = c.get(f"/api/scans/{sid_row}/ai-export?format={fmt}&detail={detail}&redact=0&preamble={pre}")
+            if r.status_code != 200:
+                raise SystemExit(f"ai-export {detail}/{fmt} -> {r.status_code} {r.text[:200]}")
+            return red.s(r.json()["content"])
+        for detail in ("full", "core"):
+            for fmt in ("md", "json"):
+                snap["endpoints"][f"/ai-export:{detail}:{fmt}"] = gexp(detail, fmt, 0)
+        full_md_pre = gexp("full", "md", 1)
+        body = snap["endpoints"]["/ai-export:full:md"]
+        snap["endpoints"]["/ai-export:preamble"] = (
+            full_md_pre[: len(full_md_pre) - len(body)] if full_md_pre.endswith(body) else full_md_pre
+        )
+
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as fh:
         json.dump(snap, fh, separators=(",", ":"), ensure_ascii=False)

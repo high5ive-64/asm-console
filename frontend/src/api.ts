@@ -57,6 +57,16 @@ function demoResolve(path: string, method: string): unknown | undefined {
   if (path.startsWith(base + "/") || path.startsWith(base + "?")) {
     if (method !== "GET") return {}; // demo is read-only
     const key = path.slice(base.length); // "/overview", "/endpoints?host=asset-03", "/findings/12"
+    if (key.startsWith("/ai-export")) {
+      const q = new URLSearchParams(key.includes("?") ? key.slice(key.indexOf("?") + 1) : "");
+      const fmt = q.get("format") === "json" ? "json" : "md";
+      const detail = q.get("detail") === "core" ? "core" : "full";
+      const withPre = (q.get("preamble") ?? "1") !== "0";
+      const body = (demo.endpoints[`/ai-export:${detail}:${fmt}`] as string) || "";
+      const pre = withPre ? ((demo.endpoints["/ai-export:preamble"] as string) || "") : "";
+      const content = pre + body;
+      return { content, format: fmt, bytes: new TextEncoder().encode(content).length };
+    }
     const hit = demo.endpoints[key];
     if (hit !== undefined) return hit;
     if (key.startsWith("/search")) return { q: "", hosts: [], ips: [], findings: [] };
