@@ -82,6 +82,26 @@ TRIAGE_DECISIONS = {
     "investigating": "Investigating",
 }
 KNOWN_DECISIONS = {"ours_unrecorded", "third_party_ours", "not_ours", "should_not_exist"}
+
+# Curated discovery sources surfaced on the overview "Coverage & sources" / "Scan coverage" cards.
+# Each entry: (stage_key, display name, short chip code, is_active_optin). "ok" is whether that
+# stage finished ("done") for the scan.
+SOURCE_DEFS = [
+    ("dns", "DNS / passive records", "DNS", False,
+     "Passive DNS records (A/AAAA, CNAME, MX, NS, TXT) — the domain's resolved footprint. No probing."),
+    ("tls", "TLS certificates (crt.sh)", "TLS", False,
+     "Certificate transparency logs (crt.sh) — hostnames and SANs from publicly issued certificates."),
+    ("tech", "HTTP fingerprint", "HTTP", False,
+     "Web technology fingerprints from HTTP responses — server, frameworks and libraries in use."),
+    ("ports", "Shodan InternetDB", "Shodan", False,
+     "Open ports and service exposure from Shodan's free InternetDB — read-only, no direct probing."),
+    ("gau", "Historical URLs (Wayback)", "URLs", False,
+     "Historical and known URLs (Wayback / gau) — endpoints and paths seen in the wild."),
+    ("email", "Email auth (SPF/DMARC)", "Email", False,
+     "Email security posture — SPF, DKIM and DMARC records that decide whether the domain can be spoofed."),
+    ("port_check", "Active port probe (naabu)", "Probe", True,
+     "Active, opt-in port probe (naabu) — sends traffic to confirm open ports. Off by default (passive mode)."),
+]
 SEV_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 VCONF_ORDER = ("confirmed", "probable", "unconfirmed")
 VCONF_RANK = {"confirmed": 0, "probable": 1, "unconfirmed": 2}
@@ -547,6 +567,7 @@ def compute_overview(db: DB, sid: str) -> dict:
     partial = bool(failed_stages) or scan["status"] == "completed_with_errors"
     return {"rag": rag, "reasons": reasons, "values": values, "top_risks": top, "not_collected": not_collected,
             "partial": partial, "failed_stages": failed_stages,
+            "sources": [{"name": n, "short": sh, "ok": ran(k), "active": act, "detail": det} for k, n, sh, act, det in SOURCE_DEFS],
             "severity": sev, "status": scan["status"], "finished_at": scan["finished_at"],
             "tech": [{"name": _tech_display(e["name"]), "count": e["count"]} for e in tech_top], "agent_hosts": agent_hosts,
             "vuln_matrix": {"matrix": vuln_matrix, "order": list(VCONF_ORDER), "act_now": vuln_act_now}}
@@ -880,7 +901,11 @@ def routes(state) -> list[Route]:
                           "FROM findings WHERE scan_id = ?", sid)
         finally:
             db.close()
-        out = [{**dict(r), "group": group_title(r["title"]), "version_confidence": version_confidence(r["title"], r["area"])} for r in rows]
+        out = []
+        for r in rows:
+            g = group_title(r["title"])
+            out.append({**dict(r), "group": g, "version_confidence": version_confidence(r["title"], r["area"]),
+                        "attack": refs.attack_for(g, r["area"], r["source_tool"])})
         out.sort(key=lambda x: (SEV_ORDER.get(x["severity"], 9), x["area"], x["group"], x["host"] or ""))
         return JSONResponse({"findings": out, "statuses": FINDING_STATUSES})
 
@@ -960,6 +985,7 @@ def routes(state) -> list[Route]:
                 "ips": json.loads(a["ips"])[:6] if a else [], "third_party": bool(a and a["third_party"]),
                 "cdn": bool(a and a["cdn"]), "issues": fcount.get(h, 0),
                 "decision": d["decision"] if d else None, "note": d["note"] if d else None, "decided_at": d["decided_at"] if d else None,
+                "owner": d["owner"] if d else None, "team": d["team"] if d else None, "ticket": d["ticket"] if d else None,
                 "suggestion": suggest_triage(a, h in takeover),
                 "detail": _triage_detail(dict(a) if a else {}, cname.get(h, []), ptr.get(h, []), asn_t.get(h, []), ftitles.get(h, [])),
             })
@@ -980,6 +1006,10 @@ def routes(state) -> list[Route]:
             return err(422, "unknown decision")
         if has_note and note is not None and (not isinstance(note, str) or len(note) > 2000):
             return err(422, "note must be text up to 2000 characters")
+        for fld in ("owner", "team", "ticket"):
+            v = data.get(fld)
+            if fld in data and v is not None and (not isinstance(v, str) or len(v) > 200):
+                return err(422, f"{fld} must be text up to 200 characters")
         db = state.db()
         try:
             scan = scan_row(db, sid)
@@ -990,14 +1020,22 @@ def routes(state) -> list[Route]:
             bad = [h for h in hosts if h not in allowed]
             if bad:
                 return err(422, f"not in this scan's scope: {', '.join(bad[:5])}")
+            def _txt(present, raw, cur_val):
+                if not present:
+                    return cur_val
+                return (raw.strip() or None) if isinstance(raw, str) else (None if raw is None else raw)
             with db.tx():
                 for h in hosts:
-                    cur = db.one("SELECT decision, note FROM triage WHERE scan_id = ? AND host = ?", sid, h)
+                    cur = db.one("SELECT decision, note, owner, team, ticket FROM triage WHERE scan_id = ? AND host = ?", sid, h)
                     dec = decision if has_decision else (cur["decision"] if cur else None)
-                    nt = (note.strip() or None) if has_note and note is not None else (None if has_note else (cur["note"] if cur else None))
-                    db.run("INSERT INTO triage (scan_id, host, decision, note, decided_at) VALUES (?, ?, ?, ?, ?) "
+                    nt = _txt(has_note, note, cur["note"] if cur else None)
+                    ow = _txt("owner" in data, data.get("owner"), cur["owner"] if cur else None)
+                    tm = _txt("team" in data, data.get("team"), cur["team"] if cur else None)
+                    tk = _txt("ticket" in data, data.get("ticket"), cur["ticket"] if cur else None)
+                    db.run("INSERT INTO triage (scan_id, host, decision, note, owner, team, ticket, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
                            "ON CONFLICT(scan_id, host) DO UPDATE SET decision = excluded.decision, note = excluded.note, "
-                           "decided_at = excluded.decided_at", sid, h, dec, nt, now())
+                           "owner = excluded.owner, team = excluded.team, ticket = excluded.ticket, "
+                           "decided_at = excluded.decided_at", sid, h, dec, nt, ow, tm, tk, now())
         finally:
             db.close()
         return JSONResponse({"updated": len(hosts)})
@@ -1111,6 +1149,56 @@ def routes(state) -> list[Route]:
         finally:
             db.close()
         return JSONResponse({"scans": out})
+
+    async def series(request: Request) -> Response:
+        """Ordered per-target history for the trend chart: oldest-to-newest finished scans of
+        the same root domain (this one included), each with its RAG and headline severity counts.
+        Read-only; derived from compute_overview so it always matches the overview numbers."""
+        sid = request.path_params["id"]
+        db = state.db()
+        try:
+            scan = scan_row(db, sid)
+            if not scan:
+                return err(404, "scan not found")
+            rows = db.all(
+                "SELECT s.id, s.finished_at FROM scans s JOIN metrics m ON m.scan_id = s.id "
+                "WHERE s.root_domain = ? ORDER BY s.rowid ASC", scan["root_domain"])
+            rows = rows[-12:]
+            out = []
+            for r in rows:
+                try:
+                    o = compute_overview(db, r["id"])
+                except Exception:
+                    continue
+                sev = o["severity"] or {}
+                out.append({
+                    "id": r["id"],
+                    "finished_at": r["finished_at"],
+                    "rag": o["rag"],
+                    "severity": sev,
+                    "high_critical": (sev.get("critical", 0) or 0) + (sev.get("high", 0) or 0),
+                    "medium": sev.get("medium", 0) or 0,
+                    "low": sev.get("low", 0) or 0,
+                    "hosts_in_scope": (o["values"] or {}).get("hosts_in_scope", 0) or 0,
+                })
+        finally:
+            db.close()
+        return JSONResponse({"root_domain": scan["root_domain"], "series": out})
+
+    async def mitre(request: Request) -> Response:
+        """MITRE ATT&CK tactic/technique coverage for this scan: read-only, derived from the
+        scan's findings via report_refs.attack_coverage (false positives excluded)."""
+        sid = request.path_params["id"]
+        db = state.db()
+        try:
+            if not scan_row(db, sid):
+                return err(404, "scan not found")
+            rows = db.all("SELECT area, severity, title, source_tool FROM findings "
+                          "WHERE scan_id = ? AND status != 'false_positive'", sid)
+            cov = refs.attack_coverage([dict(r) for r in rows])
+        finally:
+            db.close()
+        return JSONResponse(cov)
 
     async def changes(request: Request) -> Response:
         sid = request.path_params["id"]
@@ -1372,5 +1460,7 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/triage/cmdb", triage_cmdb, methods=["POST"]),
         Route("/api/scans/{id:str}/files", files_list, methods=["GET"]),
         Route("/api/scans/{id:str}/files/raw", files_raw, methods=["GET"]),
+        Route("/api/scans/{id:str}/series", series, methods=["GET"]),
+        Route("/api/scans/{id:str}/mitre", mitre, methods=["GET"]),
         Route("/api/history", history, methods=["GET"]),
     ]

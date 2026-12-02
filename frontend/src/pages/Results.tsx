@@ -1,4 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AreaTrend, StackedBars, Radar, Heatmap } from "../components/Charts";
+import { navigate } from "../router";
 import { api, isDemo, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, Scan, SearchResponse, TriageHost } from "../api";
 import { AiMark, Badge, Button, Card, Empty, ErrorBoundary, fmtDate, useToast } from "../components/ui";
 
@@ -15,6 +17,14 @@ const TABS: { key: ResultsTab; label: string }[] = [
   { key: "files", label: "Files" },
   { key: "reports", label: "Reports" },
 ];
+const SECTIONS: { key: string; label: string; tabs: ResultsTab[] }[] = [
+  { key: "overview", label: "Overview", tabs: ["overview"] },
+  { key: "inventory", label: "Inventory", tabs: ["assets", "ips", "dns"] },
+  { key: "risk", label: "Risk", tabs: ["findings", "paths"] },
+  { key: "work", label: "Work", tabs: ["triage", "changes"] },
+  { key: "outputs", label: "Outputs", tabs: ["ai", "reports", "files"] },
+];
+const tabLabel = (k: ResultsTab): string => TABS.find((t) => t.key === k)?.label ?? k;
 const SEV_TONE: Record<string, "bad" | "warn" | "info" | "muted"> = { critical: "bad", high: "bad", medium: "warn", low: "info", info: "muted" };
 const SEVS = ["critical", "high", "medium", "low", "info"];
 const AREA_LABEL: Record<string, string> = {
@@ -121,6 +131,7 @@ export function Results(props: { scan: Scan }) {
   const backDetail = useCallback(() => setDetail((s) => s.slice(0, -1)), []);
   const goFromDrawer = useCallback((l: NavLink) => { setDetail([]); go(l); }, [go]);
   const running = props.scan.status === "running";
+  const activeSection = SECTIONS.find((sec) => sec.tabs.includes(tab)) ?? SECTIONS[0];
   return (
     <div className="stack">
       {running && <div className="banner banner-info">The scan is still running: these results are partial and fill in as stages finish.</div>}
@@ -130,24 +141,39 @@ export function Results(props: { scan: Scan }) {
           Export report
         </Button>
       </div>
-      <nav className="tabs" role="tablist">
-        {(isDemo() ? TABS.filter((t) => t.key !== "files") : TABS).map((t) => (
+      <nav className="sections" aria-label="Sections">
+        {SECTIONS.map((sec) => (
           <button
-            key={t.key}
-            role="tab"
-            aria-selected={tab === t.key}
-            className={tab === t.key ? "tab on" : "tab"}
-            onClick={() => go({ tab: t.key, filter: {} })}
+            key={sec.key}
+            className={activeSection.key === sec.key ? "section on" : "section"}
+            onClick={() => go({ tab: sec.tabs[0], filter: {} })}
           >
-            {t.label}
+            {sec.label}
           </button>
         ))}
       </nav>
+      {activeSection.tabs.length > 1 && (
+        <nav className="tabs subtabs" role="tablist">
+          {activeSection.tabs
+            .filter((k) => !(isDemo() && k === "files"))
+            .map((k) => (
+              <button
+                key={k}
+                role="tab"
+                aria-selected={tab === k}
+                className={tab === k ? "tab on" : "tab"}
+                onClick={() => go({ tab: k, filter: {} })}
+              >
+                {tabLabel(k)}
+              </button>
+            ))}
+        </nav>
+      )}
       <ErrorBoundary resetKey={tab}>
       {tab === "overview" && <OverviewTab key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
       {tab === "ai" && <AiScanTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "changes" && <ChangesTab key={nav} scanId={props.scan.id} go={go} />}
-      {tab === "assets" && <AssetsTab key={nav} scanId={props.scan.id} initial={filter} go={go} />}
+      {tab === "assets" && <AssetsTab key={nav} scanId={props.scan.id} initial={filter} go={go} onEntity={openEntity} />}
       {tab === "ips" && <IpsTab key={nav} scanId={props.scan.id} go={go} initial={filter} />}
       {tab === "paths" && <AttackPathsTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "findings" && <FindingsTab key={nav} scanId={props.scan.id} initial={filter} onOpen={openFinding} onEntity={openEntity} go={go} />}
@@ -381,19 +407,298 @@ function DiscoveredEmails(props: { scanId: string }) {
   );
 }
 
+type SeriesPoint = { finished_at: string | null; high_critical: number; medium: number; low: number; hosts_in_scope: number; rag: string; severity?: Record<string, number> };
+
+function TrendCard({ series }: { series: SeriesPoint[] | null }) {
+  if (!series) return null;
+  const points = series.map((s) => ({ label: s.finished_at ? fmtDate(s.finished_at) : "—", value: s.high_critical + s.medium + s.low }));
+  const latest = points.length ? points[points.length - 1].value : 0;
+  const diff = points.length ? latest - points[0].value : 0;
+  return (
+    <Card title="Findings — trend" className="gpanel-card">
+      {points.length < 2 ? (
+        <Empty>Only one scan so far — run another to chart the trend.</Empty>
+      ) : (
+        <div className="trendwrap">
+          <div className="trend-head">
+            <span className="trend-now">{latest.toLocaleString()}</span>
+            <span className={`trend-delta ${diff > 0 ? "worse" : diff < 0 ? "better" : ""}`}>
+              {diff === 0 ? "no change" : `${diff > 0 ? "▲" : "▼"} ${Math.abs(diff).toLocaleString()} since ${points[0].label}`}
+            </span>
+          </div>
+          <AreaTrend points={points} stroke="var(--g1)" fillFrom="var(--g1)" fillTo="var(--g2)" />
+          <div className="trend-axis small muted">
+            <span>{points[0].label}</span>
+            <span>{points[points.length - 1].label}</span>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+type Src = { short: string; name: string; ok: boolean; active?: boolean; detail?: string };
+function deriveSources(o: Overview, assets: Asset[] | null, findings: Finding[] | null): { passive: Src[]; active: Src[] } {
+  const A = assets ?? [];
+  const F = findings ?? [];
+  const v = o.values || {};
+  const passive: Src[] = [
+    { short: "DNS", name: "DNS / passive records", ok: A.some((a) => (a.ips ?? []).length > 0), detail: "Passive DNS records (A/AAAA, CNAME, MX, NS, TXT) — the domain's resolved footprint. No probing." },
+    { short: "TLS", name: "TLS certificates (crt.sh)", ok: A.some((a) => !!a.tls_version), detail: "Certificate transparency logs (crt.sh) — hostnames and SANs from publicly issued certificates." },
+    { short: "HTTP", name: "HTTP fingerprint", ok: A.some((a) => (a.tech ?? []).length > 0), detail: "Web technology fingerprints from HTTP responses — server, frameworks and libraries in use." },
+    { short: "Shodan", name: "Shodan InternetDB", ok: A.some((a) => (a.ports ?? []).length > 0), detail: "Open ports and service exposure from Shodan's free InternetDB — read-only, no direct probing." },
+    { short: "URLs", name: "Historical URLs (Wayback)", ok: (v.historical_urls ?? 0) > 0, detail: "Historical and known URLs (Wayback / gau) — endpoints and paths seen in the wild." },
+    { short: "Email", name: "Email auth (SPF/DMARC)", ok: F.some((f) => f.area === "email"), detail: "Email security posture — SPF, DKIM and DMARC records that decide whether the domain can be spoofed." },
+  ];
+  const active: Src[] = [
+    { short: "Probe", name: "Active port probe (naabu)", ok: F.some((f) => f.source_tool === "zap"), active: true, detail: "Active, opt-in port probe — sends traffic to confirm open ports. Off by default (passive mode)." },
+  ];
+  return { passive, active };
+}
+
+function sourcesOf(o: Overview, assets: Asset[] | null, findings: Finding[] | null): { passive: Src[]; active: Src[] } {
+  if (o.sources && o.sources.length) {
+    const all = o.sources as Src[];
+    return { passive: all.filter((x) => !x.active), active: all.filter((x) => x.active) };
+  }
+  return deriveSources(o, assets, findings);
+}
+
+function CoverageCard({ o, assets, findings }: { o: Overview; assets: Asset[] | null; findings: Finding[] | null }) {
+  const { passive, active } = sourcesOf(o, assets, findings);
+  const ok = passive.filter((x) => x.ok).length;
+  const pct = Math.round((ok / passive.length) * 100);
+  const chip = (x: Src) => <span key={x.short} className={`chip-ico${x.ok ? "" : " off"}`} title={x.detail ?? x.name}>{x.short}</span>;
+  return (
+    <Card title="Coverage & sources">
+      <div className="covprog"><span style={{ width: `${pct}%` }} /></div>
+      <p className="muted small" style={{ margin: "0 0 6px" }}>{ok} of {passive.length} passive sources · confidence {pct > 85 ? "high" : "medium"}</p>
+      <div className="chainlbl">Passive discovery</div>
+      <div className="chain">{passive.map((x, i) => <Fragment key={x.short}>{i ? <span className="clink" /> : null}{chip(x)}</Fragment>)}</div>
+      <div className="chainlbl">Active (opt-in)</div>
+      <div className="chain">{active.length ? active.map(chip) : <span className="chip-ico off">—</span>}</div>
+      {o.not_collected.length > 0 && <div className="covgap">Not collected: {o.not_collected.join("; ")}</div>}
+    </Card>
+  );
+}
+
+function VulnTrendsCard({ series }: { series: SeriesPoint[] | null }) {
+  if (!series || series.length < 2) return null;
+  const bars = series.map((s) => {
+    const sev = s.severity || {};
+    const critical = sev.critical ?? 0;
+    const high = sev.high ?? Math.max(0, s.high_critical - critical);
+    const medium = sev.medium ?? s.medium ?? 0;
+    const low = sev.low ?? s.low ?? 0;
+    return {
+      label: s.finished_at ? fmtDate(s.finished_at) : "—",
+      total: critical + high + medium + low,
+      segments: [
+        { key: "low", value: low, className: "seg-low" },
+        { key: "medium", value: medium, className: "seg-med" },
+        { key: "high", value: high, className: "seg-high" },
+        { key: "critical", value: critical, className: "seg-crit" },
+      ],
+    };
+  });
+  return (
+    <Card title="Findings over time — by severity">
+      <StackedBars bars={bars} />
+      <div className="chart-legend small muted">
+        <span><i className="lg seg-crit" />critical</span>
+        <span><i className="lg seg-high" />high</span>
+        <span><i className="lg seg-med" />medium</span>
+        <span><i className="lg seg-low" />low</span>
+      </div>
+    </Card>
+  );
+}
+
+type MitreTechnique = { id: string; name: string; count: number; url: string };
+type MitreTactic = { id: string; name: string; count: number; url: string; techniques: MitreTechnique[] };
+type MitreCoverage = { tactics: MitreTactic[]; total: number; unmapped: number };
+
+function RadarCard({ scanId, go }: { scanId: string; go: (l: NavLink) => void }) {
+  const [cov, setCov] = useState<MitreCoverage | null>(null);
+  useEffect(() => {
+    api<MitreCoverage>(`/api/scans/${scanId}/mitre`).then(setCov).catch(() => setCov(null));
+  }, [scanId]);
+  if (!cov || cov.tactics.length === 0) return null;
+  const axes = cov.tactics.map((t) => ({ label: t.name, value: t.count }));
+  return (
+    <Card title="ATT&CK coverage">
+      {axes.length >= 3 && <Radar axes={axes} />}
+      <ul className="mitre-tactics">
+        {cov.tactics.map((t) => (
+          <li key={t.id} className="mitre-tactic">
+            <div className="mitre-tactic-head">
+              <span className="mitre-ta">{t.name}</span>
+              <span className="mitre-ta-n">{t.count}</span>
+            </div>
+            <div className="mitre-techs">
+              {t.techniques.map((tech) => (
+                <button key={tech.id} className="chip mitre chip-btn" onClick={() => go({ tab: "findings", filter: { attack: tech.id } })} title={`${tech.name} — show the ${tech.count} finding${tech.count === 1 ? "" : "s"}`}>{tech.id} · {tech.count}</button>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {cov.unmapped > 0 && <p className="muted small" style={{ marginTop: 8 }}>{cov.unmapped} finding{cov.unmapped === 1 ? "" : "s"} not mapped to a technique.</p>}
+    </Card>
+  );
+}
+
+function ExposureClassCard({ assets, findings }: { assets: Asset[] | null; findings: Finding[] | null }) {
+  const rows = useMemo(() => {
+    const A = assets ?? [];
+    const tot = Math.max(1, (findings ?? []).filter((f) => f.status !== "false_positive").length);
+    const bucket = (test: (a: Asset) => boolean) => {
+      const arr = A.filter(test);
+      const iss = arr.reduce((n, a) => n + Object.values(a.findings || {}).reduce((m, x) => m + (x || 0), 0), 0);
+      return { n: arr.length, iss, pct: Math.min(100, Math.round((iss / tot) * 100)) };
+    };
+    return [
+      { lbl: "Own hosts", ...bucket((a) => !a.third_party && !a.cdn) },
+      { lbl: "Third-party", ...bucket((a) => a.third_party) },
+      { lbl: "Behind CDN", ...bucket((a) => a.cdn) },
+    ];
+  }, [assets, findings]);
+  if (!assets) return null;
+  return (
+    <Card title="Exposure by asset class">
+      {rows.map((r) => (
+        <div key={r.lbl} className="exrow">
+          <div className="exlbl">{r.lbl}<span className="exn">{r.n} host{r.n === 1 ? "" : "s"} · {r.iss} issues</span></div>
+          <div className="expct">{r.pct}%</div>
+          <div className="exbar"><span style={{ width: `${Math.max(4, r.pct)}%` }} /></div>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
+function ScanCoverageCard({ o, assets, findings }: { o: Overview; assets: Asset[] | null; findings: Finding[] | null }) {
+  const { passive, active } = sourcesOf(o, assets, findings);
+  const all = [...passive, ...active];
+  const ok = passive.filter((x) => x.ok).length;
+  const pct = Math.round((ok / passive.length) * 100);
+  const failed = o.failed_stages ?? [];
+  return (
+    <Card title="Scan coverage & not collected">
+      <div className="covprog"><span style={{ width: `${pct}%` }} /></div>
+      <p className="muted small" style={{ margin: "0 0 10px" }}>{ok} of {passive.length} passive sources collected · confidence {pct > 85 ? "high" : "medium"}</p>
+      <div className="cov">
+        {all.map((x) => (
+          <div key={x.short} className="src" title={x.detail ?? x.name}>
+            <span className="d" style={{ background: x.ok ? "var(--good)" : "var(--neutral)" }} />
+            {x.name}{x.active ? <span className="faint small"> — off by default (passive mode)</span> : null}
+          </div>
+        ))}
+      </div>
+      {o.not_collected.length > 0 && <div className="gap">Not collected in this run: {o.not_collected.join("; ")}</div>}
+      {failed.length > 0 && <p className="small" style={{ marginTop: 8 }}><strong className="vconf-bad-text">{failed.length} stage{failed.length === 1 ? "" : "s"} failed</strong> — re-run to complete coverage.</p>}
+    </Card>
+  );
+}
+
+function HeatmapCard({ findings, go }: { findings: Finding[] | null; go: (l: NavLink) => void }) {
+  const AREAS = ["exposure", "web", "tls", "email", "brand", "people", "vulns", "surface", "intel"];
+  const SEV = ["critical", "high", "medium", "low"];
+  const data = useMemo(() => {
+    const m: Record<string, Record<string, number>> = {};
+    for (const f of findings || []) {
+      if (f.status === "false_positive") continue;
+      (m[f.area] ||= {})[f.severity] = ((m[f.area] || {})[f.severity] || 0) + 1;
+    }
+    return m;
+  }, [findings]);
+  if (!findings) return null;
+  const rowsKeys = AREAS.filter((a) => data[a] && SEV.some((sv) => (data[a][sv] || 0) > 0));
+  if (rowsKeys.length === 0) return null;
+  const toneFor = (ci: number) => ["var(--bad)", "var(--high)", "var(--warn)", "var(--good)"][ci];
+  return (
+    <Card title="Findings by area × severity">
+      <Heatmap
+        rows={rowsKeys.map((a) => AREA_LABEL[a] ?? a)}
+        cols={SEV}
+        value={(ri, ci) => data[rowsKeys[ri]]?.[SEV[ci]] ?? 0}
+        tone={toneFor}
+        onCell={(ri, ci) => go({ tab: "findings", filter: { area: rowsKeys[ri], severity: SEV[ci] } })}
+        fmtTitle={(ri, ci, v) => `${v} ${SEV[ci]} in ${AREA_LABEL[rowsKeys[ri]] ?? rowsKeys[ri]} — click to open`}
+      />
+    </Card>
+  );
+}
+
+function KpiCards({ o, series, scanId, go }: { o: Overview; series: SeriesPoint[] | null; scanId: string; go: (l: NavLink) => void }) {
+  const [paths, setPaths] = useState<AttackPathsResponse | null>(null);
+  useEffect(() => { api<AttackPathsResponse>(`/api/scans/${scanId}/attack-paths`).then(setPaths).catch(() => setPaths(null)); }, [scanId]);
+  const v = o.values || {};
+  const sev = o.severity || {};
+  const total = Object.values(sev).reduce((n, x) => n + (x || 0), 0);
+  const ragLabel: Record<string, string> = { red: "At risk", amber: "Needs attention", green: "Looks clear" };
+  const ragReason: Record<string, string> = { red: "RED · needs action", amber: "AMBER · needs attention", green: "GREEN · nothing significant" };
+  let newDelta = 0;
+  if (series && series.length >= 2) {
+    const tot = (sp: SeriesPoint) => sp.high_critical + sp.medium + sp.low;
+    newDelta = tot(series[series.length - 1]) - tot(series[series.length - 2]);
+  }
+  const bc = paths?.summary.by_category ?? {};
+  type KRow = [string, number];
+  const cards: { ico: string; title: string; big: string | JSX.Element; up: boolean; trend: string; rows: KRow[]; tab?: ResultsTab }[] = [
+    { ico: "◎", title: "Security posture", big: <span className={`rag-text-${o.rag}`}>{ragLabel[o.rag] ?? o.rag}</span>, up: false, trend: ragReason[o.rag] ?? o.rag.toUpperCase(),
+      rows: [["High / critical", (sev.critical ?? 0) + (sev.high ?? 0)], ["KEV CVEs", v.kev_cves ?? 0], ["Risky services", v.risky_services ?? 0]] },
+    { ico: "⚑", title: "Findings", big: total.toLocaleString(), up: true, trend: `${newDelta >= 0 ? "+" : ""}${newDelta.toLocaleString()} new vs last scan`,
+      rows: [["Critical", sev.critical ?? 0], ["High", sev.high ?? 0], ["Medium", sev.medium ?? 0]], tab: "findings" },
+    { ico: "▣", title: "Assets in scope", big: (v.hosts_in_scope ?? 0).toLocaleString(), up: true, trend: `${(v.live_web_hosts ?? 0).toLocaleString()} live web`,
+      rows: [["Untriaged", v.unknown_hosts ?? 0], ["Own public IPs", v.own_public_ips ?? 0], ["Open ports", v.open_ports ?? 0]], tab: "assets" },
+    { ico: "⛓", title: "Attack paths", big: (paths?.summary.total ?? 0).toLocaleString(), up: false, trend: `${paths?.summary.agent_related ?? 0} agent-related`,
+      rows: [["Breach / initial", bc["breach"] ?? 0], ["Phishing", bc["phishing"] ?? 0], ["Denial of service", bc["ddos"] ?? 0]], tab: "paths" },
+  ];
+  return (
+    <div className="kpigrid">
+      {cards.map((c) => (
+        <button key={c.title} className={`kpibig${c.tab ? "" : " kpibig-static"}`} onClick={() => c.tab && go({ tab: c.tab, filter: {} })}>
+          <div className="kh"><span className="kico">{c.ico}</span><span className="kt">{c.title}</span></div>
+          <div className="kv">{c.big}</div>
+          <div className={`ktr ${c.up ? "up" : "dn"}`}>{c.up ? "▲" : "▼"} {c.trend}</div>
+          <div className="krows">{c.rows.map(([k, val]) => <div key={k} className="kr"><span>{k}</span><b>{val.toLocaleString()}</b></div>)}</div>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function OverviewSkeleton() {
+  return (
+    <div className="stack" aria-busy="true" aria-label="Loading overview">
+      <div className="skeleton" style={{ height: 92, borderRadius: "var(--radius-panel)" }} />
+      <div className="ov-trends">
+        <div className="card"><div className="skeleton sk-card" /></div>
+        <div className="card"><div className="skeleton sk-card" /></div>
+      </div>
+      <div className="ov-charts">
+        {[0, 1, 2].map((i) => <div key={i} className="card"><div className="skeleton sk-card" /></div>)}
+      </div>
+    </div>
+  );
+}
+
 function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
   const [o, setO] = useState<Overview | null>(null);
   const [findings, setFindings] = useState<Finding[] | null>(null);
   const [assets, setAssets] = useState<Asset[] | null>(null);
+  const [series, setSeries] = useState<SeriesPoint[] | null>(null);
+  const [scanWindow, setScanWindow] = useState<string>("4");
   const [allTech, setAllTech] = useState(false);
   useEffect(() => {
     api<Overview>(`/api/scans/${props.scanId}/overview`).then(setO);
     api<{ findings: Finding[] }>(`/api/scans/${props.scanId}/findings`).then((r) => setFindings(r.findings)).catch(() => setFindings([]));
     api<{ assets: Asset[] }>(`/api/scans/${props.scanId}/assets`).then((r) => setAssets(r.assets)).catch(() => setAssets([]));
+    api<{ series: SeriesPoint[] }>(`/api/scans/${props.scanId}/series`).then((r) => setSeries(r.series)).catch(() => setSeries([]));
   }, [props.scanId]);
-  if (!o) return <Empty>Loading…</Empty>;
-  const ragText = { red: "Needs action", amber: "Needs attention", green: "Nothing significant" }[o.rag];
-  const v = o.values || {};
+  if (!o) return <OverviewSkeleton />;
+  const winSeries = scanWindow === "all" || !series ? series : series.slice(-Number(scanWindow));
   return (
     <div className="stack">
       {o.partial && (
@@ -406,16 +711,27 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
         </div>
       )}
       <AiOverviewTeaser scanId={props.scanId} go={props.go} />
-      <div className={`status-strip rag-${o.rag}`}>
-        <span className="rag-dot" aria-hidden="true" />
-        <strong>{o.rag.toUpperCase()}</strong>
-        <span className="status-sep">·</span>
-        <span>{ragText}</span>
-        <span className="muted status-nums">
-          {(o.severity.critical ?? 0) + (o.severity.high ?? 0)} high/critical · {o.severity.medium ?? 0} medium · {(v.hosts_in_scope ?? 0).toLocaleString()} hosts
-          {v.unknown_hosts ? `, ${v.unknown_hosts.toLocaleString()} to triage` : ""}
-        </span>
-        {o.previous && <span className="muted small status-prev">prev {fmtDate(o.previous.finished_at)}: {o.previous.rag}</span>}
+      <div className="filterbar">
+        <select className="fb-sel" value={scanWindow} onChange={(e) => setScanWindow(e.target.value)} aria-label="Scan window">
+          <option value="4">Last 4 scans</option>
+          <option value="8">Last 8 scans</option>
+          <option value="all">All scans</option>
+        </select>
+        <span className="fb-spacer" />
+        <Button small kind="secondary" onClick={() => props.go({ tab: "reports", filter: {} })}>Share</Button>
+        <Button small kind="primary" onClick={() => navigate("/scans/new")}>▶ Run scan</Button>
+      </div>
+      <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} />
+
+      <div className="ov-trends">
+        <TrendCard series={winSeries} />
+        <CoverageCard o={o} assets={assets} findings={findings} />
+      </div>
+
+      <div className="ov-charts">
+        <VulnTrendsCard series={winSeries} />
+        <RadarCard scanId={props.scanId} go={props.go} />
+        <ExposureClassCard assets={assets} findings={findings} />
       </div>
 
       {o.previous && <WhatChanged scanId={props.scanId} go={props.go} />}
@@ -426,12 +742,12 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
       </div>
 
       <h2 className="sec-head">At a glance</h2>
-      <div className="metrics-compact">
+      <div className="metrics-compact kpi-row">
         {o.cards.map((c) => {
           const tone = tileTone(c.key, c.value);
           const exposed = c.key === "open_ports" || c.key === "risky_services";
           return (
-            <button key={c.key} className={`mcard-c${tone ? " tone-" + tone : ""}`} onClick={() => (exposed ? props.onEntity("exposed", "") : props.go(c.link))} title={exposed ? "See the exposed services" : "Open the source of this number"}>
+            <button key={c.key} className={`mcard-c kpi${tone ? " tone-" + tone : ""}`} onClick={() => (exposed ? props.onEntity("exposed", "") : props.go(c.link))} title={exposed ? "See the exposed services" : "Open the source of this number"}>
               <span className="mcard-c-value">{c.value.toLocaleString()}</span>
               <span className="mcard-c-label">{c.label}</span>
               {c.previous !== null && c.trend && (() => {
@@ -450,7 +766,11 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
       </div>
 
       <ExposedServices assets={assets} onEntity={props.onEntity} />
-      {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} go={props.go} />}
+      <HeatmapCard findings={findings} go={props.go} />
+      <div className="ov-pair">
+        {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} go={props.go} />}
+        <ScanCoverageCard o={o} assets={assets} findings={findings} />
+      </div>
       <DiscoveredEmails scanId={props.scanId} />
 
       {((o.agent_hosts && o.agent_hosts.length > 0) || (o.tech && o.tech.length > 0)) && (
@@ -490,7 +810,6 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
           </div>
         </details>
       )}
-      {o.not_collected.length > 0 && <p className="muted small">Not collected in this run: {o.not_collected.join("; ")}.</p>}
     </div>
   );
 }
@@ -737,7 +1056,7 @@ const ASSET_FILTERS: { key: string; label: string; test: (a: Asset) => boolean }
   { key: "agent", label: "AI-agent / MCP", test: (a) => (a.tags ?? []).some((t) => ["mcp", "agent", "ai", "twin"].includes(t)) },
 ];
 
-function AssetsTab(props: { scanId: string; initial: Record<string, string | boolean>; go: (l: NavLink) => void }) {
+function AssetsTab(props: { scanId: string; initial: Record<string, string | boolean>; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
   const [assets, setAssets] = useState<Asset[] | null>(null);
   const [on, setOn] = useState<Set<string>>(
     new Set([
@@ -864,7 +1183,7 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
                 {open === a.host && (
                   <tr className="detail-row">
                     <td colSpan={10}>
-                      <AssetDetail scanId={props.scanId} a={a} go={props.go} />
+                      <AssetDetail scanId={props.scanId} a={a} go={props.go} onEntity={props.onEntity} />
                     </td>
                   </tr>
                 )}
@@ -882,7 +1201,7 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
   );
 }
 
-function AssetDetail(props: { scanId: string; a: Asset; go: (l: NavLink) => void }) {
+function AssetDetail(props: { scanId: string; a: Asset; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
   const { a } = props;
   return (
     <div className="asset-detail">
@@ -897,14 +1216,14 @@ function AssetDetail(props: { scanId: string; a: Asset; go: (l: NavLink) => void
         <dt>All IPs</dt>
         <dd className="mono">{a.ips.join(", ") || "none recorded"}</dd>
         <dt>Technology</dt>
-        <dd>{a.tech.join(", ") || "none detected"}</dd>
+        <dd className="xlinks">{a.tech.length ? a.tech.map((t) => <button key={t} className="chip chip-link" onClick={() => props.onEntity("tech", t)} title={`See hosts running ${t}`}>{t}</button>) : "none detected"}</dd>
         <dt>TLS</dt>
         <dd>
           {a.tls_version ? `${a.tls_version}, expires ${a.tls_expiry}` : "not checked"}
           {a.tls_flags.length ? ` · ${a.tls_flags.join(", ")}` : ""}
         </dd>
         <dt>Open ports</dt>
-        <dd>{a.ports.join(", ") || "none seen by Shodan"}</dd>
+        <dd className="xlinks">{a.ports.length ? a.ports.map((pt) => <button key={pt} className={"chip mono chip-link" + (a.risky_ports.includes(pt) ? " sev-high" : "")} onClick={() => props.onEntity("port", pt)} title={a.risky_ports.includes(pt) ? "Risky service — open" : "Open port"}>{pt}</button>) : "none seen by Shodan"}</dd>
         {a.ports_confirmed && (
           <>
             <dt>Confirmed open</dt>
@@ -1240,6 +1559,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
   const [sev, setSev] = useState<Set<string>>(new Set(typeof init.severity === "string" ? (init.severity === "high" ? ["critical", "high"] : [init.severity]) : []));
   const [tool, setTool] = useState(typeof init.tool === "string" ? init.tool : "");
   const [conf, setConf] = useState(typeof init.confidence === "string" ? init.confidence : "");
+  const [attack, setAttack] = useState(typeof init.attack === "string" ? init.attack : "");
   const [status, setStatus] = useState<string>("open");
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toast = useToast();
@@ -1261,6 +1581,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
           (tool === "takeover" && (f.source_tool === "bbot:baddns" || f.source_tool === "dnsreaper"))) &&
         (status === "all" || (status === "open" ? f.status !== "false_positive" : f.status === status)) &&
         (!conf || f.version_confidence === conf) &&
+        (!attack || (f.attack ?? []).includes(attack)) &&
         (!ql || f.title.toLowerCase().includes(ql) || (f.host ?? "").toLowerCase().includes(ql))
     );
     const m = new Map<string, Group>();
@@ -1270,7 +1591,22 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
       m.get(k)!.items.push(f);
     }
     return [...m.values()].sort((a, b) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity) || b.items.length - a.items.length);
-  }, [all, q, area, sev, tool, status, conf]);
+  }, [all, q, area, sev, tool, status, conf, attack]);
+
+  const flatIds = useMemo(() => groups.flatMap((g) => g.items.map((i) => i.id)), [groups]);
+  useEffect(() => {
+    if (!wide || sel == null) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = document.activeElement as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
+      const i = flatIds.indexOf(sel);
+      if (e.key === "j" || e.key === "ArrowDown") { e.preventDefault(); const n = i < 0 ? 0 : i + 1; if (n < flatIds.length) setSel(flatIds[n]); }
+      else if (e.key === "k" || e.key === "ArrowUp") { e.preventDefault(); const n = i < 0 ? 0 : i - 1; if (n >= 0) setSel(flatIds[n]); }
+      else if (e.key === "Escape") setSel(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [wide, sel, flatIds]);
 
   if (!all) return <Empty>Loading…</Empty>;
   const areas = [...new Set(all.map((f) => f.area))];
@@ -1307,6 +1643,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
             </button>
           ))}
         </span>
+        {attack && <button className="chip on" onClick={() => setAttack("")} title="Clear ATT&CK technique filter">ATT&CK {attack} ✕</button>}
         <select value={area} onChange={(e) => setArea(e.target.value)} aria-label="Area">
           <option value="">All areas</option>
           {areas.map((a) => (
@@ -1436,7 +1773,23 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
         })}
         {groups.length === 0 && <Empty>No findings match these filters.</Empty>}
       </div>
-      {wide && sel != null && <FindingPane scanId={props.scanId} id={sel} go={props.go} onEntity={paneEntity} onClose={() => setSel(null)} />}
+      {wide && sel != null && (() => {
+        const i = flatIds.indexOf(sel);
+        return (
+          <FindingPane
+            scanId={props.scanId}
+            id={sel}
+            go={props.go}
+            onEntity={paneEntity}
+            onClose={() => setSel(null)}
+            onPrev={() => { if (i > 0) setSel(flatIds[i - 1]); }}
+            onNext={() => { if (i >= 0 && i < flatIds.length - 1) setSel(flatIds[i + 1]); }}
+            hasPrev={i > 0}
+            hasNext={i >= 0 && i < flatIds.length - 1}
+            pos={i >= 0 ? `${i + 1} / ${flatIds.length}` : undefined}
+          />
+        );
+      })()}
       </div>
     </div>
   );
@@ -1528,6 +1881,36 @@ function TriageDetail({ d }: { d: NonNullable<TriageHost["detail"]> }) {
   );
 }
 
+function WfInput(props: { label: string; value: string; placeholder: string; onSave: (v: string) => void }) {
+  const [v, setV] = useState(props.value);
+  useEffect(() => setV(props.value), [props.value]);
+  return (
+    <label className="wf-field">
+      <span className="wf-label">{props.label}</span>
+      <input
+        className="wf-input mono"
+        value={v}
+        placeholder={props.placeholder}
+        maxLength={200}
+        onChange={(e) => setV(e.target.value)}
+        onBlur={() => v !== props.value && props.onSave(v)}
+        onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+      />
+    </label>
+  );
+}
+
+function TriageWorkflow({ h, save }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string }) => void }) {
+  return (
+    <div className="triage-wf">
+      <WfInput label="Owner" value={h.owner ?? ""} placeholder="name / email" onSave={(v) => save([h.host], { owner: v })} />
+      <WfInput label="Team" value={h.team ?? ""} placeholder="team" onSave={(v) => save([h.host], { team: v })} />
+      <WfInput label="Ticket" value={h.ticket ?? ""} placeholder="JIRA-123" onSave={(v) => save([h.host], { ticket: v })} />
+      <NoteBox initial={h.note ?? ""} placeholder="Message / context…" onSave={(n) => save([h.host], { note: n })} compact />
+    </div>
+  );
+}
+
 function TriageTab(props: { scanId: string; initial: Record<string, string | boolean> }) {
   const [hosts, setHosts] = useState<TriageHost[] | null>(null);
   const [decisions, setDecisions] = useState<Record<string, string>>({});
@@ -1585,10 +1968,15 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
   }, [hosts, show, q, liveOnly]);
   if (!hosts) return <Empty>Loading…</Empty>;
 
-  const save = async (hs: string[], body: { decision?: string | null; note?: string }) => {
+  const save = async (hs: string[], body: { decision?: string | null; note?: string; owner?: string; team?: string; ticket?: string }) => {
     try {
       await api(`/api/scans/${props.scanId}/triage`, { method: "PUT", json: { hosts: hs, ...body } });
-      setHosts((cur) => cur!.map((h) => (hs.includes(h.host) ? { ...h, ...("decision" in body ? { decision: body.decision ?? null } : {}), ...("note" in body ? { note: body.note || null } : {}) } : h)));
+      setHosts((cur) => cur!.map((h) => (hs.includes(h.host) ? { ...h,
+        ...("decision" in body ? { decision: body.decision ?? null } : {}),
+        ...("note" in body ? { note: body.note || null } : {}),
+        ...("owner" in body ? { owner: body.owner || null } : {}),
+        ...("team" in body ? { team: body.team || null } : {}),
+        ...("ticket" in body ? { ticket: body.ticket || null } : {}) } : h)));
       if ("decision" in body) toast(`${hs.length} host${hs.length === 1 ? "" : "s"}: ${body.decision ? decisions[body.decision] : "decision cleared"}`, "good");
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn't save", "bad");
@@ -1746,7 +2134,9 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
                   )}
                 </td>
                 <td>
-                  <NoteBox initial={h.note ?? ""} placeholder="Owner, ticket…" onSave={(n) => save([h.host], { note: n })} compact />
+                  {h.decision === "investigating"
+                    ? <TriageWorkflow h={h} save={save} />
+                    : <NoteBox initial={h.note ?? ""} placeholder="Owner, ticket…" onSave={(n) => save([h.host], { note: n })} compact />}
                 </td>
               </tr>
               {open.has(h.host) && h.detail && (
@@ -2014,6 +2404,7 @@ const REF_KIND_LABEL: Record<RefLink["kind"], string> = {
   nist: "NIST",
   cwe: "CWE",
   owasp: "OWASP",
+  attack: "ATT&CK",
   ref: "Ref",
 };
 
@@ -2385,7 +2776,10 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
             <div className="k">IP</div><div className="mono">{a.ips.join(", ") || "—"}</div>
             <div className="k">HTTP status</div><div className="mono">{a.http_status ?? "—"}</div>
             <div className="k">Live</div><div>{a.is_live ? "yes" : "no"}</div>
-            <div className="k">Technologies</div><div>{a.tech.join(", ") || "—"}</div>
+            <div className="k">Technologies</div>
+            <div className="xlinks">{a.tech.length ? a.tech.map((t) => <button key={t} className="chip chip-link" onClick={() => props.onEntity("tech", t)} title={`See hosts running ${t}`}>{t}</button>) : "—"}</div>
+            <div className="k">Open ports</div>
+            <div className="xlinks">{a.ports.length ? a.ports.map((pt) => <button key={pt} className={"chip mono chip-link" + (a.risky_ports.includes(pt) ? " sev-high" : "")} onClick={() => props.onEntity("port", pt)} title={a.risky_ports.includes(pt) ? "Risky service — open" : "Open port"}>{pt}</button>) : "—"}</div>
             <div className="k">TLS</div><div>{a.tls_version ?? "—"}{a.tls_expiry ? ` · expires ${a.tls_expiry}` : ""}{a.tls_flags.length ? ` · ${a.tls_flags.join(", ")}` : ""}</div>
           </div>
         </div>
@@ -2456,15 +2850,19 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
 }
 
 // persistent right-hand detail pane for the split-pane triage layout (wide screens)
-function FindingPane(props: { scanId: string; id: number; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void; onClose: () => void }) {
+function FindingPane(props: { scanId: string; id: number; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void; onClose: () => void; onPrev?: () => void; onNext?: () => void; hasPrev?: boolean; hasNext?: boolean; pos?: string }) {
   const { d, err } = useFindingDetail(props.scanId, props.id);
   return (
     <aside className="triage-pane card">
       <div className="triage-pane-head">
-        <span className="dtype">Detail</span>
-        <button className="drawer-close" onClick={props.onClose} aria-label="Close detail">
-          ×
-        </button>
+        <span className="dtype">Detail{props.pos ? ` · ${props.pos}` : ""}</span>
+        <span className="pane-nav">
+          <button className="drawer-nav" onClick={props.onPrev} disabled={!props.hasPrev} aria-label="Previous finding (k)" title="Previous · k">↑</button>
+          <button className="drawer-nav" onClick={props.onNext} disabled={!props.hasNext} aria-label="Next finding (j)" title="Next · j">↓</button>
+          <button className="drawer-close" onClick={props.onClose} aria-label="Close detail">
+            ×
+          </button>
+        </span>
       </div>
       <div className="triage-pane-body">
         {err ? <Empty>Couldn't load this finding.</Empty> : !d ? <Empty>Loading…</Empty> : <FindingDetailView d={d} scanId={props.scanId} go={props.go} onEntity={props.onEntity} />}
