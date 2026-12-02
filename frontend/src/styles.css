@@ -77,7 +77,7 @@ a:hover { text-decoration: underline; }
 .boot { padding: 48px; color: var(--muted); }
 
 /* shell */
-.shell { display: grid; grid-template-columns: 228px 1fr; min-height: 100vh; background: linear-gradient(to right, var(--panel) 227px, var(--border) 227px, var(--border) 228px, var(--bg) 228px); }
+.shell { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; background: linear-gradient(to right, var(--panel) 259px, var(--border) 259px, var(--border) 260px, var(--bg) 260px); }
 .sidebar { padding: 18px 12px; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; align-self: start; }
 .sidebar ul { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 2px; }
 .nav-link { display: block; padding: 8px 10px; border-radius: 8px; color: var(--text); }
@@ -1150,3 +1150,7 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 /* Phase 6d — wider source chips to fit readable labels */
 .chip-ico { width: auto; min-width: 30px; height: 26px; padding: 0 10px; border-radius: 8px; text-transform: none; font-weight: 600; }
 .chain .clink { margin: 0 2px; }
+
+/* Phase 6d — keep the target RAG badge from clipping in the sidebar */
+.rchip { flex: none; margin-left: 6px; }
+.scangroup-name { flex: 1 1 auto; }
