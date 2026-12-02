@@ -26,9 +26,13 @@ const DOT: Record<string, string> = {
 };
 const BUSY = ["running", "discovering"];
 const FILTERS = {
-  all: (s: Scan) => true,
+  all: (_s: Scan) => true,
   finished: (s: Scan) => ["completed", "completed_with_errors", "cancelled", "interrupted", "failed"].includes(s.status),
 } as const;
+
+const RAG_COLOR: Record<string, string> = { red: "var(--bad)", amber: "var(--warn)", green: "var(--good)" };
+
+type HistEntry = { rag: string; values: Record<string, number>; severity: Record<string, number> };
 
 function short(iso: string) {
   const d = new Date(iso);
@@ -40,6 +44,7 @@ function short(iso: string) {
 
 export function ScanList(props: { path: string }) {
   const [scans, setScans] = useState<Scan[]>([]);
+  const [hist, setHist] = useState<Record<string, HistEntry>>({});
   const [confirm, setConfirm] = useState<string | null>(null);
   const [filter, setFilter] = useState<keyof typeof FILTERS>("all");
   const toast = useToast();
@@ -47,6 +52,9 @@ export function ScanList(props: { path: string }) {
   const load = useCallback(() => {
     api<{ scans: Scan[] }>("/api/scans")
       .then((r) => setScans(r.scans))
+      .catch(() => {});
+    api<{ scans: Record<string, HistEntry> }>("/api/history")
+      .then((r) => setHist(r.scans))
       .catch(() => {});
   }, []);
   useEffect(() => {
@@ -76,11 +84,13 @@ export function ScanList(props: { path: string }) {
     }
   };
 
+  const sevTotal = (id: string) => Object.values(hist[id]?.severity ?? {}).reduce((n, x) => n + (x || 0), 0);
+
   const shown = scans.filter(FILTERS[filter]);
   return (
     <div className="scanlist">
       <div className="scanlist-head">
-        <span>Scans</span>
+        <span>Targets</span>
         <span className="seg" role="group" aria-label="Filter scans">
           {(["all", "finished"] as const).map((f) => (
             <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
@@ -92,40 +102,83 @@ export function ScanList(props: { path: string }) {
       {shown.length === 0 ? (
         <div className="scanlist-empty">No scans{filter === "finished" ? " finished yet" : " yet"}.</div>
       ) : (
-        <ul>
-          {shown.map((s) => {
-            const active = props.path === `/scans/${s.id}`;
-            const busy = BUSY.includes(s.status);
-            return (
-              <li key={s.id} className={active ? "active" : ""}>
-                <a
-                  href={`/scans/${s.id}`}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    navigate(`/scans/${s.id}`);
-                  }}
-                >
-                  {busy ? <span className="spinner sm" aria-hidden="true" /> : <span className={`sdot sdot-${DOT[s.status] ?? "muted"}`} aria-hidden="true" />}
-                  <span className="scanlist-text">
-                    <span className="scanlist-domain">{s.root_domain}</span>
-                    <span className="scanlist-meta">
-                      {LABEL[s.status] ?? s.status} · {short(s.finished_at || s.created_at)}
-                    </span>
-                  </span>
-                </a>
-                {!busy && (
-                  <button
-                    className={`scanlist-del ${confirm === s.id ? "confirm" : ""}`}
-                    onClick={() => remove(s)}
-                    title={confirm === s.id ? "Click again to delete this scan and its files" : "Delete scan"}
-                    aria-label={confirm === s.id ? `Confirm delete ${s.root_domain}` : `Delete ${s.root_domain}`}
-                  >
-                    {confirm === s.id ? "Delete?" : "×"}
-                  </button>
-                )}
-              </li>
-            );
-          })}
+        <ul className="scangroups">
+          {(() => {
+            const byDom: Record<string, Scan[]> = {};
+            const order: string[] = [];
+            shown.forEach((s) => {
+              if (!byDom[s.root_domain]) { byDom[s.root_domain] = []; order.push(s.root_domain); }
+              byDom[s.root_domain].push(s);
+            });
+            return order.map((dom) => {
+              const list = byDom[dom];
+              const latest = list[0];
+              const latestRag = hist[latest.id]?.rag;
+              const withHist = list.filter((s) => hist[s.id]);
+              const delta = withHist.length >= 2 ? sevTotal(withHist[0].id) - sevTotal(withHist[1].id) : null;
+              return (
+                <li key={dom} className="scangroup target">
+                  <div className="scangroup-head">
+                    {BUSY.includes(latest.status)
+                      ? <span className="spinner sm" aria-hidden="true" />
+                      : latestRag
+                        ? <span className="sdot" style={{ background: RAG_COLOR[latestRag] ?? "var(--muted)" }} aria-hidden="true" />
+                        : <span className={`sdot sdot-${DOT[latest.status] ?? "muted"}`} aria-hidden="true" />}
+                    <span className="scangroup-name mono">{dom}</span>
+                    {latestRag
+                      ? <span className={`rchip rchip-${latestRag}`}>{latestRag}</span>
+                      : <span className="scangroup-count">{list.length}</span>}
+                  </div>
+                  {delta != null && delta !== 0 && (
+                    <div className="scangroup-delta">
+                      {delta > 0
+                        ? <span className="up">▲ +{delta.toLocaleString()} findings</span>
+                        : <span className="dn">▼ {delta.toLocaleString()} findings</span>}
+                      <span className="muted">vs previous scan</span>
+                    </div>
+                  )}
+                  <ul className="scangroup-list">
+                    {list.map((s, i) => {
+                      const active = props.path === `/scans/${s.id}`;
+                      const busy = BUSY.includes(s.status);
+                      const rag = hist[s.id]?.rag;
+                      return (
+                        <li key={s.id} className={active ? "active" : ""}>
+                          <a
+                            href={`/scans/${s.id}`}
+                            onClick={(e) => { e.preventDefault(); navigate(`/scans/${s.id}`); }}
+                          >
+                            {busy
+                              ? <span className="spinner sm" aria-hidden="true" />
+                              : rag
+                                ? <span className="sdot" style={{ background: RAG_COLOR[rag] ?? "var(--muted)" }} aria-hidden="true" />
+                                : <span className={`sdot sdot-${DOT[s.status] ?? "muted"}`} aria-hidden="true" />}
+                            <span className="scanlist-text">
+                              <span className="scanlist-meta">
+                                {short(s.finished_at || s.created_at)}
+                                {busy ? ` · ${LABEL[s.status] ?? s.status}` : ""}
+                              </span>
+                            </span>
+                            {i === 0 && !busy && <span className="now">now</span>}
+                          </a>
+                          {!busy && (
+                            <button
+                              className={`scanlist-del ${confirm === s.id ? "confirm" : ""}`}
+                              onClick={() => remove(s)}
+                              title={confirm === s.id ? "Click again to delete this scan and its files" : "Delete scan"}
+                              aria-label={confirm === s.id ? `Confirm delete ${s.root_domain}` : `Delete ${s.root_domain}`}
+                            >
+                              {confirm === s.id ? "Delete?" : "×"}
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </li>
+              );
+            });
+          })()}
         </ul>
       )}
     </div>

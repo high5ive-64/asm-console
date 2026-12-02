@@ -6,6 +6,38 @@ version tracks `frontend/package.json` (currently **0.9.0**). Newest first.
 ## Unreleased
 
 ### Added
+- **Redesigned dashboard & overview.** A depth-and-flow redesign of the results UI on a refined
+  token system — one accent plus a purple→magenta gradient, and severity-true colours (critical
+  red, high orange, medium amber, low green, info grey) that stay consistent in light and dark.
+  - **Overview** now leads with four KPI boxes — **Security posture** (RAG + KEV / risky services /
+    high-critical), **Findings** (total + new-vs-last-scan + severity split), **Assets in scope**
+    (hosts + live web + untriaged + ports) and **Attack paths** (count + agent-related + category
+    split) — above a gradient **findings-over-time** trend, **Coverage & sources** (which discovery
+    sources ran, with per-source hover detail), **vulnerability trends** (stacked severity),
+    **ATT&CK coverage** radar, **exposure by asset class**, an **area × severity heatmap**,
+    **CVE confidence**, and a **scan coverage & not collected** card. A scan-window selector
+    (last 4 / 8 / all) re-ranges the trend charts.
+  - **Sidebar** regrouped into five sections (Overview / Inventory / Risk / Work / Outputs) with
+    nav icons, and a **Targets** card per domain — RAG badge, findings delta, and a RAG-dotted
+    scan history.
+  - **Command palette** (⌘K) to jump to any page or scan, a **light / dark theme toggle**, and the
+    scan-setup wizard collapses to a chip once a scan has finished.
+  - Reusable dependency-free SVG chart module (area trend, stacked bars, radar, heatmap).
+- **MITRE ATT&CK finding enrichment.** Each finding is mapped to the adversary technique it most
+  directly enables — Reconnaissance / Resource Development / Initial Access / Credential Access —
+  from a single reviewable table in `report_refs.py`. Findings gain an **ATT&CK reference link**
+  alongside CWE / OWASP / NIST, the overview radar shows real **tactic → technique coverage**
+  (`GET /api/scans/{id}/mitre`), and each technique chip filters the Findings tab to that technique.
+- **Triage workflow fields** — marking a host *Investigating* reveals **owner / team / ticket** and
+  a free-text message, persisted per host (migration `009_triage_workflow.sql`).
+- **Per-target scan history** — `GET /api/scans/{id}/series` returns a target's ordered RAG and
+  severity history, powering the sidebar RAG dots and the overview trend charts. The overview now
+  also returns a **`sources`** list (which discovery stages collected data) behind the
+  Coverage & sources and Scan-coverage cards; `/findings` carries each finding's mapped `attack`
+  technique ids.
+- **Master-detail navigation** — j/k (and ↑/↓) move between findings in the split-pane with a
+  prev/next header and position counter; the host and asset drawers cross-link technologies and
+  ports to their own detail views.
 - **M7 — local AI providers.** Optional, read-only AI generation from a scan’s own data: a
   board narrative, a technical appendix and per-host triage hints. **Local providers only**
   (Ollama / LM Studio / OpenAI-compatible), so data stays on the machine. Guardrails: outbound

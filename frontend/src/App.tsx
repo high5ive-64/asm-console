@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, setCsrf, setUnauthorisedHandler } from "./api";
 import { Link, Brand } from "./components/ui";
 import { ScanList } from "./components/ScanList";
+import { CommandPalette } from "./components/CommandPalette";
 import { match, navigate, usePath } from "./router";
 import { LoginPage } from "./pages/Login";
 import { HomePage } from "./pages/Home";
@@ -12,11 +13,11 @@ import { ScanPage } from "./pages/Scan";
 import { DemoPage } from "./pages/Demo";
 
 const NAV = [
-  { to: "/", label: "Home" },
-  { to: "/scans/new", label: "New scan" },
-  { to: "/settings", label: "Settings" },
-  { to: "/about", label: "About" },
-  { to: "/demo", label: "Demo" },
+  { to: "/", label: "Home", icon: "⌂" },
+  { to: "/scans/new", label: "New scan", icon: "＋" },
+  { to: "/settings", label: "Settings", icon: "⚙" },
+  { to: "/about", label: "About", icon: "ⓘ" },
+  { to: "/demo", label: "Demo", icon: "◈" },
 ];
 
 function AiChip({ path }: { path: string }) {
@@ -37,6 +38,20 @@ function AiChip({ path }: { path: string }) {
 export function App() {
   const path = usePath();
   const [authed, setAuthed] = useState<boolean | null>(null);
+  const [theme, setTheme] = useState<"auto" | "light" | "dark">(
+    () => (localStorage.getItem("asm-theme") as "auto" | "light" | "dark" | null) || "auto"
+  );
+  useEffect(() => {
+    const el = document.documentElement;
+    if (theme === "auto") {
+      el.removeAttribute("data-theme");
+      localStorage.removeItem("asm-theme");
+    } else {
+      el.setAttribute("data-theme", theme);
+      localStorage.setItem("asm-theme", theme);
+    }
+  }, [theme]);
+  const cycleTheme = () => setTheme((t) => (t === "auto" ? "light" : t === "light" ? "dark" : "auto"));
 
   useEffect(() => {
     setUnauthorisedHandler(() => {
@@ -89,6 +104,7 @@ export function App() {
             return (
               <li key={n.to}>
                 <Link to={n.to} className={active ? "nav-link active" : "nav-link"}>
+                  <span className="nav-ico" aria-hidden="true">{n.icon}</span>
                   {n.label}
                 </Link>
               </li>
@@ -97,6 +113,14 @@ export function App() {
         </ul>
         <ScanList path={path} />
         <div className="sidebar-foot">
+          <div className="foot-tools">
+            <button className="foot-btn" onClick={() => window.dispatchEvent(new Event("cmdk-open"))} title="Command palette">
+              <span>Search</span><span className="kbd">⌘K</span>
+            </button>
+            <button className="foot-btn foot-btn-icon" onClick={cycleTheme} title={`Theme: ${theme} (click to change)`} aria-label={`Theme: ${theme}`}>
+              {theme === "auto" ? "◐" : theme === "light" ? "☀" : "☾"}
+            </button>
+          </div>
           <AiChip path={path} />
           <span className="pill" title="Active options exist but are off unless you switch them on per scan, with a warning">Passive + light-touch by default</span>
           <button className="linklike" onClick={logout}>
@@ -105,6 +129,7 @@ export function App() {
         </div>
       </nav>
       <main className="main">{page}</main>
+      <CommandPalette />
     </div>
   );
 }

@@ -237,7 +237,7 @@ _g(r"agent|mcp|digital-twin|model context",
 def guidance_for(group: str, area: str = "", tool: str = "") -> dict:
     for rx, data in _GUIDE:
         if rx.search(group or ""):
-            return data
+            return {**data, "attack": attack_for(group, area, tool)}
     # area fallback
     fallbacks = {
         "tls": ["SC-8", "SC-13"], "email": ["SC-8", "SI-8"], "vulns": ["RA-5", "SI-2"],
@@ -245,7 +245,7 @@ def guidance_for(group: str, area: str = "", tool: str = "") -> dict:
         "surface": ["CM-8", "PM-5"], "dns": ["SC-20", "CM-8"],
     }
     return {"what": "", "why": "", "fix": "", "cwe": [], "owasp": None,
-            "nist": fallbacks.get(area, []), "refs": []}
+            "nist": fallbacks.get(area, []), "refs": [], "attack": attack_for(group, area, tool)}
 
 
 # --------------------------------------------------------------------------- attack-path framing
@@ -328,6 +328,9 @@ def finding_references(guidance: dict, cves: list[str] | None = None,
     if guidance.get("owasp"):
         label, url = owasp_url(guidance["owasp"])
         add(label, url, "owasp")
+    for t in guidance.get("attack", []) or []:
+        meta = ATTACK.get(t)
+        add(f"ATT&CK {t}" + (f": {meta[0]}" if meta else ""), mitre_url(t), "attack")
     for ref in guidance.get("refs", []) or []:
         add(ref[0], ref[1], "ref")
     return out
@@ -394,3 +397,84 @@ def tech_cve_url(product: str, version: str | None = None) -> str:
         q = f"{q} {version}".strip()
     return ("https://nvd.nist.gov/vuln/search/results?form_type=Basic&results_type=overview"
             "&search_type=all&query=" + quote(q))
+
+
+# --------------------------------------------------------------------------- ATT&CK mapping
+# Read-time MITRE ATT&CK (Enterprise) enrichment. Each finding is mapped to the adversary
+# technique the observation most directly enables, from an *external* attacker's vantage point.
+# Because this is an external ASM tool, the honest mapping lives in Reconnaissance, Resource
+# Development, Initial Access and Credential Access. Mapping is a signal regex on the grouped
+# finding title, with the finding `area` as the fallback. Kept deliberately in one place so the
+# taxonomy is reviewable and does not drift across the per-finding guidance rules above.
+ATTACK: dict[str, tuple[str, str, str]] = {
+    "T1595":     ("Active Scanning", "TA0043", "Reconnaissance"),
+    "T1590":     ("Gather Victim Network Information", "TA0043", "Reconnaissance"),
+    "T1589.001": ("Gather Victim Identity Information: Credentials", "TA0043", "Reconnaissance"),
+    "T1589.002": ("Gather Victim Identity Information: Email Addresses", "TA0043", "Reconnaissance"),
+    "T1596.003": ("Search Open Technical Databases: Digital Certificates", "TA0043", "Reconnaissance"),
+    "T1583.001": ("Acquire Infrastructure: Domains", "TA0042", "Resource Development"),
+    "T1584.001": ("Compromise Infrastructure: Domains", "TA0042", "Resource Development"),
+    "T1190":     ("Exploit Public-Facing Application", "TA0001", "Initial Access"),
+    "T1133":     ("External Remote Services", "TA0001", "Initial Access"),
+    "T1566":     ("Phishing", "TA0001", "Initial Access"),
+    "T1557":     ("Adversary-in-the-Middle", "TA0006", "Credential Access"),
+}
+
+# ATT&CK kill-chain order for display (only the tactics this tool maps into).
+_TACTIC_ORDER = ["TA0043", "TA0042", "TA0001", "TA0006"]
+
+# First matching rule wins; order matters (specific exploit signals before generic ones).
+_ATTACK_RULES: list[tuple[re.Pattern, list[str]]] = [
+    (re.compile(r"known-exploited|CISA KEV|EPSS|likely-exploited|\bCVE\b|suggested by service banners", re.I), ["T1190"]),
+    (re.compile(r"dangling|takeover|\bCNAME\b", re.I), ["T1584.001"]),
+    (re.compile(r"lookalike|look-alike|typosquat|homograph", re.I), ["T1583.001"]),
+    (re.compile(r"\bdmarc\b|\bspf\b|\bdkim\b|spoof", re.I), ["T1566"]),
+    (re.compile(r"expired|expiring|legacy protocol|tls1|sslv|self-signed|mismatched|weak cipher|hsts|strict-transport|downgrade", re.I), ["T1557"]),
+    (re.compile(r"api key in url|information disclosure|sensitive.*query string|secret|leak|breach|credential|exposed on", re.I), ["T1589.001"]),
+    (re.compile(r"\bxss\b|cross-site scripting|sql injection|sqli|ssrf|server-side request forgery|content security policy|\bcsp\b|clickjack|\bx-frame\b|cookie", re.I), ["T1190"]),
+    (re.compile(r"\brdp\b|database|mysql|postgres|mongo|redis|elastic|\bssh\b|exposed service|risky service|open port|remote access", re.I), ["T1133"]),
+    (re.compile(r"not in the cmdb|unknown host|not yet triaged|shadow", re.I), ["T1595"]),
+    (re.compile(r"agent|\bmcp\b|digital-twin|model context", re.I), ["T1190"]),
+]
+
+_ATTACK_AREA: dict[str, list[str]] = {
+    "vulns": ["T1190"], "web": ["T1190"], "exposure": ["T1133"], "tls": ["T1557"],
+    "email": ["T1566"], "brand": ["T1583.001"], "people": ["T1589.002"],
+    "surface": ["T1595"], "dns": ["T1590"], "intel": ["T1589.001"],
+}
+
+
+def attack_for(title: str, area: str = "", tool: str = "") -> list[str]:
+    """ATT&CK technique id(s) a finding maps to: a signal regex on the title, area as fallback."""
+    for rx, ids in _ATTACK_RULES:
+        if rx.search(title or ""):
+            return ids
+    return _ATTACK_AREA.get(area, [])
+
+
+def attack_coverage(findings) -> dict:
+    """Aggregate findings into ATT&CK tactic/technique coverage for the dashboard radar.
+    `findings`: iterable of dicts with keys group/title, area, source_tool (the caller filters
+    out false positives). Each finding counts once per mapped technique."""
+    tcount: dict[str, int] = {}
+    unmapped = 0
+    for f in findings:
+        ids = attack_for(f.get("group") or f.get("title") or "", f.get("area", "") or "", f.get("source_tool", "") or "")
+        if not ids:
+            unmapped += 1
+            continue
+        for t in ids:
+            tcount[t] = tcount.get(t, 0) + 1
+    tactics: dict[str, dict] = {}
+    for tid, cnt in tcount.items():
+        meta = ATTACK.get(tid)
+        if not meta:
+            continue
+        name, ta_id, ta_name = meta
+        ta = tactics.setdefault(ta_id, {"id": ta_id, "name": ta_name, "count": 0, "url": f"https://attack.mitre.org/tactics/{ta_id}/", "techniques": []})
+        ta["count"] += cnt
+        ta["techniques"].append({"id": tid, "name": name, "count": cnt, "url": mitre_url(tid)})
+    ordered = sorted(tactics.values(), key=lambda t: _TACTIC_ORDER.index(t["id"]) if t["id"] in _TACTIC_ORDER else 99)
+    for t in ordered:
+        t["techniques"].sort(key=lambda x: -x["count"])
+    return {"tactics": ordered, "total": sum(tcount.values()), "unmapped": unmapped}
