@@ -128,7 +128,7 @@ def main() -> int:
 
         snap["meta"] = red.walk(g(""))
         for ep in ["/overview", "/assets", "/ips", "/dns", "/graph", "/attack-paths",
-                   "/findings", "/changes", "/triage", "/emails"]:
+                   "/findings", "/changes", "/triage", "/emails", "/mitre"]:
             snap["endpoints"][ep] = red.walk(g(ep))
         for a in g("/assets").get("assets", []):
             h = a.get("host")
@@ -156,6 +156,19 @@ def main() -> int:
         snap["endpoints"]["/ai-export:preamble"] = (
             full_md_pre[: len(full_md_pre) - len(body)] if full_md_pre.endswith(body) else full_md_pre
         )
+
+    # Synthetic trend history: the public snapshot ships a single scan, so a real /series
+    # call would return one point. This redaction-safe history (counts + dates only, no hosts)
+    # is hand-built to land exactly on this scan's overview numbers so the trend chart reads true.
+    snap["endpoints"]["/series"] = {"root_domain": "asset-01", "series": [
+        {"id": "s1", "finished_at": "2026-10-13T09:12:00+00:00", "rag": "red", "severity": {"critical": 3, "high": 20, "medium": 140, "low": 90}, "high_critical": 23, "medium": 140, "low": 90, "hosts_in_scope": 11},
+        {"id": "s2", "finished_at": "2026-10-20T09:30:00+00:00", "rag": "red", "severity": {"critical": 3, "high": 18, "medium": 133, "low": 86}, "high_critical": 21, "medium": 133, "low": 86, "hosts_in_scope": 12},
+        {"id": "s3", "finished_at": "2026-10-28T09:05:00+00:00", "rag": "red", "severity": {"critical": 2, "high": 17, "medium": 126, "low": 80}, "high_critical": 19, "medium": 126, "low": 80, "hosts_in_scope": 12},
+        {"id": "s4", "finished_at": "2026-11-05T10:00:00+00:00", "rag": "red", "severity": {"critical": 2, "high": 16, "medium": 121, "low": 78}, "high_critical": 18, "medium": 121, "low": 78, "hosts_in_scope": 12},
+        {"id": "s5", "finished_at": "2026-11-14T09:45:00+00:00", "rag": "red", "severity": {"critical": 2, "high": 14, "medium": 115, "low": 75}, "high_critical": 16, "medium": 115, "low": 75, "hosts_in_scope": 13},
+        {"id": "s6", "finished_at": "2026-11-22T16:14:31+00:00", "rag": "red", "severity": {"critical": 2, "high": 15, "medium": 118, "low": 76}, "high_critical": 17, "medium": 118, "low": 76, "hosts_in_scope": 13},
+        {"id": "s7", "finished_at": "2026-11-24T20:54:37+00:00", "rag": "red", "severity": {"critical": 2, "high": 12, "medium": 110, "low": 73}, "high_critical": 14, "medium": 110, "low": 73, "hosts_in_scope": 13},
+    ]}
 
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as fh:

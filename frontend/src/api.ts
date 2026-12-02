@@ -451,6 +451,7 @@ export interface Overview {
   not_collected: string[];
   partial?: boolean;
   failed_stages?: string[];
+  sources?: { name: string; short: string; ok: boolean; active?: boolean; detail?: string }[];
   severity: Record<string, number>;
   values: Record<string, number>;
   previous: { id: string; rag: string; finished_at: string | null } | null;
@@ -499,9 +500,10 @@ export interface Finding {
   note: string | null;
   status_at: string | null;
   version_confidence?: "confirmed" | "probable" | "unconfirmed" | null;
+  attack?: string[];
 }
 
-export type RefKind = "cve" | "kev" | "epss" | "nist" | "cwe" | "owasp" | "ref";
+export type RefKind = "cve" | "kev" | "epss" | "nist" | "cwe" | "owasp" | "ref" | "attack";
 
 export interface RefLink {
   label: string;
@@ -563,6 +565,9 @@ export interface TriageHost {
   decision: string | null;
   note: string | null;
   decided_at: string | null;
+  owner?: string | null;
+  team?: string | null;
+  ticket?: string | null;
   suggestion?: { decision: string; confidence: "high" | "medium" | "low"; reasons: string[] };
   detail?: {
     ips: string[];

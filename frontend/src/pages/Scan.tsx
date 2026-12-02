@@ -75,6 +75,7 @@ export function ScanPage(props: { id: string }) {
   const [preView, setPreView] = useState<number | null>(null);
   const [preMax, setPreMax] = useState(3);
   const [view, setView] = useState<number | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
   const toast = useToast();
 
   const load = useCallback(async () => {
@@ -120,6 +121,7 @@ export function ScanPage(props: { id: string }) {
   };
 
   const inRun = RUN_STATES.includes(scan.status);
+  const finishedScan = ["completed", "completed_with_errors", "cancelled", "interrupted", "failed"].includes(scan.status);
   const preRun = scan.status === "scope_confirmed" && !editScope;
   // the step the scan itself is at, how far you can navigate, and what you're looking at
   const finished = inRun && scan.status !== "running";
@@ -169,7 +171,20 @@ export function ScanPage(props: { id: string }) {
           )}
         </div>
       </div>
-      <Stepper current={shown} reach={reach} onPick={pick} live={live} natural={view !== null ? natural : undefined} />
+      {finishedScan && view === null ? (
+        setupOpen ? (
+          <div className="setup-expand">
+            <button className="setup-toggle linklike" onClick={() => setSetupOpen(false)}>Scan setup ▾</button>
+            <Stepper current={shown} reach={reach} onPick={pick} live={live} natural={view !== null ? natural : undefined} />
+          </div>
+        ) : (
+          <button className="setup-chip" onClick={() => setSetupOpen(true)} title="Show the scan setup steps">
+            Scan setup <span className="muted">· completed</span> <span aria-hidden="true">▸</span>
+          </button>
+        )
+      ) : (
+        <Stepper current={shown} reach={reach} onPick={pick} live={live} natural={view !== null ? natural : undefined} />
+      )}
 
       {view !== null && live !== null && view !== 7 && (
         <div className="banner banner-info inline">

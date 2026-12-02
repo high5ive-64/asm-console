@@ -33,9 +33,9 @@ export function Link(props: { to: string; children: ReactNode; className?: strin
   );
 }
 
-export function Card(props: { title?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+export function Card(props: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className="card">
+    <section className={`card${props.className ? " " + props.className : ""}`}>
       {(props.title || props.actions) && (
         <header className="card-head">
           {props.title && <h2>{props.title}</h2>}
