@@ -1,9 +1,11 @@
 # Changelog
 
 Notable changes to Outsider ASM. The project is pre-1.0 and ships from `main`; the
-version tracks `frontend/package.json` (currently **0.9.0**). Newest first.
+version tracks `frontend/package.json` (currently **0.10.0**). Newest first.
 
 ## Unreleased
+
+## 0.10.0 — 2026-12-02
 
 ### Added
 - **Redesigned dashboard & overview.** A depth-and-flow redesign of the results UI on a refined
