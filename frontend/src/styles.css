@@ -668,8 +668,9 @@ fieldset.plain[disabled] .cand input { cursor: not-allowed; }
 .secondary-detail[open] > summary { border-bottom: 1px solid var(--border); }
 .secondary-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 14px; }
 
-/* ===== Overview: surface map beside the worklist ===== */
-.ov-top { display: grid; grid-template-columns: 1fr; gap: 16px; }
+/* ===== Overview: surface map full-width above the worklist ===== */
+.ov-worklist .worklist { max-height: 332px; overflow-y: auto; overflow-x: hidden; padding-right: 4px; }
+.ov-worklist .wl-more { margin-top: 10px; }
 
 /* at-a-glance tile tones */
 .mcard-c.tone-bad { border-color: color-mix(in srgb, var(--bad) 45%, var(--border)); }
@@ -1154,3 +1155,7 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 /* Phase 6d — keep the target RAG badge from clipping in the sidebar */
 .rchip { flex: none; margin-left: 6px; }
 .scangroup-name { flex: 1 1 auto; }
+
+/* entity drawer: prev/next through the originating list */
+.drawer-nav-group { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.drawer-pos { white-space: nowrap; }
