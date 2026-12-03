@@ -26,6 +26,7 @@ from pathlib import Path
 from .db import DB
 from .redaction import Redactor, SHARE_PACK, for_scan
 from .scan_view import SEV_ORDER, group_title, load_with_previous
+from .stages import tool_folder, tool_label
 from .graph import build_graph, graph_summary
 from .attackpaths import simulate, CATEGORIES
 from . import report_refs as kb
@@ -42,13 +43,6 @@ AREA_LABEL = {
 }
 LIK_WORD = {"observed": "Observed", "plausible": "Plausible", "theoretical": "Theoretical"}
 # where each tool's raw artifacts live in the run folder (shown in the Files tab)
-TOOL_FOLDER = {
-    "zap": "zap/", "tlsx": "tls/", "testssl": "tls/", "intel-cve": "services/", "internetdb": "services/",
-    "internetdb-extra": "services/", "naabu": "services/", "checkdmarc": "email/", "dns-email": "email/",
-    "dnsreaper": "bbot/", "bbot:baddns": "bbot/", "baddns-live": "bbot/", "urlscan": "lookalikes/",
-    "dnstwist": "lookalikes/", "opensquat": "lookalikes/", "leakix": "services/", "spiderfoot": "services/",
-    "gau": "urls/", "cloudlist": "cloud/", "asn": "services/", "hibp": "hibp/",
-}
 
 
 # --------------------------------------------------------------------------- redaction
@@ -375,7 +369,7 @@ def _evidence_lines(g: dict, d: dict, R: Redactor) -> list[str]:
 
 
 def _run_ref(tool: str) -> str:
-    return TOOL_FOLDER.get(tool, "report/")
+    return (tool_folder(tool) + "/") if tool_folder(tool) else "report/"
 
 
 # --------------------------------------------------------------------------- sections
@@ -463,8 +457,7 @@ def _sec_findings(d: dict, R: Redactor) -> str:
         gd = kb.guidance_for(g["group"], g["area"], g["tool"])
         hosts = sorted(R.hosts(g["hosts"]))
         shown = ", ".join(hosts[:30]) + (f" … (+{len(hosts) - 30})" if len(hosts) > 30 else "")
-        tooln = {"zap": "OWASP ZAP", "intel-cve": "KEV/EPSS intel", "internetdb": "Shodan InternetDB",
-                 "baddns-live": "baddns", "bbot:baddns": "BBOT baddns"}.get(g["tool"], g["tool"])
+        tooln = tool_label(g["tool"])
         out.append(f'=== {_em(R.text(g["group"]))}\n')
         out.append(f'#sev_badge({_s(g["severity"])}, {_s(SEV_RGB.get(g["severity"], "#566573"))}) '
                    f'#chip({_s(AREA_LABEL.get(g["area"], g["area"]))}) #chip({_s(tooln)}) '

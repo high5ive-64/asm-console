@@ -27,11 +27,11 @@ export function setUnauthorisedHandler(h: Handler) {
 // (GitHub Pages) or as an in-app "Demo" tab. Only paths under the synthetic "demo" scan id are
 // intercepted, so the live app shell and real scans are never affected.
 export const DEMO_ID = "demo";
-type DemoSnap = { scanId: string; meta: Record<string, unknown>; endpoints: Record<string, unknown> };
+type DemoSnap = { scanId: string; meta: Record<string, unknown>; endpoints: Record<string, unknown>; stages?: unknown };
 let demo: DemoSnap | null = null;
 let demoStandalone = false;
-export function enableDemo(snap: { scanId: string; meta: Record<string, unknown>; endpoints: Record<string, unknown> }, standalone = false) {
-  demo = { scanId: DEMO_ID, meta: { ...snap.meta, id: DEMO_ID }, endpoints: snap.endpoints };
+export function enableDemo(snap: { scanId: string; meta: Record<string, unknown>; endpoints: Record<string, unknown>; stages?: unknown }, standalone = false) {
+  demo = { scanId: DEMO_ID, meta: { ...snap.meta, id: DEMO_ID }, endpoints: snap.endpoints, stages: snap.stages };
   demoStandalone = standalone;
 }
 export function disableDemo() {
@@ -50,6 +50,7 @@ function demoResolve(path: string, method: string): unknown | undefined {
     if (path === "/api/auth/status") return { authenticated: true, csrf: null };
     if (path === "/api/health") return { ok: true };
     if (path === "/api/about") return {};
+    if (path === "/api/stages" && demo.stages) return demo.stages;
     if (path === "/api/ai/config") return { configured: true, base_url: "", has_key: false, model: "qwen2.5-coder-14b", provider_id: null, autorun: false, advanced: false };
   }
   const base = `/api/scans/${DEMO_ID}`;
@@ -227,6 +228,8 @@ export interface StageDef {
   description: string;
   default: boolean;
   service?: string;
+  /** The run option that turns this light/dns stage into active traffic ("" when none). */
+  active_switch?: string;
 }
 
 export interface RunOptions {

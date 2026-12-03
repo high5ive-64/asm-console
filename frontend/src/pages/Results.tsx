@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { AreaTrend, StackedBars, Radar, Heatmap } from "../components/Charts";
 import { navigate } from "../router";
 import { api, isDemo, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, FindingsResponse, Issue as ScanIssue, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, Scan, SearchResponse, TriageHost } from "../api";
+import { toolLabel, useStages } from "../stages";
 import { AiMark, Badge, Button, Card, Empty, ErrorBoundary, fmtDate, useToast } from "../components/ui";
 
 const TABS: { key: ResultsTab; label: string }[] = [
@@ -39,38 +40,6 @@ const AREA_LABEL: Record<string, string> = {
   intel: "Threat intel",
 };
 const STATUS_LABEL: Record<string, string> = { observation: "Observation", verified: "Verified", false_positive: "False positive" };
-export function toolLabel(t: string): string {
-  if (t === "zap") return "ZAP";
-  if (t === "bbot:baddns") return "BBOT takeover check";
-  if (t.startsWith("bbot:")) return `BBOT (${t.slice(5)})`;
-  return (
-    {
-      internetdb: "Shodan InternetDB",
-      "internetdb-extra": "Shodan InternetDB (extra IPs)",
-      tlsx: "tlsx",
-      "dns-email": "DNS (email)",
-      dnstwist: "dnstwist",
-      hibp: "HIBP",
-      xposedornot: "XposedOrNot",
-      dnsreaper: "dnsReaper",
-      checkdmarc: "checkdmarc",
-      testssl: "testssl.sh",
-      cloudlist: "cloudlist",
-      "intel-cve": "KEV / EPSS",
-      leakix: "LeakIX",
-      netlas: "Netlas",
-      opensquat: "openSquat",
-      urlscan: "urlscan.io",
-      spiderfoot: "SpiderFoot",
-      takeover: "Takeover checks (BBOT + dnsReaper)",
-      "baddns-live": "baddns (live-host takeover)",
-      asn: "ASN / netblock (BBOT)",
-      "bbot:nuclei": "BBOT active (nuclei)",
-      naabu: "naabu (active port check)",
-      dnsx: "dnsx",
-    } as Record<string, string>
-  )[t] ?? t;
-}
 const fileUrl = (scanId: string, path: string, download = false) =>
   `/api/scans/${scanId}/files/raw?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`;
 
@@ -120,6 +89,7 @@ const hostsOf = (f: Finding): string[] => f.hosts ?? (f.host ? [f.host] : []);
 const fmtHosts = (hs: string[]): string => (hs.length <= 3 ? hs.join(", ") : `${hs.slice(0, 3).join(", ")} +${hs.length - 3}`);
 
 export function Results(props: { scan: Scan }) {
+  useStages(); // tool labels come from the stage registry; re-render once it has loaded
   const [tab, setTab] = useState<ResultsTab>("overview");
   const [filter, setFilter] = useState<Record<string, string | boolean>>({});
   const [nav, setNav] = useState(0); // remounts the tab so a new link or tab click starts from its own filters
@@ -461,34 +431,14 @@ function TrendCard({ series }: { series: SeriesPoint[] | null }) {
 }
 
 type Src = { short: string; name: string; ok: boolean; active?: boolean; detail?: string };
-function deriveSources(o: Overview, assets: Asset[] | null, findings: Finding[] | null): { passive: Src[]; active: Src[] } {
-  const A = assets ?? [];
-  const F = findings ?? [];
-  const v = o.values || {};
-  const passive: Src[] = [
-    { short: "DNS", name: "DNS / passive records", ok: A.some((a) => (a.ips ?? []).length > 0), detail: "Passive DNS records (A/AAAA, CNAME, MX, NS, TXT) — the domain's resolved footprint. No probing." },
-    { short: "TLS", name: "TLS certificates (crt.sh)", ok: A.some((a) => !!a.tls_version), detail: "Certificate transparency logs (crt.sh) — hostnames and SANs from publicly issued certificates." },
-    { short: "HTTP", name: "HTTP fingerprint", ok: A.some((a) => (a.tech ?? []).length > 0), detail: "Web technology fingerprints from HTTP responses — server, frameworks and libraries in use." },
-    { short: "Shodan", name: "Shodan InternetDB", ok: A.some((a) => (a.ports ?? []).length > 0), detail: "Open ports and service exposure from Shodan's free InternetDB — read-only, no direct probing." },
-    { short: "URLs", name: "Historical URLs (Wayback)", ok: (v.historical_urls ?? 0) > 0, detail: "Historical and known URLs (Wayback / gau) — endpoints and paths seen in the wild." },
-    { short: "Email", name: "Email auth (SPF/DMARC)", ok: F.some((f) => f.area === "email"), detail: "Email security posture — SPF, DKIM and DMARC records that decide whether the domain can be spoofed." },
-  ];
-  const active: Src[] = [
-    { short: "Probe", name: "Active port probe (naabu)", ok: F.some((f) => f.source_tool === "zap"), active: true, detail: "Active, opt-in port probe — sends traffic to confirm open ports. Off by default (passive mode)." },
-  ];
-  return { passive, active };
-}
-
-function sourcesOf(o: Overview, assets: Asset[] | null, findings: Finding[] | null): { passive: Src[]; active: Src[] } {
-  if (o.sources && o.sources.length) {
-    const all = o.sources as Src[];
-    return { passive: all.filter((x) => !x.active), active: all.filter((x) => x.active) };
-  }
-  return deriveSources(o, assets, findings);
+/** The coverage card's sources, as the server derived them from the stage registry (it always sends them). */
+function sourcesOf(o: Overview): { passive: Src[]; active: Src[] } {
+  const all = (o.sources ?? []) as Src[];
+  return { passive: all.filter((x) => !x.active), active: all.filter((x) => x.active) };
 }
 
 function CoverageCard({ o, assets, findings }: { o: Overview; assets: Asset[] | null; findings: Finding[] | null }) {
-  const { passive, active } = sourcesOf(o, assets, findings);
+  const { passive, active } = sourcesOf(o);
   const ok = passive.filter((x) => x.ok).length;
   const pct = Math.round((ok / passive.length) * 100);
   const chip = (x: Src) => <span key={x.short} className={`chip-ico${x.ok ? "" : " off"}`} title={x.detail ?? x.name}>{x.short}</span>;
@@ -601,7 +551,7 @@ function ExposureClassCard({ assets, findings }: { assets: Asset[] | null; findi
 }
 
 function ScanCoverageCard({ o, assets, findings }: { o: Overview; assets: Asset[] | null; findings: Finding[] | null }) {
-  const { passive, active } = sourcesOf(o, assets, findings);
+  const { passive, active } = sourcesOf(o);
   const all = [...passive, ...active];
   const ok = passive.filter((x) => x.ok).length;
   const pct = Math.round((ok / passive.length) * 100);
