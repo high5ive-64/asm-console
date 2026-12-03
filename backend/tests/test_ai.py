@@ -117,6 +117,19 @@ def test_generate_approve_and_report(authed, tools, stub_model):
         db.close()
 
 
+def test_redacted_generate_sends_pseudonyms_and_stores_real_names(authed, tools, stub_model):
+    base, stub = stub_model
+    client, h, sid = finished_scan(authed, tools)
+    pid = client.post("/api/ai/providers", json={"kind": "openai_compat", "label": "local", "base_url": base}, headers=h).json()["id"]
+    client.put("/api/ai/features", json={"feature": "board_narrative", "provider_id": pid, "model": "m"}, headers=h)
+    stub.reply = "Fix asset-01 first."              # the model answers in pseudonyms
+    r = client.post(f"/api/scans/{sid}/ai/board_narrative", json={"redact": True}, headers=h)
+    assert r.status_code == 200, r.text
+    sent = json.dumps(stub.captured[-1])
+    assert "acme.com" not in sent and "asset-01" in sent
+    assert r.json()["content"] == "Fix acme.com first."     # stored with the real name restored
+
+
 def test_generate_needs_assignment(authed, tools, stub_model):
     client, h, sid = finished_scan(authed, tools)
     r = client.post(f"/api/scans/{sid}/ai/board_narrative", json={}, headers=h)

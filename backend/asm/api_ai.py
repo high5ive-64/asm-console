@@ -15,6 +15,7 @@ from starlette.routing import Route
 
 from . import ai
 from . import reports
+from .redaction import AI_INPUT, for_scan
 from .secrets_store import SecretError, SecretStore, valid_name
 
 
@@ -343,7 +344,7 @@ def routes(state) -> list[Route]:
                 return err(404, "scan not found")
             content = reports.ai_digest(d, fmt, preamble, detail)
             if redact:
-                content = reports.Redactor(True).text(content)
+                content = for_scan(AI_INPUT, d).document(content)
         finally:
             db.close()
         return JSONResponse({"content": content, "format": fmt, "bytes": len(content.encode("utf-8"))})

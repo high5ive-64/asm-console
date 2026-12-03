@@ -28,6 +28,7 @@ import urllib.request
 from collections import defaultdict
 
 from .db import DB, now
+from .redaction import AI_INPUT, for_scan
 from . import reports as reports_mod
 from .secrets_store import SecretStore, mask
 
@@ -499,10 +500,11 @@ def generate(db: DB, sid: str, feature: str, provider: dict, model: str, secrets
         raise AIError(f"unknown feature {feature!r}")
     d = reports_mod.collect(db, sid, data_dir=data_dir)
     user = build_input(db, sid, feature, d)
-    if redact:
-        user = reports_mod.Redactor(True).text(user)
+    R = for_scan(AI_INPUT if redact else None, d)
+    user = R.document(user)
     max_tokens = 2500 if feature == "board_narrative" else 3000
-    return chat(provider, secrets, model, SYSTEM[feature], user, max_tokens=max_tokens)
+    # the model only ever sees pseudonyms; its answer is stored with the real names put back
+    return R.restore(chat(provider, secrets, model, SYSTEM[feature], user, max_tokens=max_tokens))
 
 
 # ---------------------------------------------------------------- stored outputs

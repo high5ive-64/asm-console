@@ -172,3 +172,27 @@ def test_search_hosts_ips_findings(authed, tools):
     assert client.get(f"/api/scans/{sid}/search?q=a").json() == {"q": "a", "hosts": [], "ips": [], "findings": []}
     assert client.get(f"/api/scans/{sid}/search?q=certificate").json()["findings"]
     assert client.get("/api/scans/nope/search?q=acme").status_code == 404
+
+
+def test_redacted_share_pack_never_names_the_target(authed, tools, tmp_path):
+    """Regression: the redacted report printed the root domain in its cover, scope section, README and file name."""
+    import zipfile
+    client, h, sid = finished_scan(authed, tools)
+    db = state.db()
+    try:
+        d = reports.collect(db, sid)
+        src = reports.redacted_typ(d)
+        readme = reports.share_readme(d)
+        hosts = [a["host"] for a in d["assets"]]
+        out = reports.build(db, sid, "share-zip", out_dir=tmp_path) if shutil.which("typst") else None
+    finally:
+        db.close()
+    assert "acme.com" not in src.lower() and "acme.com" not in readme.lower()
+    assert "Target: asset-01" in readme
+    for host in hosts:
+        assert host.lower() not in src.lower(), host
+    assert "nvd.nist.gov" in src or "csf.tools" in src or "attack.mitre.org" in src     # references intact
+    if out is not None:
+        assert "acme" not in out.name
+        with zipfile.ZipFile(out) as z:
+            assert "acme" not in z.read("README.txt").decode().lower()

@@ -14,7 +14,6 @@ counts, MITRE ids, control mappings and recommendations are kept — they carry 
 """
 from __future__ import annotations
 
-import ipaddress
 import re
 import shutil
 import subprocess
@@ -26,6 +25,7 @@ from pathlib import Path
 
 from . import findings as fmod
 from .db import DB
+from .redaction import Redactor, SHARE_PACK, for_scan
 from .api_results import (
     SEV_ORDER, compute_overview, compute_changes, group_title, scan_row, _previous_scan,
 )
@@ -56,65 +56,7 @@ TOOL_FOLDER = {
 
 # --------------------------------------------------------------------------- redaction
 
-class Redactor:
-    def __init__(self, on: bool):
-        self.on = on
-        self._host: dict[str, str] = {}
-        self._ip: dict[str, str] = {}
-        self._email: dict[str, str] = {}
-        self._ip_re = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
-        self._ip6_re = re.compile(r"(?:[0-9a-f]{0,4}:){2,}[0-9a-f]{0,4}", re.I)
-        self._email_re = re.compile(r"[a-z0-9._%+\-]+@(?:[a-z0-9\-]+\.)+[a-z]{2,}", re.I)
-        self._host_re = re.compile(r"\b(?:[a-z0-9_-]+\.)+[a-z]{2,}\b", re.I)
-
-    def host(self, h):
-        if not h:
-            return h or ""
-        if not self.on:
-            return h
-        if h not in self._host:
-            self._host[h] = f"asset-{len(self._host) + 1:02d}"
-        return self._host[h]
-
-    def ip(self, v):
-        if not v:
-            return v or ""
-        if not self.on:
-            return v
-        if v not in self._ip:
-            self._ip[v] = f"ip-{len(self._ip) + 1:02d}"
-        return self._ip[v]
-
-    def email(self, v):
-        if not v:
-            return v or ""
-        if not self.on:
-            return v
-        if v not in self._email:
-            self._email[v] = f"email-{len(self._email) + 1:02d}"
-        return self._email[v]
-
-    def _sub_ip6(self, m):
-        tok = m.group(0)
-        try:
-            if ipaddress.ip_address(tok).version != 6:
-                return tok
-        except ValueError:
-            return tok
-        return self.ip(tok)
-
-    def text(self, s):
-        if not s or not self.on:
-            return s or ""
-        # order matters: whole emails first (so a domain isn't half-redacted), then IPv4, IPv6, hosts
-        s = self._email_re.sub(lambda m: self.email(m.group(0)), s)
-        s = self._ip_re.sub(lambda m: self.ip(m.group(0)), s)
-        s = self._ip6_re.sub(self._sub_ip6, s)
-        s = self._host_re.sub(lambda m: self.host(m.group(0)), s)
-        return s
-
-    def hosts(self, hs):
-        return [self.host(h) for h in hs]
+# The redactor lives in asm.redaction; re-exported here for existing callers.
 
 
 # --------------------------------------------------------------------------- data
@@ -534,7 +476,7 @@ def _sec_findings(d: dict, R: Redactor) -> str:
         shown = ", ".join(hosts[:30]) + (f" … (+{len(hosts) - 30})" if len(hosts) > 30 else "")
         tooln = {"zap": "OWASP ZAP", "intel-cve": "KEV/EPSS intel", "internetdb": "Shodan InternetDB",
                  "baddns-live": "baddns", "bbot:baddns": "BBOT baddns"}.get(g["tool"], g["tool"])
-        out.append(f'=== {_em(g["group"])}\n')
+        out.append(f'=== {_em(R.text(g["group"]))}\n')
         out.append(f'#sev_badge({_s(g["severity"])}, {_s(SEV_RGB.get(g["severity"], "#566573"))}) '
                    f'#chip({_s(AREA_LABEL.get(g["area"], g["area"]))}) #chip({_s(tooln)}) '
                    f'#chip({_s(f"{len(hosts)} host(s)")})\n#v(3pt)\n')
@@ -813,33 +755,39 @@ def build(db: DB, sid: str, kind: str, redacted: bool = False, against: str | No
     out_dir = out_dir or Path(tempfile.mkdtemp())
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = d["generated_at"].strftime("%Y%m%d-%H%M")
-    base = re.sub(r"[^a-z0-9.-]+", "-", d["scan"]["root_domain"].lower())
     if kind == "share-zip":
-        return _share_zip(d, out_dir, base, stamp)
-    R = Redactor(redacted)
-    typ = master_typ(d, R)
-    suffix = "-redacted" if redacted else ""
-    pdf = out_dir / f"{base}-report{suffix}-{stamp}.pdf"
-    render_pdf(typ, pdf)
+        return _share_zip(d, out_dir, stamp)
+    pdf = out_dir / (f"outsider-asm-report-redacted-{stamp}.pdf" if redacted else
+                     f"{re.sub(r'[^a-z0-9.-]+', '-', d['scan']['root_domain'].lower())}-report-{stamp}.pdf")
+    render_pdf(redacted_typ(d) if redacted else master_typ(d, Redactor(None)), pdf)
     return pdf
 
 
-def _share_zip(d, out_dir, base, stamp) -> Path:
-    R = Redactor(True)
-    tmp = Path(tempfile.mkdtemp())
-    report = tmp / "attack-surface-report.pdf"
-    render_pdf(master_typ(d, R), report)
-    readme = tmp / "README.txt"
-    readme.write_text(
+def redacted_typ(d: dict) -> str:
+    """The report source under the share-pack policy, sealed: no known host, IP or the root domain survives."""
+    R = for_scan(SHARE_PACK, d)
+    return R.seal(master_typ(d, R))
+
+
+def share_readme(d: dict) -> str:
+    R = for_scan(SHARE_PACK, d)
+    return R.document(
         "Outsider ASM — redacted share pack\n"
         f"Target: {d['scan']['root_domain']}\n"
         f"Scan finished: {d['scan']['finished_at']}\n"
         f"Generated: {d['generated_at'].strftime('%Y-%m-%d %H:%M UTC')}\n\n"
         "Host names and IP addresses are replaced with stable pseudonyms (asset-01, ip-07).\n"
         "CVE ids, severities, counts, MITRE/NIST/OWASP mappings and recommendations are unchanged.\n"
-        "The attack paths are a defensive model: no traffic was sent and nothing was attempted.\n",
-        encoding="utf-8")
-    zpath = out_dir / f"{base}-share-pack-{stamp}.zip"
+        "The attack paths are a defensive model: no traffic was sent and nothing was attempted.\n")
+
+
+def _share_zip(d, out_dir, stamp) -> Path:
+    tmp = Path(tempfile.mkdtemp())
+    report = tmp / "attack-surface-report.pdf"
+    render_pdf(redacted_typ(d), report)
+    readme = tmp / "README.txt"
+    readme.write_text(share_readme(d), encoding="utf-8")
+    zpath = out_dir / f"outsider-asm-share-pack-{stamp}.zip"
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(report, "attack-surface-report.pdf")
         z.write(readme, "README.txt")
