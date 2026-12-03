@@ -24,6 +24,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import findings as fmod
 from .db import DB
 from .api_results import (
     SEV_ORDER, compute_overview, compute_changes, group_title, scan_row, _previous_scan,
@@ -43,8 +44,6 @@ AREA_LABEL = {
     "leak": "Leaks", "surface": "Attack surface", "intel": "Threat intel",
 }
 LIK_WORD = {"observed": "Observed", "plausible": "Plausible", "theoretical": "Theoretical"}
-CVE_RE = re.compile(r"CVE-\d{4}-\d{4,}", re.I)
-EPSS_RE = re.compile(r"EPSS\s+(\d+)%", re.I)
 # where each tool's raw artifacts live in the run folder (shown in the Files tab)
 TOOL_FOLDER = {
     "zap": "zap/", "tlsx": "tls/", "testssl": "tls/", "intel-cve": "services/", "internetdb": "services/",
@@ -120,10 +119,6 @@ class Redactor:
 
 # --------------------------------------------------------------------------- data
 
-def _split_hosts(h) -> list[str]:
-    return [x.strip() for x in (h or "").split(",") if x.strip()]
-
-
 def _load_kev_cache(data_dir) -> dict:
     if not data_dir:
         return {}
@@ -150,9 +145,6 @@ def _cve_register(findings: list[dict], kev_cache: dict, data_dir=None) -> dict:
     for f in findings:
         if f["source_tool"] != "intel-cve":
             continue
-        title = f["title"]
-        epss_m = EPSS_RE.search(title)
-        kev_in_title = "CISA KEV" in title
         ev = f.get("evidence_ref") or ""
         product = vuln = ""
         if "·" in ev:                       # "ip · vendor product: vulnName"
@@ -161,15 +153,14 @@ def _cve_register(findings: list[dict], kev_cache: dict, data_dir=None) -> dict:
                 product, vuln = tail.split(":", 1)
             else:
                 product = tail
-        for cve in CVE_RE.findall(title) + CVE_RE.findall(ev):
-            cve = cve.upper()
+        for cve in f["cves"]:
             r = reg.setdefault(cve, {"cve": cve, "hosts": set(), "kev": False, "epss": None,
                                      "product": "", "vuln_name": "", "kev_meta": None,
                                      "cvss": None, "severity": None, "cwes": []})
-            r["hosts"].update(_split_hosts(f["host"]))
-            r["kev"] = r["kev"] or kev_in_title
-            if epss_m and r["epss"] is None:
-                r["epss"] = int(epss_m.group(1)) / 100
+            r["hosts"].update(f["hosts"])
+            r["kev"] = r["kev"] or f["kev"]
+            if f["epss"] is not None and r["epss"] is None:
+                r["epss"] = f["epss"]
             if product.strip() and not r["product"]:
                 r["product"] = product.strip()
             if vuln.strip() and not r["vuln_name"]:
@@ -203,9 +194,7 @@ def collect(db: DB, sid: str, against: str | None = None, data_dir=None) -> dict
         gsummary = graph_summary(build_graph(db, sid))
     except Exception:
         gsummary = {"nodes": {}, "edges": 0}
-    findings = [dict(r) for r in db.all(
-        "SELECT id, area, severity, title, host, source_tool, evidence_ref, status, note "
-        "FROM findings WHERE scan_id = ? AND status != 'false_positive'", sid)]
+    findings = fmod.load(db, sid, include_false_positives=False)
     for x in findings:
         x["group"] = group_title(x["title"])
     assets = [dict(r) for r in db.all(
@@ -527,8 +516,7 @@ def _sec_findings(d: dict, R: Redactor) -> str:
         k = (x["severity"], x["area"], x["group"])
         g = groups.setdefault(k, {"severity": x["severity"], "area": x["area"], "group": x["group"],
                                   "tool": x["source_tool"], "hosts": set(), "ev": x.get("evidence_ref")})
-        if x["host"]:
-            g["hosts"].update(_split_hosts(x["host"]))
+        g["hosts"].update(x["hosts"])
     order = sorted(groups.values(), key=lambda g: (SEV_ORDER.get(g["severity"], 9), g["area"], g["group"]))
     out = ["= Detailed findings\n",
            f'{len(order)} distinct issue(s) across {sum(len(g["hosts"]) for g in order)} host-instance(s), '
@@ -896,8 +884,7 @@ def ai_digest(d: dict, fmt: str = "md", preamble: bool = True, detail: str = "fu
         e = groups.setdefault(g, {"severity": f["severity"], "hosts": set(), "area": f.get("area")})
         if SEV_ORDER.get(f["severity"], 9) < SEV_ORDER.get(e["severity"], 9):
             e["severity"] = f["severity"]
-        if f.get("host"):
-            e["hosts"].add(f["host"])
+        e["hosts"].update(f.get("hosts") or ([f["host"]] if f.get("host") else []))
 
     def sev_rank(c):
         return SEV_ORDER.get(c, 9)

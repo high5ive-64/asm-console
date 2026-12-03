@@ -17,6 +17,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
 from .db import DB, now
+from . import findings as fmod
 from .surface import AGENT_TAGS, classify_host, dedup_tech, is_agent_surface
 from .graph import build_graph, graph_summary, to_payload
 from .attackpaths import simulate
@@ -24,7 +25,6 @@ from . import report_refs as refs
 from .evidence import build_evidence
 from . import eol as eolmod
 
-CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}", re.I)
 _TECH_VER_RE = re.compile(r"[\s:]+v?\d[\w.\-]*$", re.I)
 
 
@@ -107,18 +107,6 @@ VCONF_ORDER = ("confirmed", "probable", "unconfirmed")
 VCONF_RANK = {"confirmed": 0, "probable": 1, "unconfirmed": 2}
 
 
-def version_confidence(title: str, area: str) -> str | None:
-    """Triage axis for version-based CVE findings: did we CONFIRM the running version is in the CVE's
-    affected range (act now), merely FINGERPRINT a version (probable — verify the exact build), or have
-    no version at all (unconfirmed — fingerprint it first). None for non-vuln findings."""
-    if area != "vulns":
-        return None
-    t = (title or "").lower()
-    if "version confirmed in affected range" in t:
-        return "confirmed"
-    if "version from page fingerprint" in t or re.search(r"\bfor [a-z].*\d+\.\d", t):
-        return "probable"
-    return "unconfirmed"
 RISKY_TOOLS = ("internetdb", "internetdb-extra", "naabu")
 TAKEOVER_TOOLS = ("bbot:baddns", "baddns-live", "dnsreaper")
 SCREENSHOT_EXT = (".png", ".jpg", ".jpeg", ".webp")
@@ -446,7 +434,7 @@ def compute_overview(db: DB, sid: str) -> dict:
     stages = {r["stage_key"]: r for r in db.all("SELECT stage_key, status, summary FROM stages WHERE scan_id = ?", sid)}
     summ = lambda k: json.loads(stages[k]["summary"] or "{}") if k in stages else {}
     ran = lambda k: k in stages and stages[k]["status"] == "done"
-    f = [dict(r) for r in db.all("SELECT * FROM findings WHERE scan_id = ? AND status != 'false_positive'", sid)]
+    f = fmod.load(db, sid, include_false_positives=False)
     assets = db.all("SELECT * FROM assets WHERE scan_id = ?", sid)
     triage = {r["host"]: r["decision"] for r in db.all("SELECT host, decision FROM triage WHERE scan_id = ?", sid)}
     in_scope = {r["value"] for r in db.all("SELECT value FROM scope_items WHERE scan_id = ? AND kind IN ('root','subdomain') "
@@ -458,8 +446,8 @@ def compute_overview(db: DB, sid: str) -> dict:
 
     # one per host: BBOT's baddns and dnsReaper often flag the same name; dnsReaper's "unlikely" ones don't count
     takeover = len({x["host"] for x in f if x["source_tool"] in TAKEOVER_TOOLS and x["severity"] != "low"})
-    kev = len({x["title"].rsplit(" ", 1)[-1] for x in f if x["source_tool"] == "intel-cve" and x["severity"] == "high"})  # distinct CVEs
-    epss = count(lambda x: x["source_tool"] == "intel-cve" and x["severity"] == "medium")
+    kev = len({c for x in f if x["kev"] for c in x["cves"]})  # distinct CVEs
+    epss = count(fmod.likely_exploited)
     spf_broken = count(lambda x: x["area"] == "email" and x["title"].startswith("SPF needs"))
     live_lookalikes = count(lambda x: x["source_tool"] == "urlscan" and x["area"] == "brand")
     leaks = count(lambda x: x["source_tool"] in ("leakix", "spiderfoot") and x["severity"] in ("critical", "high"))
@@ -477,7 +465,7 @@ def compute_overview(db: DB, sid: str) -> dict:
     sev = {s: count(lambda x, s=s: x["severity"] == s) for s in SEV_ORDER}
     vuln_matrix = {c: {s: 0 for s in SEV_ORDER} for c in VCONF_ORDER}
     for x in f:
-        vc = version_confidence(x["title"], x["area"])
+        vc = x["confidence"]
         if vc:
             vuln_matrix[vc][x["severity"]] += 1
     vuln_act_now = vuln_matrix["confirmed"]["critical"] + vuln_matrix["confirmed"]["high"]
@@ -751,19 +739,18 @@ def routes(state) -> list[Route]:
             row = db.one("SELECT * FROM findings WHERE scan_id = ? AND id = ?", sid, fid)
             if not row:
                 return err(404, "finding not found")
-            siblings = db.all("SELECT id, severity, title, host, source_tool, evidence_ref, status FROM findings "
-                              "WHERE scan_id = ? AND status != 'false_positive'", sid)
+            siblings = fmod.load(db, sid, include_false_positives=False)
+            row = fmod.as_dict(row, fmod.hosts_by_finding(db, sid))
         finally:
             db.close()
         group = group_title(row["title"])
-        members = [dict(r) for r in siblings if group_title(r["title"]) == group]
+        members = [m for m in siblings if group_title(m["title"]) == group]
         if not members:                                  # the finding itself may be a false positive
-            members = [{"id": row["id"], "severity": row["severity"], "title": row["title"],
-                        "host": row["host"], "source_tool": row["source_tool"], "evidence_ref": row["evidence_ref"]}]
-        hosts = sorted({m["host"] for m in members if m["host"]})
-        cves = sorted({c.upper() for m in members for c in CVE_RE.findall(f"{m['title']} {m.get('evidence_ref') or ''}")})
-        kev = any("CISA KEV" in m["title"] or "known-exploited" in m["title"].lower() for m in members)
-        epss = any("EPSS" in m["title"] or "likely-exploited" in m["title"].lower() for m in members)
+            members = [row]
+        hosts = sorted({h for m in members for h in m["hosts"]})
+        cves = sorted({c for m in members for c in m["cves"]})
+        kev = any(m["kev"] for m in members)
+        epss = any(m["epss"] is not None for m in members)
         guide = refs.guidance_for(group, row["area"], row["source_tool"])
         references = refs.finding_references(guide, cves=cves, kev=kev, epss=epss)
         # raw-output pointer: prefer the exact artifact file the pipeline recorded for this finding
@@ -800,8 +787,8 @@ def routes(state) -> list[Route]:
             "guidance": {"what": guide.get("what", ""), "why": guide.get("why", ""), "fix": guide.get("fix", "")},
             "references": references,
             "raw": {"evidence": row["evidence_ref"], "tool": row["source_tool"], "files_path": hint, "file": raw_file or None},
-            "version_confidence": version_confidence(row["title"], row["area"]),
-            "evidence": build_evidence(dict(row), run_dir),
+            "version_confidence": row["confidence"],
+            "evidence": build_evidence(row, run_dir),
             "members": [{"id": m["id"], "severity": m["severity"], "title": m["title"],
                          "host": m["host"], "evidence_ref": m.get("evidence_ref")} for m in members],
         })
@@ -863,10 +850,11 @@ def routes(state) -> list[Route]:
             takeover = {r["host"] for r in db.all(
                 f"SELECT DISTINCT host FROM findings WHERE scan_id = ? AND source_tool IN ({marks}) AND severity != 'low'", sid, *TAKEOVER_TOOLS)}
             risky = {}
-            for r in db.all("SELECT host, evidence_ref FROM findings WHERE scan_id = ? AND source_tool IN ('internetdb','internetdb-extra','naabu')", sid):
+            fhosts = fmod.hosts_by_finding(db, sid)
+            for r in db.all("SELECT id, host, evidence_ref FROM findings WHERE scan_id = ? AND source_tool IN ('internetdb','internetdb-extra','naabu')", sid):
                 port = str(r["evidence_ref"] or "").rsplit(":", 1)[-1]
                 if port.isdigit():
-                    for h in str(r["host"] or "").split(", "):
+                    for h in fhosts.get(r["id"]) or [r["host"]]:
                         risky.setdefault(h, set()).add(int(port))
         finally:
             db.close()
@@ -897,14 +885,15 @@ def routes(state) -> list[Route]:
         try:
             if not scan_row(db, sid):
                 return err(404, "scan not found")
-            rows = db.all("SELECT id, area, severity, title, host, source_tool, evidence_ref, status, note, status_at "
-                          "FROM findings WHERE scan_id = ?", sid)
+            rows = fmod.load(db, sid)
         finally:
             db.close()
+        keep = ("id", "area", "severity", "title", "host", "hosts", "source_tool", "evidence_ref", "status", "note",
+                "status_at", "kev", "epss", "cves")
         out = []
         for r in rows:
             g = group_title(r["title"])
-            out.append({**dict(r), "group": g, "version_confidence": version_confidence(r["title"], r["area"]),
+            out.append({**{k: r[k] for k in keep}, "group": g, "version_confidence": r["confidence"],
                         "attack": refs.attack_for(g, r["area"], r["source_tool"])})
         out.sort(key=lambda x: (SEV_ORDER.get(x["severity"], 9), x["area"], x["group"], x["host"] or ""))
         return JSONResponse({"findings": out, "statuses": FINDING_STATUSES})

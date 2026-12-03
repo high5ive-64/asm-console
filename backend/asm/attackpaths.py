@@ -15,6 +15,7 @@ import json
 import re
 from collections import defaultdict
 
+from . import findings
 from .db import DB
 from .graph import Graph, build_graph, co_hosting, shared_certs
 from .surface import classify_host, is_agent_surface
@@ -40,9 +41,7 @@ def _path(pid: str, title: str, category: str, severity: str, likelihood: str, s
 
 
 def _findings(db: DB, sid: str) -> list[dict]:
-    return [dict(r) for r in db.all(
-        "SELECT id, area, severity, title, host, source_tool, evidence_ref FROM findings "
-        "WHERE scan_id = ? AND status != 'false_positive'", sid)]
+    return findings.load(db, sid, include_false_positives=False)
 
 
 # ---- scenario evaluators ----------------------------------------------------------------
@@ -114,17 +113,17 @@ def _ssrf_transform(db: DB, sid: str, g: Graph, f: list[dict]) -> list[dict]:
 
 
 def _kev_breach(db: DB, sid: str, g: Graph, f: list[dict]) -> list[dict]:
-    kev = [x for x in f if x["source_tool"] == "intel-cve" and x["severity"] == "high"]
+    kev = [x for x in f if x["kev"]]
     out = []
     for x in kev[:12]:
-        cve = re.search(r"CVE-\d{4}-\d+", x["title"])
+        cve = x["cves"][0] if x["cves"] else None
         host = x["host"] or ""
         nbrs = co_hosting_for(g, host)
         steps = [
             _step("Match an exposed service to a known-exploited CVE", ["T1595", "T1592"], [],
                   f"{x['title']}", {"host": host, "finding_id": x["id"]}),
             _step("Exploit the public-facing service", ["T1190", "T1210"], [],
-                  f"{cve.group(0) if cve else 'The CVE'} is on CISA's Known-Exploited list (verify the version match first)."),
+                  f"{cve or 'The CVE'} is on CISA's Known-Exploited list (verify the version match first)."),
         ]
         if nbrs:
             steps.append(_step("Move laterally to co-hosted services", ["T1021"], ["confused-deputy"],

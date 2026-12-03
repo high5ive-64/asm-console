@@ -106,8 +106,10 @@ function hostSeverity(a: Asset): string {
   for (const s of SEVS) if (((a.findings as Record<string, number>)[s] ?? 0) > 0) return s;
   return "";
 }
-const cveId = (s: string): string | null => (s.match(/CVE-\d{4}-\d{4,7}/i) || [null])[0];
-const isKev = (f: { title: string }): boolean => /known-exploited|cisa kev/i.test(f.title);
+/** The CVE a single-CVE finding is about (KEV / EPSS hits); null for findings listing several or none. */
+const cveOf = (f: Finding): string | null => (f.cves?.length === 1 ? f.cves[0] : null);
+const hostsOf = (f: Finding): string[] => f.hosts ?? (f.host ? [f.host] : []);
+const fmtHosts = (hs: string[]): string => (hs.length <= 3 ? hs.join(", ") : `${hs.slice(0, 3).join(", ")} +${hs.length - 3}`);
 
 export function Results(props: { scan: Scan }) {
   const [tab, setTab] = useState<ResultsTab>("overview");
@@ -313,6 +315,19 @@ const VCONF_TONE: Record<string, string> = { confirmed: "bad", probable: "warn",
 
 function ConfBadge(props: { c: string }) {
   return <span className={`vconf-badge vconf-${VCONF_TONE[props.c] ?? "muted"}`}>{VCONF_LABEL[props.c] ?? props.c}</span>;
+}
+
+/** The facts a finding carries as fields: on CISA KEV, its EPSS score, and how sure the version match is. */
+function FactChips(props: { f: Finding }) {
+  const { f } = props;
+  if (!f.kev && f.epss == null && !f.version_confidence) return null;
+  return (
+    <span className="inline wrap" style={{ gap: 4, marginTop: 2 }}>
+      {f.kev && <span className="exposed-flag">CISA KEV</span>}
+      {f.epss != null && <span className="chip" title="FIRST EPSS: probability of exploitation in the next 30 days">EPSS {Math.round(f.epss * 100)}%</span>}
+      {f.version_confidence && <ConfBadge c={f.version_confidence} />}
+    </span>
+  );
 }
 
 function VulnMatrix(props: { m: Overview["vuln_matrix"]; go: (l: NavLink) => void }) {
@@ -1582,7 +1597,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
         (status === "all" || (status === "open" ? f.status !== "false_positive" : f.status === status)) &&
         (!conf || f.version_confidence === conf) &&
         (!attack || (f.attack ?? []).includes(attack)) &&
-        (!ql || f.title.toLowerCase().includes(ql) || (f.host ?? "").toLowerCase().includes(ql))
+        (!ql || f.title.toLowerCase().includes(ql) || hostsOf(f).some((h) => h.toLowerCase().includes(ql)))
     );
     const m = new Map<string, Group>();
     for (const f of items) {
@@ -1707,7 +1722,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                 <Badge tone={SEV_TONE[g.severity]}>{g.severity}</Badge>
                 <span className="fgroup-title">{g.title}</span>
                 <span className="muted small nowrap">
-                  {g.items.length === 1 ? g.items[0].host : `${g.items.length} hosts`} · {AREA_LABEL[g.area] ?? g.area} · {toolLabel(g.tool)}
+                  {g.items.length === 1 ? fmtHosts(hostsOf(g.items[0])) : `${g.items.length} hosts`} · {AREA_LABEL[g.area] ?? g.area} · {toolLabel(g.tool)}
                 </span>
                 <span className="small nowrap fstatus">
                   {Object.entries(st)
@@ -1740,9 +1755,10 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                     <tbody>
                       {g.items.map((f) => (
                         <tr key={f.id} className={sel === f.id ? "frow-sel" : undefined}>
-                          <td className="mono small">{f.host ?? "-"}</td>
+                          <td className="mono small" title={hostsOf(f).join("\n")}>{fmtHosts(hostsOf(f)) || "-"}</td>
                           <td className="small detail-cell">
                             {detailOf(f.title, g.title)}
+                            <FactChips f={f} />
                             <button className="linklike small" style={{ display: "block", marginTop: 2 }} onClick={() => openDetail(f.id)}>
                               Details, references &amp; raw ›
                             </button>
@@ -3077,10 +3093,10 @@ function TechView(props: { scanId: string; tech: string; go: (l: NavLink) => voi
     if ((d.name.toLowerCase() === tl || d.name.toLowerCase().startsWith(tl)) && d.version && d.cve_url) verUrl[d.version] = d.cve_url;
   }
   // vulnerabilities (CVE/KEV) on the hosts running this tech — the real "is it out of date / exploitable" signal
-  const onHosts = findings.filter((f) => f.host && hostSet.has(f.host) && f.status !== "false_positive");
-  const cves = onHosts.filter((f) => cveId(f.title)).sort((a, b) => Number(isKev(b)) - Number(isKev(a)) || SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity));
+  const onHosts = findings.filter((f) => hostsOf(f).some((h) => hostSet.has(h)) && f.status !== "false_positive");
+  const cves = onHosts.filter((f) => cveOf(f)).sort((a, b) => Number(!!b.kev) - Number(!!a.kev) || SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity));
   const seen = new Set<string>();
-  const other = onHosts.filter((f) => !cveId(f.title)).sort((a, b) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity)).filter((f) => (seen.has(f.group) ? false : (seen.add(f.group), true)));
+  const other = onHosts.filter((f) => !cveOf(f)).sort((a, b) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity)).filter((f) => (seen.has(f.group) ? false : (seen.add(f.group), true)));
   return (
     <div>
       <div className="dtype">Technology</div>
@@ -3115,9 +3131,9 @@ function TechView(props: { scanId: string; tech: string; go: (l: NavLink) => voi
               <button key={f.id} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("finding", f.id)} title="Open finding">
                 <span className="rk">{f.severity}</span>
                 <span>
-                  <span className="mono">{cveId(f.title)}</span>
-                  {isKev(f) && <span className="exposed-flag" style={{ marginLeft: 6 }}>KEV</span>}
-                  <span className="muted small"> · {f.host}</span>
+                  <span className="mono">{cveOf(f)}</span>
+                  {f.kev && <span className="exposed-flag" style={{ marginLeft: 6 }}>KEV</span>}
+                  <span className="muted small"> · {fmtHosts(hostsOf(f))}</span>
                 </span>
               </button>
             ))}

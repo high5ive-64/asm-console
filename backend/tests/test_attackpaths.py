@@ -2,6 +2,7 @@
 import json
 
 from test_pipeline import ready_scan, tools  # noqa: F401
+from asm import findings
 
 
 def _seed(db, sid):
@@ -24,7 +25,8 @@ def _seed(db, sid):
     asset("svg-convert.acme.com", ["45.33.32.8"], status=200)                   # SSRF-prone transform
     asset("cdn-host.acme.com", ["104.16.0.1"], cdn=1)                            # behind CDN -> not a DDoS origin
 
-    finding("vulns", "high", "Known-exploited vulnerability reported (CISA KEV, unverified version match): CVE-2023-4448", "api.acme.com", "intel-cve")
+    findings.record(db, sid, "vulns", "high", "Known-exploited vulnerability reported: CVE-2023-4448", "api.acme.com", "intel-cve",
+                    kev=True, cves=["CVE-2023-4448"], confidence="unconfirmed")
     finding("exposure", "medium", "Dangling CNAME to sites.framer.app, possible takeover", "pulse.acme.com", "baddns-live")
     finding("email", "high", "No DMARC record: the domain can be spoofed", "acme.com", "checkdmarc")
     finding("brand", "medium", "Registered lookalike with mail servers: acme-login.com", "acme.com", "dnstwist")

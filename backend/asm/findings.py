@@ -1,0 +1,108 @@
+"""Findings: the one place a finding is written, and where its structured facts live.
+
+A finding's title is display text. The facts code acts on are fields, set once by the stage that knows
+them and never parsed back out of the title:
+
+  kev         on CISA's Known-Exploited Vulnerabilities catalogue
+  epss        FIRST EPSS probability (0..1) of exploitation in the next 30 days, when known
+  cves        the CVE ids the finding concerns (JSON list)
+  confidence  for version-matched CVE findings: did we confirm the running version is in the affected
+              range ("confirmed"), fingerprint a version ("probable"), or have none ("unconfirmed")
+  hosts       every host the finding affects (finding_hosts table); `host` keeps the first, for display
+"""
+from __future__ import annotations
+
+import json
+import re
+from typing import Iterable
+
+from .db import DB
+
+CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}", re.I)
+CONFIDENCES = ("confirmed", "probable", "unconfirmed")
+EPSS_LIKELY = 0.10            # 10%+ chance of exploitation in the next 30 days: worth a person's time
+
+
+def record(db: DB, scan_id: str, area: str, severity: str, title: str, hosts: str | Iterable[str] | None,
+           tool: str, evidence: str | None = None, efile: str | None = None, *, kev: bool = False,
+           epss: float | None = None, cves: Iterable[str] | None = None, confidence: str | None = None) -> int:
+    """Insert one finding with its facts. `hosts` is one host or a list; all are kept. CVE ids default to
+    those named in the title and evidence, extracted here once at write time."""
+    hl = [hosts] if isinstance(hosts, str) else [h for h in (hosts or []) if h]
+    hl = list(dict.fromkeys(h.strip() for h in hl if h and h.strip()))
+    if cves is None:
+        cves = CVE_RE.findall(f"{title} {evidence or ''}")
+    cl = sorted({c.upper() for c in cves})
+    if confidence is not None and confidence not in CONFIDENCES:
+        raise ValueError(f"unknown confidence {confidence!r}")
+    cur = db.run("INSERT INTO findings (scan_id, area, severity, title, host, source_tool, evidence_ref, evidence_file, "
+                 "kev, epss, cves, confidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 scan_id, area, severity, title[:500], hl[0] if hl else None, tool, evidence, efile,
+                 int(bool(kev)), epss, json.dumps(cl), confidence)
+    fid = cur.lastrowid
+    for h in hl:
+        db.run("INSERT OR IGNORE INTO finding_hosts (finding_id, host) VALUES (?, ?)", fid, h)
+    return fid
+
+
+def hosts_by_finding(db: DB, scan_id: str) -> dict[int, list[str]]:
+    out: dict[int, list[str]] = {}
+    for r in db.all("SELECT fh.finding_id, fh.host FROM finding_hosts fh JOIN findings f ON f.id = fh.finding_id "
+                    "WHERE f.scan_id = ? ORDER BY fh.rowid", scan_id):
+        out.setdefault(r["finding_id"], []).append(r["host"])
+    return out
+
+
+def as_dict(row, hosts: dict[int, list[str]] | None = None) -> dict:
+    """A findings row as a dict with decoded facts: kev -> bool, cves -> list, hosts -> list."""
+    d = dict(row)
+    if "kev" in d:
+        d["kev"] = bool(d["kev"])
+    if "cves" in d:
+        d["cves"] = json.loads(d["cves"] or "[]")
+    if hosts is not None:
+        d["hosts"] = hosts.get(d["id"]) or ([d["host"]] if d.get("host") else [])
+    return d
+
+
+def load(db: DB, scan_id: str, *, include_false_positives: bool = True) -> list[dict]:
+    """Every finding of a scan with its facts and hosts decoded."""
+    sql = "SELECT * FROM findings WHERE scan_id = ?" + ("" if include_false_positives else " AND status != 'false_positive'")
+    hosts = hosts_by_finding(db, scan_id)
+    return [as_dict(r, hosts) for r in db.all(sql, scan_id)]
+
+
+def likely_exploited(f: dict) -> bool:
+    """EPSS-flagged and not already on KEV."""
+    return not f.get("kev") and (f.get("epss") or 0) >= EPSS_LIKELY
+
+
+# ---- migration 010: lift facts out of the titles of findings written before they were fields ----------
+
+_KEV_TITLE = re.compile(r"CISA KEV|known-exploited", re.I)
+_EPSS_TITLE = re.compile(r"EPSS\s+(\d+)%", re.I)
+_FACT_SUFFIX = re.compile(r" \((?:CISA KEV|EPSS \d+%)[^)]*\)(?=: CVE-)")
+
+
+def _legacy_confidence(title: str, area: str) -> str | None:
+    if area != "vulns":
+        return None
+    t = (title or "").lower()
+    if "version confirmed in affected range" in t:
+        return "confirmed"
+    if "version from page fingerprint" in t or re.search(r"\bfor [a-z].*\d+\.\d", t):
+        return "probable"
+    return "unconfirmed"
+
+
+def legacy_facts(title: str, area: str, host: str | None, evidence: str | None) -> dict:
+    """What a pre-010 finding's title and host string encoded, as fields; plus its rewritten title."""
+    m = _EPSS_TITLE.search(title or "")
+    return {
+        "kev": bool(_KEV_TITLE.search(title or "")),
+        "epss": int(m.group(1)) / 100 if m else None,
+        "cves": sorted({c.upper() for c in CVE_RE.findall(f"{title} {evidence or ''}")}),
+        "confidence": _legacy_confidence(title, area),
+        "hosts": [h.strip() for h in (host or "").split(",") if h.strip()],
+        "title": _FACT_SUFFIX.sub("", title or ""),
+    }

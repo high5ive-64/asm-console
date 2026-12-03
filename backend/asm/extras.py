@@ -21,6 +21,7 @@ from pathlib import Path
 
 import yaml
 
+from .findings import EPSS_LIKELY
 from .pipeline import Ctx, StageSkip, _clear, _finding, _rotate, _upsert_asset, lookalike_severity, status_rank
 from .runner import StageFailed
 from .scope import is_ip, is_public_ip
@@ -28,7 +29,6 @@ from .scope import is_ip, is_public_ip
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 EPSS_URL = "https://api.first.org/data/v1/epss"
 TAKEOVER_TOOLS = ("bbot:baddns", "dnsreaper")
-EPSS_LIKELY = 0.10            # 10%+ chance of exploitation in the next 30 days: worth a person's time
 
 
 def _under(host: str, roots: list[str]) -> bool:
@@ -841,7 +841,7 @@ async def st_intel(c: Ctx) -> dict:
             _clear(db, c.scan_id, "intel-cve")
             for ip, d in per_ip.items():
                 hosts = ips.get(ip, [])
-                where = ", ".join(hosts[:3]) or ip
+                where = hosts or ip
                 cves = sorted(v for v in d["vulns"] if v in all_cves)
                 if not cves:
                     continue
@@ -854,19 +854,22 @@ async def st_intel(c: Ctx) -> dict:
                         k = kev[v]
                         rw = " · used in ransomware" if str(k.get("knownRansomwareCampaignUse", "")).lower() == "known" else ""
                         _finding(db, c.scan_id, "vulns", "high",
-                                 f"Known-exploited vulnerability reported (CISA KEV, unverified version match): {v}", where,
+                                 f"Known-exploited vulnerability reported: {v}", where,
                                  "intel-cve", (f"{ip} · {k.get('vendorProject', '')} {k.get('product', '')}: "
-                                               f"{k.get('vulnerabilityName', '')}{rw}{_cvss_tail(v, nvd)}")[:400], efile="intel/cves.json")
+                                               f"{k.get('vulnerabilityName', '')}{rw}{_cvss_tail(v, nvd)}")[:400], efile="intel/cves.json",
+                                 kev=True, epss=epss.get(v), cves=[v], confidence="unconfirmed")
                     elif epss.get(v, 0) >= EPSS_LIKELY:
                         _finding(db, c.scan_id, "vulns", "medium",
-                                 f"Likely-exploited vulnerability reported (EPSS {epss[v]:.0%}, unverified): {v}", where,
-                                 "intel-cve", f"{ip}{_cvss_tail(v, nvd)}", efile="intel/cves.json")
+                                 f"Likely-exploited vulnerability reported: {v}", where,
+                                 "intel-cve", f"{ip}{_cvss_tail(v, nvd)}", efile="intel/cves.json",
+                                 epss=epss[v], cves=[v], confidence="unconfirmed")
                     else:
                         rest.append(v)
                 if rest:
                     _finding(db, c.scan_id, "vulns", "info",
                              f"{len(rest)} CVE{'s' if len(rest) != 1 else ''} suggested by service banners (low exploit likelihood)",
-                             where, "intel-cve", f"{ip}: " + ", ".join(rest[:20]), efile="intel/cves.json")
+                             where, "intel-cve", f"{ip}: " + ", ".join(rest[:20]), efile="intel/cves.json",
+                             cves=rest, confidence="unconfirmed")
             for h, by in tech_cves.items():
                 for cp, cves in by.items():
                     product = " ".join(cp.split(":")[3:6])
@@ -878,20 +881,23 @@ async def st_intel(c: Ctx) -> dict:
                                 "out": f" · running {running} appears outside the affected ranges"}.get(verdict, "")
                         if v in kev:
                             # a version that matches the affected range turns a fingerprint guess into a confirmed hit
-                            conf = "version confirmed in affected range" if verdict == "in" else "version from page fingerprint, unverified"
+                            conf = "confirmed" if verdict == "in" else "probable"
                             _finding(db, c.scan_id, "vulns", "high",
-                                     f"Known-exploited vulnerability for {product} (CISA KEV, {conf}): {v}",
-                                     h, "intel-cve", (f"{kev[v].get('vulnerabilityName', '')}{_cvss_tail(v, nvd)}{vtag}")[:300] or None, efile="intel/cves.json")
+                                     f"Known-exploited vulnerability for {product}: {v}",
+                                     h, "intel-cve", (f"{kev[v].get('vulnerabilityName', '')}{_cvss_tail(v, nvd)}{vtag}")[:300] or None, efile="intel/cves.json",
+                                     kev=True, epss=epss.get(v), cves=[v], confidence=conf)
                         elif epss.get(v, 0) >= EPSS_LIKELY:
                             _finding(db, c.scan_id, "vulns", "medium",
-                                     f"Likely-exploited vulnerability for {product} (EPSS {epss[v]:.0%}, version from page fingerprint): {v}",
-                                     h, "intel-cve", f"{cp}{_cvss_tail(v, nvd)}{vtag}", efile="intel/cves.json")
+                                     f"Likely-exploited vulnerability for {product}: {v}",
+                                     h, "intel-cve", f"{cp}{_cvss_tail(v, nvd)}{vtag}", efile="intel/cves.json",
+                                     epss=epss[v], cves=[v], confidence="probable")
                         else:
                             rest.append(v)
                     if rest:
                         _finding(db, c.scan_id, "vulns", "info",
                                  f"{len(rest)} CVE{'s' if len(rest) != 1 else ''} listed for {product} (low exploit likelihood)",
-                                 h, "intel-cve", ", ".join(rest[:20]), efile="intel/cves.json")
+                                 h, "intel-cve", ", ".join(rest[:20]), efile="intel/cves.json",
+                                 cves=rest, confidence="probable")
                 report.setdefault("by_host", {})[h] = {cp: sorted(v) for cp, v in by.items()}
     finally:
         db.close()
@@ -1692,7 +1698,7 @@ async def st_port_check(c: Ctx) -> dict:
                     if row is not None:
                         db.run("UPDATE assets SET ports_confirmed = ? WHERE scan_id = ? AND host = ?",
                                json.dumps(sorted(open_now)), c.scan_id, h)
-                where = ", ".join(hosts[:3]) or ip
+                where = hosts or ip
                 for p in sorted(new):
                     if p in RISKY_PORTS:
                         sev, label = RISKY_PORTS[p]

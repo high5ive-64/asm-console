@@ -128,7 +128,6 @@ def autorun_scan(db: DB, sid: str, secrets: SecretStore, data_dir=None) -> list[
 
 
 # ---------------------------------------------------- per-finding risk explainer
-_CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}", re.I)
 
 SYSTEM_FINDING = (
     "You are a security analyst explaining ONE external attack-surface finding to the engineers who will "
@@ -159,8 +158,9 @@ def resolve_assigned(db: DB):
 
 
 def _finding_input(db: DB, sid: str, fid: int) -> str:
-    r = db.one("SELECT area, severity, title, host, source_tool, evidence_ref FROM findings "
-               "WHERE scan_id = ? AND id = ?", sid, fid)
+    from . import findings as fmod
+    everything = fmod.load(db, sid)
+    r = next((x for x in everything if x["id"] == int(fid)), None)
     if not r:
         raise AIError("finding not found")
     from .api_results import group_title            # local import: avoids any import cycle
@@ -168,14 +168,11 @@ def _finding_input(db: DB, sid: str, fid: int) -> str:
 
     title, area, tool = r["title"], r["area"], r["source_tool"]
     group = group_title(title)
-    sib = db.all("SELECT severity, title, host, evidence_ref FROM findings "
-                 "WHERE scan_id = ? AND status != 'false_positive'", sid)
-    members = [m for m in sib if group_title(m["title"]) == group] or [r]
-    hosts = sorted({m["host"] for m in members if m["host"]})
-    blob = " ".join(f"{m['title']} {m['evidence_ref'] or ''}" for m in members)
-    cves = sorted({c.upper() for c in _CVE_RE.findall(blob)})
-    kev = any("CISA KEV" in m["title"] or "known-exploited" in m["title"].lower() for m in members)
-    epss = any("EPSS" in m["title"] or "likely-exploited" in m["title"].lower() for m in members)
+    members = [m for m in everything if m["status"] != "false_positive" and group_title(m["title"]) == group] or [r]
+    hosts = sorted({h for m in members for h in m["hosts"]})
+    cves = sorted({c for m in members for c in m["cves"]})
+    kev = any(m["kev"] for m in members)
+    epss = any(m["epss"] is not None for m in members)
     guide = refs.guidance_for(group, area, tool)
     references = refs.finding_references(guide, cves=cves, kev=kev, epss=epss)
 

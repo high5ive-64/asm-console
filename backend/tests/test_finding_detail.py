@@ -7,7 +7,7 @@ pointer, so the detail pane only has to render them.
 import json
 
 from test_pipeline import ready_scan, tools  # noqa: F401
-from asm import report_refs as refs
+from asm import findings, report_refs as refs
 
 
 def test_reference_builders_are_canonical():
@@ -62,11 +62,10 @@ def _seed_one(db, sid):
     db.run("INSERT INTO assets (scan_id,host,ips,in_cmdb,is_live,web_url,tech,tls,ports,cdn,third_party,http_status,edge,found_by,ports_confirmed) "
            "VALUES (?,?,?,0,1,?,?, '{}', '[443]',0,0,200,'{}','[]',NULL)",
            sid, "svg-convert.acme.com", json.dumps(["45.33.32.8"]), "https://svg-convert.acme.com/", json.dumps(["Node.js"]))
-    db.run("INSERT INTO findings (scan_id,area,severity,title,host,source_tool,evidence_ref,status) "
-           "VALUES (?,?,?,?,?,?,?, 'observation')",
-           sid, "web", "high", "Known-exploited vulnerability reported (CISA KEV, unverified version match): CVE-2023-4448",
-           "svg-convert.acme.com", "intel-cve", "45.33.32.8 · Adobe ColdFusion: Access Control Bypass · CVSS 7.8/CWE-284")
-    return db.one("SELECT id FROM findings WHERE scan_id = ?", sid)["id"]
+    return findings.record(db, sid, "web", "high", "Known-exploited vulnerability reported: CVE-2023-4448",
+                           "svg-convert.acme.com", "intel-cve",
+                           "45.33.32.8 · Adobe ColdFusion: Access Control Bypass · CVSS 7.8/CWE-284",
+                           kev=True, cves=["CVE-2023-4448"], confidence="unconfirmed")
 
 
 def test_finding_detail_endpoint(authed, tools):

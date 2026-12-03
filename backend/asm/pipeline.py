@@ -22,6 +22,7 @@ from typing import Any, Awaitable, Callable
 import yaml
 
 from .allowlist import ACTIVE_BBOT_FLAGS, ACTIVE_BBOT_MODULES, FORBIDDEN_BBOT_MODULES, NEVER_BBOT_MODULES
+from . import findings
 from .db import DB, now
 from .discovery import BBOT_EXCLUDE_FLAGS, Providers, _write_bbot_config, parse_bbot_events
 from .runner import ZAP_GATES, ZAP_PROGRESS, ACTIVE, Runner, StageCancelled, StageFailed
@@ -282,11 +283,11 @@ def _upsert_asset(db: DB, scan_id: str, host: str, **fields) -> None:
         db.run(f"UPDATE assets SET {', '.join(sets)} WHERE scan_id = ? AND host = ?", *args, scan_id, host)
 
 
-def _finding(db: DB, scan_id: str, area: str, severity: str, title: str, host: str | None, tool: str,
-             evidence: str | None = None, efile: str | None = None) -> None:
-    db.run("INSERT INTO findings (scan_id, area, severity, title, host, source_tool, evidence_ref, evidence_file) "
-           "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-           scan_id, area, severity, title[:500], host, tool, evidence, efile)
+def _finding(db: DB, scan_id: str, area: str, severity: str, title: str, host, tool: str,
+             evidence: str | None = None, efile: str | None = None, **facts) -> None:
+    """One finding; `host` is a host or a list of every affected host. Facts (kev, epss, cves, confidence)
+    are fields: see findings.record."""
+    findings.record(db, scan_id, area, severity, title, host, tool, evidence, efile, **facts)
 
 
 def _clear(db: DB, scan_id: str, tool_prefix: str) -> None:
@@ -1104,7 +1105,7 @@ def _risky(db: DB, c: Ctx, ip: str, ports: list[int], hosts: list[str], tool: st
     for p in sorted(set(ports)):
         if p in RISKY_PORTS:
             sev, label = RISKY_PORTS[p]
-            _finding(db, c.scan_id, "exposure", sev, f"{label} exposed on port {p}", ", ".join(hosts[:3]) or ip, tool, f"{ip}:{p}", efile="services/shared_ips.json")
+            _finding(db, c.scan_id, "exposure", sev, f"{label} exposed on port {p}", hosts or ip, tool, f"{ip}:{p}", efile="services/shared_ips.json")
             n += 1
     return n
 
