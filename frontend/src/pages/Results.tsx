@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap } from "../components/Charts";
 import { navigate } from "../router";
-import { api, isDemo, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, Scan, SearchResponse, TriageHost } from "../api";
+import { api, isDemo, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, FindingsResponse, Issue as ScanIssue, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, Scan, SearchResponse, TriageHost } from "../api";
 import { AiMark, Badge, Button, Card, Empty, ErrorBoundary, fmtDate, useToast } from "../components/ui";
 
 const TABS: { key: ResultsTab; label: string }[] = [
@@ -106,6 +106,14 @@ function hostSeverity(a: Asset): string {
   for (const s of SEVS) if (((a.findings as Record<string, number>)[s] ?? 0) > 0) return s;
   return "";
 }
+/** Display names for the server's finding tags (the filter a dashboard link applies). */
+const TAG_LABEL: Record<string, string> = {
+  takeover: "Possible takeover", risky_service: "Risky services", kev: "On CISA KEV", likely_exploited: "Likely exploited",
+  leak: "Leaks", cert_expired: "Expired certificates", cert_expiring: "Expiring certificates", cert_expiry: "Certificates expired or expiring",
+  spf_broken: "SPF over the lookup limit", dmarc_weak: "No DMARC reject", live_lookalike: "Live lookalikes",
+  lookalike_mx: "Lookalikes worth watching", zap_high: "ZAP high-risk", zap_medium: "ZAP medium", netblock_own: "Org-owned netblocks",
+};
+
 /** The CVE a single-CVE finding is about (KEV / EPSS hits); null for findings listing several or none. */
 const cveOf = (f: Finding): string | null => (f.cves?.length === 1 ? f.cves[0] : null);
 const hostsOf = (f: Finding): string[] => f.hosts ?? (f.host ? [f.host] : []);
@@ -702,13 +710,16 @@ function OverviewSkeleton() {
 function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
   const [o, setO] = useState<Overview | null>(null);
   const [findings, setFindings] = useState<Finding[] | null>(null);
+  const [issues, setIssues] = useState<ScanIssue[] | null>(null);
   const [assets, setAssets] = useState<Asset[] | null>(null);
   const [series, setSeries] = useState<SeriesPoint[] | null>(null);
   const [scanWindow, setScanWindow] = useState<string>("4");
   const [allTech, setAllTech] = useState(false);
   useEffect(() => {
     api<Overview>(`/api/scans/${props.scanId}/overview`).then(setO);
-    api<{ findings: Finding[] }>(`/api/scans/${props.scanId}/findings`).then((r) => setFindings(r.findings)).catch(() => setFindings([]));
+    api<FindingsResponse>(`/api/scans/${props.scanId}/findings`)
+      .then((r) => { setFindings(r.findings); setIssues(r.issues ?? []); })
+      .catch(() => { setFindings([]); setIssues([]); });
     api<{ assets: Asset[] }>(`/api/scans/${props.scanId}/assets`).then((r) => setAssets(r.assets)).catch(() => setAssets([]));
     api<{ series: SeriesPoint[] }>(`/api/scans/${props.scanId}/series`).then((r) => setSeries(r.series)).catch(() => setSeries([]));
   }, [props.scanId]);
@@ -752,8 +763,8 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
       {o.previous && <WhatChanged scanId={props.scanId} go={props.go} />}
 
       <div className="ov-top">
-        <SurfaceMap scanId={props.scanId} findings={findings} go={props.go} onEntity={props.onEntity} />
-        <Worklist o={o} findings={findings} go={props.go} onEntity={props.onEntity} />
+        <SurfaceMap scanId={props.scanId} issues={issues} go={props.go} onEntity={props.onEntity} />
+        <Worklist o={o} issues={issues} go={props.go} onEntity={props.onEntity} />
       </div>
 
       <h2 className="sec-head">At a glance</h2>
@@ -834,11 +845,11 @@ type WorkRow = { severity: string; title: string; meta: string; onClick: () => v
 // the hero of the Overview: a single worst-first list that unifies finding groups with non-finding
 // actions (unknown hosts to triage, the agent surface to review). Each row drills into the detail pane
 // or the relevant workflow.
-function Worklist(props: { o: Overview; findings: Finding[] | null; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function Worklist(props: { o: Overview; issues: ScanIssue[] | null; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
   const v = props.o.values || {};
   const items = useMemo<WorkRow[]>(() => {
-    const fitems: WorkRow[] = props.findings
-      ? rankIssues(aggregateIssues(props.findings), 2, 9999).head.map((i) => ({
+    const fitems: WorkRow[] = props.issues
+      ? rankIssues(tilesOf(props.issues), 2, 9999).head.map((i) => ({
           severity: i.severity, title: i.title, meta: `${i.count} host${i.count === 1 ? "" : "s"} · ${AREA_LABEL[i.area] ?? i.area}`,
           onClick: () => props.onEntity("finding", i.fid),
         }))
@@ -847,13 +858,13 @@ function Worklist(props: { o: Overview; findings: Finding[] | null; go: (l: NavL
     if (v.unknown_hosts) actions.push({ severity: "medium", title: `${v.unknown_hosts.toLocaleString()} hosts not in the CMDB — triage them`, meta: "unknown assets", onClick: () => props.go({ tab: "triage", filter: { decision: "undecided" } }) });
     if (v.agent_surface) actions.push({ severity: "medium", title: `${v.agent_surface} AI-agent / MCP host${v.agent_surface === 1 ? "" : "s"} exposed — review auth & rate limits`, meta: "agent surface", onClick: () => props.go({ tab: "assets", filter: { tag: "agent" } }) });
     return [...actions, ...fitems].sort((a, b) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity));
-  }, [props.findings, props.o]);
+  }, [props.issues, props.o]);
   const CAPW = 14;
   const head = items.slice(0, CAPW);
   const extra = items.length - head.length;
   return (
     <Card title="Needs attention — worst first" actions={<Button small kind="ghost" onClick={() => props.go({ tab: "findings", filter: {} })}>All findings</Button>}>
-      {props.findings === null ? (
+      {props.issues === null ? (
         <Empty>Loading…</Empty>
       ) : items.length === 0 ? (
         <Empty>Nothing above low severity — nice.</Empty>
@@ -1563,6 +1574,7 @@ type Group = { key: string; title: string; severity: string; area: string; tool:
 
 function FindingsTab(props: { scanId: string; initial: Record<string, string | boolean>; onOpen: (id: number) => void; onEntity: (kind: EntityKind, id: string | number) => void; go: (l: NavLink) => void }) {
   const [all, setAll] = useState<Finding[] | null>(null);
+  const [issues, setIssues] = useState<Map<string, ScanIssue>>(new Map());
   const wide = useMediaQuery("(min-width: 1100px)");
   const [sel, setSel] = useState<number | null>(null); // selected finding for the split-pane (wide screens)
   const openDetail = (id: number) => (wide ? setSel(id) : props.onOpen(id));
@@ -1571,14 +1583,25 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
   const init = props.initial;
   const [q, setQ] = useState(typeof init.q === "string" ? init.q : "");
   const [area, setArea] = useState(typeof init.area === "string" ? init.area : "");
-  const [sev, setSev] = useState<Set<string>>(new Set(typeof init.severity === "string" ? (init.severity === "high" ? ["critical", "high"] : [init.severity]) : []));
+  // a link's severity filter may name several, comma-separated ("critical,high")
+  const [sev, setSev] = useState<Set<string>>(new Set(typeof init.severity === "string" ? init.severity.split(",") : []));
   const [tool, setTool] = useState(typeof init.tool === "string" ? init.tool : "");
+  // what a tag or issue means is decided by the server; this tab only matches it
+  const [tag, setTag] = useState(typeof init.tag === "string" ? init.tag : "");
+  const [issueKey, setIssueKey] = useState(typeof init.issue === "string" ? init.issue : "");
   const [conf, setConf] = useState(typeof init.confidence === "string" ? init.confidence : "");
   const [attack, setAttack] = useState(typeof init.attack === "string" ? init.attack : "");
   const [status, setStatus] = useState<string>("open");
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toast = useToast();
-  const load = useCallback(() => api<{ findings: Finding[] }>(`/api/scans/${props.scanId}/findings`).then((r) => setAll(r.findings)), [props.scanId]);
+  const load = useCallback(
+    () =>
+      api<FindingsResponse>(`/api/scans/${props.scanId}/findings`).then((r) => {
+        setAll(r.findings);
+        setIssues(new Map((r.issues ?? []).map((i) => [i.key, i])));
+      }),
+    [props.scanId],
+  );
   useEffect(() => {
     load();
   }, [load]);
@@ -1590,23 +1613,24 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
       (f) =>
         (!area || f.area === area) &&
         (!sev.size || sev.has(f.severity)) &&
-        (!tool ||
-          f.source_tool === tool ||
-          (tool === "internetdb" && f.source_tool.startsWith("internetdb")) ||
-          (tool === "takeover" && (f.source_tool === "bbot:baddns" || f.source_tool === "dnsreaper"))) &&
+        (!tool || f.source_tool === tool) &&
+        (!tag || (f.tags ?? []).includes(tag)) &&
+        (!issueKey || f.issue === issueKey) &&
         (status === "all" || (status === "open" ? f.status !== "false_positive" : f.status === status)) &&
         (!conf || f.version_confidence === conf) &&
         (!attack || (f.attack ?? []).includes(attack)) &&
         (!ql || f.title.toLowerCase().includes(ql) || hostsOf(f).some((h) => h.toLowerCase().includes(ql)))
     );
+    // one row per issue, at the issue's severity as the server grouped it (false-positive-only issues
+    // aren't issues server-side, so those rows keep their findings' own severity)
     const m = new Map<string, Group>();
     for (const f of items) {
-      const k = `${f.severity}|${f.area}|${f.group}`;
-      if (!m.has(k)) m.set(k, { key: k, title: f.group, severity: f.severity, area: f.area, tool: f.source_tool, items: [] });
+      const k = f.issue ?? `${f.area}|${f.group}`;
+      if (!m.has(k)) m.set(k, { key: k, title: f.group, severity: issues.get(k)?.severity ?? f.severity, area: f.area, tool: f.source_tool, items: [] });
       m.get(k)!.items.push(f);
     }
     return [...m.values()].sort((a, b) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity) || b.items.length - a.items.length);
-  }, [all, q, area, sev, tool, status, conf, attack]);
+  }, [all, issues, q, area, sev, tool, tag, issueKey, status, conf, attack]);
 
   const flatIds = useMemo(() => groups.flatMap((g) => g.items.map((i) => i.id)), [groups]);
   useEffect(() => {
@@ -1632,6 +1656,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
     try {
       await api(`/api/scans/${props.scanId}/findings`, { method: "PATCH", json: { ids, ...body } });
       setAll((cur) => cur!.map((f) => (ids.includes(f.id) ? { ...f, ...(body.status ? { status: body.status as Finding["status"] } : {}), ...(body.note !== undefined ? { note: body.note || null } : {}) } : f)));
+      if (body.status) load().catch(() => undefined); // a false positive can change an issue's worst severity
       toast(body.status ? `${ids.length} finding${ids.length === 1 ? "" : "s"} marked ${STATUS_LABEL[body.status].toLowerCase()}` : "Note saved", "good");
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn't save", "bad");
@@ -1659,6 +1684,8 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
           ))}
         </span>
         {attack && <button className="chip on" onClick={() => setAttack("")} title="Clear ATT&CK technique filter">ATT&CK {attack} ✕</button>}
+        {tag && <button className="chip on" onClick={() => setTag("")} title="Clear filter">{TAG_LABEL[tag] ?? tag.replace(/_/g, " ")} ✕</button>}
+        {issueKey && <button className="chip on" onClick={() => setIssueKey("")} title="Clear filter">{issues.get(issueKey)?.title ?? "One issue"} ✕</button>}
         <select value={area} onChange={(e) => setArea(e.target.value)} aria-label="Area">
           <option value="">All areas</option>
           {areas.map((a) => (
@@ -1682,7 +1709,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
           <option value="false_positive">False positive</option>
           <option value="all">All statuses</option>
         </select>
-        {(q || area || sev.size || tool || status !== "open") && (
+        {(q || area || sev.size || tool || tag || issueKey || status !== "open") && (
           <button
             className="linklike small"
             onClick={() => {
@@ -1690,6 +1717,8 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
               setArea("");
               setSev(new Set());
               setTool("");
+              setTag("");
+              setIssueKey("");
               setStatus("open");
             }}
           >
@@ -2890,12 +2919,12 @@ function FindingPane(props: { scanId: string; id: number; go: (l: NavLink) => vo
 // the issues collapsed off the treemap, as a worst-first list (filtered to exactly the tail), each
 // drilling into its finding — the "+N more" tile opens this, with a breadcrumb back to the overview
 function MoreView(props: { scanId: string; minSev: number; onEntity: (kind: EntityKind, id: string | number) => void }) {
-  const [findings, setFindings] = useState<Finding[] | null>(null);
+  const [issues, setIssues] = useState<ScanIssue[] | null>(null);
   useEffect(() => {
-    api<{ findings: Finding[] }>(`/api/scans/${props.scanId}/findings`).then((r) => setFindings(r.findings)).catch(() => setFindings([]));
+    api<FindingsResponse>(`/api/scans/${props.scanId}/findings`).then((r) => setIssues(r.issues ?? [])).catch(() => setIssues([]));
   }, [props.scanId]);
-  if (!findings) return <Empty>Loading…</Empty>;
-  const { tail } = rankIssues(aggregateIssues(findings), props.minSev, SMAP_CAP);
+  if (!issues) return <Empty>Loading…</Empty>;
+  const { tail } = rankIssues(tilesOf(issues), props.minSev, SMAP_CAP);
   return (
     <div>
       <div className="dtype">Surface map</div>
@@ -3448,25 +3477,15 @@ function squarify<T extends { value: number }>(items: T[], W: number, H: number)
   return out;
 }
 
-type Issue = { title: string; severity: string; area: string; fid: number; count: number; value: number; more?: boolean };
+/** A treemap tile / worklist row for one issue. The issue itself (grouping, worst severity, host count) comes from the server. */
+type Tile = { title: string; severity: string; area: string; fid: number; count: number; value: number; more?: boolean };
 
-// one issue per finding-group: worst severity, distinct hosts affected, and a representative finding id
-function aggregateIssues(findings: Finding[]): Issue[] {
-  const m = new Map<string, { title: string; area: string; sev: string; hosts: Set<string>; fid: number }>();
-  for (const f of findings) {
-    if (f.status === "false_positive") continue;
-    const g = m.get(f.group) ?? { title: f.group, area: f.area, sev: f.severity, hosts: new Set<string>(), fid: f.id };
-    if (SEVS.indexOf(f.severity) < SEVS.indexOf(g.sev)) g.sev = f.severity;
-    if (f.host) g.hosts.add(f.host);
-    g.fid = Math.min(g.fid, f.id);
-    m.set(f.group, g);
-  }
-  return [...m.values()].map((g) => ({ title: g.title, severity: g.sev, area: g.area, fid: g.fid, count: Math.max(g.hosts.size, 1), value: 0 }));
-}
+const tilesOf = (issues: ScanIssue[]): Tile[] =>
+  issues.map((i) => ({ title: i.title, severity: i.severity, area: i.area, fid: i.fid, count: i.count, value: 0 }));
 
 // rank worst-first and split into the tiles to draw (head) and the collapsed tail. Critical/high are
 // NEVER collapsed — they always stay as their own tiles regardless of host count.
-function rankIssues(issues: Issue[], minSev: number, cap: number): { head: Issue[]; tail: Issue[] } {
+function rankIssues(issues: Tile[], minSev: number, cap: number): { head: Tile[]; tail: Tile[] } {
   const filt = issues
     .filter((i) => SEVS.indexOf(i.severity) <= minSev)
     .map((i) => ({ ...i, value: issueWeight(i) }))
@@ -3479,20 +3498,20 @@ function rankIssues(issues: Issue[], minSev: number, cap: number): { head: Issue
   return { head: [...critHigh, ...rest.slice(0, room)], tail: rest.slice(room) };
 }
 
-function SurfaceMap(props: { scanId: string; findings: Finding[] | null; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function SurfaceMap(props: { scanId: string; issues: ScanIssue[] | null; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
   const [mode, setMode] = useState<"tree" | "graph">("graph");
   const [minSev, setMinSev] = useState(2); // show severities with SEVS index <= minSev (default: medium+)
-  const findings = props.findings;
+  const serverIssues = props.issues;
   const [paths, setPaths] = useState<AttackPath[] | null>(null);
   useEffect(() => {
     api<AttackPathsResponse>(`/api/scans/${props.scanId}/attack-paths`).then((r) => setPaths(r.paths)).catch(() => setPaths([]));
   }, [props.scanId]);
 
-  const issues = useMemo<Issue[]>(() => (findings ? aggregateIssues(findings) : []), [findings]);
+  const issues = useMemo<Tile[]>(() => (serverIssues ? tilesOf(serverIssues) : []), [serverIssues]);
   const { head, tail } = useMemo(() => rankIssues(issues, minSev, SMAP_CAP), [issues, minSev]);
 
   // the tiles to draw: the ranked head plus a single "+N more" tile for the collapsed tail
-  const shown = useMemo<Issue[]>(() => {
+  const shown = useMemo<Tile[]>(() => {
     if (head.length === 0) return [];
     if (tail.length === 0) return head;
     const worst = tail.map((t) => t.severity).sort((a, b) => SEVS.indexOf(a) - SEVS.indexOf(b))[0];
@@ -3502,7 +3521,7 @@ function SurfaceMap(props: { scanId: string; findings: Finding[] | null; go: (l:
     }];
   }, [head, tail]);
 
-  const loading = findings === null || paths === null;
+  const loading = serverIssues === null || paths === null;
   if (loading) return <Card title="Surface map"><Empty>Loading…</Empty></Card>;
   if (issues.length === 0) return null;
 
@@ -3540,7 +3559,7 @@ function SurfaceMap(props: { scanId: string; findings: Finding[] | null; go: (l:
   );
 }
 
-function Treemap(props: { issues: Issue[]; onEntity: (kind: EntityKind, id: string | number) => void; onMore: () => void }) {
+function Treemap(props: { issues: Tile[]; onEntity: (kind: EntityKind, id: string | number) => void; onMore: () => void }) {
   const W = 1000, H = 340;
   const cells = useMemo(() => squarify(props.issues, W, H), [props.issues]);
   return (

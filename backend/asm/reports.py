@@ -23,12 +23,9 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import findings as fmod
 from .db import DB
 from .redaction import Redactor, SHARE_PACK, for_scan
-from .api_results import (
-    SEV_ORDER, compute_overview, compute_changes, group_title, scan_row, _previous_scan,
-)
+from .scan_view import SEV_ORDER, group_title, load_with_previous
 from .graph import build_graph, graph_summary
 from .attackpaths import simulate, CATEGORIES
 from . import report_refs as kb
@@ -122,12 +119,12 @@ def _cve_register(findings: list[dict], kev_cache: dict, data_dir=None) -> dict:
 
 
 def collect(db: DB, sid: str, against: str | None = None, data_dir=None) -> dict:
-    scan = scan_row(db, sid)
-    if not scan:
+    view, prev = load_with_previous(db, sid, against)
+    if view is None:
         raise KeyError(sid)
-    overview = compute_overview(db, sid)
-    prev_id = against or _previous_scan(db, scan)
-    changes = compute_changes(db, sid, prev_id) if prev_id else None
+    scan = view.scan
+    overview = view.headline(prev)               # includes "previous": the scan it is compared with
+    changes = view.changes(prev) if prev else None
     try:
         paths = simulate(db, sid)
     except Exception:
@@ -136,17 +133,13 @@ def collect(db: DB, sid: str, against: str | None = None, data_dir=None) -> dict
         gsummary = graph_summary(build_graph(db, sid))
     except Exception:
         gsummary = {"nodes": {}, "edges": 0}
-    findings = fmod.load(db, sid, include_false_positives=False)
-    for x in findings:
-        x["group"] = group_title(x["title"])
-    assets = [dict(r) for r in db.all(
-        "SELECT host, is_live, ips, tech, tls, ports, ports_confirmed, cdn, third_party, http_status, web_url, edge "
-        "FROM assets WHERE scan_id = ?", sid)]
+    findings = view.open
+    assets = view.assets
     assets_by_host = {a["host"]: a for a in assets}
     dns = {}
-    for r in db.all("SELECT host, rtype, value FROM dns_records WHERE scan_id = ?", sid):
-        dns.setdefault((r["host"], r["rtype"]), []).append(r["value"])
-    stages = [dict(r) for r in db.all("SELECT stage_key, status FROM stages WHERE scan_id = ?", sid)]
+    for h, rtype, value in sorted(view.dns):
+        dns.setdefault((h, rtype), []).append(value)
+    stages = [{"stage_key": k, "status": r["status"]} for k, r in view.stages.items()]
     kev_cache = _load_kev_cache(data_dir)
     cves = _cve_register(findings, kev_cache, data_dir)
     email = sorted((x for x in findings if x["area"] == "email"),
@@ -161,7 +154,7 @@ def collect(db: DB, sid: str, against: str | None = None, data_dir=None) -> dict
     return {
         "ai": ai_out,
         "scan": dict(scan), "overview": overview, "changes": changes, "paths": paths, "graph": gsummary,
-        "findings": findings, "assets": assets, "assets_by_host": assets_by_host, "dns": dns,
+        "findings": findings, "issues": view.issues, "assets": assets, "assets_by_host": assets_by_host, "dns": dns,
         "stages": stages, "cves": cves, "agent_hosts": overview.get("agent_hosts", []),
         "email": email, "brand": brand, "generated_at": datetime.now(timezone.utc),
     }
@@ -452,14 +445,10 @@ def _sec_scope(d: dict, R: Redactor) -> str:
 
 
 def _sec_findings(d: dict, R: Redactor) -> str:
-    mats = [x for x in d["findings"] if x["severity"] in ("critical", "high", "medium")]
-    groups: dict[tuple, dict] = {}
-    for x in mats:
-        k = (x["severity"], x["area"], x["group"])
-        g = groups.setdefault(k, {"severity": x["severity"], "area": x["area"], "group": x["group"],
-                                  "tool": x["source_tool"], "hosts": set(), "ev": x.get("evidence_ref")})
-        g["hosts"].update(x["hosts"])
-    order = sorted(groups.values(), key=lambda g: (SEV_ORDER.get(g["severity"], 9), g["area"], g["group"]))
+    by_id = {x["id"]: x for x in d["findings"]}
+    order = [{"severity": i["severity"], "area": i["area"], "group": i["title"], "tool": i["tool"],
+              "hosts": set(i["hosts"]), "ev": (by_id.get(i["fid"]) or {}).get("evidence_ref")}
+             for i in d["issues"] if i["severity"] in ("critical", "high", "medium")]
     out = ["= Detailed findings\n",
            f'{len(order)} distinct issue(s) across {sum(len(g["hosts"]) for g in order)} host-instance(s), '
            f'critical/high/medium, false positives excluded. Each entry carries embedded evidence, a run-folder '
@@ -825,14 +814,7 @@ def ai_digest(d: dict, fmt: str = "md", preamble: bool = True, detail: str = "fu
     agent_hosts = d.get("agent_hosts", []) or []
 
     all_findings = d.get("findings", []) or []
-    mats = [f for f in all_findings if f.get("severity") in ("critical", "high", "medium")]
-    groups: dict[str, dict] = {}
-    for f in mats:
-        g = f.get("group") or f.get("title")
-        e = groups.setdefault(g, {"severity": f["severity"], "hosts": set(), "area": f.get("area")})
-        if SEV_ORDER.get(f["severity"], 9) < SEV_ORDER.get(e["severity"], 9):
-            e["severity"] = f["severity"]
-        e["hosts"].update(f.get("hosts") or ([f["host"]] if f.get("host") else []))
+    material = [i for i in d.get("issues", []) if i["severity"] in ("critical", "high", "medium")]
 
     def sev_rank(c):
         return SEV_ORDER.get(c, 9)
@@ -877,9 +859,9 @@ def ai_digest(d: dict, fmt: str = "md", preamble: bool = True, detail: str = "fu
         "top_risks": [{"severity": t.get("severity"), "title": t.get("title"), "area": t.get("area")}
                       for t in ov.get("top_risks", [])[:10]],
         "material_findings": sorted(
-            ({"severity": e["severity"], "finding": g, "area": e.get("area"),
-              "hosts": sorted(e["hosts"])[:12], "host_count": len(e["hosts"])}
-             for g, e in groups.items()),
+            ({"severity": i["severity"], "finding": i["title"], "area": i["area"],
+              "hosts": i["hosts"][:12], "host_count": len(i["hosts"])}
+             for i in material),
             key=lambda r: (sev_rank(r["severity"]), -r["host_count"], r["finding"])),
         "cves": cve_list,
         "attack_paths": path_list,

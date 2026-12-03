@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import ipaddress
 import json
-import re
 import socket
 import urllib.error
 import urllib.parse
@@ -159,21 +158,17 @@ def resolve_assigned(db: DB):
 
 
 def _finding_input(db: DB, sid: str, fid: int) -> str:
-    from . import findings as fmod
-    everything = fmod.load(db, sid)
-    r = next((x for x in everything if x["id"] == int(fid)), None)
-    if not r:
+    from .scan_view import ScanView, member_facts     # local import: avoids any import cycle
+    view = ScanView.load(db, sid)
+    found = view.issue_of(fid) if view else None
+    if not found:
         raise AIError("finding not found")
-    from .api_results import group_title            # local import: avoids any import cycle
+    r, members = found
     from . import report_refs as refs
 
-    title, area, tool = r["title"], r["area"], r["source_tool"]
-    group = group_title(title)
-    members = [m for m in everything if m["status"] != "false_positive" and group_title(m["title"]) == group] or [r]
-    hosts = sorted({h for m in members for h in m["hosts"]})
-    cves = sorted({c for m in members for c in m["cves"]})
-    kev = any(m["kev"] for m in members)
-    epss = any(m["epss"] is not None for m in members)
+    title, area, tool, group = r["title"], r["area"], r["source_tool"], r["group"]
+    facts = member_facts(members)
+    hosts, cves, kev, epss = facts["hosts"], facts["cves"], facts["kev"], facts["epss"]
     guide = refs.guidance_for(group, area, tool)
     references = refs.finding_references(guide, cves=cves, kev=kev, epss=epss)
 
