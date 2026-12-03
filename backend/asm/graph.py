@@ -15,6 +15,7 @@ import json
 from dataclasses import dataclass, field
 
 from .db import DB
+from .findings import hosts_by_finding
 from .surface import classify_host, dedup_tech, is_agent_surface
 
 NODE_KINDS = ("host", "ip", "netblock", "cert", "tech", "finding", "lookalike")
@@ -124,12 +125,14 @@ def build_graph(db: DB, sid: str) -> Graph:
             tgt = node("host", r["value"], r["value"], external=True) if f"host:{r['value']}" not in nodes else f"host:{r['value']}"
             edge(src, tgt, "cname_to")
 
-    # findings attached to their host
+    # findings attached to every host they affect (finding_hosts), not just the first
+    hosts_of = hosts_by_finding(db, sid)
     for r in db.all("SELECT id, area, severity, title, host, source_tool FROM findings WHERE scan_id = ? "
                     "AND status != 'false_positive'", sid):
         fid = node("finding", str(r["id"]), r["title"][:120], severity=r["severity"], area=r["area"], tool=r["source_tool"])
-        if r["host"] and f"host:{r['host']}" in nodes:
-            edge(f"host:{r['host']}", fid, "has_finding")
+        for h in hosts_of.get(r["id"]) or ([r["host"]] if r["host"] else []):
+            if f"host:{h}" in nodes:
+                edge(f"host:{h}", fid, "has_finding")
         if r["area"] == "brand":           # lookalike domains
             m = r["title"].rsplit(": ", 1)
             if len(m) == 2 and "." in m[1]:

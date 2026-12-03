@@ -110,16 +110,18 @@ flowchart LR
   reenrich -.->|feed back| stages
   stages --> cons["🧩 Consolidate"]
   cons --> store[("🕸️ Entity graph<br/>+ assets · findings · metrics")]
-  store --> ov["🚦 Overview · RAG"]
-  store --> paths["🎯 Attack paths"]
-  store --> rep["📄 Reports · share pack"]
+  store --> view["🔎 Scan view<br/>issues · tags · counts · vs last scan"]
+  view --> ov["🚦 Overview · RAG"]
+  view --> paths["🎯 Attack paths"]
+  view --> rep["📄 Reports · AI digest"]
+  rep --> red["🕶️ Redaction<br/>share pack · AI · demo"]
 
   classDef a fill:#1e3a8a,stroke:#60a5fa,color:#eff6ff;
   classDef b fill:#064e3b,stroke:#34d399,color:#ecfdf5;
   classDef c fill:#334155,stroke:#94a3b8,color:#f8fafc;
   class disc,scope,auth a;
-  class reenrich,cons b;
-  class store,ov,paths,rep c;
+  class reenrich,cons,view b;
+  class store,ov,paths,rep,red c;
   style stages fill:#0b1220,stroke:#475569,color:#cbd5e1;
 ```
 
