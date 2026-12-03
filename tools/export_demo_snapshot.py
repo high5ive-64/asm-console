@@ -14,75 +14,7 @@ Run it where the backend dependencies are installed (e.g. inside the app image):
     cd frontend && npm run build:demo
 """
 from __future__ import annotations
-import argparse, ipaddress, json, os, re, sys
-
-ALLOW_BASES = {"mitre.org", "nist.gov", "owasp.org", "first.org", "cisa.gov", "ietf.org",
-               "mozilla.org", "m3aawg.org", "apwg.org", "csf.tools"}
-EMAIL_RE = re.compile(r"[a-z0-9._%+\-]+@(?:[a-z0-9\-]+\.)+[a-z]{2,}", re.I)
-IP4_RE = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
-IP6_RE = re.compile(r"(?:[0-9a-f]{0,4}:){2,}[0-9a-f]{0,4}", re.I)
-HOST_RE = re.compile(r"\b(?:[a-z0-9_-]+\.)+[a-z]{2,}\b", re.I)
-
-
-def _allowed(host: str) -> bool:
-    host = host.lower()
-    return any(host == b or host.endswith("." + b) for b in ALLOW_BASES)
-
-
-class R:
-    def __init__(self, root: str):
-        self.h: dict[str, str] = {}
-        self.i: dict[str, str] = {}
-        self.e: dict[str, str] = {}
-        self.brand = root.split(".")[-2] if "." in root else root
-        self.host(root)  # seed apex -> asset-01
-
-    def host(self, h):
-        h = h.lower()
-        self.h.setdefault(h, f"asset-{len(self.h) + 1:02d}")
-        return self.h[h]
-
-    def ip(self, v):
-        self.i.setdefault(v, f"ip-{len(self.i) + 1:02d}")
-        return self.i[v]
-
-    def email(self, v):
-        v = v.lower()
-        self.e.setdefault(v, f"email-{len(self.e) + 1:02d}")
-        return self.e[v]
-
-    def _ip6(self, m):
-        t = m.group(0)
-        try:
-            if ipaddress.ip_address(t).version != 6:
-                return t
-        except ValueError:
-            return t
-        return self.ip(t)
-
-    def _host(self, m):
-        h = m.group(0)
-        return h if _allowed(h) else self.host(h)
-
-    def s(self, v):
-        if not v:
-            return v
-        v = EMAIL_RE.sub(lambda m: self.email(m.group(0)), v)
-        v = IP4_RE.sub(lambda m: self.ip(m.group(0)), v)
-        v = IP6_RE.sub(self._ip6, v)
-        v = HOST_RE.sub(self._host, v)
-        v = re.sub(re.escape(self.brand), "asset-01", v, flags=re.I)  # bare brand label (e.g. utm_* params)
-        return v
-
-    def walk(self, o):
-        if isinstance(o, str):
-            return self.s(o)
-        if isinstance(o, list):
-            return [self.walk(x) for x in o]
-        if isinstance(o, dict):
-            return {k: self.walk(v) for k, v in o.items()}
-        return o
-
+import argparse, json, os, sys
 
 def main() -> int:
     ap = argparse.ArgumentParser()
@@ -95,6 +27,7 @@ def main() -> int:
     from asm.db import DB
     from asm.security import create_session, SESSION_COOKIE
     from asm import config as cfgmod
+    from asm.redaction import DEMO, Redactor
 
     cfg = cfgmod.load()
     db = DB(cfg.db_path)
@@ -110,7 +43,7 @@ def main() -> int:
         print(f"scan {sid_row} not found", file=sys.stderr)
         return 2
     root = meta_row["root_domain"]
-    red = R(root)
+    red = Redactor(DEMO, root=root)
 
     app = create_app(cfg, check_tools=False)
     sess, _ = create_session(db, 12)
@@ -147,7 +80,7 @@ def main() -> int:
             r = c.get(f"/api/scans/{sid_row}/ai-export?format={fmt}&detail={detail}&redact=0&preamble={pre}")
             if r.status_code != 200:
                 raise SystemExit(f"ai-export {detail}/{fmt} -> {r.status_code} {r.text[:200]}")
-            return red.s(r.json()["content"])
+            return red.text(r.json()["content"])
         for detail in ("full", "core"):
             for fmt in ("md", "json"):
                 snap["endpoints"][f"/ai-export:{detail}:{fmt}"] = gexp(detail, fmt, 0)
@@ -174,7 +107,9 @@ def main() -> int:
     with open(args.out, "w", encoding="utf-8") as fh:
         json.dump(snap, fh, separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {args.out}: {len(snap['endpoints'])} endpoints, "
-          f"{len(red.h)} hosts / {len(red.i)} ips / {len(red.e)} emails redacted")
+          f"{sum(1 for p in red.mapping if p.startswith('asset-'))} hosts / "
+          f"{sum(1 for p in red.mapping if p.startswith('ip-'))} ips / "
+          f"{sum(1 for p in red.mapping if p.startswith('email-'))} emails redacted")
     return 0
 
 
