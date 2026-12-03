@@ -158,7 +158,7 @@ Everything a scan produces lands in SQLite (WAL) as a per-scan snapshot, with ra
 - **`scans`** — one row per scan (root domain, status, options, pinned tool versions, run folder). **`scope_items`** and **`authorisations`** capture the confirmed scope and the audit record.
 - **`stages`** + **`events`** — per-stage status, exit code, a JSON summary and a log path, plus a live event stream (what powers the live view).
 - **`assets`** — one row per host: resolved `ips`, `is_live`, `web_url`/`http_status`, detected `tech` (name + version), `tls` posture, `ports`, `cdn`/`third_party` flags, `in_cmdb`, which sources `found_by` it, and `ports_confirmed` if the active check ran.
-- **`findings`** — one row per issue: an `area` (email, tls, web, exposure, vulns, surface, dns, cloud, brand), a `severity` (critical → info), a title, the `host`, the `source_tool`, and an `evidence_ref` pointing back to the exact raw file. **`dns_records`** stores every record so DNS drift shows up in Changes.
+- **`findings`** — one row per issue: an `area` (email, tls, web, exposure, vulns, surface, dns, cloud, brand), a `severity` (critical → info), a title, the `source_tool`, the KEV / EPSS / CVE / confidence facts as fields, and an `evidence_ref` pointing back to the exact raw file; **`finding_hosts`** lists every host a finding affects. **`dns_records`** stores every record so DNS drift shows up in Changes.
 - **`metrics`** — the consolidated roll-up the dashboard reads; **`triage`** holds your per-host decisions; **`cmdb_entries`** is your known-asset list, used to flag the unknowns.
 
 Because each finding references its raw evidence file, every number on the dashboard traces back to the tool output that produced it — nothing is asserted without a source.
@@ -211,7 +211,7 @@ Every reason is a deep link into the tab and filter that explains it. Around the
 - **Surface map** has two lenses: a **treemap** sized by severity × affected hosts for "where is the risk concentrated", and an **attack graph** wiring exposed hosts to the attack paths they enable for "how would someone chain this".
 - **Eleven result tabs** go deep — Overview, AI, Changes, Assets, IPs, DNS, Attack paths, Findings (with embedded per-tool evidence), Triage, Files (raw output) and Reports; see [Results](#results) for what each one holds. They are grouped into five sections (Overview / Inventory / Risk / Work / Outputs) beside a RAG-aware **target sidebar**; a **command palette (⌘K)** jumps to any page or scan, and a **light/dark toggle** lives in the sidebar.
 - **Changes** diffs this scan against the previous one — new and resolved findings, hosts that appeared or disappeared, newly opened ports, DNS drift — so a new deployment's fresh exposure surfaces immediately.
-- **Reports** render from the same data (so nothing disagrees with the dashboard): a full board-to-engineering document, and a **share pack** that is force-redacted — host names, IPs and emails replaced with `asset-01` / `ip-07` / `email-01` pseudonyms — safe to hand to a vendor, insurer or the board.
+- **Reports** render from the same data (so nothing disagrees with the dashboard): a full board-to-engineering document, and a **share pack** that is force-redacted — host names, IPs and emails replaced with `asset-01` / `ip-07` / `email-01` pseudonyms, the root domain hidden everywhere including the file name — safe to hand to a vendor, insurer or the board.
 
 ## Run it
 
@@ -268,7 +268,7 @@ When a scan finishes, its **Results** step opens with ten tabs:
 - **Triage** — hosts not in your CMDB; decide what each is. Undecided = unknown (amber). Marking a host *Investigating* reveals owner / team / ticket and a message, persisted per host. Each host expands to the evidence needed to decide — IPs, reverse DNS / CNAME, hosting / ASN owner, ports, technology, TLS and its findings — with heuristic **and** local-model suggestions you can accept in one click.
 - **AI** — optional local-model board narrative and technical appendix for the scan, Markdown-rendered, with Generate / Regenerate and an approve-for-report gate. A **Copy for AI** card exports a structured digest of the scan (Markdown or JSON, optional host/IP redaction and prompt preamble) for a separate internal AI security agent to correlate, enrich and reason over — **Full** hands over the observed signals (per-host assets, DNS, TLS, technologies, ports, every finding with its id and evidence, and pre-computed infrastructure correlations) so the agent forms its own hypotheses and can trace each attack-path step back to the finding behind it; **Core** is the verdict-and-summary digest. Set a model up in Settings → AI models; triage hints appear on the Triage tab.
 - **Files** — read-only browser of the run folder (HTML downloads rather than opens, since tool output can be hostile).
-- **Reports** — a full board-to-engineering document, plus a **redacted share-zip** (hosts/IPs → `asset-01`/`ip-07`, IPv6 and emails included) safe to send outside the team.
+- **Reports** — a full board-to-engineering document, plus a **redacted share-zip** (hosts/IPs → `asset-01`/`ip-07`, IPv6 and emails included, root domain hidden throughout) safe to send outside the team.
 
 ## Security
 
@@ -298,9 +298,10 @@ A **gate** fails the build and blocks merge; **advisory** steps run and report b
 
 | Job (runner) | Step | Exactly what runs | |
 |---|---|---|---|
-| **backend** · Python 3.12 | Tests | `python -m pytest -q` — full suite, 198 tests | ✅ gate |
+| **backend** · Python 3.12 | Tests | `python -m pytest -q` — full suite, 220 tests | ✅ gate |
 | | Dependency audit | `pip-audit -r backend/requirements.txt` | advisory |
 | **frontend** · Node 20 | Typecheck | `npx tsc --noEmit` | advisory |
+| | Unit tests | `npm test` — Vitest (demo adapter, scan cache, transforms) | ✅ gate |
 | | Build | `node build.mjs` — esbuild production bundle | ✅ gate |
 | | Dependency audit | `npm audit` | advisory |
 | **secrets** | Secret scan | `gitleaks-action@v2` over full history, config `.gitleaks.toml` | ✅ gate |
@@ -316,15 +317,18 @@ A local **gitleaks pre-commit hook** (`.githooks/pre-commit`, config in `.gitlea
 | `backend/asm/security.py` | Access token, sessions, CSRF, Host/Origin checks, security headers |
 | `backend/asm/secrets_store.py` | AES-256-GCM encrypted, write-only API keys |
 | `backend/asm/discovery.py` | Passive discovery + the SSRF-guarded HTTP client |
-| `backend/asm/pipeline.py` | Stage definitions, dependency DAG and the parallel scheduler |
+| `backend/asm/stages.py` | The stage registry: every stage's tier, dependencies, switches, tools and folders (served at `GET /api/stages`) |
+| `backend/asm/pipeline.py` | Stage functions and the parallel scheduler |
+| `backend/asm/scan_view.py` | One derived view of a scan's results: issues, tags, overview counts and links, compare-with-previous |
+| `backend/asm/redaction.py` | Pseudonymises hosts, IPs and emails for the share pack, AI input, AI export and demo |
 | `backend/asm/extras.py` | The extra non-invasive sources (breach exposure, KEV/EPSS, lookalikes, urlscan, cloud…) |
 | `backend/asm/attackpaths.py` | Derives kill-chain attack paths (MITRE ATT&CK / ATLAS) — theoretical, sends no traffic |
 | `backend/asm/evidence.py` | Maps each finding to its structured per-tool evidence |
 | `backend/asm/reports.py` | Builds the Typst reports (full document and redacted share-zip) |
 | `backend/asm/report_refs.py` | Canonical reference URLs (NVD/KEV/EPSS, CWE, OWASP, NIST, MITRE) |
 | `backend/asm/runner.py` | Runs allowlisted commands, streams masked output, handles cancel/timeouts |
-| `backend/tests/` | 198 tests: unit (allowlist, scope, crypto, SSRF, redaction) + integration (full pipeline with stubbed tools) |
-| `frontend/src/` | React + TypeScript UI, bundled by esbuild |
+| `backend/tests/` | 220 tests: unit (allowlist, scope, crypto, SSRF, redaction) + integration (full pipeline with stubbed tools) |
+| `frontend/src/` | React + TypeScript UI, bundled by esbuild; `api.ts` + `demoAdapter.ts` are the one data seam, `demo_paths.json` lists what a demo snapshot serves |
 | `docker/` | Dockerfile and pinned tool versions |
 | `data/` | Database, run folders, exports — created on first start (git-ignored) |
 | `secrets/master.key` | Encrypts your API keys (mode 600). Back it up with `data/` or saved keys can't be decrypted |
@@ -341,7 +345,7 @@ Downstream stages loop back to pick up hosts found after the initial sweep; host
 
 ## Tests
 
-`make test` runs the full suite (198 tests) inside the image; the same tests gate every push in CI. Bare/stubbed runs and the dev loop are in [DEV.md](DEV.md).
+`make test` runs the backend suite (220 tests) inside the image, and `cd frontend && npm test` runs the frontend unit tests (Vitest); both gate every push in CI. Bare/stubbed runs and the dev loop are in [DEV.md](DEV.md).
 
 
 ## Roadmap
