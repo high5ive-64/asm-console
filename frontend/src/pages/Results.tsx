@@ -54,7 +54,8 @@ const pickSeries = (r: { series: SeriesPoint[] }) => r.series;
 const fileUrl = (scanId: string, path: string, download = false) => scanFileUrl(scanId, path, download) ?? undefined;
 
 type EntityKind = "finding" | "host" | "path" | "more" | "tech" | "port" | "exposed" | "step";
-interface Entity { kind: EntityKind; id: string }
+interface Entity { kind: EntityKind; id: string; sibs?: string[] }
+type OpenEntity = (kind: EntityKind, id: string | number, sibs?: (string | number)[]) => void;
 
 // internet-exposed port → service name, and which ports are high-risk to expose
 const PORT_SVC: Record<number, string> = {
@@ -109,13 +110,16 @@ export function Results(props: { scan: Scan }) {
   // detail pane: a back-stack of entities (finding / host / path), so every drill-in pops out here and
   // keeps a breadcrumb trail back to the overview
   const [detail, setDetail] = useState<Entity[]>([]);
-  const openEntity = useCallback((kind: EntityKind, id: string | number) => {
-    const e: Entity = { kind, id: String(id) };
+  const openEntity = useCallback((kind: EntityKind, id: string | number, sibs?: (string | number)[]) => {
+    const e: Entity = { kind, id: String(id), sibs: sibs && sibs.length > 1 ? sibs.map(String) : undefined };
     setDetail((s) => (s.length && s[s.length - 1].kind === e.kind && s[s.length - 1].id === e.id ? s : [...s, e]));
   }, []);
   const openFinding = useCallback((id: number) => openEntity("finding", id), [openEntity]);
   const closeDetail = useCallback(() => setDetail([]), []);
   const backDetail = useCallback(() => setDetail((s) => s.slice(0, -1)), []);
+  const navSibling = useCallback((id: string) => {
+    setDetail((s) => (s.length ? [...s.slice(0, -1), { ...s[s.length - 1], id }] : s));
+  }, []);
   const goFromDrawer = useCallback((l: NavLink) => { setDetail([]); go(l); }, [go]);
   const running = props.scan.status === "running";
   const activeSection = SECTIONS.find((sec) => sec.tabs.includes(tab)) ?? SECTIONS[0];
@@ -175,6 +179,7 @@ export function Results(props: { scan: Scan }) {
           stack={detail}
           go={goFromDrawer}
           onEntity={openEntity}
+          onNav={navSibling}
           onBack={backDetail}
           onClose={closeDetail}
         />
@@ -362,7 +367,14 @@ function DiscoveredEmails(props: { scanId: string }) {
   useEffect(() => {
     api<EmailsResponse>(`/api/scans/${props.scanId}/emails`).then(setData).catch(() => setData(null));
   }, [props.scanId]);
-  if (!data || data.count === 0) return null;
+  if (!data) return null;
+  if (data.count === 0) {
+    return (
+      <Card title="Discovered emails (0)">
+        <p className="muted small" style={{ marginTop: 0 }}>No email addresses were extracted from pages, DNS or certificates in this scan.</p>
+      </Card>
+    );
+  }
   const byEmail: Record<string, EmailCheckResult> = {};
   for (const r of results ?? []) byEmail[r.email] = r;
   const run = async () => {
@@ -663,7 +675,7 @@ function OverviewSkeleton() {
   );
 }
 
-function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const o = useScan<Overview>(props.scanId, "/overview").data ?? null;
   const findings = useScan(props.scanId, "/findings", pickFindings, NONE).data ?? null;
   const issues = useScan(props.scanId, "/findings", pickIssues, NONE).data ?? null;
@@ -697,23 +709,26 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
       </div>
       <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} />
 
+      {/* Attack surface: full-width map above the worklist */}
+      <SurfaceMap scanId={props.scanId} issues={issues} go={props.go} onEntity={props.onEntity} />
+      <Worklist o={o} issues={issues} go={props.go} onEntity={props.onEntity} />
+
+      <HeatmapCard findings={findings} go={props.go} />
+
       <div className="ov-trends">
-        <TrendCard series={winSeries} />
-        <CoverageCard o={o} assets={assets} findings={findings} />
+        <ExposedServices assets={assets} onEntity={props.onEntity} />
+        <RadarCard scanId={props.scanId} go={props.go} />
       </div>
 
       <div className="ov-charts">
         <VulnTrendsCard series={winSeries} />
-        <RadarCard scanId={props.scanId} go={props.go} />
+        <CoverageCard o={o} assets={assets} findings={findings} />
         <ExposureClassCard assets={assets} findings={findings} />
       </div>
 
       {o.previous && <WhatChanged scanId={props.scanId} go={props.go} />}
 
-      <div className="ov-top">
-        <SurfaceMap scanId={props.scanId} issues={issues} go={props.go} onEntity={props.onEntity} />
-        <Worklist o={o} issues={issues} go={props.go} onEntity={props.onEntity} />
-      </div>
+      <TrendCard series={winSeries} />
 
       <h2 className="sec-head">At a glance</h2>
       <div className="metrics-compact kpi-row">
@@ -739,67 +754,66 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
         })}
       </div>
 
-      <ExposedServices assets={assets} onEntity={props.onEntity} />
-      <HeatmapCard findings={findings} go={props.go} />
       <div className="ov-pair">
         {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} go={props.go} />}
         <ScanCoverageCard o={o} assets={assets} findings={findings} />
       </div>
       <DiscoveredEmails scanId={props.scanId} />
 
-      {((o.agent_hosts && o.agent_hosts.length > 0) || (o.tech && o.tech.length > 0)) && (
-        <details className="secondary-detail">
-          <summary>Agent surface &amp; technologies</summary>
-          <div className="secondary-body">
-            {o.agent_hosts && o.agent_hosts.length > 0 && (
-              <Card title={`AI-agent / MCP surface (${o.agent_hosts.length})`} actions={<Button small kind="ghost" onClick={() => props.go({ tab: "assets", filter: { tag: "agent" } })}>View assets</Button>}>
-                <p className="muted small">Live hosts whose names mark them as agent, MCP, model or digital-twin infrastructure. Review authentication, rate limits and tool scope on each.</p>
-                <ul className="chips">
-                  {o.agent_hosts.slice(0, 40).map((h) => (
-                    <li key={h}><button type="button" className="chip mono chip-btn" onClick={() => props.onEntity("host", h)}>{h}</button></li>
-                  ))}
-                  {o.agent_hosts.length > 40 && <li className="muted small">…and {o.agent_hosts.length - 40} more</li>}
-                </ul>
-              </Card>
-            )}
-            {o.tech && o.tech.length > 0 && (
-              <Card title="Technologies">
-                <p className="muted small" style={{ marginTop: 0 }}>Click a technology to see the hosts and versions running it, and any issues linked to it.</p>
-                <div className="techbars">
-                  {(allTech ? o.tech : o.tech.slice(0, 18)).map((t) => (
-                    <button key={t.name} className="techbar techbar-btn" onClick={() => props.onEntity("tech", t.name)} title={`Drill into ${t.name}`}>
-                      <span className="techbar-name mono small">{t.name}</span>
-                      <span className="techbar-track"><span className="techbar-fill" style={{ width: `${Math.round((t.count / o.tech[0].count) * 100)}%` }} /></span>
-                      <span className="techbar-n small muted">{t.count}</span>
-                    </button>
-                  ))}
-                </div>
-                {o.tech.length > 18 && (
-                  <button className="linklike small" style={{ marginTop: 8 }} onClick={() => setAllTech((v) => !v)}>
-                    {allTech ? "Show fewer" : `Show all ${o.tech.length} technologies →`}
+      <details className="secondary-detail">
+        <summary>Agent surface &amp; technologies</summary>
+        <div className="secondary-body">
+          {o.agent_hosts && o.agent_hosts.length > 0 && (
+            <Card title={`AI-agent / MCP surface (${o.agent_hosts.length})`} actions={<Button small kind="ghost" onClick={() => props.go({ tab: "assets", filter: { tag: "agent" } })}>View assets</Button>}>
+              <p className="muted small">Live hosts whose names mark them as agent, MCP, model or digital-twin infrastructure. Review authentication, rate limits and tool scope on each.</p>
+              <ul className="chips">
+                {o.agent_hosts.slice(0, 40).map((h) => (
+                  <li key={h}><button type="button" className="chip mono chip-btn" onClick={() => props.onEntity("host", h)}>{h}</button></li>
+                ))}
+                {o.agent_hosts.length > 40 && <li className="muted small">…and {o.agent_hosts.length - 40} more</li>}
+              </ul>
+            </Card>
+          )}
+          {o.tech && o.tech.length > 0 && (
+            <Card title="Technologies">
+              <p className="muted small" style={{ marginTop: 0 }}>Click a technology to see the hosts and versions running it, and any issues linked to it.</p>
+              <div className="techbars">
+                {(allTech ? o.tech : o.tech.slice(0, 18)).map((t) => (
+                  <button key={t.name} className="techbar techbar-btn" onClick={() => props.onEntity("tech", t.name)} title={`Drill into ${t.name}`}>
+                    <span className="techbar-name mono small">{t.name}</span>
+                    <span className="techbar-track"><span className="techbar-fill" style={{ width: `${Math.round((t.count / o.tech[0].count) * 100)}%` }} /></span>
+                    <span className="techbar-n small muted">{t.count}</span>
                   </button>
-                )}
-              </Card>
-            )}
-          </div>
-        </details>
-      )}
+                ))}
+              </div>
+              {o.tech.length > 18 && (
+                <button className="linklike small" style={{ marginTop: 8 }} onClick={() => setAllTech((v) => !v)}>
+                  {allTech ? "Show fewer" : `Show all ${o.tech.length} technologies →`}
+                </button>
+              )}
+            </Card>
+          )}
+          {!(o.agent_hosts && o.agent_hosts.length > 0) && !(o.tech && o.tech.length > 0) && (
+            <p className="muted small">No agent-surface hosts or technology fingerprints in this scan.</p>
+          )}
+        </div>
+      </details>
     </div>
   );
 }
 
-type WorkRow = { severity: string; title: string; meta: string; onClick: () => void };
+type WorkRow = { severity: string; title: string; meta: string; onClick: () => void; fid?: number };
 
 // the hero of the Overview: a single worst-first list that unifies finding groups with non-finding
 // actions (unknown hosts to triage, the agent surface to review). Each row drills into the detail pane
 // or the relevant workflow.
-function Worklist(props: { o: Overview; issues: ScanIssue[] | null; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function Worklist(props: { o: Overview; issues: ScanIssue[] | null; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const v = props.o.values || {};
   const items = useMemo<WorkRow[]>(() => {
     const fitems: WorkRow[] = props.issues
       ? rankIssues(tilesOf(props.issues), 2, 9999).head.map((i) => ({
           severity: i.severity, title: i.title, meta: `${i.count} host${i.count === 1 ? "" : "s"} · ${AREA_LABEL[i.area] ?? i.area}`,
-          onClick: () => props.onEntity("finding", i.fid),
+          fid: i.fid, onClick: () => props.onEntity("finding", i.fid),
         }))
       : [];
     const actions: WorkRow[] = [];
@@ -810,8 +824,9 @@ function Worklist(props: { o: Overview; issues: ScanIssue[] | null; go: (l: NavL
   const CAPW = 14;
   const head = items.slice(0, CAPW);
   const extra = items.length - head.length;
+  const fidOrder = head.filter((it) => it.fid !== undefined).map((it) => it.fid as number);
   return (
-    <Card title="Needs attention — worst first" actions={<Button small kind="ghost" onClick={() => props.go({ tab: "findings", filter: {} })}>All findings</Button>}>
+    <Card className="ov-worklist" title="Needs attention — worst first" actions={<Button small kind="ghost" onClick={() => props.go({ tab: "findings", filter: {} })}>All findings</Button>}>
       {props.issues === null ? (
         <Empty>Loading…</Empty>
       ) : items.length === 0 ? (
@@ -821,7 +836,7 @@ function Worklist(props: { o: Overview; issues: ScanIssue[] | null; go: (l: NavL
           <ul className="worklist">
             {head.map((it, i) => (
               <li key={i}>
-                <button className="wl-row" onClick={it.onClick}>
+                <button className="wl-row" onClick={it.fid !== undefined ? () => props.onEntity("finding", it.fid as number, fidOrder) : it.onClick}>
                   <span className={`wl-accent sev-bg-${SEV_TONE[it.severity]}`} aria-hidden="true" />
                   <Badge tone={SEV_TONE[it.severity]}>{it.severity}</Badge>
                   <span className="wl-title">{it.title}</span>
@@ -1030,7 +1045,7 @@ const ASSET_FILTERS: { key: string; label: string; test: (a: Asset) => boolean }
   { key: "agent", label: "AI-agent / MCP", test: (a) => (a.tags ?? []).some((t) => ["mcp", "agent", "ai", "twin"].includes(t)) },
 ];
 
-function AssetsTab(props: { scanId: string; initial: Record<string, string | boolean>; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function AssetsTab(props: { scanId: string; initial: Record<string, string | boolean>; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const [assets, setAssets] = useState<Asset[] | null>(null);
   const [on, setOn] = useState<Set<string>>(
     new Set([
@@ -1175,7 +1190,7 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
   );
 }
 
-function AssetDetail(props: { scanId: string; a: Asset; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function AssetDetail(props: { scanId: string; a: Asset; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const { a } = props;
   return (
     <div className="asset-detail">
@@ -1516,7 +1531,7 @@ function PathCard(props: { p: AttackPath; open: boolean; toggle: () => void; go:
 
 type Group = { key: string; title: string; severity: string; area: string; tool: string; items: Finding[] };
 
-function FindingsTab(props: { scanId: string; initial: Record<string, string | boolean>; onOpen: (id: number) => void; onEntity: (kind: EntityKind, id: string | number) => void; go: (l: NavLink) => void }) {
+function FindingsTab(props: { scanId: string; initial: Record<string, string | boolean>; onOpen: (id: number) => void; onEntity: OpenEntity; go: (l: NavLink) => void }) {
   const [all, setAll] = useState<Finding[] | null>(null);
   const [issues, setIssues] = useState<Map<string, ScanIssue>>(new Map());
   const wide = useMediaQuery("(min-width: 1100px)");
@@ -2456,16 +2471,30 @@ function EntityDrawer(props: {
   scanId: string;
   stack: Entity[];
   go: (l: NavLink) => void;
-  onEntity: (kind: EntityKind, id: string | number) => void;
+  onEntity: OpenEntity;
+  onNav: (id: string) => void;
   onBack: () => void;
   onClose: () => void;
 }) {
   const top = props.stack[props.stack.length - 1];
+  const sibs = top.sibs;
+  const sidx = sibs ? sibs.indexOf(top.id) : -1;
+  const hasPrev = sidx > 0;
+  const hasNext = sidx >= 0 && sidx < (sibs?.length ?? 0) - 1;
+  const goPrev = () => { if (sibs && sidx > 0) props.onNav(sibs[sidx - 1]); };
+  const goNext = () => { if (sibs && sidx >= 0 && sidx < sibs.length - 1) props.onNav(sibs[sidx + 1]); };
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") props.onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { props.onClose(); return; }
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (!sibs || sibs.length < 2) return;
+      if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); if (sidx >= 0 && sidx < sibs.length - 1) props.onNav(sibs[sidx + 1]); }
+      else if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); if (sidx > 0) props.onNav(sibs[sidx - 1]); }
+    };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [props]);
+  }, [props, sibs, sidx]);
   return (
     <>
       <div className="drawer-scrim" aria-hidden="true" onClick={props.onClose} />
@@ -2481,6 +2510,13 @@ function EntityDrawer(props: {
               </span>
             ))}
           </span>
+          {sibs && sibs.length > 1 && (
+            <span className="drawer-nav-group">
+              <button className="drawer-nav" onClick={goPrev} disabled={!hasPrev} aria-label="Previous (k / up arrow)" title="Previous · k / ↑">↑</button>
+              <button className="drawer-nav" onClick={goNext} disabled={!hasNext} aria-label="Next (j / down arrow)" title="Next · j / ↓">↓</button>
+              <span className="muted small drawer-pos">{sidx + 1} / {sibs.length}</span>
+            </span>
+          )}
           <button className="drawer-close" onClick={props.onClose} aria-label="Close">×</button>
         </div>
         <div className="drawer-body">
@@ -2498,14 +2534,14 @@ function EntityDrawer(props: {
   );
 }
 
-function FindingBody(props: { scanId: string; id: number; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function FindingBody(props: { scanId: string; id: number; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const { d, err } = useFindingDetail(props.scanId, props.id);
   if (err) return <Empty>Couldn't load this finding.</Empty>;
   if (!d) return <Empty>Loading…</Empty>;
   return <FindingDetailView d={d} scanId={props.scanId} go={props.go} onEntity={props.onEntity} />;
 }
 
-function StepDetailView(props: { scanId: string; id: string; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function StepDetailView(props: { scanId: string; id: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const sep = props.id.lastIndexOf("::");
   const pathId = sep >= 0 ? props.id.slice(0, sep) : props.id;
   const idx = sep >= 0 ? Number(props.id.slice(sep + 2)) : 0;
@@ -2587,13 +2623,13 @@ function tagChip(tag: string, refs?: { tag: string; label: string; url: string }
 }
 
 // likelihood chip -> opens the finding that supplied the observed evidence, when a step carries one
-function likelihoodChip(p: AttackPath, onEntity: (kind: EntityKind, id: string | number) => void) {
+function likelihoodChip(p: AttackPath, onEntity: OpenEntity) {
   const fid = p.steps.map((s) => s.evidence && s.evidence.finding_id).find((x) => x != null);
   if (fid == null) return <span className="chip">{p.likelihood}</span>;
   return <button className="chip chip-link" onClick={() => onEntity("finding", fid as number)} title="Open the observed evidence">{p.likelihood} ›</button>;
 }
 
-function PathDetailView(props: { scanId: string; id: string; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function PathDetailView(props: { scanId: string; id: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const paths = useScan(props.scanId, "/attack-paths", pickPaths, NONE).data ?? null;
   if (!paths) return <Empty>Loading…</Empty>;
   const p = paths.find((x) => x.id === props.id);
@@ -2715,7 +2751,7 @@ function DnsTab(props: { scanId: string }) {
   );
 }
 
-function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const assets = useScan(props.scanId, "/assets", pickAssets, NONE).data ?? null;
   const findings = useScan(props.scanId, "/findings", pickFindings, NONE).data ?? null;
   const [eps, setEps] = useState<EndpointsResponse | null>(null);
@@ -2757,7 +2793,7 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
           <p className="muted small" style={{ marginTop: 0 }}>This IP isn't an asset itself — it's the address these in-scope hosts resolve to. Findings below are aggregated across them.</p>
           <div className="reflist">
             {onIp.map((x) => (
-              <button key={x.host} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("host", x.host)} title="Open host">
+              <button key={x.host} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("host", x.host, onIp.map((y) => y.host))} title="Open host">
                 <span className="mono small">{x.host}</span>
                 {x.is_live && <span className="muted small"> · live</span>}
               </button>
@@ -2818,7 +2854,7 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
 }
 
 // persistent right-hand detail pane for the split-pane triage layout (wide screens)
-function FindingPane(props: { scanId: string; id: number; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void; onClose: () => void; onPrev?: () => void; onNext?: () => void; hasPrev?: boolean; hasNext?: boolean; pos?: string }) {
+function FindingPane(props: { scanId: string; id: number; go: (l: NavLink) => void; onEntity: OpenEntity; onClose: () => void; onPrev?: () => void; onNext?: () => void; hasPrev?: boolean; hasNext?: boolean; pos?: string }) {
   const { d, err } = useFindingDetail(props.scanId, props.id);
   return (
     <aside className="triage-pane card">
@@ -2841,10 +2877,11 @@ function FindingPane(props: { scanId: string; id: number; go: (l: NavLink) => vo
 
 // the issues collapsed off the treemap, as a worst-first list (filtered to exactly the tail), each
 // drilling into its finding — the "+N more" tile opens this, with a breadcrumb back to the overview
-function MoreView(props: { scanId: string; minSev: number; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function MoreView(props: { scanId: string; minSev: number; onEntity: OpenEntity }) {
   const issues = useScan(props.scanId, "/findings", pickIssues, NONE).data ?? null;
   if (!issues) return <Empty>Loading…</Empty>;
   const { tail } = rankIssues(tilesOf(issues), props.minSev, SMAP_CAP);
+  const fidOrder = tail.map((x) => x.fid);
   return (
     <div>
       <div className="dtype">Surface map</div>
@@ -2853,7 +2890,7 @@ function MoreView(props: { scanId: string; minSev: number; onEntity: (kind: Enti
       <div className="dsec">
         <div className="reflist">
           {tail.map((i) => (
-            <button key={i.fid} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("finding", i.fid)} title="Open finding">
+            <button key={i.fid} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("finding", i.fid, fidOrder)} title="Open finding">
               <span className="rk">{i.severity}</span>
               <span>{i.title} <span className="muted small">· {i.count} host{i.count === 1 ? "" : "s"}</span></span>
             </button>
@@ -2880,7 +2917,7 @@ function memberLabel(m: { title: string; host: string | null }, group: string): 
 
 // a visual, port-grouped view of the exposed surface: every open port across the estate, risky ones
 // first, each drilling into the hosts that expose it
-function ExposedList(props: { assets: Asset[]; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function ExposedList(props: { assets: Asset[]; onEntity: OpenEntity }) {
   const { rows, sevMap } = useMemo(() => {
     const sm: Record<string, string> = {};
     for (const a of props.assets) sm[a.host] = hostSeverity(a);
@@ -2888,12 +2925,13 @@ function ExposedList(props: { assets: Asset[]; onEntity: (kind: EntityKind, id: 
   }, [props.assets]);
   if (rows.length === 0) return <Empty>No open ports were observed.</Empty>;
   const max = rows[0].count || 1;
+  const portOrder = rows.map((x) => x.port);
   return (
     <div className="exposed-list">
       {rows.map((r) => {
         const vuln = r.hosts.filter((h) => sevMap[h] === "critical" || sevMap[h] === "high").length;
         return (
-          <button key={r.port} className={`exposed-row${r.risky ? " risky" : ""}${vuln ? " has-vuln" : ""}`} onClick={() => props.onEntity("port", r.port)} title={`${r.count} host${r.count === 1 ? "" : "s"} expose port ${r.port}${vuln ? ` · ${vuln} with high/critical findings` : ""}`}>
+          <button key={r.port} className={`exposed-row${r.risky ? " risky" : ""}${vuln ? " has-vuln" : ""}`} onClick={() => props.onEntity("port", r.port, portOrder)} title={`${r.count} host${r.count === 1 ? "" : "s"} expose port ${r.port}${vuln ? ` · ${vuln} with high/critical findings` : ""}`}>
             <span className="exposed-port mono">{r.port}</span>
             <span className="exposed-svc">
               {r.service || (r.web ? "web" : "—")}
@@ -2910,7 +2948,7 @@ function ExposedList(props: { assets: Asset[]; onEntity: (kind: EntityKind, id: 
   );
 }
 
-function ExposedServices(props: { assets: Asset[] | null; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function ExposedServices(props: { assets: Asset[] | null; onEntity: OpenEntity }) {
   if (props.assets === null) return <Card title="Exposed services"><Empty>Loading…</Empty></Card>;
   const rows = portGroups(props.assets);
   if (rows.length === 0) return null;
@@ -2924,7 +2962,7 @@ function ExposedServices(props: { assets: Asset[] | null; onEntity: (kind: Entit
   );
 }
 
-function ExposedDrawer(props: { scanId: string; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function ExposedDrawer(props: { scanId: string; onEntity: OpenEntity }) {
   const assets = useScan(props.scanId, "/assets", pickAssets, NONE).data ?? null;
   if (!assets) return <Empty>Loading…</Empty>;
   return (
@@ -2937,7 +2975,7 @@ function ExposedDrawer(props: { scanId: string; onEntity: (kind: EntityKind, id:
   );
 }
 
-function PortView(props: { scanId: string; port: number; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function PortView(props: { scanId: string; port: number; onEntity: OpenEntity }) {
   const assets = useScan(props.scanId, "/assets", pickAssets, NONE).data ?? null;
   if (!assets) return <Empty>Loading…</Empty>;
   const hosts = assets
@@ -2958,7 +2996,7 @@ function PortView(props: { scanId: string; port: number; onEntity: (kind: Entity
         <h4>Hosts ({hosts.length}) — most at risk first</h4>
         <div className="reflist">
           {hosts.slice(0, 80).map(({ a, sev }) => (
-            <button key={a.host} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("host", a.host)} title="Open host">
+            <button key={a.host} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("host", a.host, hosts.slice(0, 80).map((y) => y.a.host))} title="Open host">
               {sev ? <span className={`sg-dot sg-${sev === "critical" || sev === "high" ? "high" : sev === "medium" ? "medium" : "low"}`} aria-hidden="true" /> : <span className="sg-dot" style={{ background: "var(--border2, var(--border))" }} />}
               <span className="mono small">{a.host}</span>
               {a.cdn ? <span className="muted small"> · CDN</span> : a.edge?.cloud ? <span className="muted small"> · {a.edge.cloud}</span> : null}
@@ -2992,7 +3030,7 @@ function EolRow(props: { v: string; e: EolInfo }) {
   );
 }
 
-function TechView(props: { scanId: string; tech: string; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function TechView(props: { scanId: string; tech: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const assets = useScan(props.scanId, "/assets", pickAssets, NONE).data ?? null;
   const findings = useScan(props.scanId, "/findings", pickFindings, NONE).data ?? null;
   const [eol, setEol] = useState<Record<string, EolInfo>>({});
@@ -3067,7 +3105,7 @@ function TechView(props: { scanId: string; tech: string; go: (l: NavLink) => voi
         ) : (
           <div className="reflist">
             {cves.slice(0, 30).map((f) => (
-              <button key={f.id} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("finding", f.id)} title="Open finding">
+              <button key={f.id} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("finding", f.id, cves.slice(0, 30).map((y) => y.id))} title="Open finding">
                 <span className="rk">{f.severity}</span>
                 <span>
                   <span className="mono">{cveOf(f)}</span>
@@ -3083,7 +3121,7 @@ function TechView(props: { scanId: string; tech: string; go: (l: NavLink) => voi
         <h4>Hosts running it ({hits.length})</h4>
         <div className="reflist">
           {hits.slice(0, 60).map((x) => (
-            <button key={x.host} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("host", x.host)} title="Open host">
+            <button key={x.host} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("host", x.host, hits.slice(0, 60).map((y) => y.host))} title="Open host">
               {x.sev ? <span className={`sg-dot sg-${x.sev === "critical" || x.sev === "high" ? "high" : x.sev === "medium" ? "medium" : "low"}`} aria-hidden="true" /> : <span className="sg-dot" style={{ background: "var(--border2, var(--border))" }} />}
               <span className="mono small">{x.host}</span>
               <span className="muted small">{x.version ? ` · v${x.version}` : " · version n/a"}</span>
@@ -3097,7 +3135,7 @@ function TechView(props: { scanId: string; tech: string; go: (l: NavLink) => voi
           <h4>Other issues on these hosts ({other.length})</h4>
           <div className="reflist">
             {other.slice(0, 20).map((f) => (
-              <button key={f.id} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("finding", f.id)} title="Open finding">
+              <button key={f.id} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("finding", f.id, other.slice(0, 20).map((y) => y.id))} title="Open finding">
                 <span className="rk">{f.severity}</span>
                 <span>{f.group} <span className="muted small">· {f.host}</span></span>
               </button>
@@ -3109,7 +3147,7 @@ function TechView(props: { scanId: string; tech: string; go: (l: NavLink) => voi
   );
 }
 
-function EvidenceView(props: { scanId: string; ev: FindingEvidence; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function EvidenceView(props: { scanId: string; ev: FindingEvidence; onEntity: OpenEntity }) {
   const { ev } = props;
   const loc = (l?: string) => {
     if (!l) return null;
@@ -3146,7 +3184,7 @@ function EvidenceView(props: { scanId: string; ev: FindingEvidence; onEntity: (k
 
 type KillChainRef = { id: string; title: string; category: string; severity: string; likelihood: string };
 
-function FindingKillChains(props: { scanId: string; id: number; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function FindingKillChains(props: { scanId: string; id: number; onEntity: OpenEntity }) {
   const [paths, setPaths] = useState<KillChainRef[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -3211,7 +3249,7 @@ function AiFindingExplainer(props: { scanId: string; id: number }) {
   );
 }
 
-function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const { d } = props;
   const filesLink: NavLink = { tab: "files", filter: d.raw.files_path ? { path: d.raw.files_path } : {} };
   return (
@@ -3290,7 +3328,7 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
               const label = memberLabel(m, d.group);
               const secondary = m.host && m.host !== label ? m.host : m.evidence_ref && m.evidence_ref !== label ? m.evidence_ref : "";
               return (
-                <button key={m.id} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("finding", m.id)} title="Open this instance">
+                <button key={m.id} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("finding", m.id, d.members.slice(0, 60).map((y) => y.id))} title="Open this instance">
                   <span className="rk">{m.severity}</span>
                   <span><span className="mono small">{label}</span>{secondary ? <span className="muted small"> · {secondary}</span> : null}</span>
                 </button>
@@ -3386,7 +3424,7 @@ function squarify<T extends { value: number }>(items: T[], W: number, H: number)
 /** A treemap tile / worklist row for one issue. The issue itself (grouping, worst severity, host count) comes from the server. */
 
 
-function SurfaceMap(props: { scanId: string; issues: ScanIssue[] | null; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function SurfaceMap(props: { scanId: string; issues: ScanIssue[] | null; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const [mode, setMode] = useState<"tree" | "graph">("graph");
   const [minSev, setMinSev] = useState(2); // show severities with SEVS index <= minSev (default: medium+)
   const serverIssues = props.issues;
@@ -3412,6 +3450,7 @@ function SurfaceMap(props: { scanId: string; issues: ScanIssue[] | null; go: (l:
 
   return (
     <Card
+      className="ov-surface"
       title="Surface map"
       actions={
         <div className="smap-tabs">
@@ -3444,7 +3483,7 @@ function SurfaceMap(props: { scanId: string; issues: ScanIssue[] | null; go: (l:
   );
 }
 
-function Treemap(props: { issues: Tile[]; onEntity: (kind: EntityKind, id: string | number) => void; onMore: () => void }) {
+function Treemap(props: { issues: Tile[]; onEntity: OpenEntity; onMore: () => void }) {
   const W = 1000, H = 340;
   const cells = useMemo(() => squarify(props.issues, W, H), [props.issues]);
   return (
@@ -3457,7 +3496,7 @@ function Treemap(props: { issues: Tile[]; onEntity: (kind: EntityKind, id: strin
             key={c.title}
             className={`smap-cell${c.more ? " smap-more" : ""}`}
             title={c.more ? `${c.title} — open Findings` : `${c.title} — ${c.count} host${c.count === 1 ? "" : "s"} · ${c.severity}`}
-            onClick={() => (c.more ? props.onMore() : props.onEntity("finding", c.fid))}
+            onClick={() => (c.more ? props.onMore() : props.onEntity("finding", c.fid, cells.filter((x) => !x.more).map((x) => x.fid)))}
             style={{
               left: `calc(${(c.x / W) * 100}% + 2px)`, top: `calc(${(c.y / H) * 100}% + 2px)`,
               width: `calc(${(c.w / W) * 100}% - 4px)`, height: `calc(${(c.h / H) * 100}% - 4px)`,
@@ -3481,7 +3520,7 @@ function Treemap(props: { issues: Tile[]; onEntity: (kind: EntityKind, id: strin
 
 const ATTACK_GRAPH_PATHS = 12;
 
-function AttackGraph(props: { paths: AttackPath[]; onEntity: (kind: EntityKind, id: string | number) => void }) {
+function AttackGraph(props: { paths: AttackPath[]; onEntity: OpenEntity }) {
   const [hover, setHover] = useState<string | null>(null);
   // the worst paths, ranked by the server; the same cut-off wherever the data comes from
   const paths = props.paths.slice(0, ATTACK_GRAPH_PATHS);
@@ -3506,7 +3545,7 @@ function AttackGraph(props: { paths: AttackPath[]; onEntity: (kind: EntityKind, 
           )
         )}
         {hostSet.map((h, hi) => (
-          <g key={h} className="smap-node" onClick={() => props.onEntity("host", h)}>
+          <g key={h} className="smap-node" onClick={() => props.onEntity("host", h, hostSet)}>
             <rect x={hx - hw / 2} y={hostY(hi) - 15} width={hw} height={30} rx={7} className="smap-host" />
             <text x={hx} y={hostY(hi) + 4} textAnchor="middle" className="smap-htext">{h.length > 26 ? h.slice(0, 25) + "…" : h}</text>
           </g>
@@ -3516,7 +3555,7 @@ function AttackGraph(props: { paths: AttackPath[]; onEntity: (kind: EntityKind, 
           const bw = on ? Math.min(Math.max(pw, p.title.length * 6.4 + 28), 420) : pw;
           const label = on ? p.title : (p.title.length > 28 ? p.title.slice(0, 27) + "…" : p.title);
           return (
-            <g key={p.id} className={`smap-node${on ? " on" : ""}`} onClick={() => props.onEntity("path", p.id)} onMouseEnter={() => setHover(p.id)} onMouseLeave={() => setHover((v) => (v === p.id ? null : v))}>
+            <g key={p.id} className={`smap-node${on ? " on" : ""}`} onClick={() => props.onEntity("path", p.id, paths.map((x) => x.id))} onMouseEnter={() => setHover(p.id)} onMouseLeave={() => setHover((v) => (v === p.id ? null : v))}>
               <rect x={px - bw / 2} y={pathY(pi) - 15} width={bw} height={30} rx={7} className="smap-path" style={{ stroke: sevVar(p.severity) }} />
               <text x={px} y={pathY(pi) + 4} textAnchor="middle" className="smap-ptext" style={{ fill: sevVar(p.severity) }}>{label}</text>
             </g>
