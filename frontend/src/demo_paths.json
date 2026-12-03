@@ -1,0 +1,7 @@
+{
+  "_comment": "Every scan path the demo snapshot serves. tools/export_demo_snapshot.py exports exactly these, and the snapshot adapter in api.ts refuses any other: a new UI request must be added here (and re-exported), or it fails loudly in the demo instead of rendering empty.",
+  "scan": ["", "/overview", "/assets", "/ips", "/dns", "/graph", "/attack-paths", "/findings", "/changes", "/triage", "/emails", "/mitre", "/ai"],
+  "per_asset": ["/endpoints?host={host}"],
+  "per_finding": ["/findings/{id}", "/findings/{id}/paths", "/findings/{id}/ai"],
+  "per_report_kind": ["/report/preview?kind={kind}"]
+}

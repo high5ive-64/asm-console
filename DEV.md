@@ -25,6 +25,15 @@ React/TSX bundled by esbuild via `frontend/build.mjs` (esbuild only, no tsc).
     cd frontend && node_modules/.bin/esbuild src/main.tsx --bundle \
       --loader:.tsx=tsx --loader:.ts=ts --jsx=automatic --outfile=/tmp/check.js
 
+Unit tests (Vitest) cover the data layer only: the scan data cache (`src/scanData.ts`), the demo
+snapshot adapter (`src/demoAdapter.ts`) and the display transforms (`src/transforms.ts`):
+
+    cd frontend && npm test
+
+Every request goes through `api()` / `apiBlob()`. In the demo, `demoAdapter.ts` answers from the
+snapshot and refuses anything not listed in `src/demo_paths.json`, the same list
+`tools/export_demo_snapshot.py` exports. A new results request needs a line there and a re-export.
+
 ## Secrets & data — never commit
 
 - `secrets/` (incl. `secrets/master.key`) and `data/` (scan outputs on real
