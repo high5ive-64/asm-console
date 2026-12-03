@@ -24,7 +24,9 @@ def main() -> int:
     ap.add_argument("--out", default="frontend/src/demo_snapshot.json")
     args = ap.parse_args()
 
-    from starlette.testclient import TestClient
+    # the backend tests' in-process ASGI client: no httpx dependency (starlette's TestClient needs httpx2)
+    sys.path.insert(0, os.path.join(ROOT, "backend", "tests"))
+    from asgi_client import Client
     from asm.app import create_app
     from asm.db import DB
     from asm.security import create_session, SESSION_COOKIE
@@ -53,8 +55,9 @@ def main() -> int:
     db.close()
 
     snap = {"scanId": sid_row, "root": "asset-01", "endpoints": {}}
-    with TestClient(app, base_url="http://localhost") as c:
-        c.cookies.set(SESSION_COOKIE, sess)
+    c = Client(app)
+    try:
+        c.cookies[SESSION_COOKIE] = sess
 
         def g(ep):
             r = c.get(f"/api/scans/{sid_row}{ep}")
@@ -96,6 +99,8 @@ def main() -> int:
         snap["endpoints"]["/ai-export:preamble"] = (
             full_md_pre[: len(full_md_pre) - len(body)] if full_md_pre.endswith(body) else full_md_pre
         )
+    finally:
+        c.close()
 
     # Synthetic trend history: the public snapshot ships a single scan, so a real /series
     # call would return one point. This redaction-safe history (counts + dates only, no hosts)
