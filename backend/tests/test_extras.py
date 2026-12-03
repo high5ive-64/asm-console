@@ -269,8 +269,8 @@ def test_new_stages_end_to_end(authed, xtools, monkeypatch):
     assert not any(x["host"] in ("other.example", "notmine.org") for x in t("dnsreaper"))
     assert any(x["title"].startswith("SPF needs 13") and x["severity"] == "high" for x in t("checkdmarc"))
     assert any("sp=none" in x["title"] for x in t("checkdmarc"))
-    kevfind = [x for x in t("intel-cve") if x["severity"] == "high" and "CVE-2023-1111" in x["title"]]
-    assert kevfind
+    kevfind = [x for x in t("intel-cve") if x["kev"] and json.loads(x["cves"]) == ["CVE-2023-1111"]]
+    assert kevfind and all(x["confidence"] == "unconfirmed" and x["title"].endswith("CVE-2023-1111") for x in kevfind)
     assert any("CVSS 9.8" in (x["evidence_ref"] or "") and "CWE-787" in (x["evidence_ref"] or "") for x in kevfind)  # NVD enrichment
     assert by["intel"]["summary"]["nvd_enriched"] == 2
     assert any(x["severity"] == "high" and "Elastic" in x["title"] for x in t("leakix"))
@@ -461,7 +461,9 @@ def test_tech_dns_and_port_check(authed, xtools, monkeypatch):
         db.close()
     assert {"nginx 1.18.0", "WordPress 6.1", "PHP", "jQuery 3.4.1"} <= set(tech)
     # CVEDB: fingerprinted nginx version -> KEV + EPSS findings, labelled as fingerprint matches
-    assert any("version from page fingerprint" in x["title"] and x["severity"] == "high" for x in f if x["source_tool"] == "intel-cve")
+    kev_nginx = [x for x in f if x["source_tool"] == "intel-cve" and x["kev"] and "nginx 1.18.0" in x["title"]]
+    assert kev_nginx and all(x["confidence"] == "probable" and json.loads(x["cves"]) for x in kev_nginx)
+    assert not any("CISA KEV" in x["title"] or "EPSS" in x["title"] for x in f)    # facts are fields, not title text
     # dnsx: snapshot stored, private address flagged
     assert recs > 0 and by["dns"]["summary"]["private_addresses"] >= 1
     assert any(x["source_tool"] == "dnsx" and "private" in x["title"] for x in f)

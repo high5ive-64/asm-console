@@ -31,14 +31,19 @@ def migrate(db_path: Path) -> int:
         conn.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)")
         row = conn.execute("SELECT MAX(version) AS v FROM schema_version").fetchone()
         current = row["v"] or 0
-        for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+        # NNN_name.sql runs its statements; NNN_name.py runs its upgrade(conn), for data backfills SQL can't express
+        paths = [p for p in MIGRATIONS_DIR.iterdir() if p.suffix in (".sql", ".py") and p.name[:3].isdigit()]
+        for path in sorted(paths, key=lambda p: p.name):
             version = int(path.name.split("_", 1)[0])
             if version <= current:
                 continue
             conn.execute("BEGIN")
             try:
-                for statement in _split_sql(path.read_text()):
-                    conn.execute(statement)
+                if path.suffix == ".py":
+                    _load_py(path).upgrade(conn)
+                else:
+                    for statement in _split_sql(path.read_text()):
+                        conn.execute(statement)
                 conn.execute("INSERT INTO schema_version (version) VALUES (?)", (version,))
                 conn.execute("COMMIT")
             except Exception:
@@ -48,6 +53,14 @@ def migrate(db_path: Path) -> int:
         return current
     finally:
         conn.close()
+
+
+def _load_py(path: Path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(f"asm_migration_{path.stem}", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def _split_sql(sql: str) -> list[str]:

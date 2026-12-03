@@ -493,12 +493,19 @@ export interface Finding {
   severity: string;
   title: string;
   group: string;
+  /** First affected host, for display; `hosts` has every one. */
   host: string | null;
+  hosts?: string[];
   source_tool: string;
   evidence_ref: string | null;
   status: "observation" | "verified" | "false_positive";
   note: string | null;
   status_at: string | null;
+  /** On CISA's Known-Exploited Vulnerabilities catalogue. */
+  kev?: boolean;
+  /** FIRST EPSS probability (0..1), when known. */
+  epss?: number | null;
+  cves?: string[];
   version_confidence?: "confirmed" | "probable" | "unconfirmed" | null;
   attack?: string[];
 }

@@ -7,7 +7,7 @@ import json
 import shutil
 
 from asm.app import state
-from asm import reports, report_refs as kb
+from asm import findings, reports, report_refs as kb
 from asm.reports import Redactor, _s, _sml, _t
 
 from test_pipeline import AUTH, ready_scan, wait_done, tools  # noqa: F401
@@ -102,10 +102,9 @@ def test_cve_register_from_injected_kev(authed, tools, tmp_path):
     try:
         # inject a KEV + EPSS CVE finding and a matching KEV cache
         with db.tx():
-            db.run("INSERT INTO findings (scan_id, area, severity, title, host, source_tool, evidence_ref, status) "
-                   "VALUES (?, 'vulns', 'high', ?, 'api.acme.com', 'intel-cve', ?, 'observation')",
-                   sid, "Known-exploited vulnerability reported (CISA KEV, unverified version match): CVE-2023-4448",
-                   "93.184.216.34 · Example Corp WidgetServer: Memory corruption")
+            findings.record(db, sid, "vulns", "high", "Known-exploited vulnerability reported: CVE-2023-4448",
+                            "api.acme.com", "intel-cve", "93.184.216.34 · Example Corp WidgetServer: Memory corruption",
+                            kev=True, epss=0.42, cves=["CVE-2023-4448"], confidence="unconfirmed")
         cache = state.cfg.data_dir / "cache"
         cache.mkdir(parents=True, exist_ok=True)
         (cache / "kev.json").write_text(json.dumps({"vulnerabilities": [
@@ -117,7 +116,7 @@ def test_cve_register_from_injected_kev(authed, tools, tmp_path):
         db.close()
     assert "CVE-2023-4448" in d["cves"]
     rec = d["cves"]["CVE-2023-4448"]
-    assert rec["kev"] and rec["kev_meta"]["dueDate"] == "2023-09-22"
+    assert rec["kev"] and rec["epss"] == 0.42 and rec["kev_meta"]["dueDate"] == "2023-09-22"
     src = reports.master_typ(d, Redactor(False))
     assert "CVE-2023-4448" in src and "nvd.nist.gov/vuln/detail/CVE-2023-4448" in src
     assert "KEV catalogue detail" in src and "ransomware" in src.lower()
