@@ -114,3 +114,21 @@ def test_finding_paths_use_the_same_issue_as_the_detail(authed, tools):
         assert r.status_code == 200
         assert {p["id"] for p in r.json()["paths"]} <= paths
     assert client.get(f"/api/scans/{sid}/findings/99999999/paths").status_code == 404
+
+
+def test_graph_links_a_finding_to_every_host_it_affects(authed, tools):
+    """Regression: the entity graph read findings.host (the first host only), so a CVE matched on three
+    hosts was linked to one, and attack paths through the other two were never considered."""
+    from asm.graph import build_graph
+    client, h, sid = finished_scan(authed, tools)
+    db = state.db()
+    try:
+        hosts = [r["host"] for r in db.all("SELECT host FROM assets WHERE scan_id = ? ORDER BY host", sid)][:3]
+        assert len(hosts) >= 2
+        fid = findings.record(db, sid, "vulns", "high", "Known-exploited vulnerability reported: CVE-2024-0001",
+                              hosts, "intel-cve", kev=True)
+        g = build_graph(db, sid)
+    finally:
+        db.close()
+    linked = {e.src for e in g.edges if e.dst == f"finding:{fid}" and e.rel == "has_finding"}
+    assert linked == {f"host:{x}" for x in hosts}
