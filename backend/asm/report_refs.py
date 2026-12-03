@@ -368,24 +368,11 @@ def agent_tag_refs(tags: list[str]) -> list[dict]:
     return out
 
 
-# source_tool -> most likely run-folder subdirectory holding its raw output. Only a hint: the detail
-# route verifies the directory exists before linking, and falls back to the run-folder root otherwise,
-# so a "View raw output" link is never a dead end.
-_RAW_DIR_EXACT = {
-    "zap": "zap", "gowitness": "bbot", "asn": "bbot",
-    "internetdb": "services", "internetdb-extra": "services", "naabu": "services",
-    "dnsreaper": "takeover",
-    "intel-cve": "intel", "leakix": "intel", "netlas": "intel", "spiderfoot": "spiderfoot",
-    "urlscan": "urlscan", "opensquat": "squat", "hibp": "hibp",
-    "checkdmarc": "email", "dnstwist": "lookalikes",
-    "testssl": "tls", "tlsx": "tls", "cloudlist": "cloud", "dnsx": "dns", "ptr": "dns",
-}
-
 def raw_dir_hint(tool: str) -> str:
-    t = (tool or "").split(":", 1)[0]
-    if t.startswith("bbot") or t.startswith("baddns"):
-        return "bbot"
-    return _RAW_DIR_EXACT.get(t, "")
+    """Run-folder subdirectory most likely holding `tool`'s raw output, from the stage registry. Only a hint: the
+    detail route verifies the directory exists before linking, and falls back to the run-folder root otherwise."""
+    from .stages import tool_folder
+    return tool_folder(tool)
 
 
 def tech_cve_url(product: str, version: str | None = None) -> str:

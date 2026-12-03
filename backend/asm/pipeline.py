@@ -23,6 +23,7 @@ import yaml
 
 from .allowlist import ACTIVE_BBOT_FLAGS, ACTIVE_BBOT_MODULES, FORBIDDEN_BBOT_MODULES, NEVER_BBOT_MODULES
 from . import findings
+from .stages import STAGE_DEPS, STAGES, STAGE_KEYS, StageDef  # noqa: F401  (re-exported)
 from .db import DB, now
 from .discovery import BBOT_EXCLUDE_FLAGS, Providers, _write_bbot_config, parse_bbot_events
 from .runner import ZAP_GATES, ZAP_PROGRESS, ACTIVE, Runner, StageCancelled, StageFailed
@@ -76,103 +77,6 @@ INTERESTING_URL = re.compile(
     re.I)
 
 
-@dataclass
-class StageDef:
-    key: str
-    title: str
-    traffic: str          # none | dns | light | active (opt-in only)
-    description: str
-    default: bool = True
-    service: str = ""     # what it costs: free / free key / paid
-
-
-STAGES: list[StageDef] = [
-    StageDef("bbot_light", "Live hosts and takeover checks", "light",
-             "BBOT visits each in-scope host with ordinary requests: which hosts are live, technologies, TLS "
-             "certificates, robots.txt and security.txt. Third-party-hosted and non-resolving names get "
-             "DNS-only dangling-record / takeover checks. Screenshots run in their own stage so they no longer "
-             "hold up the web scan.", service="Free, open source"),
-    StageDef("screenshots", "Screenshots (gowitness)", "light",
-             "Headless-browser screenshots of every live web host. Runs in parallel with the ZAP web scan so it no "
-             "longer sits on the critical path.", service="Free, open source"),
-    StageDef("reenrich", "Re-enrich late discoveries", "light",
-             "Probes in-scope hosts that other sources (historical URLs, certificate SANs, DNS, ZAP) surfaced but the "
-             "first pass never added — liveness, technologies, TLS, screenshots — so they flow into the CVE, port, "
-             "takeover and DNS checks. Strictly in-scope and bounded.", service="Free, open source"),
-    StageDef("tech", "Technology fingerprints (Wappalyzer rules)", "light",
-             "Fetches the front page of each live host once and matches it against the open-source Wappalyzer "
-             "fingerprints (community fork): frameworks, CMSs, servers and their versions. Versions feed the "
-             "known-exploited vulnerability check.", service="Free, open source"),
-    StageDef("dns", "DNS record snapshot (dnsx)", "dns",
-             "Every A, AAAA, CNAME, MX, NS, TXT and CAA record for every host, saved each scan so DNS changes show up "
-             "in Changes. Flags public names that resolve to private addresses.", service="Free, open source"),
-    StageDef("cdn", "CDN, WAF and cloud classification", "none",
-             "cdncheck matches every resolved IP against the published ranges of CDNs, WAFs and cloud providers (built "
-             "into the tool, nothing is sent). Corrects which IPs are really yours before ports and CVEs are checked.",
-             service="Free, open source (offline)"),
-    StageDef("takeover", "Subdomain takeover (dnsReaper)", "dns",
-             "dnsReaper checks every name against 50+ takeover signatures using DNS lookups only. With a read-only "
-             "Cloudflare token saved, it also checks every record in your zones.", service="Free, open source"),
-    StageDef("tls", "TLS and certificates", "light",
-             "One TLS handshake per host: expired, expiring, self-signed and mismatched certificates, legacy protocols.",
-             service="Free, open source"),
-    StageDef("tls_deep", "Deep TLS review (testssl.sh)", "light",
-             "testssl.sh on a handful of key hosts (5 by default): protocols, cipher strength, certificate chain, HSTS "
-             "and security headers. Vulnerability probes are off unless you switch them on below.",
-             service="Free, open source"),
-    StageDef("zap", "Web hygiene (ZAP passive)", "light",
-             "ZAP spiders live web hosts and applies passive rules only: security headers, cookie flags, "
-             "vulnerable JS libraries, information leaks. No attack payloads.", service="Free, open source"),
-    StageDef("ports", "Exposed services", "none",
-             "Open ports from Shodan's InternetDB for in-scope IPs. No packets are sent to your hosts.",
-             service="Free, no key"),
-    StageDef("port_check", "Confirm open ports (naabu, active)", "active",
-             "OFF BY DEFAULT. Plain TCP connect checks from this machine to your own non-CDN IPs, on the ports Shodan "
-             "reports plus the 100 most common, at ~100 packets/second. Confirms what's really open and what Shodan "
-             "lists that has since closed. This is port scanning: only turn it on if your authorisation covers it.",
-             default=False, service="Free, open source"),
-    StageDef("cloudlist", "Cloud inventory (cloudlist)", "none",
-             "Assets listed straight from your cloud accounts: public IPs and DNS names that discovery can't see. Uses an "
-             "uploaded cloudlist export or read-only keys from Settings; skipped if neither is there.",
-             service="Free tool · needs your cloud export or read-only keys"),
-    StageDef("cloud", "Extra public IPs", "none",
-             "Exposure of public IPs from cloudlist and any you paste below (cloud, ISP or NAT addresses DNS doesn't "
-             "reveal). Skipped if there are none.", service="Free, no key"),
-    StageDef("feeds", "Exposure feeds (LeakIX, Netlas)", "none",
-             "Exposed services, leaks and hosts that internet-wide scanners have already seen on your domains. Needs a "
-             "free LeakIX and/or Netlas key; Netlas is capped at a few requests per scan to fit the free quota.",
-             service="Free keys (daily quotas) · paid tiers available"),
-    StageDef("intel", "Known-exploited vulnerabilities (KEV, EPSS)", "none",
-             "CVEs that Shodan (InternetDB, plus host lookups with a free key) and Netlas associate with your IPs, ranked "
-             "by CISA's Known Exploited Vulnerabilities list and FIRST's EPSS score. Version-banner matches: leads to "
-             "verify, not confirmed vulnerabilities.", service="Free, no key (Shodan key optional)"),
-    StageDef("email", "Email security (checkdmarc)", "dns",
-             "SPF (including the 10-lookup limit), DMARC policy, subdomain policy and reporting, MTA-STS, TLS-RPT and "
-             "BIMI for each root domain.", service="Free, open source"),
-    StageDef("gau", "Historical URLs", "none",
-             "Archived URLs from the Wayback Machine, Common Crawl, OTX and URLScan, filtered to scope.",
-             service="Free, no key"),
-    StageDef("lookalikes", "Lookalike domains", "dns", "Registered typo and homoglyph variants of each root domain.",
-             service="Free, open source"),
-    StageDef("squat", "Newly registered lookalikes (openSquat)", "none",
-             "Today's newly registered domains (openSquat's free community feed) that contain your brand name. Nothing "
-             "is sent to the suspect domains unless you turn on the port check.",
-             service="Free community feed · premium feed is paid"),
-    StageDef("urlscan", "Seen in the wild (urlscan.io)", "none",
-             "Searches urlscan.io for pages already scanned on your domains and on the lookalikes found above (a live "
-             "lookalike page is a phishing signal). Search only; never submits anything.",
-             service="Free (a free key raises the rate limit)"),
-    StageDef("hibp", "Breach exposure (XposedOrNot, HIBP)", "none",
-             "Known data breaches per domain from XposedOrNot (free, no key). With a free XposedOrNot domain key or a "
-             "paid HIBP key (domain verified), also reports per-domain account exposure.",
-             service="Free (XposedOrNot) · HIBP paid"),
-    StageDef("spiderfoot", "SpiderFoot (passive sidecar)", "none",
-             "Runs SpiderFoot's passive modules in the optional sidecar container and imports new hosts, leak-site "
-             "mentions and threat-feed hits. Start the sidecar first: docker compose --profile spiderfoot up -d.",
-             default=False, service="Free, open source (self-hosted)"),
-    StageDef("consolidate", "Consolidate", "none", "Combines everything into metrics, assets and findings."),
-]
-STAGE_KEYS = [s.key for s in STAGES]
 
 
 class StageSkip(Exception):
@@ -1465,12 +1369,12 @@ def _lazy(name: str) -> Callable[[Ctx], Awaitable[dict]]:
     return run
 
 
-STAGE_FUNCS: dict[str, Callable[[Ctx], Awaitable[dict]]] = {
-    "bbot_light": st_bbot_light, "screenshots": st_screenshots, "reenrich": st_reenrich, "zap": st_zap, "tls": st_tls, "ports": st_ports, "email": st_email, "gau": st_gau,
-    "lookalikes": st_lookalikes, "hibp": st_hibp, "cloud": st_cloud, "consolidate": st_consolidate,
-    **{k: _lazy(f"st_{k}") for k in ("cdn", "takeover", "tls_deep", "cloudlist", "intel", "feeds", "squat", "urlscan",
-                                     "spiderfoot", "tech", "dns", "port_check")},
-}
+def _stage_fn(key: str) -> Callable[[Ctx], Awaitable[dict]]:
+    """A stage's function is st_<key>: defined in this module, else in extras (imported on first use)."""
+    return globals().get(f"st_{key}") or _lazy(f"st_{key}")
+
+
+STAGE_FUNCS: dict[str, Callable[[Ctx], Awaitable[dict]]] = {s.key: _stage_fn(s.key) for s in STAGES}
 
 
 # ---- orchestration ----------------------------------------------------------------------
@@ -1629,22 +1533,6 @@ async def run_pipeline(state, scan_id: str, only: list[str] | None = None, provi
 
 
 # What each stage needs finished first. Everything else can run alongside other stages.
-STAGE_DEPS: dict[str, set[str]] = {
-    "cdn": {"bbot_light", "reenrich"},  # classifies the IPs BBOT resolved (incl. re-enriched hosts)
-    "takeover": {"bbot_light", "reenrich"},  # deep baddns over live hosts, re-enriched ones included
-    "dns": {"bbot_light", "reenrich"},  # reverse DNS over the full asset set, re-enriched hosts included
-    "zap": {"bbot_light", "tls", "tech"},  # targets from BBOT live hosts (TLS fallback); tech gives SPA detection for AJAX gating
-    "screenshots": {"bbot_light"},    # gowitness over the live hosts, in parallel with ZAP
-    "reenrich": {"bbot_light", "gau", "tls"},  # probe late in-scope discoveries before the IP/host checks run
-    "tls_deep": {"bbot_light"},       # key hosts are picked from the live ones
-    "ports": {"bbot_light", "cdn"},   # IPs come from BBOT; cdncheck decides which are CDN edges
-    "cloud": {"cloudlist"},           # cloudlist's IPs are checked alongside pasted ones
-    "tech": {"bbot_light"},           # fingerprints the live hosts BBOT found
-    "port_check": {"ports", "cloud"}, # checks the ports InternetDB reported, on your own IPs only
-    "intel": {"ports", "cloud", "feeds", "cloudlist", "tech"},   # own IPs + Netlas CVEs + fingerprinted versions
-    "urlscan": {"lookalikes", "squat"},                 # checks the lookalikes found for live pages
-    "consolidate": {k for k in STAGE_KEYS if k != "consolidate"},
-}
 MAX_PARALLEL_STAGES = 5
 
 

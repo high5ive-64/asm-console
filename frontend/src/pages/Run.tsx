@@ -1,3 +1,4 @@
+import { stageInfo, useStages } from "../stages";
 import { FormEvent, Fragment, useCallback, useEffect, useState } from "react";
 import { api, ApiError, Authorisation, Estimate, Metrics, Readiness, RunOptions, Scan, StageDef, StageState } from "../api";
 import { Badge, Button, Card, elapsed, Empty, Field, fmtDate, fmtDur, useNow, useToast } from "../components/ui";
@@ -196,7 +197,9 @@ function OptionsStep(props: { scanId: string; onDone: () => void; onBack: () => 
         <div className="sources">
           {defs.map((s) => {
             const on = o.stages.includes(s.key);
-            const activeNow = s.traffic === "active" || (!!ACTIVE_WHEN[s.key] && !!o[ACTIVE_WHEN[s.key] as keyof RunOptions]);
+            // a stage becomes active traffic when its switch is on, even though its traffic is light/dns
+            const sw = s.active_switch as keyof RunOptions | "";
+            const activeNow = s.traffic === "active" || (!!sw && !!o[sw]);
             const cost = serviceBadge(s.service);
             const r = ready[s.key];
             return (
@@ -971,6 +974,7 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
 }
 
 function StageDetail(props: { scanId: string; s: StageState; live: boolean; scanRunning: boolean }) {
+  const reg = useStages(); // which stages carry switches comes from the stage registry
   const { s } = props;
   const zapMode = s.status === "running" ? "view" : props.scanRunning ? null : "edit";
   const kv = Object.entries(s.summary || {}).filter(([, v]) => typeof v === "number" || typeof v === "string");
@@ -990,7 +994,7 @@ function StageDetail(props: { scanId: string; s: StageState; live: boolean; scan
           ))}
         </dl>
       )}
-      {SWITCHED_STAGES.has(s.key) && <StageSwitches scanId={props.scanId} stage={s.key} editable={!props.scanRunning && s.status !== "running"} />}
+      {(!!stageInfo(s.key, reg)?.switches.length || s.traffic === "active") && <StageSwitches scanId={props.scanId} stage={s.key} editable={!props.scanRunning && s.status !== "running"} />}
       {s.key === "zap" && zapMode && (
         <div className="zap-box">
           <h4>{zapMode === "view" ? "Hosts ZAP is scanning" : "Hosts for the next ZAP run"}</h4>
@@ -1002,10 +1006,6 @@ function StageDetail(props: { scanId: string; s: StageState; live: boolean; scan
   );
 }
 
-const SWITCHED_STAGES = new Set(["tls_deep", "email", "takeover", "squat", "lookalikes", "spiderfoot", "feeds", "port_check",
-  "zap", "bbot_light", "dns"]);
-// a stage becomes active traffic when its switch is on, even though its StageDef traffic is light/dns
-const ACTIVE_WHEN: Record<string, keyof RunOptions> = { zap: "zap_active", bbot_light: "bbot_active", dns: "dns_bruteforce" };
 
 /** Per-stage switches, editable on a finished scan before a re-run. Non-passive options are off by default and warned. */
 function StageSwitches(props: { scanId: string; stage: string; editable: boolean }) {

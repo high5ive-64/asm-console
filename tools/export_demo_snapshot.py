@@ -28,6 +28,7 @@ def main() -> int:
     from asm.security import create_session, SESSION_COOKIE
     from asm import config as cfgmod
     from asm.redaction import DEMO, Redactor
+    from asm.stages import registry
 
     cfg = cfgmod.load()
     db = DB(cfg.db_path)
@@ -102,6 +103,9 @@ def main() -> int:
         {"id": "s6", "finished_at": "2026-11-22T16:14:31+00:00", "rag": "red", "severity": {"critical": 2, "high": 15, "medium": 118, "low": 76}, "high_critical": 17, "medium": 118, "low": 76, "hosts_in_scope": 13},
         {"id": "s7", "finished_at": "2026-11-24T20:54:37+00:00", "rag": "red", "severity": {"critical": 2, "high": 12, "medium": 110, "low": 73}, "high_critical": 14, "medium": 110, "low": 73, "hosts_in_scope": 13},
     ]}
+
+    # the stage registry (GET /api/stages): tool labels, stage switches; holds no scan data
+    snap["stages"] = registry()
 
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as fh:

@@ -65,25 +65,7 @@ def _tech_display(name: str) -> str:
 
 KNOWN_DECISIONS = {"ours_unrecorded", "third_party_ours", "not_ours", "should_not_exist"}
 
-# Curated discovery sources surfaced on the overview "Coverage & sources" / "Scan coverage" cards.
-# Each entry: (stage_key, display name, short chip code, is_active_optin). "ok" is whether that
-# stage finished ("done") for the scan.
-SOURCE_DEFS = [
-    ("dns", "DNS / passive records", "DNS", False,
-     "Passive DNS records (A/AAAA, CNAME, MX, NS, TXT) — the domain's resolved footprint. No probing."),
-    ("tls", "TLS certificates (crt.sh)", "TLS", False,
-     "Certificate transparency logs (crt.sh) — hostnames and SANs from publicly issued certificates."),
-    ("tech", "HTTP fingerprint", "HTTP", False,
-     "Web technology fingerprints from HTTP responses — server, frameworks and libraries in use."),
-    ("ports", "Shodan InternetDB", "Shodan", False,
-     "Open ports and service exposure from Shodan's free InternetDB — read-only, no direct probing."),
-    ("gau", "Historical URLs (Wayback)", "URLs", False,
-     "Historical and known URLs (Wayback / gau) — endpoints and paths seen in the wild."),
-    ("email", "Email auth (SPF/DMARC)", "Email", False,
-     "Email security posture — SPF, DKIM and DMARC records that decide whether the domain can be spoofed."),
-    ("port_check", "Active port probe (naabu)", "Probe", True,
-     "Active, opt-in port probe (naabu) — sends traffic to confirm open ports. Off by default (passive mode)."),
-]
+from .stages import SOURCE_DEFS  # noqa: E402  (the coverage card's sources come from the stage registry)
 SEV_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 VCONF_ORDER = ("confirmed", "probable", "unconfirmed")
 VCONF_RANK = {"confirmed": 0, "probable": 1, "unconfirmed": 2}

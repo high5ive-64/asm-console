@@ -120,14 +120,9 @@ class OptionsIn(BaseModel):
         return sorted({ip.strip() for ip in v})
 
 
-# switches that can be changed on a finished scan before re-running a stage
-SWITCH_KEYS = {"testssl_vuln_checks", "testssl_max_hosts", "email_starttls", "takeover_zones", "takeover_include_unlikely",
-               "opensquat_portcheck", "opensquat_premium", "opensquat_confidence", "lookalike_probe", "spiderfoot_usecase",
-               "netlas_max_requests", "takeover_deep", "zap_active", "zap_active_minutes", "bbot_active",
-               "bbot_active_max_hosts", "dns_bruteforce", "asn_lookup", "reverse_dns"}
-
-# A stage sends active (attack/scan) traffic on this run when its switch is on, even though its StageDef is light/dns.
-ACTIVE_WHEN = {"zap": "zap_active", "bbot_light": "bbot_active", "dns": "dns_bruteforce"}
+# switches that can be changed on a finished scan before re-running a stage, and the switch that makes a light/dns
+# stage send active (attack/scan) traffic: both come from the stage registry
+from .stages import ACTIVE_WHEN, SWITCH_KEYS  # noqa: E402
 
 
 def _active_now(key: str, opts: dict) -> bool:
@@ -680,7 +675,13 @@ def routes(state) -> list[Route]:
         gate.set()
         return JSONResponse({"confirmed": len(info["selected"])})
 
+    async def stage_registry(request: Request) -> Response:
+        """Every stage and tool fact the UI needs (labels, switches, active switch, folders, coverage)."""
+        from .stages import registry
+        return JSONResponse(registry())
+
     return [
+        Route("/api/stages", stage_registry, methods=["GET"]),
         Route("/api/scans/{id:str}/pause", pause, methods=["POST"]),
         Route("/api/scans/{id:str}/resume", resume, methods=["POST"]),
         Route("/api/scans/{id:str}/zap/targets", zap_get, methods=["GET"]),
