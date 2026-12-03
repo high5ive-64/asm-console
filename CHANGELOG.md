@@ -5,6 +5,50 @@ version tracks `frontend/package.json` (currently **0.10.0**). Newest first.
 
 ## Unreleased
 
+An architecture pass: five places where the same fact was worked out in several files now have one
+home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
+
+### Changed
+- **Finding facts are fields, not title text.** KEV, EPSS, CVE ids, version-match confidence and
+  every affected host are stored on the finding (`kev`, `epss`, `cves`, `confidence`, and a new
+  `finding_hosts` table) instead of being written into the title and parsed back out by each
+  reader. Titles no longer carry "(CISA KEV …)" / EPSS text; the UI shows them as chips.
+  **Migration `010_finding_facts.py`** backfills existing findings from the old title encoding and
+  rewrites their titles, so scan-to-scan comparisons stay like for like. Back up `data/asm.db`
+  before upgrading: older builds read KEV/EPSS from titles and won't see the migrated data.
+- **One redaction module** (`redaction.py`) for every output that leaves the machine: the share pack,
+  AI input, the Copy-for-AI export and the demo snapshot, each with its own policy. A final
+  exact-value sweep ("seal") replaces any known host, IP or email a section forgot to pass through.
+  The scan's root domain is now always `asset-01` and is hidden everywhere in the share pack,
+  including its filename.
+- **One scan-results view** (`scan_view.py`) derives issues (grouped by area and group, at the worst
+  open severity), tags such as *takeover* and *KEV*, overview counts and the links behind them,
+  and the compare-with-previous-scan, for the dashboard, findings, reports and the AI digest alike.
+- **One stage registry** (`stages.py`): each stage's title, traffic tier, dependencies, switches,
+  tools, labels and raw-output folder live in one `StageDef`. The UI reads it from the new
+  **`GET /api/stages`** instead of keeping its own copy.
+- **Frontend data seam.** Every request goes through one adapter, so the in-app Demo tab and the
+  public demo behave like the live server: the demo answers from its snapshot, refuses writes, and
+  fails loudly (naming the path) instead of rendering an empty page. Scan reads share one cache
+  (`useScan`), and triage or status changes refresh every tab that shows them. The paths a demo
+  snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
+
+### Fixed
+- The overview's "N dangling DNS" count included a tool whose findings its link didn't show; the
+  count and the list it opens now match, and a takeover marked false positive no longer flags the asset.
+- The Copy-for-AI digest never compared with the previous scan (it read a value only the overview
+  route set).
+- Report preview and build defaulted to a report kind that doesn't exist (422); they now default to
+  the master report.
+- Raw-evidence links for dnsReaper and KEV/EPSS findings pointed at the wrong run folder.
+- Coverage marked the active port probe as run whenever ZAP had findings.
+- Attack-path counts differed between the demo and a live scan.
+
+### Tests
+- Backend: 220 tests (`test_scan_view.py`, `test_stages.py` and redaction/migration cases added).
+- Frontend: first unit tests (Vitest) for the demo adapter, the scan cache and the result
+  transforms, run by `npm test` and gating CI.
+
 ## 0.10.0 — 2026-12-02
 
 ### Added
