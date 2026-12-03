@@ -16,6 +16,8 @@ Run it where the backend dependencies are installed (e.g. inside the app image):
 from __future__ import annotations
 import argparse, json, os, sys
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--scan", default=None, help="scan id (default: latest completed)")
@@ -60,19 +62,23 @@ def main() -> int:
                 raise SystemExit(f"{ep} -> {r.status_code} {r.text[:200]}")
             return r.json()
 
+        # the same list the snapshot adapter (frontend/src/api.ts) accepts: export exactly what the UI may ask for
+        paths = json.load(open(os.path.join(ROOT, "frontend", "src", "demo_paths.json")))
         snap["meta"] = red.walk(g(""))
-        for ep in ["/overview", "/assets", "/ips", "/dns", "/graph", "/attack-paths",
-                   "/findings", "/changes", "/triage", "/emails", "/mitre"]:
-            snap["endpoints"][ep] = red.walk(g(ep))
+        for ep in paths["scan"]:
+            if ep:
+                snap["endpoints"][ep] = red.walk(g(ep))
         for a in g("/assets").get("assets", []):
             h = a.get("host")
-            if h:
-                snap["endpoints"][f"/endpoints?host={red.host(h)}"] = red.walk(g(f"/endpoints?host={h}"))
+            for ep in paths["per_asset"] if h else []:
+                snap["endpoints"][ep.replace("{host}", red.host(h))] = red.walk(g(ep.replace("{host}", h)))
         for f in g("/findings").get("findings", []):
-            snap["endpoints"][f"/findings/{f['id']}"] = red.walk(g(f"/findings/{f['id']}"))
+            for ep in paths["per_finding"]:
+                snap["endpoints"][ep.replace("{id}", str(f["id"]))] = red.walk(g(ep.replace("{id}", str(f["id"]))))
         pv = g("/report/preview?kind=master")
         for k in [x["kind"] for x in pv.get("kinds", [])] or ["master"]:
-            snap["endpoints"][f"/report/preview?kind={k}"] = red.walk(g(f"/report/preview?kind={k}"))
+            for ep in paths["per_report_kind"]:
+                snap["endpoints"][ep.replace("{kind}", k)] = red.walk(g(ep.replace("{kind}", k)))
 
         # Copy-for-AI export: the real endpoint, redacted with the SAME alias map, stored as
         # reusable pieces (body per detail/format + the shared preamble) so the offline demo can

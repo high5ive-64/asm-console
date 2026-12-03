@@ -1,5 +1,8 @@
 // Typed fetch wrapper. Adds the CSRF header on writes; the session cookie is HttpOnly.
 
+import { DEMO_ID, DemoRefusal, DemoSnapshot, LIVE, SNAPSHOT, resolveDemo } from "./demoAdapter";
+import type { Capabilities } from "./demoAdapter";
+
 let csrf: string | null = null;
 
 export function setCsrf(token: string | null) {
@@ -22,15 +25,16 @@ export function setUnauthorisedHandler(h: Handler) {
   onUnauthorised = h;
 }
 
-// ---- demo mode ---------------------------------------------------------
-// Serves a frozen, redacted snapshot of one scan so the full UI can be shown with no backend
-// (GitHub Pages) or as an in-app "Demo" tab. Only paths under the synthetic "demo" scan id are
-// intercepted, so the live app shell and real scans are never affected.
-export const DEMO_ID = "demo";
-type DemoSnap = { scanId: string; meta: Record<string, unknown>; endpoints: Record<string, unknown>; stages?: unknown };
-let demo: DemoSnap | null = null;
+// ---- data source -------------------------------------------------------
+// Every request goes through api() / apiBlob(). While a demo snapshot is mounted, the snapshot adapter
+// (demoAdapter.ts) answers in place of the server: pages make the same requests either way, and ask
+// capabilities() what the source can do rather than whether it is the demo.
+export { DEMO_ID } from "./demoAdapter";
+export type { Capabilities } from "./demoAdapter";
+
+let demo: DemoSnapshot | null = null;
 let demoStandalone = false;
-export function enableDemo(snap: { scanId: string; meta: Record<string, unknown>; endpoints: Record<string, unknown>; stages?: unknown }, standalone = false) {
+export function enableDemo(snap: DemoSnapshot, standalone = false) {
   demo = { scanId: DEMO_ID, meta: { ...snap.meta, id: DEMO_ID }, endpoints: snap.endpoints, stages: snap.stages };
   demoStandalone = standalone;
 }
@@ -38,48 +42,36 @@ export function disableDemo() {
   demo = null;
   demoStandalone = false;
 }
-export function isDemo(): boolean {
-  return demo !== null;
-}
 export function demoScan(): Scan {
   return demo!.meta as unknown as Scan;
 }
-function demoResolve(path: string, method: string): unknown | undefined {
-  if (!demo) return undefined;
-  if (demoStandalone) {
-    if (path === "/api/auth/status") return { authenticated: true, csrf: null };
-    if (path === "/api/health") return { ok: true };
-    if (path === "/api/about") return {};
-    if (path === "/api/stages" && demo.stages) return demo.stages;
-    if (path === "/api/ai/config") return { configured: true, base_url: "", has_key: false, model: "qwen2.5-coder-14b", provider_id: null, autorun: false, advanced: false };
+
+/** What the current data source can do beyond reading results (raw files, building reports, AI writing). */
+export function capabilities(): Capabilities {
+  return demo ? SNAPSHOT : LIVE;
+}
+
+/** URL of a run-folder file for <img>/<a>, or null when the data source can't serve files. */
+export function scanFileUrl(scanId: string, path: string, download = false): string | null {
+  if (!capabilities().files) return null;
+  return `/api/scans/${scanId}/files/raw?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`;
+}
+
+function fromAdapter(path: string, method: string): { hit: true; value: unknown } | { hit: false } {
+  if (!demo) return { hit: false };
+  try {
+    const value = resolveDemo(demo, path, method, demoStandalone);
+    return value === undefined ? { hit: false } : { hit: true, value };
+  } catch (e) {
+    if (e instanceof DemoRefusal) throw new ApiError(e.status, e.message);
+    throw e;
   }
-  const base = `/api/scans/${DEMO_ID}`;
-  if (path === base) return demo.meta;
-  if (path.startsWith(base + "/") || path.startsWith(base + "?")) {
-    if (method !== "GET") return {}; // demo is read-only
-    const key = path.slice(base.length); // "/overview", "/endpoints?host=asset-03", "/findings/12"
-    if (key.startsWith("/ai-export")) {
-      const q = new URLSearchParams(key.includes("?") ? key.slice(key.indexOf("?") + 1) : "");
-      const fmt = q.get("format") === "json" ? "json" : "md";
-      const detail = q.get("detail") === "core" ? "core" : "full";
-      const withPre = (q.get("preamble") ?? "1") !== "0";
-      const body = (demo.endpoints[`/ai-export:${detail}:${fmt}`] as string) || "";
-      const pre = withPre ? ((demo.endpoints["/ai-export:preamble"] as string) || "") : "";
-      const content = pre + body;
-      return { content, format: fmt, bytes: new TextEncoder().encode(content).length };
-    }
-    const hit = demo.endpoints[key];
-    if (hit !== undefined) return hit;
-    if (key.startsWith("/search")) return { q: "", hosts: [], ips: [], findings: [] };
-    return {}; // unknown drill-in -> benign empty
-  }
-  return undefined; // not a demo path -> real fetch
 }
 
 export async function api<T = unknown>(path: string, opts: { method?: string; json?: unknown; body?: BodyInit } = {}): Promise<T> {
   const method = opts.method ?? "GET";
-  const demoHit = demoResolve(path, method);
-  if (demoHit !== undefined) return demoHit as T;
+  const local = fromAdapter(path, method);
+  if (local.hit) return local.value as T;
   const headers: Record<string, string> = {};
   if (opts.json !== undefined) headers["content-type"] = "application/json";
   if (method !== "GET" && csrf) headers["x-csrf-token"] = csrf;
@@ -96,6 +88,26 @@ export async function api<T = unknown>(path: string, opts: { method?: string; js
     throw new ApiError(res.status, data.error ?? `HTTP ${res.status}`, data.issues);
   }
   return data as T;
+}
+
+/** A binary or text download (raw files, built reports) through the same data source as api(). */
+export async function apiBlob(path: string): Promise<{ blob: Blob; filename: string | null }> {
+  const local = fromAdapter(path, "GET");
+  if (local.hit) return { blob: new Blob([JSON.stringify(local.value)], { type: "application/json" }), filename: null };
+  const res = await fetch(path, { credentials: "same-origin" });
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`;
+    try {
+      const j = await res.json();
+      if (j.error) msg = j.error;
+    } catch {
+      /* non-JSON error body */
+    }
+    if (res.status === 401) onUnauthorised();
+    throw new ApiError(res.status, msg);
+  }
+  const filename = res.headers.get("content-disposition")?.match(/filename="?([^"]+)"?/)?.[1] ?? null;
+  return { blob: await res.blob(), filename };
 }
 
 // ---- types -------------------------------------------------------------

@@ -457,14 +457,10 @@ def routes(state) -> list[Route]:
         try:
             if not scan_row(db, sid):
                 return err(404, "scan not found")
-            row = db.one("SELECT title FROM findings WHERE scan_id = ? AND id = ?", sid, fid)
-            if not row:
+            found = ScanView.load(db, sid).issue_of(fid)
+            if not found:
                 return err(404, "finding not found")
-            group = group_title(row["title"])
-            members = {r["id"] for r in db.all(
-                "SELECT id, title FROM findings WHERE scan_id = ? AND status != 'false_positive'", sid)
-                if group_title(r["title"]) == group}
-            members.add(fid)
+            members = {f["id"] for f in found[1]} | {fid}      # the same issue the detail and the list show
             sim = simulate(db, sid)
         finally:
             db.close()

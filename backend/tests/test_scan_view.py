@@ -102,3 +102,15 @@ def test_report_routes_default_to_a_real_kind(authed, tools):
     client, h, sid = finished_scan(authed, tools)
     r = client.get(f"/api/scans/{sid}/report/preview")
     assert r.status_code == 200 and r.json()["kind"] == "master"
+
+
+def test_finding_paths_use_the_same_issue_as_the_detail(authed, tools):
+    """The kill chains shown on a finding come from its issue (area + group), like the detail and the list."""
+    client, h, sid = finished_scan(authed, tools)
+    body = client.get(f"/api/scans/{sid}/findings").json()
+    paths = {p["id"] for p in client.get(f"/api/scans/{sid}/attack-paths").json()["paths"]}
+    for f in body["findings"][:10]:
+        r = client.get(f"/api/scans/{sid}/findings/{f['id']}/paths")
+        assert r.status_code == 200
+        assert {p["id"] for p in r.json()["paths"]} <= paths
+    assert client.get(f"/api/scans/{sid}/findings/99999999/paths").status_code == 404

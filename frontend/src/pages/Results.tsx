@@ -1,8 +1,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap } from "../components/Charts";
 import { navigate } from "../router";
-import { api, isDemo, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, FindingsResponse, Issue as ScanIssue, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, Scan, SearchResponse, TriageHost } from "../api";
+import { api, apiBlob, capabilities, scanFileUrl, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, FindingsResponse, Issue as ScanIssue, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, Scan, SearchResponse, TriageHost } from "../api";
 import { toolLabel, useStages } from "../stages";
+import { invalidateScan, useScan } from "../scanData";
+import { Tile, cveOf, fmtHosts, hostsOf, rankIssues, tilesOf } from "../transforms";
 import { AiMark, Badge, Button, Card, Empty, ErrorBoundary, fmtDate, useToast } from "../components/ui";
 
 const TABS: { key: ResultsTab; label: string }[] = [
@@ -40,8 +42,16 @@ const AREA_LABEL: Record<string, string> = {
   intel: "Threat intel",
 };
 const STATUS_LABEL: Record<string, string> = { observation: "Observation", verified: "Verified", false_positive: "False positive" };
-const fileUrl = (scanId: string, path: string, download = false) =>
-  `/api/scans/${scanId}/files/raw?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`;
+// shared scan resources (scanData.ts): one cached request each, read by every tab and drawer
+const NONE: never[] = [];
+const pickAssets = (r: { assets: Asset[] }) => r.assets;
+const pickFindings = (r: FindingsResponse) => r.findings;
+const pickIssues = (r: FindingsResponse) => r.issues ?? NONE;
+const pickPaths = (r: AttackPathsResponse) => r.paths;
+const pickSeries = (r: { series: SeriesPoint[] }) => r.series;
+
+// run-folder file URLs come from the data source (null where it can't serve files, e.g. a snapshot)
+const fileUrl = (scanId: string, path: string, download = false) => scanFileUrl(scanId, path, download) ?? undefined;
 
 type EntityKind = "finding" | "host" | "path" | "more" | "tech" | "port" | "exposed" | "step";
 interface Entity { kind: EntityKind; id: string }
@@ -84,9 +94,6 @@ const TAG_LABEL: Record<string, string> = {
 };
 
 /** The CVE a single-CVE finding is about (KEV / EPSS hits); null for findings listing several or none. */
-const cveOf = (f: Finding): string | null => (f.cves?.length === 1 ? f.cves[0] : null);
-const hostsOf = (f: Finding): string[] => f.hosts ?? (f.host ? [f.host] : []);
-const fmtHosts = (hs: string[]): string => (hs.length <= 3 ? hs.join(", ") : `${hs.slice(0, 3).join(", ")} +${hs.length - 3}`);
 
 export function Results(props: { scan: Scan }) {
   useStages(); // tool labels come from the stage registry; re-render once it has loaded
@@ -135,7 +142,7 @@ export function Results(props: { scan: Scan }) {
       {activeSection.tabs.length > 1 && (
         <nav className="tabs subtabs" role="tablist">
           {activeSection.tabs
-            .filter((k) => !(isDemo() && k === "files"))
+            .filter((k) => k !== "files" || capabilities().files)
             .map((k) => (
               <button
                 key={k}
@@ -604,8 +611,7 @@ function HeatmapCard({ findings, go }: { findings: Finding[] | null; go: (l: Nav
 }
 
 function KpiCards({ o, series, scanId, go }: { o: Overview; series: SeriesPoint[] | null; scanId: string; go: (l: NavLink) => void }) {
-  const [paths, setPaths] = useState<AttackPathsResponse | null>(null);
-  useEffect(() => { api<AttackPathsResponse>(`/api/scans/${scanId}/attack-paths`).then(setPaths).catch(() => setPaths(null)); }, [scanId]);
+  const paths = useScan<AttackPathsResponse>(scanId, "/attack-paths").data ?? null;
   const v = o.values || {};
   const sev = o.severity || {};
   const total = Object.values(sev).reduce((n, x) => n + (x || 0), 0);
@@ -658,21 +664,13 @@ function OverviewSkeleton() {
 }
 
 function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
-  const [o, setO] = useState<Overview | null>(null);
-  const [findings, setFindings] = useState<Finding[] | null>(null);
-  const [issues, setIssues] = useState<ScanIssue[] | null>(null);
-  const [assets, setAssets] = useState<Asset[] | null>(null);
-  const [series, setSeries] = useState<SeriesPoint[] | null>(null);
+  const o = useScan<Overview>(props.scanId, "/overview").data ?? null;
+  const findings = useScan(props.scanId, "/findings", pickFindings, NONE).data ?? null;
+  const issues = useScan(props.scanId, "/findings", pickIssues, NONE).data ?? null;
+  const assets = useScan(props.scanId, "/assets", pickAssets, NONE).data ?? null;
+  const series = useScan(props.scanId, "/series", pickSeries, NONE).data ?? null;
   const [scanWindow, setScanWindow] = useState<string>("4");
   const [allTech, setAllTech] = useState(false);
-  useEffect(() => {
-    api<Overview>(`/api/scans/${props.scanId}/overview`).then(setO);
-    api<FindingsResponse>(`/api/scans/${props.scanId}/findings`)
-      .then((r) => { setFindings(r.findings); setIssues(r.issues ?? []); })
-      .catch(() => { setFindings([]); setIssues([]); });
-    api<{ assets: Asset[] }>(`/api/scans/${props.scanId}/assets`).then((r) => setAssets(r.assets)).catch(() => setAssets([]));
-    api<{ series: SeriesPoint[] }>(`/api/scans/${props.scanId}/series`).then((r) => setSeries(r.series)).catch(() => setSeries([]));
-  }, [props.scanId]);
   if (!o) return <OverviewSkeleton />;
   const winSeries = scanWindow === "all" || !series ? series : series.slice(-Number(scanWindow));
   return (
@@ -1114,7 +1112,7 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
               <Fragment key={a.host}>
                 <tr className={open === a.host ? "sel" : ""} tabIndex={0} role="button" aria-expanded={open === a.host} onClick={() => setOpen(open === a.host ? null : a.host)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(open === a.host ? null : a.host); } }}>
                   <td className="thumb-cell">
-                    {a.screenshot ? <img className="thumb" src={fileUrl(props.scanId, a.screenshot)} alt="" loading="lazy" /> : <span className="thumb none" />}
+                    {a.screenshot && fileUrl(props.scanId, a.screenshot) ? <img className="thumb" src={fileUrl(props.scanId, a.screenshot)} alt="" loading="lazy" /> : <span className="thumb none" />}
                   </td>
                   <td className="mono">{a.host}</td>
                   <td>{a.http_status ?? (a.is_live ? "live" : "")}</td>
@@ -1181,7 +1179,7 @@ function AssetDetail(props: { scanId: string; a: Asset; go: (l: NavLink) => void
   const { a } = props;
   return (
     <div className="asset-detail">
-      {a.screenshot && (
+      {a.screenshot && fileUrl(props.scanId, a.screenshot) && (
         <a href={fileUrl(props.scanId, a.screenshot)} target="_blank" rel="noreferrer">
           <img className="shot" src={fileUrl(props.scanId, a.screenshot)} alt={`Screenshot of ${a.host}`} />
         </a>
@@ -1368,14 +1366,10 @@ const CAT_LABEL: Record<string, string> = {
 const LIK_TONE: Record<string, "bad" | "warn" | "muted"> = { observed: "bad", plausible: "warn", theoretical: "muted" };
 
 function AttackPathsTab(props: { scanId: string; go: (l: NavLink) => void }) {
-  const [data, setData] = useState<AttackPathsResponse | null>(null);
-  const [graph, setGraph] = useState<GraphSummary | null>(null);
+  const data = useScan<AttackPathsResponse>(props.scanId, "/attack-paths").data ?? null;
+  const graph = useScan<GraphSummary>(props.scanId, "/graph").data ?? null;
   const [cat, setCat] = useState<string>("");
   const [open, setOpen] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    api<AttackPathsResponse>(`/api/scans/${props.scanId}/attack-paths`).then(setData);
-    api<GraphSummary>(`/api/scans/${props.scanId}/graph`).then(setGraph).catch(() => setGraph(null));
-  }, [props.scanId]);
   if (!data) return <Empty>Loading…</Empty>;
   if (data.paths.length === 0) return <Empty>No attack paths derived — nothing in this scan chains into one yet.</Empty>;
   const paths = cat ? data.paths.filter((p) => p.category === cat) : data.paths;
@@ -1605,6 +1599,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
   const patch = async (ids: number[], body: { status?: string; note?: string }) => {
     try {
       await api(`/api/scans/${props.scanId}/findings`, { method: "PATCH", json: { ids, ...body } });
+      invalidateScan(props.scanId); // status changes move counts, issues and paths on every tab
       setAll((cur) => cur!.map((f) => (ids.includes(f.id) ? { ...f, ...(body.status ? { status: body.status as Finding["status"] } : {}), ...(body.note !== undefined ? { note: body.note || null } : {}) } : f)));
       if (body.status) load().catch(() => undefined); // a false positive can change an issue's worst severity
       toast(body.status ? `${ids.length} finding${ids.length === 1 ? "" : "s"} marked ${STATUS_LABEL[body.status].toLowerCase()}` : "Note saved", "good");
@@ -1798,7 +1793,7 @@ function detailOf(title: string, group: string): string {
 
 function Evidence(props: { scanId: string; f: Finding }) {
   const { f } = props;
-  if (f.source_tool === "zap") return <a href={fileUrl(props.scanId, "zap/zap-estate.html", true)}>ZAP report</a>;
+  if (f.source_tool === "zap" && capabilities().files) return <a href={fileUrl(props.scanId, "zap/zap-estate.html", true)}>ZAP report</a>;
   if (f.source_tool.startsWith("bbot")) return <span>{f.evidence_ref ?? "BBOT output"}</span>;
   return <span>{f.evidence_ref ?? ""}</span>;
 }
@@ -1966,6 +1961,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
   const save = async (hs: string[], body: { decision?: string | null; note?: string; owner?: string; team?: string; ticket?: string }) => {
     try {
       await api(`/api/scans/${props.scanId}/triage`, { method: "PUT", json: { hosts: hs, ...body } });
+      invalidateScan(props.scanId); // scope decisions change assets and the overview
       setHosts((cur) => cur!.map((h) => (hs.includes(h.host) ? { ...h,
         ...("decision" in body ? { decision: body.decision ?? null } : {}),
         ...("note" in body ? { note: body.note || null } : {}),
@@ -2171,8 +2167,8 @@ function FilesTab(props: { scanId: string; initial: Record<string, string | bool
     setText(null);
     if (!file || !PREVIEW_TEXT.test(file.name)) return;
     if ((file.size ?? 0) > 2 * 1024 * 1024) return;
-    fetch(fileUrl(props.scanId, file.path), { credentials: "same-origin" })
-      .then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
+    apiBlob(`/api/scans/${props.scanId}/files/raw?path=${encodeURIComponent(file.path)}`)
+      .then((r) => r.blob.text())
       .then((t) => {
         if (/\.json$/i.test(file.name)) {
           try {
@@ -2292,27 +2288,14 @@ function ReportsTab(props: { scanId: string }) {
 
   async function generate() {
     const red = forcedRedact || redact;
-    const url = `/api/scans/${props.scanId}/report?kind=${kind}${red ? "&redacted=1" : ""}`;
     setBusy(true);
     try {
-      const res = await fetch(url, { credentials: "same-origin" });
-      if (!res.ok) {
-        let msg = `Report failed (${res.status})`;
-        try {
-          const j = await res.json();
-          if (j.error) msg = j.error;
-        } catch {
-          /* non-JSON */
-        }
-        toast(msg.includes("typst") ? "PDF engine unavailable in this build — rebuild the image (make build) to enable reports." : msg, "bad");
-        return;
-      }
-      const blob = await res.blob();
+      const { blob, filename } = await apiBlob(`/api/scans/${props.scanId}/report?kind=${kind}${red ? "&redacted=1" : ""}`);
       const blobUrl = URL.createObjectURL(blob);
       if (KIND_META[kind]?.download) {
         const a = document.createElement("a");
         a.href = blobUrl;
-        a.download = res.headers.get("content-disposition")?.match(/filename="?([^"]+)"?/)?.[1] ?? `${kind}.zip`;
+        a.download = filename ?? `${kind}.zip`;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -2320,8 +2303,9 @@ function ReportsTab(props: { scanId: string }) {
         window.open(blobUrl, "_blank", "noopener");
       }
       setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-    } catch {
-      toast("Could not reach the server to build the report.", "bad");
+    } catch (e) {
+      const msg = e instanceof ApiError ? e.message : "Could not reach the server to build the report.";
+      toast(msg.includes("typst") ? "PDF engine unavailable in this build — rebuild the image (make build) to enable reports." : msg, "bad");
     } finally {
       setBusy(false);
     }
@@ -2368,10 +2352,10 @@ function ReportsTab(props: { scanId: string }) {
               ))}
             </ul>
             <label className={`report-redact ${forcedRedact ? "muted" : ""}`}>
-              <input type="checkbox" checked={forcedRedact || redact} disabled={forcedRedact || isDemo()} onChange={(e) => setRedact(e.target.checked)} />{" "}
+              <input type="checkbox" checked={forcedRedact || redact} disabled={forcedRedact || !capabilities().reports} onChange={(e) => setRedact(e.target.checked)} />{" "}
               Redact host names and IPs (pseudonyms like asset-01, ip-07){forcedRedact ? " — always on for the share pack" : ""}
             </label>
-            {isDemo() ? (
+            {!capabilities().reports ? (
               <div className="toolbar">
                 <span className="small muted">Report generation is disabled in the demo. This is a preview of what the full PDF / share pack contains — every host and IP in this snapshot is already pseudonymised (asset-01, ip-07).</span>
               </div>
@@ -2525,12 +2509,8 @@ function StepDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
   const sep = props.id.lastIndexOf("::");
   const pathId = sep >= 0 ? props.id.slice(0, sep) : props.id;
   const idx = sep >= 0 ? Number(props.id.slice(sep + 2)) : 0;
-  const [paths, setPaths] = useState<AttackPath[] | null>(null);
-  const [assets, setAssets] = useState<Asset[] | null>(null);
-  useEffect(() => {
-    api<AttackPathsResponse>(`/api/scans/${props.scanId}/attack-paths`).then((r) => setPaths(r.paths)).catch(() => setPaths([]));
-    api<{ assets: Asset[] }>(`/api/scans/${props.scanId}/assets`).then((r) => setAssets(r.assets)).catch(() => setAssets([]));
-  }, [props.scanId]);
+  const paths = useScan(props.scanId, "/attack-paths", pickPaths, NONE).data ?? null;
+  const assets = useScan(props.scanId, "/assets", pickAssets, NONE).data ?? null;
   const p = paths?.find((x) => x.id === pathId);
   const st = p?.steps[idx];
   const fid = st?.evidence.finding_id ?? null;
@@ -2614,10 +2594,7 @@ function likelihoodChip(p: AttackPath, onEntity: (kind: EntityKind, id: string |
 }
 
 function PathDetailView(props: { scanId: string; id: string; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
-  const [paths, setPaths] = useState<AttackPath[] | null>(null);
-  useEffect(() => {
-    api<AttackPathsResponse>(`/api/scans/${props.scanId}/attack-paths`).then((r) => setPaths(r.paths)).catch(() => setPaths([]));
-  }, [props.scanId]);
+  const paths = useScan(props.scanId, "/attack-paths", pickPaths, NONE).data ?? null;
   if (!paths) return <Empty>Loading…</Empty>;
   const p = paths.find((x) => x.id === props.id);
   if (!p) return <Empty>Attack path not found.</Empty>;
@@ -2739,12 +2716,8 @@ function DnsTab(props: { scanId: string }) {
 }
 
 function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
-  const [assets, setAssets] = useState<Asset[] | null>(null);
-  const [findings, setFindings] = useState<Finding[] | null>(null);
-  useEffect(() => {
-    api<{ assets: Asset[] }>(`/api/scans/${props.scanId}/assets`).then((r) => setAssets(r.assets)).catch(() => setAssets([]));
-    api<{ findings: Finding[] }>(`/api/scans/${props.scanId}/findings`).then((r) => setFindings(r.findings)).catch(() => setFindings([]));
-  }, [props.scanId]);
+  const assets = useScan(props.scanId, "/assets", pickAssets, NONE).data ?? null;
+  const findings = useScan(props.scanId, "/findings", pickFindings, NONE).data ?? null;
   const [eps, setEps] = useState<EndpointsResponse | null>(null);
   useEffect(() => {
     let live = true;
@@ -2869,10 +2842,7 @@ function FindingPane(props: { scanId: string; id: number; go: (l: NavLink) => vo
 // the issues collapsed off the treemap, as a worst-first list (filtered to exactly the tail), each
 // drilling into its finding — the "+N more" tile opens this, with a breadcrumb back to the overview
 function MoreView(props: { scanId: string; minSev: number; onEntity: (kind: EntityKind, id: string | number) => void }) {
-  const [issues, setIssues] = useState<ScanIssue[] | null>(null);
-  useEffect(() => {
-    api<FindingsResponse>(`/api/scans/${props.scanId}/findings`).then((r) => setIssues(r.issues ?? [])).catch(() => setIssues([]));
-  }, [props.scanId]);
+  const issues = useScan(props.scanId, "/findings", pickIssues, NONE).data ?? null;
   if (!issues) return <Empty>Loading…</Empty>;
   const { tail } = rankIssues(tilesOf(issues), props.minSev, SMAP_CAP);
   return (
@@ -2955,10 +2925,7 @@ function ExposedServices(props: { assets: Asset[] | null; onEntity: (kind: Entit
 }
 
 function ExposedDrawer(props: { scanId: string; onEntity: (kind: EntityKind, id: string | number) => void }) {
-  const [assets, setAssets] = useState<Asset[] | null>(null);
-  useEffect(() => {
-    api<{ assets: Asset[] }>(`/api/scans/${props.scanId}/assets`).then((r) => setAssets(r.assets)).catch(() => setAssets([]));
-  }, [props.scanId]);
+  const assets = useScan(props.scanId, "/assets", pickAssets, NONE).data ?? null;
   if (!assets) return <Empty>Loading…</Empty>;
   return (
     <div>
@@ -2971,10 +2938,7 @@ function ExposedDrawer(props: { scanId: string; onEntity: (kind: EntityKind, id:
 }
 
 function PortView(props: { scanId: string; port: number; onEntity: (kind: EntityKind, id: string | number) => void }) {
-  const [assets, setAssets] = useState<Asset[] | null>(null);
-  useEffect(() => {
-    api<{ assets: Asset[] }>(`/api/scans/${props.scanId}/assets`).then((r) => setAssets(r.assets)).catch(() => setAssets([]));
-  }, [props.scanId]);
+  const assets = useScan(props.scanId, "/assets", pickAssets, NONE).data ?? null;
   if (!assets) return <Empty>Loading…</Empty>;
   const hosts = assets
     .filter((a) => a.ports.includes(props.port))
@@ -3029,13 +2993,9 @@ function EolRow(props: { v: string; e: EolInfo }) {
 }
 
 function TechView(props: { scanId: string; tech: string; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
-  const [assets, setAssets] = useState<Asset[] | null>(null);
-  const [findings, setFindings] = useState<Finding[] | null>(null);
+  const assets = useScan(props.scanId, "/assets", pickAssets, NONE).data ?? null;
+  const findings = useScan(props.scanId, "/findings", pickFindings, NONE).data ?? null;
   const [eol, setEol] = useState<Record<string, EolInfo>>({});
-  useEffect(() => {
-    api<{ assets: Asset[] }>(`/api/scans/${props.scanId}/assets`).then((r) => setAssets(r.assets)).catch(() => setAssets([]));
-    api<{ findings: Finding[] }>(`/api/scans/${props.scanId}/findings`).then((r) => setFindings(r.findings)).catch(() => setFindings([]));
-  }, [props.scanId]);
   useEffect(() => {
     if (!assets) return;
     const tlx = props.tech.toLowerCase();
@@ -3232,13 +3192,13 @@ function AiFindingExplainer(props: { scanId: string; id: number }) {
       toast(e instanceof ApiError ? e.message : "Couldn't generate", "bad");
     } finally { setBusy(false); }
   };
-  if (content === undefined) return null;                 // still loading / none in demo
-  if (isDemo() && !content) return null;
+  if (content === undefined) return null;                 // still loading
+  if (!capabilities().generate && !content) return null;  // nothing stored and nothing can be generated here
   return (
     <div className="dsec ai-finding">
       <div className="toolbar" style={{ justifyContent: "space-between" }}>
         <h4 className="inline" style={{ margin: 0 }}><AiMark advisory /> AI risk explainer</h4>
-        {!isDemo() && (
+        {capabilities().generate && (
           <Button small kind="ghost" onClick={gen} disabled={busy}>
             {busy ? "Thinking…" : content ? "Regenerate" : "Explain with AI"}
           </Button>
@@ -3311,14 +3271,14 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
           <EvidenceView scanId={props.scanId} ev={d.evidence} onEntity={props.onEntity} />
         ) : d.raw.evidence ? <pre className="ev-raw">{d.raw.evidence}</pre> : <p className="muted small">No structured evidence string recorded for this finding.</p>}
         <div className="inline wrap">
-          {d.raw.file && (
+          {d.raw.file && capabilities().files && (
             <a className="chip" href={fileUrl(props.scanId, d.raw.file)} target="_blank" rel="noreferrer" title="Open the exact artifact this finding came from">
               View raw artifact: {d.raw.file.split("/").pop()} ↗
             </a>
           )}
-          <Button small kind="secondary" onClick={() => props.go(filesLink)}>
+          {capabilities().files && <Button small kind="secondary" onClick={() => props.go(filesLink)}>
             {d.raw.file || d.raw.files_path ? `Browse ${d.raw.files_path || "run folder"} in Files ›` : "Browse the run folder ›"}
-          </Button>
+          </Button>}
         </div>
       </div>
 
@@ -3376,13 +3336,9 @@ const SEV_SMAP: Record<string, [string, string]> = {
 };
 // Severity is the DOMINANT size dimension so a critical/high issue is always a big tile and the worst
 // things read first; host count only breaks ties within a severity band (gentle log scaling).
-const SEV_BOOST: Record<string, number> = { critical: 100, high: 40, medium: 12, low: 3, info: 1 };
 const SMAP_CAP = 14;
 // min-severity chips: label + the SEVS index at/above which (index <=) issues are shown ("and up")
 const SMAP_THRESHOLDS: [string, number][] = [["High & up", 1], ["Medium & up", 2], ["Low & up", 3], ["All", 4]];
-function issueWeight(i: { severity: string; count: number }): number {
-  return (SEV_BOOST[i.severity] ?? 1) * (1 + Math.log2(1 + i.count));
-}
 type Rect = { x: number; y: number; w: number; h: number };
 type Cell<T> = T & Rect;
 
@@ -3428,34 +3384,13 @@ function squarify<T extends { value: number }>(items: T[], W: number, H: number)
 }
 
 /** A treemap tile / worklist row for one issue. The issue itself (grouping, worst severity, host count) comes from the server. */
-type Tile = { title: string; severity: string; area: string; fid: number; count: number; value: number; more?: boolean };
 
-const tilesOf = (issues: ScanIssue[]): Tile[] =>
-  issues.map((i) => ({ title: i.title, severity: i.severity, area: i.area, fid: i.fid, count: i.count, value: 0 }));
-
-// rank worst-first and split into the tiles to draw (head) and the collapsed tail. Critical/high are
-// NEVER collapsed — they always stay as their own tiles regardless of host count.
-function rankIssues(issues: Tile[], minSev: number, cap: number): { head: Tile[]; tail: Tile[] } {
-  const filt = issues
-    .filter((i) => SEVS.indexOf(i.severity) <= minSev)
-    .map((i) => ({ ...i, value: issueWeight(i) }))
-    .sort((a, b) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity) || b.value - a.value);
-  if (filt.length <= cap) return { head: filt, tail: [] };
-  const critHigh = filt.filter((i) => SEVS.indexOf(i.severity) <= 1);
-  const rest = filt.filter((i) => SEVS.indexOf(i.severity) > 1);
-  if (critHigh.length >= cap - 1) return { head: critHigh, tail: rest };
-  const room = cap - 1 - critHigh.length;
-  return { head: [...critHigh, ...rest.slice(0, room)], tail: rest.slice(room) };
-}
 
 function SurfaceMap(props: { scanId: string; issues: ScanIssue[] | null; go: (l: NavLink) => void; onEntity: (kind: EntityKind, id: string | number) => void }) {
   const [mode, setMode] = useState<"tree" | "graph">("graph");
   const [minSev, setMinSev] = useState(2); // show severities with SEVS index <= minSev (default: medium+)
   const serverIssues = props.issues;
-  const [paths, setPaths] = useState<AttackPath[] | null>(null);
-  useEffect(() => {
-    api<AttackPathsResponse>(`/api/scans/${props.scanId}/attack-paths`).then((r) => setPaths(r.paths)).catch(() => setPaths([]));
-  }, [props.scanId]);
+  const paths = useScan(props.scanId, "/attack-paths", pickPaths, NONE).data ?? null;
 
   const issues = useMemo<Tile[]>(() => (serverIssues ? tilesOf(serverIssues) : []), [serverIssues]);
   const { head, tail } = useMemo(() => rankIssues(issues, minSev, SMAP_CAP), [issues, minSev]);
@@ -3544,10 +3479,12 @@ function Treemap(props: { issues: Tile[]; onEntity: (kind: EntityKind, id: strin
   );
 }
 
+const ATTACK_GRAPH_PATHS = 12;
+
 function AttackGraph(props: { paths: AttackPath[]; onEntity: (kind: EntityKind, id: string | number) => void }) {
   const [hover, setHover] = useState<string | null>(null);
-  // demo shows the full spread (incl. medium/amber paths); real scans keep the graph to the worst 8
-  const paths = props.paths.slice(0, isDemo() ? 16 : 8);
+  // the worst paths, ranked by the server; the same cut-off wherever the data comes from
+  const paths = props.paths.slice(0, ATTACK_GRAPH_PATHS);
   if (paths.length === 0) return <Empty>No attack paths were modelled for this scan.</Empty>;
   const hostSet: string[] = [];
   for (const p of paths) for (const h of p.nodes) if (!hostSet.includes(h) && hostSet.length < 14) hostSet.push(h);
@@ -3757,8 +3694,8 @@ function AiOverviewTeaser(props: { scanId: string; go: (l: NavLink) => void }) {
 function AiReportCard(props: { scanId: string; go?: (l: NavLink) => void }) {
   const [outputs, setOutputs] = useState<AiOutput[] | null>(null);
   const [busy, setBusy] = useState<string>("");
-  const [hosts, setHosts] = useState<string[]>([]);
-  useEffect(() => { api<{ assets: { host: string }[] }>(`/api/scans/${props.scanId}/assets`).then((r) => setHosts(r.assets.map((a) => a.host))).catch(() => setHosts([])); }, [props.scanId]);
+  const assetList = useScan(props.scanId, "/assets", pickAssets, NONE).data;
+  const hosts = useMemo(() => (assetList ?? []).map((a) => a.host), [assetList]);
   const toast = useToast();
   const load = useCallback(() => {
     api<{ outputs: AiOutput[] }>(`/api/scans/${props.scanId}/ai`).then((r) => setOutputs(r.outputs)).catch(() => setOutputs([]));

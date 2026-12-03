@@ -41,6 +41,8 @@ jobs:
         run: cd frontend && npx tsc --noEmit || true
       - name: Build (gate)
         run: cd frontend && node build.mjs
+      - name: Unit tests (gate)
+        run: cd frontend && npm test
       - name: npm audit (advisory)
         run: cd frontend && npm audit || true
 

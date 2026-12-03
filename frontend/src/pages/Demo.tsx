@@ -23,7 +23,7 @@ export function DemoView({ snap, standalone }: { snap: Snapshot; standalone?: bo
   // enable synchronously so Results' first data fetches resolve from the snapshot
   enableDemo(snap, standalone);
   // when the in-app Demo tab unmounts, turn demo mode back off so real scans aren't
-  // treated as demo (which would, e.g., hide the AI cards behind the isDemo() guard)
+  // answered from the snapshot (which would, e.g., refuse their raw files and report builds)
   useEffect(() => () => { if (!standalone) disableDemo(); }, [standalone]);
   return (
     <div className="page">
