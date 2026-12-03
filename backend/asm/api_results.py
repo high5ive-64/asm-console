@@ -17,61 +17,16 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
 from .db import DB, now
-from . import findings as fmod
 from .surface import AGENT_TAGS, classify_host, dedup_tech, is_agent_surface
 from .graph import build_graph, graph_summary, to_payload
 from .attackpaths import simulate
 from . import report_refs as refs
 from .evidence import build_evidence
 from . import eol as eolmod
-
-_TECH_VER_RE = re.compile(r"[\s:]+v?\d[\w.\-]*$", re.I)
-
-
-def _tech_name(s: str) -> str:
-    """Canonical technology name: strip an inline version (space- or colon-separated) and keep the full
-    product name. 'Okta 7.51.0' -> 'Okta'; 'jquery:3.6.1' -> 'jquery'; 'AWS CloudFront' -> unchanged."""
-    base = _TECH_VER_RE.sub("", s or "").strip()
-    return base or (s or "").strip()
-
-
-# Canonical display casing for technologies the fingerprinters only ever emit lower-case. Keyed by the
-# lower-cased name; anything not listed falls back to a gentle title-case (see _tech_display).
-_TECH_CANON = {
-    "framer sites": "Framer Sites", "framer": "Framer", "adobe fonts": "Adobe Fonts",
-    "cloudflare browser insights": "Cloudflare Browser Insights", "corebook": "Corebook",
-    "express": "Express", "google sign-in": "Google Sign-In", "apple sign-in": "Apple Sign-In",
-    "onetrust": "OneTrust", "recaptcha": "reCAPTCHA", "wordpress block editor": "WordPress Block Editor",
-    "wordpress": "WordPress", "youtube": "YouTube", "cdnjs": "cdnjs", "c3.js": "C3.js",
-    "requirejs": "RequireJS", "typekit": "Typekit", "readme": "ReadMe", "node.js": "Node.js",
-    "next.js": "Next.js", "php": "PHP", "mysql": "MySQL", "nginx": "Nginx", "jquery": "jQuery",
-    "jquery migrate": "jQuery Migrate", "react": "React", "vue.js": "Vue.js", "angular": "Angular",
-    "webpack": "Webpack", "bootstrap": "Bootstrap", "bynder": "Bynder", "ahoy": "Ahoy",
-    "stimulus": "Stimulus", "contentful": "Contentful", "envoy": "Envoy", "render": "Render",
-}
-# brand tokens that keep their own casing inside the title-case fallback
-_TECH_CASE_FIX = {"js": "js", "css": "CSS", "api": "API", "aws": "AWS", "sdk": "SDK", "ui": "UI"}
-
-
-def _tech_display(name: str) -> str:
-    """Pretty display name: explicit canonical map first, else capitalise each word of an all-lower-case
-    name (leaving names that already carry capitals, acronyms and dotted tokens like 'C3.js' untouched)."""
-    key = (name or "").lower()
-    if key in _TECH_CANON:
-        return _TECH_CANON[key]
-    if name and name == name.lower():
-        out = []
-        for w in name.split(" "):
-            if not w:
-                out.append(w)
-            elif w in _TECH_CASE_FIX:
-                out.append(_TECH_CASE_FIX[w])
-            elif "." in w or any(ch.isdigit() for ch in w):
-                out.append(w)                      # 'c3.js', 'web3' -> leave as-is
-            else:
-                out.append(w[:1].upper() + w[1:])
-        return " ".join(out)
-    return name
+from .scan_view import (  # noqa: F401  (compute_* , group_title, scan_row, _previous_scan are re-exported)
+    SEV_ORDER, ScanView, _previous_scan, compute_changes, compute_overview, group_title,
+    load_with_previous, member_facts, scan_row,
+)
 
 FINDING_STATUSES = ("observation", "verified", "false_positive")
 TRIAGE_DECISIONS = {
@@ -81,41 +36,11 @@ TRIAGE_DECISIONS = {
     "not_ours": "Not ours (wrong match)",
     "investigating": "Investigating",
 }
-KNOWN_DECISIONS = {"ours_unrecorded", "third_party_ours", "not_ours", "should_not_exist"}
-
-# Curated discovery sources surfaced on the overview "Coverage & sources" / "Scan coverage" cards.
-# Each entry: (stage_key, display name, short chip code, is_active_optin). "ok" is whether that
-# stage finished ("done") for the scan.
-SOURCE_DEFS = [
-    ("dns", "DNS / passive records", "DNS", False,
-     "Passive DNS records (A/AAAA, CNAME, MX, NS, TXT) — the domain's resolved footprint. No probing."),
-    ("tls", "TLS certificates (crt.sh)", "TLS", False,
-     "Certificate transparency logs (crt.sh) — hostnames and SANs from publicly issued certificates."),
-    ("tech", "HTTP fingerprint", "HTTP", False,
-     "Web technology fingerprints from HTTP responses — server, frameworks and libraries in use."),
-    ("ports", "Shodan InternetDB", "Shodan", False,
-     "Open ports and service exposure from Shodan's free InternetDB — read-only, no direct probing."),
-    ("gau", "Historical URLs (Wayback)", "URLs", False,
-     "Historical and known URLs (Wayback / gau) — endpoints and paths seen in the wild."),
-    ("email", "Email auth (SPF/DMARC)", "Email", False,
-     "Email security posture — SPF, DKIM and DMARC records that decide whether the domain can be spoofed."),
-    ("port_check", "Active port probe (naabu)", "Probe", True,
-     "Active, opt-in port probe (naabu) — sends traffic to confirm open ports. Off by default (passive mode)."),
-]
-SEV_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
-VCONF_ORDER = ("confirmed", "probable", "unconfirmed")
-VCONF_RANK = {"confirmed": 0, "probable": 1, "unconfirmed": 2}
-
-
-RISKY_TOOLS = ("internetdb", "internetdb-extra", "naabu")
-TAKEOVER_TOOLS = ("bbot:baddns", "baddns-live", "dnsreaper")
 SCREENSHOT_EXT = (".png", ".jpg", ".jpeg", ".webp")
 TEXT_EXT = {".txt", ".log", ".json", ".yaml", ".yml", ".csv", ".tsv", ".md", ".xml", ".nmap", ".gnmap", ".conf", ""}
 MAX_PREVIEW = 2 * 1024 * 1024
-INSTANCES_RE = re.compile(r"\s*\(\d+ instances\)$")
 
 
-LOOKALIKE_RE = re.compile(r"^(Registered lookalike[^:]*): \S+$")
 
 
 def _triage_detail(ad: dict, cname: list, ptr: list, asn: list, findings: list) -> dict:
@@ -189,21 +114,6 @@ def suggest_triage(a, has_takeover: bool) -> dict:
         return {"decision": "ours_unrecorded", "confidence": "medium",
                 "reasons": [f"live{f' ({status})' if status else ''} on your own infrastructure"]}
     return {"decision": "investigating", "confidence": "low", "reasons": ["resolves but serves no live web page"]}
-
-
-def group_title(title: str) -> str:
-    """The issue a finding belongs to, so one problem on 17 hosts (or 9 lookalike domains) groups together:
-    'CSP Header Not Set (3 instances)' -> 'CSP Header Not Set';
-    BBOT's 'Dangling CNAME, possible takeover (...). Confidence: [MEDIUM] Signature: ...' -> the part before 'Confidence';
-    'Registered lookalike with mail servers (look-alike characters): m1ro.com' -> without the domain."""
-    t = INSTANCES_RE.sub("", title)
-    t = t.split(" Confidence: [", 1)[0].rstrip(" .")
-    m = LOOKALIKE_RE.match(t)
-    return m.group(1) if m else t
-
-
-def scan_row(db: DB, sid: str):
-    return db.one("SELECT * FROM scans WHERE id = ?", sid)
 
 
 def _harvested_emails(run_dir) -> list[dict]:
@@ -420,242 +330,6 @@ def compute_ips(db: DB, sid: str) -> list[dict]:
     return out
 
 
-def _previous_scan(db: DB, scan) -> str | None:
-    # the most recent earlier scan of the same domain that has results (rowid breaks ties within a second)
-    row = db.one("SELECT s.id FROM scans s JOIN metrics m ON m.scan_id = s.id WHERE s.root_domain = ? "
-                 "AND s.rowid < (SELECT rowid FROM scans WHERE id = ?) ORDER BY s.rowid DESC LIMIT 1",
-                 scan["root_domain"], scan["id"])
-    return row["id"] if row else None
-
-
-def compute_overview(db: DB, sid: str) -> dict:
-    """Headline RAG with its reasons, the metric values, and top risks. False positives don't count."""
-    scan = scan_row(db, sid)
-    stages = {r["stage_key"]: r for r in db.all("SELECT stage_key, status, summary FROM stages WHERE scan_id = ?", sid)}
-    summ = lambda k: json.loads(stages[k]["summary"] or "{}") if k in stages else {}
-    ran = lambda k: k in stages and stages[k]["status"] == "done"
-    f = fmod.load(db, sid, include_false_positives=False)
-    assets = db.all("SELECT * FROM assets WHERE scan_id = ?", sid)
-    triage = {r["host"]: r["decision"] for r in db.all("SELECT host, decision FROM triage WHERE scan_id = ?", sid)}
-    in_scope = {r["value"] for r in db.all("SELECT value FROM scope_items WHERE scan_id = ? AND kind IN ('root','subdomain') "
-                                           "AND decision = 'included' AND value NOT LIKE '*.%'", sid)}
-    in_scope.add(scan["root_domain"])
-
-    def count(pred) -> int:
-        return sum(1 for x in f if pred(x))
-
-    # one per host: BBOT's baddns and dnsReaper often flag the same name; dnsReaper's "unlikely" ones don't count
-    takeover = len({x["host"] for x in f if x["source_tool"] in TAKEOVER_TOOLS and x["severity"] != "low"})
-    kev = len({c for x in f if x["kev"] for c in x["cves"]})  # distinct CVEs
-    epss = count(fmod.likely_exploited)
-    spf_broken = count(lambda x: x["area"] == "email" and x["title"].startswith("SPF needs"))
-    live_lookalikes = count(lambda x: x["source_tool"] == "urlscan" and x["area"] == "brand")
-    leaks = count(lambda x: x["source_tool"] in ("leakix", "spiderfoot") and x["severity"] in ("critical", "high"))
-    risky = count(lambda x: x["source_tool"] in RISKY_TOOLS and x["severity"] in ("critical", "high", "medium"))
-    expired = count(lambda x: x["area"] == "tls" and x["title"].startswith("Expired"))
-    expiring = count(lambda x: x["area"] == "tls" and "expires within 30 days" in x["title"])
-    zap_high = count(lambda x: x["source_tool"] == "zap" and x["severity"] in ("critical", "high"))
-    zap_med = count(lambda x: x["source_tool"] == "zap" and x["severity"] == "medium")
-    dmarc = len({x["host"] for x in f if x["area"] == "email" and
-                 (x["title"].startswith("No DMARC record") or "p=none" in x["title"] or "quarantine, not reject" in x["title"])})
-    unknown_hosts = [a["host"] for a in assets if a["host"] in in_scope and not a["in_cmdb"] and triage.get(a["host"]) not in KNOWN_DECISIONS]
-    own_ips = {ip for a in assets if not a["cdn"] and not a["third_party"] for ip in json.loads(a["ips"])}
-    open_ports = summ("ports").get("open_ports", 0) + summ("cloud").get("open_ports", 0)
-    lookalike_mx = count(lambda x: x["area"] == "brand" and x["severity"] in ("medium", "high"))
-    sev = {s: count(lambda x, s=s: x["severity"] == s) for s in SEV_ORDER}
-    vuln_matrix = {c: {s: 0 for s in SEV_ORDER} for c in VCONF_ORDER}
-    for x in f:
-        vc = x["confidence"]
-        if vc:
-            vuln_matrix[vc][x["severity"]] += 1
-    vuln_act_now = vuln_matrix["confirmed"]["critical"] + vuln_matrix["confirmed"]["high"]
-    # AI-agent / MCP surface: live hosts whose name marks them as agent, MCP, model or digital-twin infrastructure
-    agent_hosts = sorted({a["host"] for a in assets if a["is_live"] and is_agent_surface(a["host"])})
-    own_netblocks = summ("bbot_light").get("own_netblocks", 0)
-    all_netblocks = summ("bbot_light").get("netblocks", 0)
-    # deduped technology breakdown (BBOT double-counts by case: Amazon/amazon, HSTS/hsts)
-    tech_counter: dict[str, dict] = {}        # case-insensitive name -> {name, count}
-    for a in assets:
-        seen: set[str] = set()
-        for t in json.loads(a["tech"] or "[]"):
-            name = _tech_name(t)
-            key = name.lower()
-            if not name or key in seen:
-                continue
-            seen.add(key)
-            e = tech_counter.setdefault(key, {"name": name, "count": 0})
-            e["count"] += 1
-            if name != e["name"] and any(c.isupper() for c in name) and not any(c.isupper() for c in e["name"]):
-                e["name"] = name                  # prefer a properly-cased variant
-    tech_top = sorted(tech_counter.values(), key=lambda e: (-e["count"], e["name"].lower()))
-
-    F = lambda **kw: {"tab": "findings", "filter": kw}
-    reasons = []
-    def reason(level, n, text, link):
-        if n:
-            reasons.append({"level": level, "count": n, "text": text, "link": link})
-    reason("red", risky, f"{risky} risky service{'s' if risky != 1 else ''} exposed (RDP, databases, SSH…)", F(tool="internetdb"))
-    reason("red", takeover, f"{takeover} dangling DNS record{'s' if takeover != 1 else ''} (possible subdomain takeover)", F(tool="takeover"))
-    reason("red", leaks, f"{leaks} high-severity leak{'s' if leaks != 1 else ''} reported by LeakIX / SpiderFoot", F(severity="high", q="LeakIX"))
-    reason("red", expired, f"{expired} expired certificate{'s' if expired != 1 else ''}", F(area="tls", q="Expired"))
-    reason("red", zap_high, f"{zap_high} high-risk web alert{'s' if zap_high != 1 else ''} from ZAP", F(tool="zap", severity="high"))
-    reason("amber", len(unknown_hosts), f"{len(unknown_hosts)} host{'s' if len(unknown_hosts) != 1 else ''} not in the CMDB and not yet triaged",
-           {"tab": "triage", "filter": {"decision": "undecided"}})
-    reason("amber", kev, f"{kev} known-exploited CVE{'s' if kev != 1 else ''} (CISA KEV) matched to your service versions: verify",
-           F(tool="intel-cve", severity="high"))
-    reason("amber", spf_broken, f"{spf_broken} domain{'s' if spf_broken != 1 else ''} with SPF over the 10-lookup limit", F(area="email", q="SPF needs"))
-    reason("amber", live_lookalikes, f"{live_lookalikes} lookalike domain{'s' if live_lookalikes != 1 else ''} with live pages (phishing risk)",
-           F(tool="urlscan"))
-    reason("amber", dmarc, f"{dmarc} domain{'s' if dmarc != 1 else ''} without DMARC reject", F(area="email"))
-    reason("amber", zap_med, f"{zap_med} medium web alerts from ZAP", F(tool="zap", severity="medium"))
-    reason("amber", expiring, f"{expiring} certificate{'s' if expiring != 1 else ''} expiring within 30 days", F(area="tls", q="expires within"))
-    reason("amber", len(agent_hosts), f"{len(agent_hosts)} AI-agent / MCP host{'s' if len(agent_hosts) != 1 else ''} exposed (review auth and rate limits)",
-           {"tab": "assets", "filter": {"tag": "agent"}})
-    rag = "red" if any(r["level"] == "red" for r in reasons) else "amber" if reasons else "green"
-    not_collected = []
-    if not ran("hibp"):
-        not_collected.append("breach exposure (XposedOrNot / HIBP)")
-    not_collected.append("readable storage buckets and leaked secrets (no stage collects these yet)")
-
-    values = {
-        "hosts_in_scope": len(in_scope),
-        "live_web_hosts": sum(1 for a in assets if a["is_live"]),
-        "unknown_hosts": len(unknown_hosts),
-        "takeover_risks": takeover,
-        "risky_services": risky,
-        "open_ports": open_ports,
-        "own_public_ips": len(own_ips),
-        "high_findings": sev["critical"] + sev["high"],
-        "medium_findings": sev["medium"],
-        "expiring_certs": expiring + expired,
-        "lookalikes_with_mail": lookalike_mx,
-        "historical_urls": summ("gau").get("historical_urls", 0),
-        "kev_cves": kev,
-        "likely_exploited": epss,
-        "agent_surface": len(agent_hosts),
-        "netblocks_own": own_netblocks,
-        "netblocks_all": all_netblocks,
-        "dmarc_missing": dmarc,
-        "lookalikes_with_mx": lookalike_mx,
-    }
-    groups: dict[tuple, dict] = {}
-    for x in f:
-        if x["severity"] not in ("critical", "high", "medium"):
-            continue
-        k = (x["severity"], group_title(x["title"]))
-        g = groups.setdefault(k, {"severity": x["severity"], "title": k[1], "area": x["area"],
-                                  "tool": x["source_tool"], "hosts": set(), "fid": x["id"]})
-        g["fid"] = min(g["fid"], x["id"])            # a representative finding so the UI can open its detail pane
-        if x["host"]:
-            g["hosts"].add(x["host"])
-    risk_weight = lambda g: (SEV_ORDER[g["severity"]], -(10 if g["tool"] in TAKEOVER_TOOLS + RISKY_TOOLS else 0), -len(g["hosts"]))
-    top = sorted(groups.values(), key=risk_weight)[:6]
-    top = [{**g, "hosts": sorted(g["hosts"]), "link": F(q=g["title"], severity=g["severity"])} for g in top]
-    failed_stages = sorted(k for k, r in stages.items() if r["status"] == "failed")
-    partial = bool(failed_stages) or scan["status"] == "completed_with_errors"
-    return {"rag": rag, "reasons": reasons, "values": values, "top_risks": top, "not_collected": not_collected,
-            "partial": partial, "failed_stages": failed_stages,
-            "sources": [{"name": n, "short": sh, "ok": ran(k), "active": act, "detail": det} for k, n, sh, act, det in SOURCE_DEFS],
-            "severity": sev, "status": scan["status"], "finished_at": scan["finished_at"],
-            "tech": [{"name": _tech_display(e["name"]), "count": e["count"]} for e in tech_top], "agent_hosts": agent_hosts,
-            "vuln_matrix": {"matrix": vuln_matrix, "order": list(VCONF_ORDER), "act_now": vuln_act_now}}
-
-
-CARDS = [
-    ("hosts_in_scope", "Hosts in scope", "neutral", {"tab": "assets", "filter": {}}),
-    ("live_web_hosts", "Live web hosts", "neutral", {"tab": "assets", "filter": {"live": True}}),
-    ("unknown_hosts", "Unknown hosts", "lower", {"tab": "triage", "filter": {"decision": "undecided"}}),
-    ("takeover_risks", "Takeover risks", "lower", {"tab": "findings", "filter": {"tool": "takeover"}}),
-    ("kev_cves", "Known-exploited CVEs (to verify)", "lower", {"tab": "findings", "filter": {"tool": "intel-cve", "severity": "high"}}),
-    ("agent_surface", "AI-agent / MCP surface", "neutral", {"tab": "assets", "filter": {"tag": "agent"}}),
-    ("risky_services", "Risky services", "lower", {"tab": "findings", "filter": {"tool": "internetdb"}}),
-    ("high_findings", "High / critical", "lower", {"tab": "findings", "filter": {"severity": "high"}}),
-    ("medium_findings", "Medium", "lower", {"tab": "findings", "filter": {"severity": "medium"}}),
-    ("expiring_certs", "Certificates expired or expiring", "lower", {"tab": "findings", "filter": {"area": "tls", "q": "xpir"}}),
-    ("open_ports", "Open ports (yours)", "lower", {"tab": "assets", "filter": {"ports": True}}),
-    ("own_public_ips", "Your public IPs", "neutral", {"tab": "assets", "filter": {}}),
-    ("lookalikes_with_mail", "Lookalikes worth watching", "lower", {"tab": "findings", "filter": {"area": "brand", "severity": "medium"}}),
-    ("dmarc_missing", "Domains without DMARC reject", "lower", {"tab": "findings", "filter": {"area": "email"}}),
-    ("netblocks_own", "Netblocks to check (org-owned)", "lower", {"tab": "findings", "filter": {"tool": "asn", "q": "org-owned"}}),
-    ("historical_urls", "Historical URLs", "neutral", {"tab": "files", "filter": {"path": "urls"}}),
-]
-
-
-def _ident(title: str) -> str:
-    t = INSTANCES_RE.sub("", title)
-    return t.split(" Confidence: [", 1)[0].rstrip(" .")
-
-
-def compute_changes(db: DB, sid: str, against: str) -> dict:
-    """What changed between two scans: hosts, live hosts, open ports, findings (false positives ignored) and RAG."""
-    def snap(x: str):
-        assets = {a["host"]: a for a in db.all("SELECT * FROM assets WHERE scan_id = ?", x)}
-        fs = {}
-        for r in db.all("SELECT area, severity, title, host, source_tool FROM findings WHERE scan_id = ? AND status != 'false_positive'", x):
-            k = (r["area"], _ident(r["title"]), r["host"] or "")
-            if k not in fs or SEV_ORDER[r["severity"]] < SEV_ORDER[fs[k]["severity"]]:
-                fs[k] = dict(r)
-        ports = {(h, p) for h, a in assets.items() if not a["cdn"] for p in json.loads(a["ports"])}
-        return assets, fs, ports
-
-    a_new, f_new, p_new = snap(sid)
-    a_old, f_old, p_old = snap(against)
-    live_new = {h for h, a in a_new.items() if a["is_live"]}
-    live_old = {h for h, a in a_old.items() if a["is_live"]}
-    row = lambda r: {"area": r["area"], "severity": r["severity"], "title": r["title"], "host": r["host"], "tool": r["source_tool"]}
-    sevkey = lambda r: (SEV_ORDER[r["severity"]], r["title"], r["host"] or "")
-    new_f = sorted((row(f_new[k]) for k in f_new.keys() - f_old.keys()), key=sevkey)
-    resolved = sorted((row(f_old[k]) for k in f_old.keys() - f_new.keys()), key=sevkey)
-    changed = sorted(({**row(f_new[k]), "was": f_old[k]["severity"]} for k in f_new.keys() & f_old.keys()
-                      if f_new[k]["severity"] != f_old[k]["severity"]), key=sevkey)
-    o_new, o_old = compute_overview(db, sid), compute_overview(db, against)
-    hosts_added, hosts_removed = sorted(a_new.keys() - a_old.keys()), sorted(a_old.keys() - a_new.keys())
-    opened = [{"host": h, "port": p} for h, p in sorted(p_new - p_old)]
-    closed = [{"host": h, "port": p} for h, p in sorted(p_old - p_new)]
-    deltas = {k: {"before": o_old["values"].get(k), "after": v} for k, v in o_new["values"].items() if o_old["values"].get(k) != v}
-
-    headline = []
-    if o_new["rag"] != o_old["rag"]:
-        headline.append(f"Overall status moved from {o_old['rag'].upper()} to {o_new['rag'].upper()}.")
-    hi_new = sum(1 for r in new_f if r["severity"] in ("critical", "high"))
-    hi_res = sum(1 for r in resolved if r["severity"] in ("critical", "high"))
-    if new_f or resolved:
-        headline.append(f"{len(new_f)} new finding{'s' if len(new_f) != 1 else ''} ({hi_new} high) and {len(resolved)} resolved ({hi_res} high).")
-    if hosts_added or hosts_removed:
-        headline.append(f"{len(hosts_added)} host{'s' if len(hosts_added) != 1 else ''} appeared and {len(hosts_removed)} disappeared.")
-    dns_old = {(r["host"], r["rtype"], r["value"]) for r in db.all("SELECT host, rtype, value FROM dns_records WHERE scan_id = ?", against)}
-    dns_new = {(r["host"], r["rtype"], r["value"]) for r in db.all("SELECT host, rtype, value FROM dns_records WHERE scan_id = ?", sid)}
-    dns_changes = []
-    if dns_old and dns_new:      # only when both scans took a DNS snapshot
-        common = {h for h, _, _ in dns_old} & {h for h, _, _ in dns_new}
-        for h, t, v in sorted(dns_new - dns_old):
-            if h in common:
-                dns_changes.append({"host": h, "type": t, "value": v, "change": "added"})
-        for h, t, v in sorted(dns_old - dns_new):
-            if h in common:
-                dns_changes.append({"host": h, "type": t, "value": v, "change": "removed"})
-        moved = {(c["host"]) for c in dns_changes if c["type"] == "CNAME"}
-        if moved:
-            headline.append(f"{len(moved)} host{'s' if len(moved) != 1 else ''} changed CNAME target (check for new providers or takeovers).")
-        elif dns_changes:
-            headline.append(f"{len(dns_changes)} DNS record change{'s' if len(dns_changes) != 1 else ''} on existing hosts.")
-    if opened or closed:
-        headline.append(f"{len(opened)} port{'s' if len(opened) != 1 else ''} newly open, {len(closed)} closed.")
-    if not headline:
-        headline.append("No material change since the previous scan.")
-    prev = scan_row(db, against)
-    return {
-        "against": {"id": against, "finished_at": prev["finished_at"] if prev else None, "rag": o_old["rag"]},
-        "rag": {"before": o_old["rag"], "after": o_new["rag"]}, "headline": headline,
-        "hosts": {"added": hosts_added, "removed": hosts_removed},
-        "live": {"added": sorted(live_new - live_old), "removed": sorted(live_old - live_new)},
-        "ports": {"opened": opened, "closed": closed},
-        "findings": {"new": new_f, "resolved": resolved, "changed": changed},
-        "dns": dns_changes,
-        "metrics": deltas,
-    }
-
-
 def routes(state) -> list[Route]:
     from .app import err
 
@@ -670,25 +344,12 @@ def routes(state) -> list[Route]:
         sid = request.path_params["id"]
         db = state.db()
         try:
-            scan = scan_row(db, sid)
-            if not scan:
+            view, prev = load_with_previous(db, sid)
+            if view is None:
                 return err(404, "scan not found")
-            cur = compute_overview(db, sid)
-            prev_id = _previous_scan(db, scan)
-            prev = compute_overview(db, prev_id) if prev_id else None
-            prev_scan = scan_row(db, prev_id) if prev_id else None
+            return JSONResponse(view.headline(prev))
         finally:
             db.close()
-        cards = []
-        for key, label, better, link in CARDS:
-            v = cur["values"][key]
-            p = prev["values"][key] if prev else None
-            trend = None
-            if p is not None and p != v:
-                trend = "better" if (better == "lower" and v < p) else "worse" if better == "lower" else "changed"
-            cards.append({"key": key, "label": label, "value": v, "previous": p, "trend": trend, "link": link})
-        return JSONResponse({**cur, "cards": cards,
-                             "previous": {"id": prev_id, "rag": prev["rag"], "finished_at": prev_scan["finished_at"]} if prev else None})
 
     async def graph_view(request: Request) -> Response:
         sid = request.path_params["id"]
@@ -733,24 +394,19 @@ def routes(state) -> list[Route]:
         fid = request.path_params["fid"]
         db = state.db()
         try:
-            scan = scan_row(db, sid)
-            if not scan:
+            view = ScanView.load(db, sid)
+            if view is None:
                 return err(404, "scan not found")
-            row = db.one("SELECT * FROM findings WHERE scan_id = ? AND id = ?", sid, fid)
-            if not row:
+            scan = view.scan
+            found = view.issue_of(fid)
+            if found is None:
                 return err(404, "finding not found")
-            siblings = fmod.load(db, sid, include_false_positives=False)
-            row = fmod.as_dict(row, fmod.hosts_by_finding(db, sid))
+            row, members = found
         finally:
             db.close()
-        group = group_title(row["title"])
-        members = [m for m in siblings if group_title(m["title"]) == group]
-        if not members:                                  # the finding itself may be a false positive
-            members = [row]
-        hosts = sorted({h for m in members for h in m["hosts"]})
-        cves = sorted({c for m in members for c in m["cves"]})
-        kev = any(m["kev"] for m in members)
-        epss = any(m["epss"] is not None for m in members)
+        group = row["group"]
+        facts = member_facts(members)
+        hosts, cves, kev, epss = facts["hosts"], facts["cves"], facts["kev"], facts["epss"]
         guide = refs.guidance_for(group, row["area"], row["source_tool"])
         references = refs.finding_references(guide, cves=cves, kev=kev, epss=epss)
         # raw-output pointer: prefer the exact artifact file the pipeline recorded for this finding
@@ -841,21 +497,11 @@ def routes(state) -> list[Route]:
             if not scan:
                 return err(404, "scan not found")
             rows = db.all("SELECT * FROM assets WHERE scan_id = ? ORDER BY host", sid)
-            fcount: dict[str, dict[str, int]] = {}
-            for r in db.all("SELECT host, severity, COUNT(*) AS n FROM findings WHERE scan_id = ? AND status != 'false_positive' "
-                            "GROUP BY host, severity", sid):
-                fcount.setdefault(r["host"], {})[r["severity"]] = r["n"]
-            triage = {r["host"]: r["decision"] for r in db.all("SELECT host, decision FROM triage WHERE scan_id = ?", sid)}
-            marks = ",".join("?" * len(TAKEOVER_TOOLS))
-            takeover = {r["host"] for r in db.all(
-                f"SELECT DISTINCT host FROM findings WHERE scan_id = ? AND source_tool IN ({marks}) AND severity != 'low'", sid, *TAKEOVER_TOOLS)}
-            risky = {}
-            fhosts = fmod.hosts_by_finding(db, sid)
-            for r in db.all("SELECT id, host, evidence_ref FROM findings WHERE scan_id = ? AND source_tool IN ('internetdb','internetdb-extra','naabu')", sid):
-                port = str(r["evidence_ref"] or "").rsplit(":", 1)[-1]
-                if port.isdigit():
-                    for h in fhosts.get(r["id"]) or [r["host"]]:
-                        risky.setdefault(h, set()).add(int(port))
+            view = ScanView.load(db, sid)
+            fcount = view.severity_by_host()
+            triage = view.triage
+            takeover = view.hosts_tagged("takeover")
+            risky = view.risky_ports_by_host()
         finally:
             db.close()
         run = _run_dir(scan)
@@ -883,20 +529,19 @@ def routes(state) -> list[Route]:
         sid = request.path_params["id"]
         db = state.db()
         try:
-            if not scan_row(db, sid):
+            view = ScanView.load(db, sid)
+            if view is None:
                 return err(404, "scan not found")
-            rows = fmod.load(db, sid)
         finally:
             db.close()
-        keep = ("id", "area", "severity", "title", "host", "hosts", "source_tool", "evidence_ref", "status", "note",
-                "status_at", "kev", "epss", "cves")
-        out = []
-        for r in rows:
-            g = group_title(r["title"])
-            out.append({**{k: r[k] for k in keep}, "group": g, "version_confidence": r["confidence"],
-                        "attack": refs.attack_for(g, r["area"], r["source_tool"])})
+        keep = ("id", "area", "severity", "title", "group", "issue", "tags", "host", "hosts", "source_tool",
+                "evidence_ref", "status", "note", "status_at", "kev", "epss", "cves")
+        out = [{**{k: r[k] for k in keep}, "version_confidence": r["confidence"],
+                "attack": refs.attack_for(r["group"], r["area"], r["source_tool"])} for r in view.findings]
         out.sort(key=lambda x: (SEV_ORDER.get(x["severity"], 9), x["area"], x["group"], x["host"] or ""))
-        return JSONResponse({"findings": out, "statuses": FINDING_STATUSES})
+        issues = [{k: i[k] for k in ("key", "title", "area", "severity", "tool", "hosts", "count", "fid", "findings",
+                                     "by_severity", "kev", "tags")} for i in view.issues]
+        return JSONResponse({"findings": out, "issues": issues, "statuses": FINDING_STATUSES})
 
     async def findings_patch(request: Request) -> Response:
         sid = request.path_params["id"]
@@ -939,13 +584,10 @@ def routes(state) -> list[Route]:
                                                     "AND kind IN ('root','subdomain') AND decision = 'included' AND value NOT LIKE '*.%'", sid)}
             assets = {r["host"]: r for r in db.all("SELECT * FROM assets WHERE scan_id = ?", sid)}
             decisions = {r["host"]: r for r in db.all("SELECT * FROM triage WHERE scan_id = ?", sid)}
-            fcount: dict[str, int] = {}
-            for r in db.all("SELECT host, COUNT(*) AS n FROM findings WHERE scan_id = ? AND status != 'false_positive' "
-                            "AND severity IN ('critical','high','medium') GROUP BY host", sid):
-                fcount[r["host"]] = r["n"]
-            marks = ",".join("?" * len(TAKEOVER_TOOLS))
-            takeover = {r["host"] for r in db.all(
-                f"SELECT DISTINCT host FROM findings WHERE scan_id = ? AND source_tool IN ({marks}) AND severity != 'low'", sid, *TAKEOVER_TOOLS)}
+            view = ScanView.load(db, sid)
+            fcount = {h: sum(n for s, n in by.items() if s in ("critical", "high", "medium"))
+                      for h, by in view.severity_by_host().items()}
+            takeover = view.hosts_tagged("takeover")
             cname: dict[str, list[str]] = {}
             ptr: dict[str, list[str]] = {}
             for r in db.all("SELECT host, rtype, value FROM dns_records WHERE scan_id = ? AND rtype IN ('CNAME','PTR')", sid):
@@ -1249,7 +891,7 @@ def routes(state) -> list[Route]:
     async def report_preview(request: Request) -> Response:
         from . import reports
         sid = request.path_params["id"]
-        kind = request.query_params.get("kind", "board")
+        kind = request.query_params.get("kind", "master")
         against = request.query_params.get("against") or None
         if kind not in reports.REPORT_KINDS:
             return err(422, f"unknown report kind: {kind}")
@@ -1265,7 +907,7 @@ def routes(state) -> list[Route]:
     async def report_build(request: Request) -> Response:
         from . import reports
         sid = request.path_params["id"]
-        kind = request.query_params.get("kind", "board")
+        kind = request.query_params.get("kind", "master")
         redacted = request.query_params.get("redacted") in ("1", "true", "yes")
         against = request.query_params.get("against") or None
         if kind not in reports.REPORT_KINDS:

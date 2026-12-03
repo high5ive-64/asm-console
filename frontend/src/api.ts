@@ -508,6 +508,35 @@ export interface Finding {
   cves?: string[];
   version_confidence?: "confirmed" | "probable" | "unconfirmed" | null;
   attack?: string[];
+  /** Key of the issue (area + group) this finding belongs to; see FindingsResponse.issues. */
+  issue: string;
+  /** Server-assigned meanings a link can filter on (takeover, kev, risky_service, …). */
+  tags: string[];
+}
+
+/** One issue: a problem in one area, however many hosts and severities it spans. Grouped by the server. */
+export interface Issue {
+  key: string;
+  title: string;
+  area: string;
+  /** Worst severity among its open findings. */
+  severity: string;
+  tool: string;
+  hosts: string[];
+  /** Distinct hosts affected (at least 1). */
+  count: number;
+  /** A representative finding, for the detail pane. */
+  fid: number;
+  findings: number;
+  by_severity: Record<string, number>;
+  kev: boolean;
+  tags: string[];
+}
+
+export interface FindingsResponse {
+  findings: Finding[];
+  issues: Issue[];
+  statuses: string[];
 }
 
 export type RefKind = "cve" | "kev" | "epss" | "nist" | "cwe" | "owasp" | "ref" | "attack";
