@@ -1159,3 +1159,13 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 /* entity drawer: prev/next through the originating list */
 .drawer-nav-group { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .drawer-pos { white-space: nowrap; }
+
+/* email security posture */
+.ep-scroll { overflow-x: auto; }
+.eptable { width: 100%; border-collapse: collapse; font-size: 13px; }
+.eptable th, .eptable td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.eptable th { color: var(--muted); font-weight: 600; }
+.ep-mark { font-weight: 600; }
+.ep-ok { color: var(--good); }
+.ep-warn { color: var(--warn); }
+.ep-off { color: var(--muted); }

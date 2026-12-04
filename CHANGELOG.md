@@ -8,7 +8,15 @@ version tracks `frontend/package.json` (currently **0.10.0**). Newest first.
 An architecture pass: five places where the same fact was worked out in several files now have one
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
+### Added
+- **Email security posture card.** Per-domain SPF / DMARC (with subdomain policy) / MTA-STS / TLS-RPT / BIMI / DNSSEC and the MX list, read from the email stage's `posture.json` — collected all along but never surfaced. Shown on the overview and the Risk tab via a new `GET /api/scans/{id}/email-posture`.
+- **robots.txt paths in the endpoints view.** The Allow/Disallow paths a live host advertises now appear as a "From robots.txt" source alongside historical and ZAP-crawled URLs — prime recon the scan was discarding.
+- **security.txt presence.** Whether each live host advertises a disclosure contact, as a check/cross badge in host detail and an "N of M live hosts" line on the Coverage card. Stored on `assets.security_txt` (**migration `011_security_txt.sql`**).
+- **Structured CVSS.** The NVD base score is now a sortable finding field and a chip rather than only evidence text (**migration `012_finding_cvss.sql`**).
+- **New `webfiles` stage** (light-touch): fetches `/robots.txt` and `/.well-known/security.txt` directly for each live web host, because BBOT's own modules for these are conditional and often emit nothing. Two ordinary GETs per host, no attack traffic, skipped in a passive-only run.
+
 ### Changed
+- **Attack-surface-first overview.** The surface map and "Needs attention" worklist now lead the overview, stacked full-width with the findings heatmap directly below; the worklist scrolls after ~6 rows, the tail cards stay visible when empty, and every detail slide-out supports up/down (k/j) navigation through the list that opened it.
 - **Finding facts are fields, not title text.** KEV, EPSS, CVE ids, version-match confidence and
   every affected host are stored on the finding (`kev`, `epss`, `cves`, `confidence`, and a new
   `finding_hosts` table) instead of being written into the title and parsed back out by each

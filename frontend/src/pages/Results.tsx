@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap } from "../components/Charts";
 import { navigate } from "../router";
-import { api, apiBlob, capabilities, scanFileUrl, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, FindingsResponse, Issue as ScanIssue, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, Scan, SearchResponse, TriageHost } from "../api";
+import { api, apiBlob, capabilities, scanFileUrl, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EmailPostureResponse, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, FindingsResponse, Issue as ScanIssue, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, Scan, SearchResponse, TriageHost } from "../api";
 import { toolLabel, useStages } from "../stages";
 import { invalidateScan, useScan } from "../scanData";
 import { Tile, cveOf, fmtHosts, hostsOf, rankIssues, tilesOf } from "../transforms";
@@ -310,10 +310,11 @@ function ConfBadge(props: { c: string }) {
 /** The facts a finding carries as fields: on CISA KEV, its EPSS score, and how sure the version match is. */
 function FactChips(props: { f: Finding }) {
   const { f } = props;
-  if (!f.kev && f.epss == null && !f.version_confidence) return null;
+  if (!f.kev && f.epss == null && f.cvss == null && !f.version_confidence) return null;
   return (
     <span className="inline wrap" style={{ gap: 4, marginTop: 2 }}>
       {f.kev && <span className="exposed-flag">CISA KEV</span>}
+      {f.cvss != null && <span className="chip" title="NVD CVSS base score">CVSS {f.cvss.toFixed(1)}</span>}
       {f.epss != null && <span className="chip" title="FIRST EPSS: probability of exploitation in the next 30 days">EPSS {Math.round(f.epss * 100)}%</span>}
       {f.version_confidence && <ConfBadge c={f.version_confidence} />}
     </span>
@@ -356,6 +357,53 @@ function VulnMatrix(props: { m: Overview["vuln_matrix"]; go: (l: NavLink) => voi
       {vm.act_now > 0 && (
         <p className="small" style={{ marginTop: 8 }}><strong className="vconf-bad-text">{vm.act_now} confirmed vulnerable</strong> — patch or mitigate now. The rest need the running version verified before acting.</p>
       )}
+    </Card>
+  );
+}
+
+function EmailPostureCard({ scanId }: { scanId: string }) {
+  const [data, setData] = useState<EmailPostureResponse | null>(null);
+  useEffect(() => {
+    api<EmailPostureResponse>(`/api/scans/${scanId}/email-posture`).then(setData).catch(() => setData(null));
+  }, [scanId]);
+  if (!data) return null;
+  if (data.count === 0) {
+    return (
+      <Card title="Email security posture">
+        <p className="muted small" style={{ marginTop: 0 }}>No email-authentication data was collected in this scan.</p>
+      </Card>
+    );
+  }
+  const yn = (v: boolean | null) => (v ? <span className="ep-mark ep-ok">✓</span> : <span className="ep-mark ep-off">✗</span>);
+  const pol = (p: string | null) =>
+    p === "reject" ? <span className="ep-mark ep-ok">reject</span>
+    : p === "quarantine" ? <span className="ep-mark ep-warn">quarantine</span>
+    : p === "none" ? <span className="ep-mark ep-warn">none</span>
+    : <span className="ep-mark ep-off">—</span>;
+  return (
+    <Card title="Email security posture">
+      <p className="muted small" style={{ marginTop: 0 }}>Per-domain spoofing defences — ✓ configured, ✗ missing; the DMARC columns show the policy.</p>
+      <div className="ep-scroll">
+        <table className="eptable">
+          <thead>
+            <tr><th>Domain</th><th>SPF</th><th>DMARC</th><th>Subdomain</th><th>MTA-STS</th><th>TLS-RPT</th><th>BIMI</th><th>DNSSEC</th></tr>
+          </thead>
+          <tbody>
+            {data.domains.map((d) => (
+              <tr key={d.domain}>
+                <td className="mono">{d.domain}{d.mx.length ? <span className="muted small"> · {d.mx.length} MX</span> : null}</td>
+                <td>{d.spf ? ((d.spf_lookups ?? 0) > 10 ? <span className="ep-mark ep-warn" title={`${d.spf_lookups} DNS lookups (limit 10)`}>✓ &gt;10</span> : <span className="ep-mark ep-ok">✓</span>) : <span className="ep-mark ep-off">✗</span>}</td>
+                <td>{pol(d.dmarc_policy)}</td>
+                <td>{pol(d.dmarc_sp)}</td>
+                <td>{d.mta_sts ? <span className="ep-mark ep-ok" title={d.mta_sts_mode ?? undefined}>✓{d.mta_sts_mode === "testing" ? " test" : ""}</span> : <span className="ep-mark ep-off">✗</span>}</td>
+                <td>{yn(d.tls_rpt)}</td>
+                <td>{yn(d.bimi)}</td>
+                <td>{yn(d.dnssec)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Card>
   );
 }
@@ -469,6 +517,11 @@ function CoverageCard({ o, assets, findings }: { o: Overview; assets: Asset[] | 
       <div className="chain">{passive.map((x, i) => <Fragment key={x.short}>{i ? <span className="clink" /> : null}{chip(x)}</Fragment>)}</div>
       <div className="chainlbl">Active (opt-in)</div>
       <div className="chain">{active.length ? active.map(chip) : <span className="chip-ico off">—</span>}</div>
+      {assets && assets.some((a) => a.is_live) && (() => {
+        const live = assets.filter((a) => a.is_live);
+        const have = live.filter((a) => a.security_txt);
+        return <div className="covgap">security.txt: {have.length} of {live.length} live hosts</div>;
+      })()}
       {o.not_collected.length > 0 && <div className="covgap">Not collected: {o.not_collected.join("; ")}</div>}
     </Card>
   );
@@ -758,6 +811,7 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
         {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} go={props.go} />}
         <ScanCoverageCard o={o} assets={assets} findings={findings} />
       </div>
+      <EmailPostureCard scanId={props.scanId} />
       <DiscoveredEmails scanId={props.scanId} />
 
       <details className="secondary-detail">
@@ -1625,6 +1679,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
 
   return (
     <div className="stack">
+      <EmailPostureCard scanId={props.scanId} />
       <div className="toolbar wrap">
         <input className="search" aria-label="Search findings" placeholder="Search title or host…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="chips">
@@ -2784,6 +2839,7 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
             <div className="xlinks">{a.tech.length ? a.tech.map((t) => <button key={t} className="chip chip-link" onClick={() => props.onEntity("tech", t)} title={`See hosts running ${t}`}>{t}</button>) : "—"}</div>
             <div className="k">Open ports</div>
             <div className="xlinks">{a.ports.length ? a.ports.map((pt) => <button key={pt} className={"chip mono chip-link" + (a.risky_ports.includes(pt) ? " sev-high" : "")} onClick={() => props.onEntity("port", pt)} title={a.risky_ports.includes(pt) ? "Risky service — open" : "Open port"}>{pt}</button>) : "—"}</div>
+            <div className="k">security.txt</div><div>{a.security_txt ? <span className="ep-mark ep-ok" title={a.security_txt}>✓ {a.security_txt.startsWith("mailto:") ? a.security_txt.slice(7) : a.security_txt.startsWith("http") ? "advertised" : a.security_txt}</span> : <span className="ep-mark ep-off">✗ none</span>}</div>
             <div className="k">TLS</div><div>{a.tls_version ?? "—"}{a.tls_expiry ? ` · expires ${a.tls_expiry}` : ""}{a.tls_flags.length ? ` · ${a.tls_flags.join(", ")}` : ""}</div>
           </div>
         </div>
@@ -2820,9 +2876,9 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
           </div>
         )}
       </div>
-      {eps && (eps.counts.interesting + eps.counts.urls > 0) && (
+      {eps && (eps.counts.interesting + eps.counts.urls + (eps.counts.robots ?? 0) > 0) && (
         <div className="dsec">
-          <h4>Endpoints ({eps.counts.interesting + eps.counts.urls})</h4>
+          <h4>Endpoints ({eps.counts.interesting + eps.counts.urls + (eps.counts.robots ?? 0)})</h4>
           {eps.interesting.length > 0 && (
             <>
               <div className="muted small ev-insts-h">Interesting ({eps.counts.interesting})</div>
@@ -2831,6 +2887,17 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
                   <a key={i} className="reflink linklike mono small" style={{ wordBreak: "break-all" }} href={u} target="_blank" rel="noreferrer" title="Open endpoint">{u}</a>
                 ))}
               </div>
+            </>
+          )}
+          {eps.robots && eps.robots.length > 0 && (
+            <>
+              <div className="muted small ev-insts-h" style={{ marginTop: 8 }}>From robots.txt ({eps.counts.robots})</div>
+              <div className="reflist">
+                {eps.robots.slice(0, 50).map((u, i) => (
+                  <a key={i} className="reflink linklike mono small" style={{ wordBreak: "break-all" }} href={u} target="_blank" rel="noreferrer" title="Path named in robots.txt">{u}</a>
+                ))}
+              </div>
+              {eps.counts.robots && eps.counts.robots > 50 ? <p className="muted small">+{eps.counts.robots - 50} more from robots.txt.</p> : null}
             </>
           )}
           {eps.urls.length > 0 && (

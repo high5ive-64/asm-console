@@ -495,6 +495,7 @@ export interface Asset {
   findings: Record<string, number>;
   triage: string | null;
   screenshot: string | null;
+  security_txt: string | null;
   edge: { cdn?: string; waf?: string; cloud?: string };
   ports_confirmed: number[] | null;
   found_by: string[];
@@ -520,6 +521,7 @@ export interface Finding {
   kev?: boolean;
   /** FIRST EPSS probability (0..1), when known. */
   epss?: number | null;
+  cvss?: number | null;
   cves?: string[];
   version_confidence?: "confirmed" | "probable" | "unconfirmed" | null;
   attack?: string[];
@@ -595,6 +597,7 @@ export interface FindingDetail {
   cves: string[];
   kev: boolean;
   epss: boolean;
+  cvss: number | null;
   guidance: { what: string; why: string; fix: string };
   references: RefLink[];
   raw: { evidence: string | null; tool: string; files_path: string; file: string | null };
@@ -645,7 +648,7 @@ export interface FileEntry {
 
 export interface DnsRecord { host: string; rtype: string; value: string }
 export interface DnsResponse { records: DnsRecord[]; types: Record<string, number>; total: number; hosts: string[] }
-export interface EndpointsResponse { host: string; interesting: string[]; urls: string[]; counts: { interesting: number; urls: number } }
+export interface EndpointsResponse { host: string; interesting: string[]; urls: string[]; robots?: string[]; counts: { interesting: number; urls: number; robots?: number } }
 
 export interface EolInfo {
   status: "current" | "outdated_patch" | "outdated" | "eol" | "untracked" | "unavailable" | "unknown_version";
@@ -658,6 +661,21 @@ export interface EolInfo {
 export interface HarvestedEmail { email: string; host: string | null; sources: string[] }
 export interface EmailsResponse { emails: HarvestedEmail[]; count: number; flagged: boolean }
 export interface EmailCheckResult { email: string; breaches: string[]; ok: boolean; error?: string }
+export interface EmailPosture {
+  domain: string;
+  mx: string[];
+  spf: string | null;
+  spf_lookups: number | null;
+  dmarc: string | null;
+  dmarc_policy: string | null;
+  dmarc_sp: string | null;
+  mta_sts: boolean;
+  mta_sts_mode: string | null;
+  tls_rpt: boolean;
+  bimi: boolean;
+  dnssec: boolean | null;
+}
+export interface EmailPostureResponse { domains: EmailPosture[]; count: number }
 
 // ---- AI (M7) -----------------------------------------------------------
 export interface AiProvider {

@@ -327,6 +327,7 @@ def _posture(r: dict) -> dict:
         "domain": r.get("domain"), "mx": [h.get("hostname") for h in (r.get("mx") or {}).get("hosts") or []],
         "spf": spf.get("record"), "spf_lookups": spf.get("dns_lookups"), "dmarc": dmarc.get("record"),
         "dmarc_policy": (str(_tag(dmarc, "p") or "").lower() or None) if dmarc.get("record") else None,
+        "dmarc_sp": (str(_tag(dmarc, "sp") or _tag(dmarc, "p") or "").lower() or None) if dmarc.get("record") else None,
         "mta_sts": bool(sts.get("valid")), "mta_sts_mode": (sts.get("policy") or {}).get("mode"),
         "tls_rpt": bool((r.get("smtp_tls_reporting") or {}).get("valid")), "bimi": bool((r.get("bimi") or {}).get("record")),
         "dnssec": r.get("dnssec"),
@@ -857,12 +858,12 @@ async def st_intel(c: Ctx) -> dict:
                                  f"Known-exploited vulnerability reported: {v}", where,
                                  "intel-cve", (f"{ip} · {k.get('vendorProject', '')} {k.get('product', '')}: "
                                                f"{k.get('vulnerabilityName', '')}{rw}{_cvss_tail(v, nvd)}")[:400], efile="intel/cves.json",
-                                 kev=True, epss=epss.get(v), cves=[v], confidence="unconfirmed")
+                                 kev=True, epss=epss.get(v), cves=[v], cvss=(nvd.get(v) or {}).get("cvss"), confidence="unconfirmed")
                     elif epss.get(v, 0) >= EPSS_LIKELY:
                         _finding(db, c.scan_id, "vulns", "medium",
                                  f"Likely-exploited vulnerability reported: {v}", where,
                                  "intel-cve", f"{ip}{_cvss_tail(v, nvd)}", efile="intel/cves.json",
-                                 epss=epss[v], cves=[v], confidence="unconfirmed")
+                                 epss=epss[v], cves=[v], cvss=(nvd.get(v) or {}).get("cvss"), confidence="unconfirmed")
                     else:
                         rest.append(v)
                 if rest:
@@ -885,12 +886,12 @@ async def st_intel(c: Ctx) -> dict:
                             _finding(db, c.scan_id, "vulns", "high",
                                      f"Known-exploited vulnerability for {product}: {v}",
                                      h, "intel-cve", (f"{kev[v].get('vulnerabilityName', '')}{_cvss_tail(v, nvd)}{vtag}")[:300] or None, efile="intel/cves.json",
-                                     kev=True, epss=epss.get(v), cves=[v], confidence=conf)
+                                     kev=True, epss=epss.get(v), cves=[v], cvss=(nvd.get(v) or {}).get("cvss"), confidence=conf)
                         elif epss.get(v, 0) >= EPSS_LIKELY:
                             _finding(db, c.scan_id, "vulns", "medium",
                                      f"Likely-exploited vulnerability for {product}: {v}",
                                      h, "intel-cve", f"{cp}{_cvss_tail(v, nvd)}{vtag}", efile="intel/cves.json",
-                                     epss=epss[v], cves=[v], confidence="probable")
+                                     epss=epss[v], cves=[v], cvss=(nvd.get(v) or {}).get("cvss"), confidence="probable")
                         else:
                             rest.append(v)
                     if rest:

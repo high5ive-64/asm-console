@@ -159,6 +159,17 @@ def status_rank(code: int | None) -> int:
     return 9          # 403 / 404 / 405 / 5xx: a bucket, CDN default or dead end; nothing to crawl
 
 
+def _securitytxt_value(ev) -> str:
+    """A short security.txt marker for an asset: the Contact if visible, else where it is, else 'present'."""
+    d = ev_data(ev)
+    text = str(d.get("description") or d.get("contact") or d.get("data") or "") if isinstance(d, dict) else str(d or "")
+    m = re.search(r"mailto:[^\s,;\"]+|https?://[^\s,;\"]+", text, re.I)
+    if m:
+        return m.group(0)[:200]
+    u = ev_url(ev)
+    return str(u)[:200] if u else "present"
+
+
 def _upsert_asset(db: DB, scan_id: str, host: str, **fields) -> None:
     row = db.one("SELECT * FROM assets WHERE scan_id = ? AND host = ?", scan_id, host)
     if not row:
@@ -183,6 +194,9 @@ def _upsert_asset(db: DB, scan_id: str, host: str, **fields) -> None:
                 continue
             if v and (not row["web_url"] or (v.startswith("https://") and not row["web_url"].startswith("https://"))):
                 sets.append("web_url = ?"); args.append(v)
+        elif k == "security_txt":
+            if v:
+                sets.append("security_txt = ?"); args.append(str(v)[:200])
     if sets:
         db.run(f"UPDATE assets SET {', '.join(sets)} WHERE scan_id = ? AND host = ?", *args, scan_id, host)
 
@@ -438,6 +452,9 @@ async def st_bbot_light(c: Ctx) -> dict:
                     if host not in hosts:
                         continue
                     tags = ev.get("tags") or []
+                    if ev.get("module") == "securitytxt":
+                        _upsert_asset(db, c.scan_id, host, security_txt=_securitytxt_value(ev))
+                        continue
                     if t == "DNS_NAME":
                         rh = ev.get("resolved_hosts") or []
                         if isinstance(rh, str):
@@ -596,6 +613,9 @@ async def st_reenrich(c: Ctx) -> dict:
                 if host not in newset:
                     continue
                 tags = ev.get("tags") or []
+                if ev.get("module") == "securitytxt":
+                    _upsert_asset(db, c.scan_id, host, security_txt=_securitytxt_value(ev))
+                    continue
                 if t == "DNS_NAME":
                     rh = ev.get("resolved_hosts") or []
                     if isinstance(rh, str):
@@ -1367,6 +1387,82 @@ def _lazy(name: str) -> Callable[[Ctx], Awaitable[dict]]:
         return await getattr(extras, name)(c)
     run.__name__ = name
     return run
+
+
+# ---- stage: robots.txt & security.txt (direct light fetch) ----------------------------
+def _robots_paths(body: str, base: str) -> list[str]:
+    """Full URLs for the Allow/Disallow paths named in a robots.txt body."""
+    out: list[str] = []
+    for raw in body.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or ":" not in line:
+            continue
+        key, val = line.split(":", 1)
+        if key.strip().lower() not in ("disallow", "allow"):
+            continue
+        path = val.strip()
+        if not path or path == "/":
+            continue
+        if path.startswith(("http://", "https://")):
+            out.append(path)
+        elif path.startswith("/"):
+            out.append(base + path)
+    seen: list[str] = []
+    for u in out:
+        if u not in seen:
+            seen.append(u)
+    return seen[:200]
+
+
+async def st_webfiles(c: Ctx) -> dict:
+    """Light, explicit fetch of robots.txt and /.well-known/security.txt for each live web host. BBOT's own
+    robots/securitytxt modules are conditional and often silent, so fetch them directly - two ordinary GETs
+    per host, no attack traffic."""
+    db = c.db()
+    try:
+        rows = db.all("SELECT host, web_url FROM assets WHERE scan_id = ? AND is_live = 1 AND web_url IS NOT NULL", c.scan_id)
+    finally:
+        db.close()
+    targets = [(r["host"], str(r["web_url"]).rstrip("/")) for r in rows if r["web_url"]]
+    if not targets:
+        raise StageSkip("no live web hosts")
+    sem = asyncio.Semaphore(8)
+    robots_lines: list[str] = []
+    sec: dict[str, str] = {}
+
+    async def one(host: str, base: str):
+        async with sem:
+            rp = await c.providers.http_page(f"{base}/robots.txt", timeout=12, max_bytes=256 * 1024)
+            if rp and rp.get("status") == 200 and isinstance(rp.get("body"), str):
+                body = rp["body"]
+                if "<html" not in body[:200].lower() and any(k in body.lower() for k in ("disallow", "allow", "user-agent")):
+                    robots_lines.extend(_robots_paths(body, base))
+            for loc in ("/.well-known/security.txt", "/security.txt"):
+                sp = await c.providers.http_page(f"{base}{loc}", timeout=12, max_bytes=64 * 1024)
+                if sp and sp.get("status") == 200 and isinstance(sp.get("body"), str):
+                    body = sp["body"]
+                    if "contact:" in body.lower() and "<html" not in body[:200].lower():
+                        m = re.search(r"(?im)^contact:\s*(.+)$", body)
+                        sec[host] = (m.group(1).strip()[:200] if m else "") or (sp.get("url") or "present")
+                        break
+
+    await asyncio.gather(*(one(h, b) for h, b in targets))
+
+    uniq: list[str] = []
+    for u in robots_lines:
+        if u not in uniq:
+            uniq.append(u)
+    c.file("urls/robots.txt").write_text("\n".join(uniq) + ("\n" if uniq else ""))
+
+    if sec:
+        db = c.db()
+        try:
+            with db.tx():
+                for host, val in sec.items():
+                    _upsert_asset(db, c.scan_id, host, security_txt=val)
+        finally:
+            db.close()
+    return {"hosts": len(targets), "robots_paths": len(uniq), "security_txt": len(sec)}
 
 
 def _stage_fn(key: str) -> Callable[[Ctx], Awaitable[dict]]:

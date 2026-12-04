@@ -202,7 +202,7 @@ def test_options_validation(authed, tools):
     r = client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["tls", "email"], "extra_ips": ["9.9.9.9"]}, headers=h)
     assert r.status_code == 200
     o = client.get(f"/api/scans/{sid}/options").json()
-    assert o["options"]["stages"] == ["tls", "email"] and len(o["stages"]) == 24
+    assert o["options"]["stages"] == ["tls", "email"] and len(o["stages"]) == 25
     est = client.get(f"/api/scans/{sid}/estimate").json()
     assert set(est["minutes"]) == {"tls", "email", "consolidate"} and est["hosts"] >= 3
 

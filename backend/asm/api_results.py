@@ -193,6 +193,18 @@ def _tls_expiry(tls: dict) -> str | None:
     return str(v)[:10] if v else None
 
 
+def _email_posture(run_dir: Path) -> list[dict]:
+    """Per-domain email-auth posture the email stage writes to email/posture.json."""
+    p = run_dir / "email" / "posture.json"
+    if not p.is_file():
+        return []
+    try:
+        data = json.loads(p.read_text())
+    except Exception:
+        return []
+    return data if isinstance(data, list) else []
+
+
 def _screenshots(run_dir: Path) -> dict[str, str]:
     """host -> screenshot path (relative to the run folder). gowitness names files like http---host-443-.jpeg."""
     out: dict[str, tuple[int, str]] = {}
@@ -439,7 +451,7 @@ def routes(state) -> list[Route]:
             "id": row["id"], "group": group, "area": row["area"], "severity": row["severity"],
             "title": row["title"], "tool": row["source_tool"], "host": row["host"],
             "evidence_ref": row["evidence_ref"], "status": row["status"],
-            "hosts": hosts, "cves": cves, "kev": kev, "epss": epss,
+            "hosts": hosts, "cves": cves, "kev": kev, "epss": epss, "cvss": facts["cvss"],
             "guidance": {"what": guide.get("what", ""), "why": guide.get("why", ""), "fix": guide.get("fix", "")},
             "references": references,
             "raw": {"evidence": row["evidence_ref"], "tool": row["source_tool"], "files_path": hint, "file": raw_file or None},
@@ -518,6 +530,7 @@ def routes(state) -> list[Route]:
                 "ports_confirmed": json.loads(a["ports_confirmed"]) if a["ports_confirmed"] is not None else None,
                 "suggestion": suggest_triage(a, a["host"] in takeover),
                 "tech_detail": techd.get(a["host"], []),
+                "security_txt": a["security_txt"],
             })
         return JSONResponse({"assets": out, "decisions": TRIAGE_DECISIONS})
 
@@ -531,7 +544,7 @@ def routes(state) -> list[Route]:
         finally:
             db.close()
         keep = ("id", "area", "severity", "title", "group", "issue", "tags", "host", "hosts", "source_tool",
-                "evidence_ref", "status", "note", "status_at", "kev", "epss", "cves")
+                "evidence_ref", "status", "note", "status_at", "kev", "epss", "cves", "cvss")
         out = [{**{k: r[k] for k in keep}, "version_confidence": r["confidence"],
                 "attack": refs.attack_for(r["group"], r["area"], r["source_tool"])} for r in view.findings]
         out.sort(key=lambda x: (SEV_ORDER.get(x["severity"], 9), x["area"], x["group"], x["host"] or ""))
@@ -965,6 +978,18 @@ def routes(state) -> list[Route]:
         exposed = sum(1 for r in results if r.get("breaches"))
         return JSONResponse({"results": results, "checked": len(emails), "exposed": exposed})
 
+    async def email_posture_view(request: Request) -> Response:
+        sid = request.path_params["id"]
+        db = state.db()
+        try:
+            scan = scan_row(db, sid)
+        finally:
+            db.close()
+        if not scan:
+            return err(404, "scan not found")
+        posture = _email_posture(_run_dir(scan))
+        return JSONResponse({"domains": posture, "count": len(posture)})
+
     async def dns_view(request: Request) -> Response:
         sid = request.path_params["id"]
         db = state.db()
@@ -1052,12 +1077,33 @@ def routes(state) -> list[Route]:
                         d["_seen"].add(u)
                         total += 1
                         (d["interesting"] if _SENS.search(u) else d["urls"]).append(u)
+        # robots.txt paths (written by the webfiles stage): their own recon-worthy bucket
+        rpath = run_dir / "urls" / "robots.txt"
+        if rpath.exists():
+            try:
+                for u in rpath.read_text(encoding="utf-8", errors="replace").splitlines():
+                    u = u.strip()
+                    if not u.startswith("http"):
+                        continue
+                    try:
+                        h = (urlsplit(u).hostname or "").lower()
+                    except Exception:
+                        continue
+                    if not h or (host and not _host_eq(h, host)):
+                        continue
+                    d = by_host.setdefault(h, {"interesting": [], "urls": [], "robots": [], "_seen": set()})
+                    rb = d.setdefault("robots", [])
+                    if u not in rb:
+                        rb.append(u)
+                        total += 1
+            except Exception:
+                pass
         if host:
-            d = by_host.get(host.lower()) or next((v for k, v in by_host.items() if _host_eq(k, host)), {"interesting": [], "urls": []})
+            d = by_host.get(host.lower()) or next((v for k, v in by_host.items() if _host_eq(k, host)), {"interesting": [], "urls": [], "robots": []})
             return JSONResponse({"host": host,
-                                 "interesting": d["interesting"][:200], "urls": d["urls"][:500],
-                                 "counts": {"interesting": len(d["interesting"]), "urls": len(d["urls"])}})
-        summary = [{"host": h, "total": len(v["interesting"]) + len(v["urls"]), "interesting": len(v["interesting"])}
+                                 "interesting": d["interesting"][:200], "urls": d["urls"][:500], "robots": d.get("robots", [])[:200],
+                                 "counts": {"interesting": len(d["interesting"]), "urls": len(d["urls"]), "robots": len(d.get("robots", []))}})
+        summary = [{"host": h, "total": len(v["interesting"]) + len(v["urls"]) + len(v.get("robots", [])), "interesting": len(v["interesting"]), "robots": len(v.get("robots", []))}
                    for h, v in by_host.items()]
         summary.sort(key=lambda x: -x["total"])
         return JSONResponse({"hosts": summary[:500], "total": total})
@@ -1068,6 +1114,7 @@ def routes(state) -> list[Route]:
         Route("/api/tech/eol", tech_eol, methods=["GET"]),
         Route("/api/scans/{id:str}/emails", emails_view, methods=["GET"]),
         Route("/api/scans/{id:str}/emails/check", emails_check, methods=["POST"]),
+        Route("/api/scans/{id:str}/email-posture", email_posture_view, methods=["GET"]),
         Route("/api/scans/{id:str}/dns", dns_view, methods=["GET"]),
         Route("/api/scans/{id:str}/endpoints", endpoints_view, methods=["GET"]),
         Route("/api/scans/{id:str}/report/preview", report_preview, methods=["GET"]),

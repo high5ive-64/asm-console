@@ -132,7 +132,7 @@ flowchart LR
 
 **Discover & confirm scope.** From a single root domain, passive discovery (BBOT passive modules, certificate-transparency logs, DNS, and optional keyed datasets) enumerates subdomains, related domains and cloud names **before a single target server is touched**. Candidates are grouped (*resolves* / *third-party* / *no-DNS* / *wildcard*) and you confirm an explicit scope. A single `in_scope()` filter then gates every later stage, and authorisation (who approved it, the reference, the window, your source IP, SOC awareness) is recorded with the run as audit evidence.
 
-**The light-touch pipeline.** Once scope and authorisation are confirmed, 24 stages run. Every stage carries a **traffic tier** so you always know what it sends:
+**The light-touch pipeline.** Once scope and authorisation are confirmed, 25 stages run. Every stage carries a **traffic tier** so you always know what it sends:
 
 - **no traffic** — API lookups or fully offline (Shodan InternetDB, KEV/EPSS, breach feeds, cdncheck).
 - **DNS only** — resolver queries (DNS snapshot, takeover checks, email posture, lookalikes).
@@ -145,7 +145,7 @@ The stages don't run in a fixed line. A dependency DAG (`STAGE_DEPS`) lets **up 
 |---|---|---|
 | **Liveness & fingerprint** | `bbot_light` (light) · `tech` (light) · `screenshots` (light) | Which hosts are live, their technologies and **versions**, and a headless screenshot of each web host. |
 | **DNS & certificates** | `dns` (DNS) · `cdn` (none) · `takeover` (DNS) · `tls` / `tls_deep` (light) | Full record snapshot (A/AAAA/CNAME/MX/NS/TXT/CAA); cdncheck classifies each IP as *yours* vs a CDN/cloud edge; 50+ takeover signatures; certificate and protocol posture. |
-| **Web hygiene** | `zap` (light) | ZAP spiders live hosts with **passive rules only** — headers, cookie flags, vulnerable JS libraries, info leaks. No attack payloads. |
+| **Web hygiene** | `zap` (light) · `webfiles` (light) | ZAP spiders live hosts with **passive rules only** — headers, cookie flags, vulnerable JS libraries, info leaks. No attack payloads. `webfiles` fetches each live host's **robots.txt** (disallowed paths) and **security.txt** (disclosure contact). |
 | **Services & vulns** | `ports` (none) · `cloudlist` / `cloud` (none) · `feeds` (none) · `intel` (none) · `port_check` (active) | Open ports from Shodan; public IPs from your cloud accounts; LeakIX/Netlas exposure; CVEs ranked by CISA **KEV** and FIRST **EPSS**; optional active port confirmation. |
 | **Email & brand** | `email` (DNS) · `lookalikes` (DNS) · `squat` (none) · `urlscan` (none) | SPF/DMARC/MTA-STS/TLS-RPT/BIMI; registered typo/homoglyph domains; newly-registered squats; urlscan sightings (a live lookalike page is a phishing signal). |
 | **Breach & OSINT** | `gau` (none) · `hibp` (none) · `spiderfoot` (none) | Historical URLs (Wayback/Common Crawl/OTX); per-domain breach exposure; optional passive SpiderFoot sidecar. |
@@ -159,7 +159,7 @@ Everything a scan produces lands in SQLite (WAL) as a per-scan snapshot, with ra
 
 - **`scans`** — one row per scan (root domain, status, options, pinned tool versions, run folder). **`scope_items`** and **`authorisations`** capture the confirmed scope and the audit record.
 - **`stages`** + **`events`** — per-stage status, exit code, a JSON summary and a log path, plus a live event stream (what powers the live view).
-- **`assets`** — one row per host: resolved `ips`, `is_live`, `web_url`/`http_status`, detected `tech` (name + version), `tls` posture, `ports`, `cdn`/`third_party` flags, `in_cmdb`, which sources `found_by` it, and `ports_confirmed` if the active check ran.
+- **`assets`** — one row per host: resolved `ips`, `is_live`, `web_url`/`http_status`, detected `tech` (name + version), `tls` posture, `ports`, `cdn`/`third_party` flags, `in_cmdb`, which sources `found_by` it, `ports_confirmed` if the active check ran, and `security_txt` if the host advertises a disclosure contact.
 - **`findings`** — one row per issue: an `area` (email, tls, web, exposure, vulns, surface, dns, cloud, brand), a `severity` (critical → info), a title, the `source_tool`, the KEV / EPSS / CVE / confidence facts as fields, and an `evidence_ref` pointing back to the exact raw file; **`finding_hosts`** lists every host a finding affects. **`dns_records`** stores every record so DNS drift shows up in Changes.
 - **`metrics`** — the consolidated roll-up the dashboard reads; **`triage`** holds your per-host decisions; **`cmdb_entries`** is your known-asset list, used to flag the unknowns.
 

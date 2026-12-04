@@ -25,7 +25,8 @@ EPSS_LIKELY = 0.10            # 10%+ chance of exploitation in the next 30 days:
 
 def record(db: DB, scan_id: str, area: str, severity: str, title: str, hosts: str | Iterable[str] | None,
            tool: str, evidence: str | None = None, efile: str | None = None, *, kev: bool = False,
-           epss: float | None = None, cves: Iterable[str] | None = None, confidence: str | None = None) -> int:
+           epss: float | None = None, cves: Iterable[str] | None = None, confidence: str | None = None,
+           cvss: float | None = None) -> int:
     """Insert one finding with its facts. `hosts` is one host or a list; all are kept. CVE ids default to
     those named in the title and evidence, extracted here once at write time."""
     hl = [hosts] if isinstance(hosts, str) else [h for h in (hosts or []) if h]
@@ -36,9 +37,9 @@ def record(db: DB, scan_id: str, area: str, severity: str, title: str, hosts: st
     if confidence is not None and confidence not in CONFIDENCES:
         raise ValueError(f"unknown confidence {confidence!r}")
     cur = db.run("INSERT INTO findings (scan_id, area, severity, title, host, source_tool, evidence_ref, evidence_file, "
-                 "kev, epss, cves, confidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 "kev, epss, cves, confidence, cvss) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                  scan_id, area, severity, title[:500], hl[0] if hl else None, tool, evidence, efile,
-                 int(bool(kev)), epss, json.dumps(cl), confidence)
+                 int(bool(kev)), epss, json.dumps(cl), confidence, cvss)
     fid = cur.lastrowid
     for h in hl:
         db.run("INSERT OR IGNORE INTO finding_hosts (finding_id, host) VALUES (?, ?)", fid, h)
