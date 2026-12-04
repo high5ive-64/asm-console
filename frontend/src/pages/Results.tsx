@@ -2869,9 +2869,9 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
           </div>
         )}
       </div>
-      {eps && (eps.counts.interesting + eps.counts.urls > 0) && (
+      {eps && (eps.counts.interesting + eps.counts.urls + (eps.counts.robots ?? 0) > 0) && (
         <div className="dsec">
-          <h4>Endpoints ({eps.counts.interesting + eps.counts.urls})</h4>
+          <h4>Endpoints ({eps.counts.interesting + eps.counts.urls + (eps.counts.robots ?? 0)})</h4>
           {eps.interesting.length > 0 && (
             <>
               <div className="muted small ev-insts-h">Interesting ({eps.counts.interesting})</div>
@@ -2880,6 +2880,17 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
                   <a key={i} className="reflink linklike mono small" style={{ wordBreak: "break-all" }} href={u} target="_blank" rel="noreferrer" title="Open endpoint">{u}</a>
                 ))}
               </div>
+            </>
+          )}
+          {eps.robots && eps.robots.length > 0 && (
+            <>
+              <div className="muted small ev-insts-h" style={{ marginTop: 8 }}>From robots.txt ({eps.counts.robots})</div>
+              <div className="reflist">
+                {eps.robots.slice(0, 50).map((u, i) => (
+                  <a key={i} className="reflink linklike mono small" style={{ wordBreak: "break-all" }} href={u} target="_blank" rel="noreferrer" title="Path named in robots.txt">{u}</a>
+                ))}
+              </div>
+              {eps.counts.robots && eps.counts.robots > 50 ? <p className="muted small">+{eps.counts.robots - 50} more from robots.txt.</p> : null}
             </>
           )}
           {eps.urls.length > 0 && (

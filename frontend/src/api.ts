@@ -645,7 +645,7 @@ export interface FileEntry {
 
 export interface DnsRecord { host: string; rtype: string; value: string }
 export interface DnsResponse { records: DnsRecord[]; types: Record<string, number>; total: number; hosts: string[] }
-export interface EndpointsResponse { host: string; interesting: string[]; urls: string[]; counts: { interesting: number; urls: number } }
+export interface EndpointsResponse { host: string; interesting: string[]; urls: string[]; robots?: string[]; counts: { interesting: number; urls: number; robots?: number } }
 
 export interface EolInfo {
   status: "current" | "outdated_patch" | "outdated" | "eol" | "untracked" | "unavailable" | "unknown_version";

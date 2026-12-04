@@ -1076,12 +1076,43 @@ def routes(state) -> list[Route]:
                         d["_seen"].add(u)
                         total += 1
                         (d["interesting"] if _SENS.search(u) else d["urls"]).append(u)
+        # robots.txt entries BBOT recorded (Disallow/Allow paths) — their own recon-worthy source
+        bbot_base = run_dir / "bbot"
+        if bbot_base.exists():
+            for oj in bbot_base.glob("*/output.json"):
+                try:
+                    for line in oj.read_text(encoding="utf-8", errors="replace").splitlines():
+                        if '"robots"' not in line:
+                            continue
+                        try:
+                            ev = json.loads(line)
+                        except Exception:
+                            continue
+                        if ev.get("module") != "robots":
+                            continue
+                        u = str(ev.get("data") or "").strip()
+                        if not u.startswith("http"):
+                            continue
+                        try:
+                            h = (urlsplit(u).hostname or "").lower()
+                        except Exception:
+                            continue
+                        if not h or (host and not _host_eq(h, host)):
+                            continue
+                        d = by_host.setdefault(h, {"interesting": [], "urls": [], "robots": [], "_seen": set()})
+                        rb = d.setdefault("robots", [])
+                        if u in rb:
+                            continue
+                        rb.append(u)
+                        total += 1
+                except Exception:
+                    continue
         if host:
-            d = by_host.get(host.lower()) or next((v for k, v in by_host.items() if _host_eq(k, host)), {"interesting": [], "urls": []})
+            d = by_host.get(host.lower()) or next((v for k, v in by_host.items() if _host_eq(k, host)), {"interesting": [], "urls": [], "robots": []})
             return JSONResponse({"host": host,
-                                 "interesting": d["interesting"][:200], "urls": d["urls"][:500],
-                                 "counts": {"interesting": len(d["interesting"]), "urls": len(d["urls"])}})
-        summary = [{"host": h, "total": len(v["interesting"]) + len(v["urls"]), "interesting": len(v["interesting"])}
+                                 "interesting": d["interesting"][:200], "urls": d["urls"][:500], "robots": d.get("robots", [])[:200],
+                                 "counts": {"interesting": len(d["interesting"]), "urls": len(d["urls"]), "robots": len(d.get("robots", []))}})
+        summary = [{"host": h, "total": len(v["interesting"]) + len(v["urls"]) + len(v.get("robots", [])), "interesting": len(v["interesting"]), "robots": len(v.get("robots", []))}
                    for h, v in by_host.items()]
         summary.sort(key=lambda x: -x["total"])
         return JSONResponse({"hosts": summary[:500], "total": total})
