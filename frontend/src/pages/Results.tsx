@@ -405,12 +405,37 @@ function AgentSurfaceCard({ scanId, onEntity, go }: { scanId: string; onEntity: 
 function ScheduleControl({ scanId, root }: { scanId: string; root: string }) {
   const [sched, setSched] = useState<Schedule | null>(null);
   const [open, setOpen] = useState(false);
+  const toast = useToast();
   const load = () => api<{ schedules: Schedule[] }>("/api/schedules")
     .then((r) => setSched(r.schedules.find((s) => s.root_domain === root) ?? null)).catch(() => {});
   useEffect(() => { load(); }, [root]);  // eslint-disable-line react-hooks/exhaustive-deps
-  const create = async (h: number) => { try { await api(`/api/scans/${scanId}/schedule`, { method: "POST", json: { interval_hours: h } }); } catch { /* ignore */ } setOpen(false); load(); };
-  const remove = async () => { if (!sched) return; try { await api(`/api/schedules/${sched.id}`, { method: "DELETE" }); } catch { /* ignore */ } setOpen(false); load(); };
-  const runNow = async () => { if (!sched) return; try { await api(`/api/schedules/${sched.id}/run`, { method: "POST" }); } catch { /* ignore */ } setOpen(false); };
+  const create = async (h: number) => {
+    setOpen(false);
+    try {
+      await api(`/api/scans/${scanId}/schedule`, { method: "POST", json: { interval_hours: h } });
+      toast(`Scheduled: every ${h % 24 === 0 ? `${h / 24}d` : `${h}h`}`, "good");
+      load();
+    } catch (e) { toast(e instanceof ApiError ? e.message : "Couldn't create the schedule", "bad"); }
+  };
+  const remove = async () => {
+    if (!sched) return;
+    setOpen(false);
+    try {
+      await api(`/api/schedules/${sched.id}`, { method: "DELETE" });
+      toast("Schedule turned off", "info");
+      load();
+    } catch (e) { toast(e instanceof ApiError ? e.message : "Couldn't turn off the schedule", "bad"); }
+  };
+  const runNow = async () => {
+    if (!sched) return;
+    setOpen(false);
+    try {
+      const r = await api<{ started: string }>(`/api/schedules/${sched.id}/run`, { method: "POST" });
+      toast("Scan started", "good");
+      load();
+      if (r.started) navigate(`/scans/${r.started}`);
+    } catch (e) { toast(e instanceof ApiError ? e.message : "Couldn't start the scan", "bad"); }
+  };
   const label = sched ? `every ${sched.interval_hours % 24 === 0 ? `${sched.interval_hours / 24}d` : `${sched.interval_hours}h`}` : "off";
   return (
     <div className="sched-control">
