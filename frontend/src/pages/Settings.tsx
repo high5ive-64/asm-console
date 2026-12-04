@@ -29,7 +29,7 @@ const GROUPS: { key: string; title: string; intro: string }[] = [
   },
   { key: "discovery", title: "Discovery sources", intro: "Used by BBOT's passive discovery to find more subdomains." },
   { key: "notify", title: "Notifications", intro: "Optional. POST a summary to a webhook (Slack, Teams, or any JSON endpoint) when a scan finishes with new exposure." },
-  { key: "ticketing", title: "Ticketing (Mobilize)", intro: "Optional. Create a GitHub issue from a host\u2019s findings and link it back. Needs a token that can open issues and a target repo (owner/repo)." },
+  { key: "ticketing", title: "Ticketing (Mobilize)", intro: "Optional. Create a ticket from a host\u2019s findings and link it back, with an open/closed badge. Configure GitHub (token + owner/repo) or Jira (base URL, email, API token, project); set a preferred provider if you use both." },
 ];
 
 export function SettingsPage() {
