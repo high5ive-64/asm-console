@@ -344,7 +344,7 @@ def compute_ips(db: DB, sid: str) -> list[dict]:
 
 
 def _ticket_creds(store) -> dict:
-    keys = ("github_token", "github_repo", "jira_base_url", "jira_email", "jira_token", "jira_project", "ticket_provider")
+    keys = ("github_token", "github_repo", "jira_base_url", "jira_email", "jira_token", "jira_project", "jira_issue_type", "ticket_provider")
     return {k: store.get(k) for k in keys}
 
 

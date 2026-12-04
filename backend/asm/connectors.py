@@ -121,7 +121,8 @@ def _jira_create(creds: dict, title: str, host: str, summary: str, findings: lis
     email, token, project = creds.get("jira_email"), creds.get("jira_token"), creds.get("jira_project")
     if not (base and email and token and project):
         raise ConnectorError(409, "Jira base URL, email, token and project are not all configured")
-    fields = {"project": {"key": project}, "summary": title[:254], "issuetype": {"name": "Task"},
+    issuetype = (creds.get("jira_issue_type") or "Task").strip() or "Task"
+    fields = {"project": {"key": project}, "summary": title[:254], "issuetype": {"name": issuetype},
               "description": _adf(_lines(host, summary, findings, scan_id))}
     out = _request(f"{base}/rest/api/3/issue", method="POST", headers=_jira_headers(email, token), body={"fields": fields})
     key = out.get("key")

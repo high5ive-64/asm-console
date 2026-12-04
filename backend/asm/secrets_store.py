@@ -76,6 +76,8 @@ SECRET_INFO: dict[str, dict] = {
                    "signup": "https://id.atlassian.com/manage-profile/security/api-tokens"},
     "jira_project": {"label": "Jira project key", "tier": "free", "group": "ticketing",
                      "note": "Project that issues are created in, e.g. SEC."},
+    "jira_issue_type": {"label": "Jira issue type", "tier": "free", "group": "ticketing",
+                        "note": "Issue type to create, matching your project (e.g. Task, Bug, Story). Defaults to Task if blank."},
     "ticket_provider": {"label": "Preferred ticket provider (github / jira)", "tier": "free", "group": "ticketing",
                         "note": "Which provider 'Create ticket' uses. Leave blank to auto-pick the one you've configured."},
 }
