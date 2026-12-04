@@ -522,6 +522,7 @@ export interface Finding {
   /** FIRST EPSS probability (0..1), when known. */
   epss?: number | null;
   cvss?: number | null;
+  exploit?: "act_now" | "verify" | "defer" | null;
   cves?: string[];
   version_confidence?: "confirmed" | "probable" | "unconfirmed" | null;
   attack?: string[];
@@ -598,6 +599,7 @@ export interface FindingDetail {
   kev: boolean;
   epss: boolean;
   cvss: number | null;
+  exploit: "act_now" | "verify" | "defer" | null;
   guidance: { what: string; why: string; fix: string };
   references: RefLink[];
   raw: { evidence: string | null; tool: string; files_path: string; file: string | null };

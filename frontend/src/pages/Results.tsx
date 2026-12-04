@@ -310,9 +310,11 @@ function ConfBadge(props: { c: string }) {
 /** The facts a finding carries as fields: on CISA KEV, its EPSS score, and how sure the version match is. */
 function FactChips(props: { f: Finding }) {
   const { f } = props;
-  if (!f.kev && f.epss == null && f.cvss == null && !f.version_confidence) return null;
+  if (!f.kev && f.epss == null && f.cvss == null && !f.version_confidence && !f.exploit) return null;
   return (
     <span className="inline wrap" style={{ gap: 4, marginTop: 2 }}>
+      {f.exploit === "act_now" && <span className="exposed-flag" title="On KEV or high EPSS and high severity — prioritise">Act now</span>}
+      {f.exploit === "verify" && <span className="chip sev-medium" title="Exploited or likely, but lower severity — verify">Verify</span>}
       {f.kev && <span className="exposed-flag">CISA KEV</span>}
       {f.cvss != null && <span className="chip" title="NVD CVSS base score">CVSS {f.cvss.toFixed(1)}</span>}
       {f.epss != null && <span className="chip" title="FIRST EPSS: probability of exploitation in the next 30 days">EPSS {Math.round(f.epss * 100)}%</span>}

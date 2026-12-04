@@ -78,6 +78,22 @@ def likely_exploited(f: dict) -> bool:
     return not f.get("kev") and (f.get("epss") or 0) >= EPSS_LIKELY
 
 
+def exploit_tag(f: dict) -> str | None:
+    """A prioritisation verdict from the exploitability facts: "act_now" / "verify" / "defer",
+    or None for a finding with no CVE (exploitability-by-CVE doesn't apply). Threat first
+    (on KEV or EPSS over the likely bar), then severity (CVSS >= 7). CVSS and EPSS are not
+    multiplied — CVSS is ordinal."""
+    if not f.get("cves"):
+        return None
+    threat = bool(f.get("kev")) or (f.get("epss") or 0) >= EPSS_LIKELY
+    if not threat:
+        return "defer"
+    cvss = f.get("cvss")
+    if f.get("kev") or cvss is None or cvss >= 7:
+        return "act_now"
+    return "verify"
+
+
 # ---- migration 010: lift facts out of the titles of findings written before they were fields ----------
 
 _KEV_TITLE = re.compile(r"CISA KEV|known-exploited", re.I)

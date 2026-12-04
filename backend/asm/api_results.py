@@ -21,6 +21,7 @@ from .surface import AGENT_TAGS, classify_host, dedup_tech, is_agent_surface
 from .graph import build_graph, graph_summary, to_payload
 from .attackpaths import simulate
 from . import report_refs as refs
+from .findings import exploit_tag
 from .evidence import build_evidence
 from . import eol as eolmod
 from .scan_view import (  # noqa: F401  (compute_* , group_title, scan_row, _previous_scan are re-exported)
@@ -452,6 +453,7 @@ def routes(state) -> list[Route]:
             "title": row["title"], "tool": row["source_tool"], "host": row["host"],
             "evidence_ref": row["evidence_ref"], "status": row["status"],
             "hosts": hosts, "cves": cves, "kev": kev, "epss": epss, "cvss": facts["cvss"],
+            "exploit": facts["exploit"],
             "guidance": {"what": guide.get("what", ""), "why": guide.get("why", ""), "fix": guide.get("fix", "")},
             "references": references,
             "raw": {"evidence": row["evidence_ref"], "tool": row["source_tool"], "files_path": hint, "file": raw_file or None},
@@ -545,9 +547,9 @@ def routes(state) -> list[Route]:
             db.close()
         keep = ("id", "area", "severity", "title", "group", "issue", "tags", "host", "hosts", "source_tool",
                 "evidence_ref", "status", "note", "status_at", "kev", "epss", "cves", "cvss")
-        out = [{**{k: r[k] for k in keep}, "version_confidence": r["confidence"],
+        out = [{**{k: r[k] for k in keep}, "version_confidence": r["confidence"], "exploit": exploit_tag(r),
                 "attack": refs.attack_for(r["group"], r["area"], r["source_tool"])} for r in view.findings]
-        out.sort(key=lambda x: (SEV_ORDER.get(x["severity"], 9), x["area"], x["group"], x["host"] or ""))
+        out.sort(key=lambda x: (SEV_ORDER.get(x["severity"], 9), 0 if x["exploit"] == "act_now" else 1 if x["exploit"] == "verify" else 2, x["area"], x["group"], x["host"] or ""))
         issues = [{k: i[k] for k in ("key", "title", "area", "severity", "tool", "hosts", "count", "fid", "findings",
                                      "by_severity", "kev", "tags")} for i in view.issues]
         return JSONResponse({"findings": out, "issues": issues, "statuses": FINDING_STATUSES})
