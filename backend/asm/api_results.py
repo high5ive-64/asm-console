@@ -992,6 +992,38 @@ def routes(state) -> list[Route]:
         posture = _email_posture(_run_dir(scan))
         return JSONResponse({"domains": posture, "count": len(posture)})
 
+    async def agents_view(request: Request) -> Response:
+        sid = request.path_params["id"]
+        db = state.db()
+        try:
+            view = ScanView.load(db, sid)
+            if view is None:
+                return err(404, "scan not found")
+            assets = view.assets
+            sev_by_host = view.severity_by_host()
+            risky = view.risky_ports_by_host()
+        finally:
+            db.close()
+        inv = []
+        for a in assets:
+            kinds = [t for t in classify_host(a["host"]) if t in AGENT_TAGS]
+            if not kinds:
+                continue
+            tls = json.loads(a["tls"] or "{}")
+            https = bool(a["web_url"]) and str(a["web_url"]).startswith("https://")
+            tls_state = ("none" if a["is_live"] and not https
+                         else "weak" if https and (tls.get("expired") or tls.get("self_signed") or tls.get("mismatched"))
+                         else "ok" if https else "n/a")
+            inv.append({
+                "host": a["host"], "kinds": kinds, "web_url": a["web_url"],
+                "is_live": bool(a["is_live"]), "http_status": a["http_status"],
+                "tls": tls_state, "behind_edge": bool(a["cdn"]),
+                "risky_ports": sorted(risky.get(a["host"], [])),
+                "findings": sev_by_host.get(a["host"], {}),
+            })
+        inv.sort(key=lambda x: (not x["is_live"], -sum(x["findings"].values()), x["host"]))
+        return JSONResponse({"agents": inv, "count": len(inv)})
+
     async def dns_view(request: Request) -> Response:
         sid = request.path_params["id"]
         db = state.db()
@@ -1117,6 +1149,7 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/emails", emails_view, methods=["GET"]),
         Route("/api/scans/{id:str}/emails/check", emails_check, methods=["POST"]),
         Route("/api/scans/{id:str}/email-posture", email_posture_view, methods=["GET"]),
+        Route("/api/scans/{id:str}/agents", agents_view, methods=["GET"]),
         Route("/api/scans/{id:str}/dns", dns_view, methods=["GET"]),
         Route("/api/scans/{id:str}/endpoints", endpoints_view, methods=["GET"]),
         Route("/api/scans/{id:str}/report/preview", report_preview, methods=["GET"]),

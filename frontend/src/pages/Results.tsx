@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap } from "../components/Charts";
 import { navigate } from "../router";
-import { api, apiBlob, capabilities, scanFileUrl, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EmailPostureResponse, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, FindingsResponse, Issue as ScanIssue, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, Scan, Schedule, SearchResponse, TriageHost } from "../api";
+import { api, apiBlob, capabilities, scanFileUrl, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EmailPostureResponse, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, FindingsResponse, Issue as ScanIssue, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, AgentsResponse, Scan, Schedule, SearchResponse, TriageHost } from "../api";
 import { toolLabel, useStages } from "../stages";
 import { invalidateScan, useScan } from "../scanData";
 import { Tile, cveOf, fmtHosts, hostsOf, rankIssues, tilesOf } from "../transforms";
@@ -360,6 +360,44 @@ function VulnMatrix(props: { m: Overview["vuln_matrix"]; go: (l: NavLink) => voi
       {vm.act_now > 0 && (
         <p className="small" style={{ marginTop: 8 }}><strong className="vconf-bad-text">{vm.act_now} confirmed vulnerable</strong> — patch or mitigate now. The rest need the running version verified before acting.</p>
       )}
+    </Card>
+  );
+}
+
+function AgentSurfaceCard({ scanId, onEntity, go }: { scanId: string; onEntity: OpenEntity; go: (l: NavLink) => void }) {
+  const [data, setData] = useState<AgentsResponse | null>(null);
+  useEffect(() => {
+    let on = true;
+    api<AgentsResponse>(`/api/scans/${scanId}/agents`).then((r) => { if (on) setData(r); }).catch(() => {});
+    return () => { on = false; };
+  }, [scanId]);
+  if (!data || data.count === 0) return null;
+  const tlsTone = (t: string): "good" | "warn" | "bad" | "muted" => (t === "none" ? "bad" : t === "weak" ? "warn" : t === "ok" ? "good" : "muted");
+  return (
+    <Card title={`Agent / NHI surface (${data.count})`} actions={<Button small kind="ghost" onClick={() => go({ tab: "assets", filter: { tag: "agent" } })}>View assets</Button>}>
+      <p className="muted small" style={{ marginTop: 0 }}>Non-human identities on the external surface — hosts whose names mark them as AI-agent, MCP, model or digital-twin infrastructure. Each is an identity to inventory and an endpoint to check for authentication, rate limits and tool scope.</p>
+      <div className="table-wrap">
+        <table className="table agent-table">
+          <thead><tr><th>Host</th><th>Type</th><th>Reachable</th><th>TLS</th><th>Exposure</th></tr></thead>
+          <tbody>
+            {data.agents.map((a) => {
+              const fcount = Object.values(a.findings).reduce((x, y) => x + y, 0);
+              return (
+                <tr key={a.host} className={fcount > 0 || a.tls === "none" ? "row-agent" : ""}>
+                  <td><button type="button" className="chip mono chip-btn" onClick={() => onEntity("host", a.host)}>{a.host}</button></td>
+                  <td>{a.kinds.map((k) => <Badge key={k} tone="warn">{k}</Badge>)}</td>
+                  <td className="small">{a.is_live ? (a.http_status ? `yes (${a.http_status})` : "yes") : "no"}</td>
+                  <td><Badge tone={tlsTone(a.tls)}>{a.tls}</Badge></td>
+                  <td className="small">
+                    {a.risky_ports.length > 0 && <span className="mono">{a.risky_ports.join(", ")} </span>}
+                    {fcount > 0 ? <Badge tone="bad">{fcount} finding{fcount === 1 ? "" : "s"}</Badge> : (a.risky_ports.length === 0 && <span className="muted">clear</span>)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </Card>
   );
 }
@@ -841,21 +879,11 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
       </div>
       <EmailPostureCard scanId={props.scanId} />
       <DiscoveredEmails scanId={props.scanId} />
+      <AgentSurfaceCard scanId={props.scanId} onEntity={props.onEntity} go={props.go} />
 
       <details className="secondary-detail">
-        <summary>Agent surface &amp; technologies</summary>
+        <summary>Technologies</summary>
         <div className="secondary-body">
-          {o.agent_hosts && o.agent_hosts.length > 0 && (
-            <Card title={`AI-agent / MCP surface (${o.agent_hosts.length})`} actions={<Button small kind="ghost" onClick={() => props.go({ tab: "assets", filter: { tag: "agent" } })}>View assets</Button>}>
-              <p className="muted small">Live hosts whose names mark them as agent, MCP, model or digital-twin infrastructure. Review authentication, rate limits and tool scope on each.</p>
-              <ul className="chips">
-                {o.agent_hosts.slice(0, 40).map((h) => (
-                  <li key={h}><button type="button" className="chip mono chip-btn" onClick={() => props.onEntity("host", h)}>{h}</button></li>
-                ))}
-                {o.agent_hosts.length > 40 && <li className="muted small">…and {o.agent_hosts.length - 40} more</li>}
-              </ul>
-            </Card>
-          )}
           {o.tech && o.tech.length > 0 && (
             <Card title="Technologies">
               <p className="muted small" style={{ marginTop: 0 }}>Click a technology to see the hosts and versions running it, and any issues linked to it.</p>
@@ -875,8 +903,8 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
               )}
             </Card>
           )}
-          {!(o.agent_hosts && o.agent_hosts.length > 0) && !(o.tech && o.tech.length > 0) && (
-            <p className="muted small">No agent-surface hosts or technology fingerprints in this scan.</p>
+          {!(o.tech && o.tech.length > 0) && (
+            <p className="muted small">No technology fingerprints in this scan.</p>
           )}
         </div>
       </details>
