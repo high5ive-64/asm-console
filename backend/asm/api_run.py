@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import secrets as pysecrets
 from datetime import date
 from pathlib import Path
 
@@ -507,6 +508,65 @@ def routes(state) -> list[Route]:
         _start(sid, only=keys)
         return JSONResponse({"rerunning": keys}, status_code=202)
 
+    async def list_schedules(request: Request) -> Response:
+        db = state.db()
+        try:
+            rows = [dict(r) for r in db.all("SELECT * FROM schedules ORDER BY created_at DESC")]
+        finally:
+            db.close()
+        return JSONResponse({"schedules": rows})
+
+    async def create_schedule(request: Request) -> Response:
+        from . import scheduler as sched
+        sid = request.path_params["id"]
+        try:
+            data = await request.json()
+        except Exception:
+            data = {}
+        interval = max(1, min(int(data.get("interval_hours") or 24), 720))
+        db = state.db()
+        try:
+            scan = scan_row(db, sid)
+            if not scan:
+                return err(404, "scan not found")
+            if scan["status"] not in FINISHED:
+                return err(409, "schedule from a finished scan")
+            if not db.one("SELECT 1 FROM authorisations WHERE scan_id = ? AND attested = 1 AND soc_notified = 1", sid):
+                return err(409, "this scan has no completed authorisation to carry forward")
+            db.run("DELETE FROM schedules WHERE root_domain = ?", scan["root_domain"])   # one schedule per target
+            schid = pysecrets.token_hex(8)
+            db.run("INSERT INTO schedules (id, template_scan_id, root_domain, interval_hours, enabled, created_at, next_run_at) "
+                   "VALUES (?, ?, ?, ?, 1, ?, ?)", schid, sid, scan["root_domain"], interval, now(), sched.next_run(interval))
+            row = dict(db.one("SELECT * FROM schedules WHERE id = ?", schid))
+        finally:
+            db.close()
+        return JSONResponse(row, status_code=201)
+
+    async def delete_schedule(request: Request) -> Response:
+        db = state.db()
+        try:
+            db.run("DELETE FROM schedules WHERE id = ?", request.path_params["sid"])
+        finally:
+            db.close()
+        return JSONResponse({"removed": True})
+
+    async def run_schedule_now(request: Request) -> Response:
+        from . import scheduler as sched
+        db = state.db()
+        try:
+            schd = db.one("SELECT * FROM schedules WHERE id = ?", request.path_params["sid"])
+            if not schd:
+                return err(404, "schedule not found")
+            if sched._root_busy(db, schd["root_domain"]):
+                return err(409, "a scan for this target is already running")
+            new_sid = sched.clone_scan(state, db, schd["template_scan_id"])
+            db.run("UPDATE schedules SET last_run_at = ?, last_scan_id = ?, next_run_at = ? WHERE id = ?",
+                   now(), new_sid, sched.next_run(schd["interval_hours"]), schd["id"])
+        finally:
+            db.close()
+        sched.launch(state, new_sid)
+        return JSONResponse({"started": new_sid}, status_code=202)
+
     async def counts(request: Request) -> Response:
         sid = request.path_params["id"]
         db = state.db()
@@ -698,6 +758,10 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/metrics", metrics, methods=["GET"]),
         Route("/api/scans/{id:str}/rerun", rerun_all, methods=["POST"]),
         Route("/api/scans/{id:str}/run-new", run_new, methods=["POST"]),
+        Route("/api/schedules", list_schedules, methods=["GET"]),
+        Route("/api/scans/{id:str}/schedule", create_schedule, methods=["POST"]),
+        Route("/api/schedules/{sid:str}", delete_schedule, methods=["DELETE"]),
+        Route("/api/schedules/{sid:str}/run", run_schedule_now, methods=["POST"]),
         Route("/api/scans/{id:str}/switches", patch_switches, methods=["PATCH"]),
         Route("/api/scans/{id:str}/counts", counts, methods=["GET"]),
     ]

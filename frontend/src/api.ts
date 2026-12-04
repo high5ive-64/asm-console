@@ -678,6 +678,7 @@ export interface EmailPosture {
   dnssec: boolean | null;
 }
 export interface EmailPostureResponse { domains: EmailPosture[]; count: number }
+export interface Schedule { id: string; template_scan_id: string; root_domain: string; interval_hours: number; enabled: number; created_at: string; last_run_at: string | null; last_scan_id: string | null; next_run_at: string | null }
 
 // ---- AI (M7) -----------------------------------------------------------
 export interface AiProvider {

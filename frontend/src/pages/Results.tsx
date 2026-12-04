@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap } from "../components/Charts";
 import { navigate } from "../router";
-import { api, apiBlob, capabilities, scanFileUrl, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EmailPostureResponse, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, FindingsResponse, Issue as ScanIssue, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, Scan, SearchResponse, TriageHost } from "../api";
+import { api, apiBlob, capabilities, scanFileUrl, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EmailPostureResponse, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, FindingsResponse, Issue as ScanIssue, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, Scan, Schedule, SearchResponse, TriageHost } from "../api";
 import { toolLabel, useStages } from "../stages";
 import { invalidateScan, useScan } from "../scanData";
 import { Tile, cveOf, fmtHosts, hostsOf, rankIssues, tilesOf } from "../transforms";
@@ -131,6 +131,7 @@ export function Results(props: { scan: Scan }) {
         <Button kind="secondary" small onClick={() => go({ tab: "reports", filter: {} })}>
           Export report
         </Button>
+        <ScheduleControl scanId={props.scan.id} root={props.scan.root_domain} />
       </div>
       <nav className="sections" aria-label="Sections">
         {SECTIONS.map((sec) => (
@@ -360,6 +361,31 @@ function VulnMatrix(props: { m: Overview["vuln_matrix"]; go: (l: NavLink) => voi
         <p className="small" style={{ marginTop: 8 }}><strong className="vconf-bad-text">{vm.act_now} confirmed vulnerable</strong> — patch or mitigate now. The rest need the running version verified before acting.</p>
       )}
     </Card>
+  );
+}
+
+function ScheduleControl({ scanId, root }: { scanId: string; root: string }) {
+  const [sched, setSched] = useState<Schedule | null>(null);
+  const [open, setOpen] = useState(false);
+  const load = () => api<{ schedules: Schedule[] }>("/api/schedules")
+    .then((r) => setSched(r.schedules.find((s) => s.root_domain === root) ?? null)).catch(() => {});
+  useEffect(() => { load(); }, [root]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const create = async (h: number) => { try { await api(`/api/scans/${scanId}/schedule`, { method: "POST", json: { interval_hours: h } }); } catch { /* ignore */ } setOpen(false); load(); };
+  const remove = async () => { if (!sched) return; try { await api(`/api/schedules/${sched.id}`, { method: "DELETE" }); } catch { /* ignore */ } setOpen(false); load(); };
+  const runNow = async () => { if (!sched) return; try { await api(`/api/schedules/${sched.id}/run`, { method: "POST" }); } catch { /* ignore */ } setOpen(false); };
+  const label = sched ? `every ${sched.interval_hours % 24 === 0 ? `${sched.interval_hours / 24}d` : `${sched.interval_hours}h`}` : "off";
+  return (
+    <div className="sched-control">
+      <Button kind="secondary" small onClick={() => setOpen((o) => !o)}>Schedule: {label} ▾</Button>
+      {open && (
+        <div className="sched-menu">
+          <button className="sched-item" onClick={() => create(24)}>Every 24 hours</button>
+          <button className="sched-item" onClick={() => create(24 * 7)}>Every 7 days</button>
+          {sched && <button className="sched-item" onClick={runNow}>Run now</button>}
+          {sched && <button className="sched-item" onClick={remove}>Turn off</button>}
+        </div>
+      )}
+    </div>
   );
 }
 
