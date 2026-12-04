@@ -14,7 +14,8 @@
     "/emails",
     "/mitre",
     "/ai",
-    "/email-posture"
+    "/email-posture",
+    "/agents"
   ],
   "per_asset": [
     "/endpoints?host={host}"
