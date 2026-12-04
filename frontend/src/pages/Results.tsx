@@ -2088,12 +2088,20 @@ function WfInput(props: { label: string; value: string; placeholder: string; onS
   );
 }
 
-function TriageWorkflow({ h, save }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string }) => void }) {
+function TriageWorkflow({ h, save, createTicket }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string }) => void; createTicket: (host: string) => void }) {
   return (
     <div className="triage-wf">
       <WfInput label="Owner" value={h.owner ?? ""} placeholder="name / email" onSave={(v) => save([h.host], { owner: v })} />
       <WfInput label="Team" value={h.team ?? ""} placeholder="team" onSave={(v) => save([h.host], { team: v })} />
-      <WfInput label="Ticket" value={h.ticket ?? ""} placeholder="JIRA-123" onSave={(v) => save([h.host], { ticket: v })} />
+      {h.ticket && h.ticket.startsWith("http") ? (
+        <div className="wf-field">
+          <span className="wf-label">Ticket</span>
+          <a className="linklike mono" href={h.ticket} target="_blank" rel="noreferrer">{h.ticket.replace("https://github.com/", "").replace("https://www.github.com/", "")}</a>
+        </div>
+      ) : (
+        <WfInput label="Ticket" value={h.ticket ?? ""} placeholder="JIRA-123" onSave={(v) => save([h.host], { ticket: v })} />
+      )}
+      <button type="button" className="linklike small wf-ticket-btn" onClick={() => createTicket(h.host)} title="Open a GitHub issue summarising this host's findings">+ GitHub issue</button>
       <NoteBox initial={h.note ?? ""} placeholder="Message / context…" onSave={(n) => save([h.host], { note: n })} compact />
     </div>
   );
@@ -2169,6 +2177,15 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
       if ("decision" in body) toast(`${hs.length} host${hs.length === 1 ? "" : "s"}: ${body.decision ? decisions[body.decision] : "decision cleared"}`, "good");
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn't save", "bad");
+    }
+  };
+  const createTicket = async (host: string) => {
+    try {
+      const r = await api<{ ticket: string; number: number }>(`/api/scans/${props.scanId}/triage/ticket`, { method: "POST", json: { host } });
+      toast(`GitHub issue #${r.number} created`, "good");
+      setHosts((cur) => cur!.map((h) => (h.host === host ? { ...h, ticket: r.ticket } : h)));
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn't create the ticket", "bad");
     }
   };
   const toCmdb = async (hs: string[]) => {
@@ -2324,7 +2341,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
                 </td>
                 <td>
                   {h.decision === "investigating"
-                    ? <TriageWorkflow h={h} save={save} />
+                    ? <TriageWorkflow h={h} save={save} createTicket={createTicket} />
                     : <NoteBox initial={h.note ?? ""} placeholder="Owner, ticket…" onSave={(n) => save([h.host], { note: n })} compact />}
                 </td>
               </tr>

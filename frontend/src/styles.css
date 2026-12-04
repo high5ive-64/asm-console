@@ -1182,3 +1182,5 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .sched-danger { color: #e5675b; }
 
 .sched-clock { color: var(--muted); margin-right: 4px; vertical-align: -1px; opacity: .85; }
+
+.wf-ticket-btn { align-self: center; white-space: nowrap; }

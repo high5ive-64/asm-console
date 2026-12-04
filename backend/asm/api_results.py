@@ -708,6 +708,67 @@ def routes(state) -> list[Route]:
             db.close()
         return JSONResponse({"added": len(hosts)})
 
+    async def create_ticket(request: Request) -> Response:
+        """Mobilize: open a GitHub issue summarising a host's findings and link it back on triage.ticket."""
+        from . import connectors
+        from .secrets_store import SecretStore
+        sid = request.path_params["id"]
+        try:
+            data = json.loads(await request.body() or b"{}")
+        except json.JSONDecodeError:
+            return err(400, "invalid JSON")
+        host = data.get("host")
+        if not isinstance(host, str) or not host:
+            return err(422, "host is required")
+        db = state.db()
+        try:
+            scan = scan_row(db, sid)
+            if not scan:
+                return err(404, "scan not found")
+            allowed = {r["value"] for r in db.all("SELECT value FROM scope_items WHERE scan_id = ? AND kind IN ('root','subdomain')", sid)}
+            allowed.add(scan["root_domain"])
+            if host not in allowed:
+                return err(422, "not in this scan's scope")
+            store = SecretStore(db, state.master_key)
+            token = store.get("github_token")
+            repo = store.get("github_repo")
+            if not token or not repo:
+                return err(409, "Add a GitHub token and target repo in Settings \u2192 Ticketing first")
+            fs = db.all("SELECT severity, title FROM findings WHERE scan_id = ? AND host = ? AND status != 'false_positive' "
+                        "ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 "
+                        "WHEN 'low' THEN 3 ELSE 4 END, title", sid, host)
+        finally:
+            db.close()
+        order = ("critical", "high", "medium", "low", "info")
+        counts = {sev: sum(1 for f in fs if f["severity"] == sev) for sev in order}
+        summary = ", ".join(f"{counts[sev]} {sev}" for sev in order if counts[sev]) or "no open findings"
+        title = f"[Outsider ASM] {host} \u2014 {summary}"
+        lines = [f"External attack-surface findings for **{host}** (Outsider ASM scan `{sid}`).", "",
+                 f"**Summary:** {summary}", ""]
+        if fs:
+            lines.append("| Severity | Finding |")
+            lines.append("| --- | --- |")
+            for f in fs[:50]:
+                t = f["title"].replace("|", "\\|")
+                lines.append("| " + f["severity"] + " | " + t + " |")
+            if len(fs) > 50:
+                lines.append("")
+                lines.append(f"\u2026and {len(fs) - 50} more.")
+        lines += ["", "_Opened from Outsider ASM. Review authentication, exposure and remediation for each._"]
+        body = "\n".join(lines)
+        try:
+            res = connectors.create_github_issue(token, repo, title, body)
+        except connectors.ConnectorError as e:
+            return err(e.status, e.message)
+        db = state.db()
+        try:
+            db.run("INSERT INTO triage (scan_id, host, ticket, decided_at) VALUES (?, ?, ?, ?) "
+                   "ON CONFLICT(scan_id, host) DO UPDATE SET ticket = excluded.ticket",
+                   sid, host, res["url"], now())
+        finally:
+            db.close()
+        return JSONResponse({"ticket": res["url"], "number": res["number"]}, status_code=201)
+
     def _safe_path(scan, rel: str) -> Path:
         root = _run_dir(scan)
         rel = (rel or "").lstrip("/")
@@ -1167,6 +1228,7 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/triage", triage_list, methods=["GET"]),
         Route("/api/scans/{id:str}/triage", triage_put, methods=["PUT"]),
         Route("/api/scans/{id:str}/triage/cmdb", triage_cmdb, methods=["POST"]),
+        Route("/api/scans/{id:str}/triage/ticket", create_ticket, methods=["POST"]),
         Route("/api/scans/{id:str}/files", files_list, methods=["GET"]),
         Route("/api/scans/{id:str}/files/raw", files_raw, methods=["GET"]),
         Route("/api/scans/{id:str}/series", series, methods=["GET"]),
