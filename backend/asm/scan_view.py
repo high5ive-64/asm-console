@@ -269,7 +269,8 @@ def member_facts(members: list[dict]) -> dict:
     return {"hosts": sorted({h for m in members for h in m["hosts"]}),
             "cves": sorted({c for m in members for c in m["cves"]}),
             "kev": any(m["kev"] for m in members),
-            "epss": any(m["epss"] is not None for m in members)}
+            "epss": any(m["epss"] is not None for m in members),
+            "cvss": max([m["cvss"] for m in members if m.get("cvss") is not None], default=None)}
 
 
 def load_with_previous(db: DB, sid: str, against: str | None = None) -> tuple["ScanView | None", "ScanView | None"]:

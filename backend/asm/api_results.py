@@ -451,7 +451,7 @@ def routes(state) -> list[Route]:
             "id": row["id"], "group": group, "area": row["area"], "severity": row["severity"],
             "title": row["title"], "tool": row["source_tool"], "host": row["host"],
             "evidence_ref": row["evidence_ref"], "status": row["status"],
-            "hosts": hosts, "cves": cves, "kev": kev, "epss": epss,
+            "hosts": hosts, "cves": cves, "kev": kev, "epss": epss, "cvss": facts["cvss"],
             "guidance": {"what": guide.get("what", ""), "why": guide.get("why", ""), "fix": guide.get("fix", "")},
             "references": references,
             "raw": {"evidence": row["evidence_ref"], "tool": row["source_tool"], "files_path": hint, "file": raw_file or None},
@@ -544,7 +544,7 @@ def routes(state) -> list[Route]:
         finally:
             db.close()
         keep = ("id", "area", "severity", "title", "group", "issue", "tags", "host", "hosts", "source_tool",
-                "evidence_ref", "status", "note", "status_at", "kev", "epss", "cves")
+                "evidence_ref", "status", "note", "status_at", "kev", "epss", "cves", "cvss")
         out = [{**{k: r[k] for k in keep}, "version_confidence": r["confidence"],
                 "attack": refs.attack_for(r["group"], r["area"], r["source_tool"])} for r in view.findings]
         out.sort(key=lambda x: (SEV_ORDER.get(x["severity"], 9), x["area"], x["group"], x["host"] or ""))
