@@ -1475,6 +1475,30 @@ STAGE_FUNCS: dict[str, Callable[[Ctx], Awaitable[dict]]] = {s.key: _stage_fn(s.k
 
 # ---- orchestration ----------------------------------------------------------------------
 
+async def _maybe_notify(state, scan_id: str, runner) -> None:
+    """Best-effort: if a notify_webhook secret is set, POST a scan-completion summary. Never raises."""
+    try:
+        from . import notifier
+        from .secrets_store import SecretStore
+    except Exception:
+        return
+    db = state.db()
+    try:
+        url = SecretStore(db, state.master_key).get("notify_webhook")
+        if not url:
+            return
+        status = await asyncio.to_thread(notifier.notify_scan_complete, db, scan_id, url)
+        if status:
+            runner.event(None, f"Notification sent: {status}")
+    except Exception as exc:  # noqa: BLE001
+        try:
+            runner.event(None, f"Notification skipped: {type(exc).__name__}: {exc}", "warn")
+        except Exception:
+            pass
+    finally:
+        db.close()
+
+
 async def _maybe_autorun_ai(state, scan_id: str, runner) -> None:
     """After a scan completes, optionally draft AI summaries. Fully best-effort:
     off by default, and any failure is logged to the scan, never raised."""
@@ -1612,6 +1636,7 @@ async def run_pipeline(state, scan_id: str, only: list[str] | None = None, provi
         _set_status(state, scan_id, final, finished_at=now())
         if final in ("completed", "completed_with_errors"):
             await _maybe_autorun_ai(state, scan_id, runner)
+            await _maybe_notify(state, scan_id, runner)
     except StageCancelled:
         db = state.db()
         try:

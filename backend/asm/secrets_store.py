@@ -60,6 +60,8 @@ SECRET_INFO: dict[str, dict] = {
     "cloud_cloudflare": {"label": "Cloudflare (API token)", "tier": "free", "group": "cloud",
                          "note": "Token with Zone:Read and DNS:Read. Also lets dnsReaper check every record in your zones."},
     "cloud_do": {"label": "DigitalOcean (read token)", "tier": "free", "group": "cloud", "note": "Read-only personal access token."},
+    "notify_webhook": {"label": "Notification webhook (Slack / Teams / generic)", "tier": "free", "group": "notify",
+                       "note": "POST a JSON summary here when a scan finishes with new exposure (new high/critical findings, new live hosts, newly opened ports, or a worse overall status). Slack/Teams incoming webhooks accept it as-is."},
 }
 TOOL_SECRETS: dict[str, str] = {k: v["label"] for k, v in SECRET_INFO.items()}
 NAME_RE = re.compile(r"^(?:[a-z0-9_]{2,32}|ai:[a-z0-9_-]{2,40})$")

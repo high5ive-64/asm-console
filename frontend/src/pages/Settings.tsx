@@ -28,6 +28,7 @@ const GROUPS: { key: string; title: string; intro: string }[] = [
       "Lists public IPs and DNS names straight from your cloud accounts. Either upload cloudlist's output (no keys stored here) or save read-only keys.",
   },
   { key: "discovery", title: "Discovery sources", intro: "Used by BBOT's passive discovery to find more subdomains." },
+  { key: "notify", title: "Notifications", intro: "Optional. POST a summary to a webhook (Slack, Teams, or any JSON endpoint) when a scan finishes with new exposure." },
 ];
 
 export function SettingsPage() {
