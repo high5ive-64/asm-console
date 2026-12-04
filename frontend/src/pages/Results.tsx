@@ -827,6 +827,20 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
   const series = useScan(props.scanId, "/series", pickSeries, NONE).data ?? null;
   const [scanWindow, setScanWindow] = useState<string>("4");
   const [allTech, setAllTech] = useState(false);
+  const toast = useToast();
+  const rerun = async () => {
+    try {
+      const r = await api<{ started: string }>(`/api/scans/${props.scanId}/rescan`, { method: "POST" });
+      toast("Scan started", "good");
+      navigate(`/scans/${r.started}`);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && /authorisation/.test(e.message)) {
+        navigate("/scans/new");
+      } else {
+        toast(e instanceof ApiError ? e.message : "Couldn't start the scan", "bad");
+      }
+    }
+  };
   if (!o) return <OverviewSkeleton />;
   const winSeries = scanWindow === "all" || !series ? series : series.slice(-Number(scanWindow));
   return (
@@ -849,7 +863,7 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
         </select>
         <span className="fb-spacer" />
         <Button small kind="secondary" onClick={() => props.go({ tab: "reports", filter: {} })}>Share</Button>
-        <Button small kind="primary" onClick={() => navigate("/scans/new")}>▶ Run scan</Button>
+        <Button small kind="primary" onClick={rerun}>▶ Re-run scan</Button>
       </div>
       <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} />
 

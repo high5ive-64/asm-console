@@ -567,6 +567,27 @@ def routes(state) -> list[Route]:
         sched.launch(state, new_sid)
         return JSONResponse({"started": new_sid}, status_code=202)
 
+    async def rescan(request: Request) -> Response:
+        """Re-run this target now: clone the current finished scan (scope + authorisation + options) into a fresh scan and launch it."""
+        from . import scheduler as sched
+        sid = request.path_params["id"]
+        db = state.db()
+        try:
+            scan = scan_row(db, sid)
+            if not scan:
+                return err(404, "scan not found")
+            if scan["status"] not in FINISHED:
+                return err(409, f"can't re-run while the scan is {scan['status']}")
+            if not db.one("SELECT 1 FROM authorisations WHERE scan_id = ? AND attested = 1 AND soc_notified = 1", sid):
+                return err(409, "this scan has no completed authorisation to carry forward")
+            if sched._root_busy(db, scan["root_domain"]):
+                return err(409, "a scan for this target is already running")
+            new_sid = sched.clone_scan(state, db, sid)
+        finally:
+            db.close()
+        sched.launch(state, new_sid)
+        return JSONResponse({"started": new_sid}, status_code=202)
+
     async def counts(request: Request) -> Response:
         sid = request.path_params["id"]
         db = state.db()
@@ -758,6 +779,7 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/metrics", metrics, methods=["GET"]),
         Route("/api/scans/{id:str}/rerun", rerun_all, methods=["POST"]),
         Route("/api/scans/{id:str}/run-new", run_new, methods=["POST"]),
+        Route("/api/scans/{id:str}/rescan", rescan, methods=["POST"]),
         Route("/api/schedules", list_schedules, methods=["GET"]),
         Route("/api/scans/{id:str}/schedule", create_schedule, methods=["POST"]),
         Route("/api/schedules/{sid:str}", delete_schedule, methods=["DELETE"]),
