@@ -39,7 +39,7 @@ def _authorised(db: DB, template_id: str) -> bool:
                   template_id) is not None
 
 
-def clone_scan(state, db: DB, template_id: str) -> str:
+def clone_scan(state, db: DB, template_id: str, origin: str | None = None) -> str:
     """Clone a completed scan (root, scope, authorisation, options) into a fresh, launch-ready scan.
     Returns the new scan id. DB-only plus the scope snapshot; does not launch the pipeline."""
     tmpl = db.one("SELECT * FROM scans WHERE id = ?", template_id)
@@ -53,9 +53,9 @@ def clone_scan(state, db: DB, template_id: str) -> str:
     for d in _RUN_SUBDIRS:
         (run_dir / d).mkdir(parents=True, exist_ok=True)
     with db.tx():
-        db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir, options) "
-               "VALUES (?, ?, 'scope_confirmed', ?, ?, ?)",
-               new_sid, tmpl["root_domain"], now(), str(run_dir), tmpl["options"])
+        db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir, options, origin) "
+               "VALUES (?, ?, 'scope_confirmed', ?, ?, ?, ?)",
+               new_sid, tmpl["root_domain"], now(), str(run_dir), tmpl["options"], origin)
         for r in db.all("SELECT * FROM scope_items WHERE scan_id = ?", template_id):
             db.run("INSERT INTO scope_items (scan_id, value, kind, grp, sources, reasons, confidence, decision, "
                    "third_party, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -98,7 +98,7 @@ async def _tick(state) -> None:
                 db.run("UPDATE schedules SET next_run_at = ? WHERE id = ?", next_run(sch["interval_hours"]), sch["id"])
                 continue
             try:
-                new_sid = clone_scan(state, db, sch["template_scan_id"])
+                new_sid = clone_scan(state, db, sch["template_scan_id"], origin="schedule")
             except Exception:
                 db.run("UPDATE schedules SET next_run_at = ? WHERE id = ?", next_run(sch["interval_hours"]), sch["id"])
                 continue

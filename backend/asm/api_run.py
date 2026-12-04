@@ -559,7 +559,7 @@ def routes(state) -> list[Route]:
                 return err(404, "schedule not found")
             if sched._root_busy(db, schd["root_domain"]):
                 return err(409, "a scan for this target is already running")
-            new_sid = sched.clone_scan(state, db, schd["template_scan_id"])
+            new_sid = sched.clone_scan(state, db, schd["template_scan_id"], origin="schedule")
             db.run("UPDATE schedules SET last_run_at = ?, last_scan_id = ?, next_run_at = ? WHERE id = ?",
                    now(), new_sid, sched.next_run(schd["interval_hours"]), schd["id"])
         finally:

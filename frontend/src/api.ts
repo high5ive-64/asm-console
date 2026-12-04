@@ -180,6 +180,7 @@ export interface Scan {
   started_at: string | null;
   finished_at: string | null;
   options: Record<string, unknown>;
+  origin?: string | null;
 }
 
 export interface About {
