@@ -41,6 +41,7 @@ def _scan_row(r) -> dict:
         "id": r["id"], "root_domain": r["root_domain"], "status": r["status"],
         "created_at": r["created_at"], "started_at": r["started_at"], "finished_at": r["finished_at"],
         "options": json.loads(r["options"]),
+        "origin": r["origin"],
     }
 
 

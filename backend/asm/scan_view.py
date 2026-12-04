@@ -266,11 +266,16 @@ class ScanView:
 
 def member_facts(members: list[dict]) -> dict:
     """What an issue's findings add up to: every host, every CVE, and whether any is on KEV or has an EPSS score."""
+    cves = sorted({c for m in members for c in m["cves"]})
+    kev = any(m["kev"] for m in members)
+    cvss = max([m["cvss"] for m in members if m.get("cvss") is not None], default=None)
+    max_epss = max([m["epss"] for m in members if m.get("epss") is not None], default=None)
     return {"hosts": sorted({h for m in members for h in m["hosts"]}),
-            "cves": sorted({c for m in members for c in m["cves"]}),
-            "kev": any(m["kev"] for m in members),
+            "cves": cves,
+            "kev": kev,
             "epss": any(m["epss"] is not None for m in members),
-            "cvss": max([m["cvss"] for m in members if m.get("cvss") is not None], default=None)}
+            "cvss": cvss,
+            "exploit": fmod.exploit_tag({"cves": cves, "kev": kev, "epss": max_epss, "cvss": cvss})}
 
 
 def load_with_previous(db: DB, sid: str, against: str | None = None) -> tuple["ScanView | None", "ScanView | None"]:

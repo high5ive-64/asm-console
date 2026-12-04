@@ -1,0 +1,121 @@
+"""Continuous monitoring: re-run a target on a cadence by cloning its last confirmed scan into a fresh
+scan and launching the pipeline. Off until a schedule exists; each run re-checks authorisation and never
+overlaps a running scan for the same target. The scan-completion notifier alerts on change."""
+from __future__ import annotations
+
+import asyncio
+import json
+import secrets as pysecrets
+from datetime import datetime, timedelta, timezone
+
+from .db import DB, now
+from .pipeline import run_pipeline, snapshot_scope, STAGE_KEYS
+
+POLL_SECONDS = 60
+_RUN_SUBDIRS = ["scope", "bbot", "zap", "tls", "services", "email", "urls", "lookalikes", "hibp",
+                "cloud", "summary", "report", "share", "logs"]
+_TASKS: set = set()
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def next_run(interval_hours: int) -> str:
+    return (datetime.now(timezone.utc) + timedelta(hours=max(1, int(interval_hours)))).isoformat()
+
+
+def due(db: DB, as_of: str) -> list[dict]:
+    return [dict(r) for r in db.all(
+        "SELECT * FROM schedules WHERE enabled = 1 AND (next_run_at IS NULL OR next_run_at <= ?)", as_of)]
+
+
+def _root_busy(db: DB, root: str) -> bool:
+    return db.one("SELECT COUNT(*) AS n FROM scans WHERE root_domain = ? AND status = 'running'", root)["n"] > 0
+
+
+def _authorised(db: DB, template_id: str) -> bool:
+    return db.one("SELECT 1 AS ok FROM authorisations WHERE scan_id = ? AND attested = 1 AND soc_notified = 1",
+                  template_id) is not None
+
+
+def clone_scan(state, db: DB, template_id: str, origin: str | None = None) -> str:
+    """Clone a completed scan (root, scope, authorisation, options) into a fresh, launch-ready scan.
+    Returns the new scan id. DB-only plus the scope snapshot; does not launch the pipeline."""
+    tmpl = db.one("SELECT * FROM scans WHERE id = ?", template_id)
+    if not tmpl:
+        raise ValueError("template scan not found")
+    opts = json.loads(tmpl["options"] or "{}")
+    chosen = set(opts.get("stages") or STAGE_KEYS) | {"consolidate"}
+    new_sid = pysecrets.token_hex(8)
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    run_dir = state.cfg.runs_dir / f"{day}-{new_sid}"
+    for d in _RUN_SUBDIRS:
+        (run_dir / d).mkdir(parents=True, exist_ok=True)
+    with db.tx():
+        db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir, options, origin) "
+               "VALUES (?, ?, 'scope_confirmed', ?, ?, ?, ?)",
+               new_sid, tmpl["root_domain"], now(), str(run_dir), tmpl["options"], origin)
+        for r in db.all("SELECT * FROM scope_items WHERE scan_id = ?", template_id):
+            db.run("INSERT INTO scope_items (scan_id, value, kind, grp, sources, reasons, confidence, decision, "
+                   "third_party, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                   new_sid, r["value"], r["kind"], r["grp"], r["sources"], r["reasons"], r["confidence"],
+                   r["decision"], r["third_party"], r["decided_at"])
+        a = db.one("SELECT * FROM authorisations WHERE scan_id = ?", template_id)
+        if a:
+            db.run("INSERT INTO authorisations (scan_id, approved_by, role, approved_on, scope_reference, "
+                   "soc_notified, soc_contact, source_ip, test_window, attested, attested_at) "
+                   "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                   new_sid, a["approved_by"], a["role"], a["approved_on"], a["scope_reference"], a["soc_notified"],
+                   a["soc_contact"], a["source_ip"], a["test_window"], a["attested"], a["attested_at"])
+            (run_dir / "scope" / "authorisation.json").write_text(json.dumps(dict(a), indent=2))
+    snapshot_scope(db, new_sid, run_dir)
+    with db.tx():
+        for k in STAGE_KEYS:
+            if k in chosen:
+                db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, ?, 'pending')", new_sid, k)
+            else:
+                db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, ?, 'skipped', ?)",
+                       new_sid, k, json.dumps({"reason": "turned off in options"}))
+        db.run("UPDATE scans SET options = ? WHERE id = ?", json.dumps({**opts, **(opts.get("run") or {})}), new_sid)
+    return new_sid
+
+
+def launch(state, sid: str) -> None:
+    task = asyncio.create_task(run_pipeline(state, sid, providers=getattr(state, "providers", None),
+                                            use_bbot=getattr(state, "use_bbot", True)))
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
+
+
+async def _tick(state) -> None:
+    db = state.db()
+    try:
+        for sch in due(db, _now_iso()):
+            if _root_busy(db, sch["root_domain"]):
+                continue
+            if not _authorised(db, sch["template_scan_id"]):
+                db.run("UPDATE schedules SET next_run_at = ? WHERE id = ?", next_run(sch["interval_hours"]), sch["id"])
+                continue
+            try:
+                new_sid = clone_scan(state, db, sch["template_scan_id"], origin="schedule")
+            except Exception:
+                db.run("UPDATE schedules SET next_run_at = ? WHERE id = ?", next_run(sch["interval_hours"]), sch["id"])
+                continue
+            launch(state, new_sid)
+            db.run("UPDATE schedules SET last_run_at = ?, last_scan_id = ?, next_run_at = ? WHERE id = ?",
+                   now(), new_sid, next_run(sch["interval_hours"]), sch["id"])
+    finally:
+        db.close()
+
+
+async def scheduler_loop(state) -> None:
+    """Background task from app startup. Defensive: a failure in one tick never kills the loop."""
+    while True:
+        try:
+            await _tick(state)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            pass
+        await asyncio.sleep(POLL_SECONDS)

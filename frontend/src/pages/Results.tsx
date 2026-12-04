@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap } from "../components/Charts";
 import { navigate } from "../router";
-import { api, apiBlob, capabilities, scanFileUrl, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EmailPostureResponse, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, FindingsResponse, Issue as ScanIssue, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, Scan, SearchResponse, TriageHost } from "../api";
+import { api, apiBlob, capabilities, scanFileUrl, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EmailPostureResponse, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, FindingsResponse, Issue as ScanIssue, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, AgentsResponse, Scan, Schedule, SearchResponse, TriageHost } from "../api";
 import { toolLabel, useStages } from "../stages";
 import { invalidateScan, useScan } from "../scanData";
 import { Tile, cveOf, fmtHosts, hostsOf, rankIssues, tilesOf } from "../transforms";
@@ -131,6 +131,7 @@ export function Results(props: { scan: Scan }) {
         <Button kind="secondary" small onClick={() => go({ tab: "reports", filter: {} })}>
           Export report
         </Button>
+        <ScheduleControl scanId={props.scan.id} root={props.scan.root_domain} />
       </div>
       <nav className="sections" aria-label="Sections">
         {SECTIONS.map((sec) => (
@@ -310,9 +311,11 @@ function ConfBadge(props: { c: string }) {
 /** The facts a finding carries as fields: on CISA KEV, its EPSS score, and how sure the version match is. */
 function FactChips(props: { f: Finding }) {
   const { f } = props;
-  if (!f.kev && f.epss == null && f.cvss == null && !f.version_confidence) return null;
+  if (!f.kev && f.epss == null && f.cvss == null && !f.version_confidence && !f.exploit) return null;
   return (
     <span className="inline wrap" style={{ gap: 4, marginTop: 2 }}>
+      {f.exploit === "act_now" && <span className="exposed-flag" title="On KEV or high EPSS and high severity — prioritise">Act now</span>}
+      {f.exploit === "verify" && <span className="chip sev-medium" title="Exploited or likely, but lower severity — verify">Verify</span>}
       {f.kev && <span className="exposed-flag">CISA KEV</span>}
       {f.cvss != null && <span className="chip" title="NVD CVSS base score">CVSS {f.cvss.toFixed(1)}</span>}
       {f.epss != null && <span className="chip" title="FIRST EPSS: probability of exploitation in the next 30 days">EPSS {Math.round(f.epss * 100)}%</span>}
@@ -361,7 +364,128 @@ function VulnMatrix(props: { m: Overview["vuln_matrix"]; go: (l: NavLink) => voi
   );
 }
 
-function EmailPostureCard({ scanId }: { scanId: string }) {
+function AgentSurfaceCard({ scanId, onEntity, go }: { scanId: string; onEntity: OpenEntity; go: (l: NavLink) => void }) {
+  const [data, setData] = useState<AgentsResponse | null>(null);
+  useEffect(() => {
+    let on = true;
+    api<AgentsResponse>(`/api/scans/${scanId}/agents`).then((r) => { if (on) setData(r); }).catch(() => {});
+    return () => { on = false; };
+  }, [scanId]);
+  if (!data) return null;
+  if (data.count === 0) {
+    return (
+      <Card title="Agent / NHI surface">
+        <p className="muted small" style={{ marginTop: 0 }}>No AI-agent, MCP, model or digital-twin hosts on the external surface in this scan.</p>
+      </Card>
+    );
+  }
+  const tlsTone = (t: string): "good" | "warn" | "bad" | "muted" => (t === "none" ? "bad" : t === "weak" ? "warn" : t === "ok" ? "good" : "muted");
+  return (
+    <Card title={`Agent / NHI surface (${data.count})`} actions={<Button small kind="ghost" onClick={() => go({ tab: "assets", filter: { tag: "agent" } })}>View assets</Button>}>
+      <p className="muted small" style={{ marginTop: 0 }}>Non-human identities on the external surface — hosts whose names mark them as AI-agent, MCP, model or digital-twin infrastructure. Each is an identity to inventory and an endpoint to check for authentication, rate limits and tool scope.</p>
+      <div className="table-wrap">
+        <table className="table agent-table">
+          <thead><tr><th>Host</th><th>Type</th><th>Reachable</th><th>TLS</th><th>Exposure</th></tr></thead>
+          <tbody>
+            {data.agents.map((a) => {
+              const fcount = Object.values(a.findings).reduce((x, y) => x + y, 0);
+              return (
+                <tr key={a.host} className={fcount > 0 || a.tls === "none" ? "row-agent" : ""}>
+                  <td><button type="button" className="chip mono chip-btn" onClick={() => onEntity("host", a.host)}>{a.host}</button></td>
+                  <td>{a.kinds.map((k) => <Badge key={k} tone="warn">{k}</Badge>)}</td>
+                  <td className="small">{a.is_live ? (a.http_status ? `yes (${a.http_status})` : "yes") : "no"}</td>
+                  <td><Badge tone={tlsTone(a.tls)}>{a.tls}</Badge></td>
+                  <td className="small">
+                    {a.risky_ports.length > 0 && <span className="mono">{a.risky_ports.join(", ")} </span>}
+                    {fcount > 0 ? <Badge tone="bad">{fcount} finding{fcount === 1 ? "" : "s"}</Badge> : (a.risky_ports.length === 0 && <span className="muted">clear</span>)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+function ScheduleControl({ scanId, root }: { scanId: string; root: string }) {
+  const [sched, setSched] = useState<Schedule | null>(null);
+  const [open, setOpen] = useState(false);
+  const toast = useToast();
+  const load = () => api<{ schedules: Schedule[] }>("/api/schedules")
+    .then((r) => setSched(r.schedules.find((s) => s.root_domain === root) ?? null)).catch(() => {});
+  useEffect(() => { load(); }, [root]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const create = async (h: number) => {
+    setOpen(false);
+    try {
+      await api(`/api/scans/${scanId}/schedule`, { method: "POST", json: { interval_hours: h } });
+      toast(`Scheduled: every ${h % 24 === 0 ? `${h / 24}d` : `${h}h`}`, "good");
+      load();
+    } catch (e) { toast(e instanceof ApiError ? e.message : "Couldn't create the schedule", "bad"); }
+  };
+  const remove = async () => {
+    if (!sched) return;
+    setOpen(false);
+    try {
+      await api(`/api/schedules/${sched.id}`, { method: "DELETE" });
+      toast("Schedule turned off", "info");
+      load();
+    } catch (e) { toast(e instanceof ApiError ? e.message : "Couldn't turn off the schedule", "bad"); }
+  };
+  const runNow = async () => {
+    if (!sched) return;
+    setOpen(false);
+    try {
+      const r = await api<{ started: string }>(`/api/schedules/${sched.id}/run`, { method: "POST" });
+      toast("Scan started", "good");
+      load();
+      if (r.started) navigate(`/scans/${r.started}`);
+    } catch (e) { toast(e instanceof ApiError ? e.message : "Couldn't start the scan", "bad"); }
+  };
+  const label = sched ? `every ${sched.interval_hours % 24 === 0 ? `${sched.interval_hours / 24}d` : `${sched.interval_hours}h`}` : "off";
+  const rel = (iso: string | null): string => {
+    if (!iso) return "—";
+    const ms = new Date(iso).getTime() - Date.now();
+    if (ms <= 0) return "due now";
+    const h = Math.round(ms / 3.6e6);
+    return h < 24 ? `in ${h}h` : `in ${Math.round(h / 24)}d`;
+  };
+  return (
+    <div className="sched-control">
+      <Button kind={sched ? "primary" : "secondary"} small onClick={() => setOpen((o) => !o)}>
+        {sched ? `Scheduled: ${label}` : "Schedule"} ▾
+      </Button>
+      {open && (
+        <div className="sched-menu">
+          {sched ? (
+            <>
+              <div className="sched-info">
+                <div>Next run <strong>{rel(sched.next_run_at)}</strong></div>
+                <div className="muted small">{sched.next_run_at ? fmtDate(sched.next_run_at) : "not scheduled"}</div>
+                {sched.last_run_at && <div className="muted small">Last run {fmtDate(sched.last_run_at)}</div>}
+              </div>
+              <div className="sched-sep" />
+              <button className="sched-item" onClick={() => create(24)}>Every 24 hours{sched.interval_hours === 24 ? " ✓" : ""}</button>
+              <button className="sched-item" onClick={() => create(24 * 7)}>Every 7 days{sched.interval_hours === 168 ? " ✓" : ""}</button>
+              <div className="sched-sep" />
+              <button className="sched-item" onClick={runNow}>Run now</button>
+              <button className="sched-item sched-danger" onClick={remove}>Turn off schedule</button>
+            </>
+          ) : (
+            <>
+              <div className="sched-info muted small">Not scheduled — re-run this target automatically</div>
+              <button className="sched-item" onClick={() => create(24)}>Every 24 hours</button>
+              <button className="sched-item" onClick={() => create(24 * 7)}>Every 7 days</button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EmailPostureCard({ scanId, go }: { scanId: string; go: (l: NavLink) => void }) {
   const [data, setData] = useState<EmailPostureResponse | null>(null);
   useEffect(() => {
     api<EmailPostureResponse>(`/api/scans/${scanId}/email-posture`).then(setData).catch(() => setData(null));
@@ -391,7 +515,7 @@ function EmailPostureCard({ scanId }: { scanId: string }) {
           <tbody>
             {data.domains.map((d) => (
               <tr key={d.domain}>
-                <td className="mono">{d.domain}{d.mx.length ? <span className="muted small"> · {d.mx.length} MX</span> : null}</td>
+                <td className="mono"><button type="button" className="linklike mono" onClick={() => go({ tab: "findings", filter: { area: "email", q: d.domain } })} title="See this domain's email findings">{d.domain}</button>{d.mx.length ? <span className="muted small"> · {d.mx.length} MX</span> : null}</td>
                 <td>{d.spf ? ((d.spf_lookups ?? 0) > 10 ? <span className="ep-mark ep-warn" title={`${d.spf_lookups} DNS lookups (limit 10)`}>✓ &gt;10</span> : <span className="ep-mark ep-ok">✓</span>) : <span className="ep-mark ep-off">✗</span>}</td>
                 <td>{pol(d.dmarc_policy)}</td>
                 <td>{pol(d.dmarc_sp)}</td>
@@ -736,6 +860,20 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
   const series = useScan(props.scanId, "/series", pickSeries, NONE).data ?? null;
   const [scanWindow, setScanWindow] = useState<string>("4");
   const [allTech, setAllTech] = useState(false);
+  const toast = useToast();
+  const rerun = async () => {
+    try {
+      const r = await api<{ started: string }>(`/api/scans/${props.scanId}/rescan`, { method: "POST" });
+      toast("Scan started", "good");
+      navigate(`/scans/${r.started}`);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && /authorisation/.test(e.message)) {
+        navigate("/scans/new");
+      } else {
+        toast(e instanceof ApiError ? e.message : "Couldn't start the scan", "bad");
+      }
+    }
+  };
   if (!o) return <OverviewSkeleton />;
   const winSeries = scanWindow === "all" || !series ? series : series.slice(-Number(scanWindow));
   return (
@@ -758,7 +896,7 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
         </select>
         <span className="fb-spacer" />
         <Button small kind="secondary" onClick={() => props.go({ tab: "reports", filter: {} })}>Share</Button>
-        <Button small kind="primary" onClick={() => navigate("/scans/new")}>▶ Run scan</Button>
+        <Button small kind="primary" onClick={rerun}>▶ Re-run scan</Button>
       </div>
       <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} />
 
@@ -811,23 +949,13 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
         {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} go={props.go} />}
         <ScanCoverageCard o={o} assets={assets} findings={findings} />
       </div>
-      <EmailPostureCard scanId={props.scanId} />
+      <EmailPostureCard scanId={props.scanId} go={props.go} />
       <DiscoveredEmails scanId={props.scanId} />
+      <AgentSurfaceCard scanId={props.scanId} onEntity={props.onEntity} go={props.go} />
 
       <details className="secondary-detail">
-        <summary>Agent surface &amp; technologies</summary>
+        <summary>Technologies</summary>
         <div className="secondary-body">
-          {o.agent_hosts && o.agent_hosts.length > 0 && (
-            <Card title={`AI-agent / MCP surface (${o.agent_hosts.length})`} actions={<Button small kind="ghost" onClick={() => props.go({ tab: "assets", filter: { tag: "agent" } })}>View assets</Button>}>
-              <p className="muted small">Live hosts whose names mark them as agent, MCP, model or digital-twin infrastructure. Review authentication, rate limits and tool scope on each.</p>
-              <ul className="chips">
-                {o.agent_hosts.slice(0, 40).map((h) => (
-                  <li key={h}><button type="button" className="chip mono chip-btn" onClick={() => props.onEntity("host", h)}>{h}</button></li>
-                ))}
-                {o.agent_hosts.length > 40 && <li className="muted small">…and {o.agent_hosts.length - 40} more</li>}
-              </ul>
-            </Card>
-          )}
           {o.tech && o.tech.length > 0 && (
             <Card title="Technologies">
               <p className="muted small" style={{ marginTop: 0 }}>Click a technology to see the hosts and versions running it, and any issues linked to it.</p>
@@ -847,8 +975,8 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
               )}
             </Card>
           )}
-          {!(o.agent_hosts && o.agent_hosts.length > 0) && !(o.tech && o.tech.length > 0) && (
-            <p className="muted small">No agent-surface hosts or technology fingerprints in this scan.</p>
+          {!(o.tech && o.tech.length > 0) && (
+            <p className="muted small">No technology fingerprints in this scan.</p>
           )}
         </div>
       </details>
@@ -1679,7 +1807,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
 
   return (
     <div className="stack">
-      <EmailPostureCard scanId={props.scanId} />
+      <EmailPostureCard scanId={props.scanId} go={props.go} />
       <div className="toolbar wrap">
         <input className="search" aria-label="Search findings" placeholder="Search title or host…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="chips">

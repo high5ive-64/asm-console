@@ -295,7 +295,12 @@ def create_app(cfg: config_mod.Config | None = None, check_tools: bool = True) -
         startup(cfg)
         if check_tools:
             state.tool_versions = await asyncio.to_thread(tool_versions)
-        yield
+        from .scheduler import scheduler_loop
+        sched_task = asyncio.create_task(scheduler_loop(state))
+        try:
+            yield
+        finally:
+            sched_task.cancel()
 
     api = [
         Route("/api/health", health),

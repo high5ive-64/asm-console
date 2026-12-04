@@ -180,6 +180,7 @@ export interface Scan {
   started_at: string | null;
   finished_at: string | null;
   options: Record<string, unknown>;
+  origin?: string | null;
 }
 
 export interface About {
@@ -522,6 +523,7 @@ export interface Finding {
   /** FIRST EPSS probability (0..1), when known. */
   epss?: number | null;
   cvss?: number | null;
+  exploit?: "act_now" | "verify" | "defer" | null;
   cves?: string[];
   version_confidence?: "confirmed" | "probable" | "unconfirmed" | null;
   attack?: string[];
@@ -598,6 +600,7 @@ export interface FindingDetail {
   kev: boolean;
   epss: boolean;
   cvss: number | null;
+  exploit: "act_now" | "verify" | "defer" | null;
   guidance: { what: string; why: string; fix: string };
   references: RefLink[];
   raw: { evidence: string | null; tool: string; files_path: string; file: string | null };
@@ -676,6 +679,9 @@ export interface EmailPosture {
   dnssec: boolean | null;
 }
 export interface EmailPostureResponse { domains: EmailPosture[]; count: number }
+export interface AgentHost { host: string; kinds: string[]; web_url: string | null; is_live: boolean; http_status: number | null; tls: "ok" | "weak" | "none" | "n/a"; behind_edge: boolean; risky_ports: number[]; findings: Record<string, number> }
+export interface AgentsResponse { agents: AgentHost[]; count: number }
+export interface Schedule { id: string; template_scan_id: string; root_domain: string; interval_hours: number; enabled: number; created_at: string; last_run_at: string | null; last_scan_id: string | null; next_run_at: string | null }
 
 // ---- AI (M7) -----------------------------------------------------------
 export interface AiProvider {

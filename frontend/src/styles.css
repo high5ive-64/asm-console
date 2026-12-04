@@ -1169,3 +1169,16 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .ep-ok { color: var(--good); }
 .ep-warn { color: var(--warn); }
 .ep-off { color: var(--muted); }
+
+/* schedule control */
+.sched-control { position: relative; display: inline-block; }
+.sched-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); min-width: 160px; padding: 4px; display: flex; flex-direction: column; }
+.sched-item { text-align: left; background: none; border: none; color: var(--text); padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.sched-item:hover { background: var(--panel-2); }
+
+.sched-info { padding: 7px 10px; font-size: 13px; }
+.sched-info strong { color: var(--text); font-weight: 600; }
+.sched-sep { height: 1px; background: var(--border); margin: 4px 0; }
+.sched-danger { color: #e5675b; }
+
+.sched-clock { color: var(--muted); margin-right: 4px; vertical-align: -1px; opacity: .85; }

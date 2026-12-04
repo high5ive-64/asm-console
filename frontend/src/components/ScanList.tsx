@@ -155,6 +155,9 @@ export function ScanList(props: { path: string }) {
                                 : <span className={`sdot sdot-${DOT[s.status] ?? "muted"}`} aria-hidden="true" />}
                             <span className="scanlist-text">
                               <span className="scanlist-meta">
+                                {s.origin === "schedule" && (
+                                  <svg className="sched-clock" viewBox="0 0 16 16" width="11" height="11" role="img" aria-label="Scheduled run"><title>Scheduled run</title><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" strokeWidth="1.4" /><path d="M8 4.6V8l2.4 1.4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                                )}
                                 {short(s.finished_at || s.created_at)}
                                 {busy ? ` · ${LABEL[s.status] ?? s.status}` : ""}
                               </span>
