@@ -530,6 +530,7 @@ def routes(state) -> list[Route]:
                 "ports_confirmed": json.loads(a["ports_confirmed"]) if a["ports_confirmed"] is not None else None,
                 "suggestion": suggest_triage(a, a["host"] in takeover),
                 "tech_detail": techd.get(a["host"], []),
+                "security_txt": a["security_txt"],
             })
         return JSONResponse({"assets": out, "decisions": TRIAGE_DECISIONS})
 

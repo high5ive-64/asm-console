@@ -516,6 +516,11 @@ function CoverageCard({ o, assets, findings }: { o: Overview; assets: Asset[] | 
       <div className="chain">{passive.map((x, i) => <Fragment key={x.short}>{i ? <span className="clink" /> : null}{chip(x)}</Fragment>)}</div>
       <div className="chainlbl">Active (opt-in)</div>
       <div className="chain">{active.length ? active.map(chip) : <span className="chip-ico off">—</span>}</div>
+      {assets && assets.some((a) => a.is_live) && (() => {
+        const live = assets.filter((a) => a.is_live);
+        const have = live.filter((a) => a.security_txt);
+        return <div className="covgap">security.txt: {have.length} of {live.length} live hosts</div>;
+      })()}
       {o.not_collected.length > 0 && <div className="covgap">Not collected: {o.not_collected.join("; ")}</div>}
     </Card>
   );
@@ -2833,6 +2838,7 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
             <div className="xlinks">{a.tech.length ? a.tech.map((t) => <button key={t} className="chip chip-link" onClick={() => props.onEntity("tech", t)} title={`See hosts running ${t}`}>{t}</button>) : "—"}</div>
             <div className="k">Open ports</div>
             <div className="xlinks">{a.ports.length ? a.ports.map((pt) => <button key={pt} className={"chip mono chip-link" + (a.risky_ports.includes(pt) ? " sev-high" : "")} onClick={() => props.onEntity("port", pt)} title={a.risky_ports.includes(pt) ? "Risky service — open" : "Open port"}>{pt}</button>) : "—"}</div>
+            <div className="k">security.txt</div><div>{a.security_txt ? <span className="ep-mark ep-ok" title={a.security_txt}>✓ {a.security_txt.startsWith("mailto:") ? a.security_txt.slice(7) : a.security_txt.startsWith("http") ? "advertised" : a.security_txt}</span> : <span className="ep-mark ep-off">✗ none</span>}</div>
             <div className="k">TLS</div><div>{a.tls_version ?? "—"}{a.tls_expiry ? ` · expires ${a.tls_expiry}` : ""}{a.tls_flags.length ? ` · ${a.tls_flags.join(", ")}` : ""}</div>
           </div>
         </div>

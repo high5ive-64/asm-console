@@ -159,6 +159,17 @@ def status_rank(code: int | None) -> int:
     return 9          # 403 / 404 / 405 / 5xx: a bucket, CDN default or dead end; nothing to crawl
 
 
+def _securitytxt_value(ev) -> str:
+    """A short security.txt marker for an asset: the Contact if visible, else where it is, else 'present'."""
+    d = ev_data(ev)
+    text = str(d.get("description") or d.get("contact") or d.get("data") or "") if isinstance(d, dict) else str(d or "")
+    m = re.search(r"mailto:[^\s,;\"]+|https?://[^\s,;\"]+", text, re.I)
+    if m:
+        return m.group(0)[:200]
+    u = ev_url(ev)
+    return str(u)[:200] if u else "present"
+
+
 def _upsert_asset(db: DB, scan_id: str, host: str, **fields) -> None:
     row = db.one("SELECT * FROM assets WHERE scan_id = ? AND host = ?", scan_id, host)
     if not row:
@@ -183,6 +194,9 @@ def _upsert_asset(db: DB, scan_id: str, host: str, **fields) -> None:
                 continue
             if v and (not row["web_url"] or (v.startswith("https://") and not row["web_url"].startswith("https://"))):
                 sets.append("web_url = ?"); args.append(v)
+        elif k == "security_txt":
+            if v:
+                sets.append("security_txt = ?"); args.append(str(v)[:200])
     if sets:
         db.run(f"UPDATE assets SET {', '.join(sets)} WHERE scan_id = ? AND host = ?", *args, scan_id, host)
 
@@ -438,6 +452,9 @@ async def st_bbot_light(c: Ctx) -> dict:
                     if host not in hosts:
                         continue
                     tags = ev.get("tags") or []
+                    if ev.get("module") == "securitytxt":
+                        _upsert_asset(db, c.scan_id, host, security_txt=_securitytxt_value(ev))
+                        continue
                     if t == "DNS_NAME":
                         rh = ev.get("resolved_hosts") or []
                         if isinstance(rh, str):
@@ -596,6 +613,9 @@ async def st_reenrich(c: Ctx) -> dict:
                 if host not in newset:
                     continue
                 tags = ev.get("tags") or []
+                if ev.get("module") == "securitytxt":
+                    _upsert_asset(db, c.scan_id, host, security_txt=_securitytxt_value(ev))
+                    continue
                 if t == "DNS_NAME":
                     rh = ev.get("resolved_hosts") or []
                     if isinstance(rh, str):

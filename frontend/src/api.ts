@@ -495,6 +495,7 @@ export interface Asset {
   findings: Record<string, number>;
   triage: string | null;
   screenshot: string | null;
+  security_txt: string | null;
   edge: { cdn?: string; waf?: string; cloud?: string };
   ports_confirmed: number[] | null;
   found_by: string[];
