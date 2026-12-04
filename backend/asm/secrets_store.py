@@ -62,6 +62,11 @@ SECRET_INFO: dict[str, dict] = {
     "cloud_do": {"label": "DigitalOcean (read token)", "tier": "free", "group": "cloud", "note": "Read-only personal access token."},
     "notify_webhook": {"label": "Notification webhook (Slack / Teams / generic)", "tier": "free", "group": "notify",
                        "note": "POST a JSON summary here when a scan finishes with new exposure (new high/critical findings, new live hosts, newly opened ports, or a worse overall status). Slack/Teams incoming webhooks accept it as-is."},
+    "github_token": {"label": "GitHub token (Issues)", "tier": "free", "group": "ticketing",
+                     "note": "Token with permission to create issues in the target repo. Used by 'Create ticket' on a host to open a GitHub issue summarising its findings.",
+                     "signup": "https://github.com/settings/tokens"},
+    "github_repo": {"label": "GitHub repo for issues (owner/repo)", "tier": "free", "group": "ticketing",
+                    "note": "Target repository that created issues are opened in, e.g. your-org/security-findings."},
 }
 TOOL_SECRETS: dict[str, str] = {k: v["label"] for k, v in SECRET_INFO.items()}
 NAME_RE = re.compile(r"^(?:[a-z0-9_]{2,32}|ai:[a-z0-9_-]{2,40})$")
