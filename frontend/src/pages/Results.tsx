@@ -371,7 +371,14 @@ function AgentSurfaceCard({ scanId, onEntity, go }: { scanId: string; onEntity: 
     api<AgentsResponse>(`/api/scans/${scanId}/agents`).then((r) => { if (on) setData(r); }).catch(() => {});
     return () => { on = false; };
   }, [scanId]);
-  if (!data || data.count === 0) return null;
+  if (!data) return null;
+  if (data.count === 0) {
+    return (
+      <Card title="Agent / NHI surface">
+        <p className="muted small" style={{ marginTop: 0 }}>No AI-agent, MCP, model or digital-twin hosts on the external surface in this scan.</p>
+      </Card>
+    );
+  }
   const tlsTone = (t: string): "good" | "warn" | "bad" | "muted" => (t === "none" ? "bad" : t === "weak" ? "warn" : t === "ok" ? "good" : "muted");
   return (
     <Card title={`Agent / NHI surface (${data.count})`} actions={<Button small kind="ghost" onClick={() => go({ tab: "assets", filter: { tag: "agent" } })}>View assets</Button>}>
@@ -478,7 +485,7 @@ function ScheduleControl({ scanId, root }: { scanId: string; root: string }) {
   );
 }
 
-function EmailPostureCard({ scanId }: { scanId: string }) {
+function EmailPostureCard({ scanId, go }: { scanId: string; go: (l: NavLink) => void }) {
   const [data, setData] = useState<EmailPostureResponse | null>(null);
   useEffect(() => {
     api<EmailPostureResponse>(`/api/scans/${scanId}/email-posture`).then(setData).catch(() => setData(null));
@@ -508,7 +515,7 @@ function EmailPostureCard({ scanId }: { scanId: string }) {
           <tbody>
             {data.domains.map((d) => (
               <tr key={d.domain}>
-                <td className="mono">{d.domain}{d.mx.length ? <span className="muted small"> · {d.mx.length} MX</span> : null}</td>
+                <td className="mono"><button type="button" className="linklike mono" onClick={() => go({ tab: "findings", filter: { area: "email", q: d.domain } })} title="See this domain's email findings">{d.domain}</button>{d.mx.length ? <span className="muted small"> · {d.mx.length} MX</span> : null}</td>
                 <td>{d.spf ? ((d.spf_lookups ?? 0) > 10 ? <span className="ep-mark ep-warn" title={`${d.spf_lookups} DNS lookups (limit 10)`}>✓ &gt;10</span> : <span className="ep-mark ep-ok">✓</span>) : <span className="ep-mark ep-off">✗</span>}</td>
                 <td>{pol(d.dmarc_policy)}</td>
                 <td>{pol(d.dmarc_sp)}</td>
@@ -942,7 +949,7 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
         {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} go={props.go} />}
         <ScanCoverageCard o={o} assets={assets} findings={findings} />
       </div>
-      <EmailPostureCard scanId={props.scanId} />
+      <EmailPostureCard scanId={props.scanId} go={props.go} />
       <DiscoveredEmails scanId={props.scanId} />
       <AgentSurfaceCard scanId={props.scanId} onEntity={props.onEntity} go={props.go} />
 
@@ -1800,7 +1807,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
 
   return (
     <div className="stack">
-      <EmailPostureCard scanId={props.scanId} />
+      <EmailPostureCard scanId={props.scanId} go={props.go} />
       <div className="toolbar wrap">
         <input className="search" aria-label="Search findings" placeholder="Search title or host…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="chips">
