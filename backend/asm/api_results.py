@@ -193,6 +193,18 @@ def _tls_expiry(tls: dict) -> str | None:
     return str(v)[:10] if v else None
 
 
+def _email_posture(run_dir: Path) -> list[dict]:
+    """Per-domain email-auth posture the email stage writes to email/posture.json."""
+    p = run_dir / "email" / "posture.json"
+    if not p.is_file():
+        return []
+    try:
+        data = json.loads(p.read_text())
+    except Exception:
+        return []
+    return data if isinstance(data, list) else []
+
+
 def _screenshots(run_dir: Path) -> dict[str, str]:
     """host -> screenshot path (relative to the run folder). gowitness names files like http---host-443-.jpeg."""
     out: dict[str, tuple[int, str]] = {}
@@ -965,6 +977,18 @@ def routes(state) -> list[Route]:
         exposed = sum(1 for r in results if r.get("breaches"))
         return JSONResponse({"results": results, "checked": len(emails), "exposed": exposed})
 
+    async def email_posture_view(request: Request) -> Response:
+        sid = request.path_params["id"]
+        db = state.db()
+        try:
+            scan = scan_row(db, sid)
+        finally:
+            db.close()
+        if not scan:
+            return err(404, "scan not found")
+        posture = _email_posture(_run_dir(scan))
+        return JSONResponse({"domains": posture, "count": len(posture)})
+
     async def dns_view(request: Request) -> Response:
         sid = request.path_params["id"]
         db = state.db()
@@ -1068,6 +1092,7 @@ def routes(state) -> list[Route]:
         Route("/api/tech/eol", tech_eol, methods=["GET"]),
         Route("/api/scans/{id:str}/emails", emails_view, methods=["GET"]),
         Route("/api/scans/{id:str}/emails/check", emails_check, methods=["POST"]),
+        Route("/api/scans/{id:str}/email-posture", email_posture_view, methods=["GET"]),
         Route("/api/scans/{id:str}/dns", dns_view, methods=["GET"]),
         Route("/api/scans/{id:str}/endpoints", endpoints_view, methods=["GET"]),
         Route("/api/scans/{id:str}/report/preview", report_preview, methods=["GET"]),

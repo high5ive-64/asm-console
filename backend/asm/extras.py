@@ -327,6 +327,7 @@ def _posture(r: dict) -> dict:
         "domain": r.get("domain"), "mx": [h.get("hostname") for h in (r.get("mx") or {}).get("hosts") or []],
         "spf": spf.get("record"), "spf_lookups": spf.get("dns_lookups"), "dmarc": dmarc.get("record"),
         "dmarc_policy": (str(_tag(dmarc, "p") or "").lower() or None) if dmarc.get("record") else None,
+        "dmarc_sp": (str(_tag(dmarc, "sp") or _tag(dmarc, "p") or "").lower() or None) if dmarc.get("record") else None,
         "mta_sts": bool(sts.get("valid")), "mta_sts_mode": (sts.get("policy") or {}).get("mode"),
         "tls_rpt": bool((r.get("smtp_tls_reporting") or {}).get("valid")), "bimi": bool((r.get("bimi") or {}).get("record")),
         "dnssec": r.get("dnssec"),

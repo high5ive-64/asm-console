@@ -658,6 +658,21 @@ export interface EolInfo {
 export interface HarvestedEmail { email: string; host: string | null; sources: string[] }
 export interface EmailsResponse { emails: HarvestedEmail[]; count: number; flagged: boolean }
 export interface EmailCheckResult { email: string; breaches: string[]; ok: boolean; error?: string }
+export interface EmailPosture {
+  domain: string;
+  mx: string[];
+  spf: string | null;
+  spf_lookups: number | null;
+  dmarc: string | null;
+  dmarc_policy: string | null;
+  dmarc_sp: string | null;
+  mta_sts: boolean;
+  mta_sts_mode: string | null;
+  tls_rpt: boolean;
+  bimi: boolean;
+  dnssec: boolean | null;
+}
+export interface EmailPostureResponse { domains: EmailPosture[]; count: number }
 
 // ---- AI (M7) -----------------------------------------------------------
 export interface AiProvider {
