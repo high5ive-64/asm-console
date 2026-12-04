@@ -2088,25 +2088,41 @@ function WfInput(props: { label: string; value: string; placeholder: string; onS
   );
 }
 
-function TriageWorkflow({ h, save, createTicket }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string }) => void; createTicket: (host: string) => void }) {
+function TriageWorkflow({ h, save, createTicket, scanId }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string }) => void; createTicket: (host: string) => void; scanId: string }) {
+  const isUrl = !!h.ticket && h.ticket.startsWith("http");
+  const [tstate, setTstate] = useState<string | null>(null);
+  const loadStatus = useCallback(() => {
+    if (!isUrl) { setTstate(null); return; }
+    api<{ state: string }>(`/api/scans/${scanId}/triage/ticket-status?host=${encodeURIComponent(h.host)}`)
+      .then((r) => setTstate(r.state)).catch(() => setTstate(null));
+  }, [isUrl, scanId, h.host]);
+  useEffect(() => { loadStatus(); }, [loadStatus, h.ticket]);
+  const label = h.ticket && h.ticket.includes("/browse/")
+    ? h.ticket.split("/browse/")[1]
+    : (h.ticket ?? "").replace("https://github.com/", "").replace("https://www.github.com/", "");
   return (
     <div className="triage-wf">
       <WfInput label="Owner" value={h.owner ?? ""} placeholder="name / email" onSave={(v) => save([h.host], { owner: v })} />
       <WfInput label="Team" value={h.team ?? ""} placeholder="team" onSave={(v) => save([h.host], { team: v })} />
-      {h.ticket && h.ticket.startsWith("http") ? (
+      {isUrl ? (
         <div className="wf-field">
           <span className="wf-label">Ticket</span>
-          <a className="linklike mono" href={h.ticket} target="_blank" rel="noreferrer">{h.ticket.replace("https://github.com/", "").replace("https://www.github.com/", "")}</a>
+          <span className="wf-ticket-val">
+            <a className="linklike mono" href={h.ticket!} target="_blank" rel="noreferrer">{label}</a>
+            {tstate === "open" && <Badge tone="warn">open</Badge>}
+            {tstate === "closed" && <Badge tone="good">closed</Badge>}
+            {tstate && tstate !== "open" && tstate !== "closed" && tstate !== "none" && <Badge tone="muted">{tstate}</Badge>}
+            <button type="button" className="linklike small" onClick={loadStatus} title="Refresh ticket status">↻</button>
+          </span>
         </div>
       ) : (
         <WfInput label="Ticket" value={h.ticket ?? ""} placeholder="JIRA-123" onSave={(v) => save([h.host], { ticket: v })} />
       )}
-      <button type="button" className="linklike small wf-ticket-btn" onClick={() => createTicket(h.host)} title="Open a GitHub issue summarising this host's findings">+ GitHub issue</button>
+      <button type="button" className="linklike small wf-ticket-btn" onClick={() => createTicket(h.host)} title="Open a ticket (GitHub or Jira) summarising this host's findings">+ Create ticket</button>
       <NoteBox initial={h.note ?? ""} placeholder="Message / context…" onSave={(n) => save([h.host], { note: n })} compact />
     </div>
   );
 }
-
 function TriageTab(props: { scanId: string; initial: Record<string, string | boolean> }) {
   const [hosts, setHosts] = useState<TriageHost[] | null>(null);
   const [decisions, setDecisions] = useState<Record<string, string>>({});
@@ -2181,8 +2197,8 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
   };
   const createTicket = async (host: string) => {
     try {
-      const r = await api<{ ticket: string; number: number }>(`/api/scans/${props.scanId}/triage/ticket`, { method: "POST", json: { host } });
-      toast(`GitHub issue #${r.number} created`, "good");
+      const r = await api<{ ticket: string; ref: string; provider: string }>(`/api/scans/${props.scanId}/triage/ticket`, { method: "POST", json: { host } });
+      toast(`Ticket created: ${r.ref}`, "good");
       setHosts((cur) => cur!.map((h) => (h.host === host ? { ...h, ticket: r.ticket } : h)));
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn't create the ticket", "bad");
@@ -2341,7 +2357,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
                 </td>
                 <td>
                   {h.decision === "investigating"
-                    ? <TriageWorkflow h={h} save={save} createTicket={createTicket} />
+                    ? <TriageWorkflow h={h} save={save} createTicket={createTicket} scanId={props.scanId} />
                     : <NoteBox initial={h.note ?? ""} placeholder="Owner, ticket…" onSave={(n) => save([h.host], { note: n })} compact />}
                 </td>
               </tr>

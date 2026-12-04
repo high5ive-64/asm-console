@@ -343,6 +343,22 @@ def compute_ips(db: DB, sid: str) -> list[dict]:
     return out
 
 
+def _ticket_creds(store) -> dict:
+    keys = ("github_token", "github_repo", "jira_base_url", "jira_email", "jira_token", "jira_project", "jira_issue_type", "ticket_provider")
+    return {k: store.get(k) for k in keys}
+
+
+def _pick_provider(creds: dict) -> str | None:
+    pref = (creds.get("ticket_provider") or "").strip().lower()
+    if pref in ("github", "jira"):
+        return pref
+    if creds.get("github_token") and creds.get("github_repo"):
+        return "github"
+    if creds.get("jira_base_url") and creds.get("jira_email") and creds.get("jira_token") and creds.get("jira_project"):
+        return "jira"
+    return None
+
+
 def routes(state) -> list[Route]:
     from .app import err
 
@@ -709,7 +725,7 @@ def routes(state) -> list[Route]:
         return JSONResponse({"added": len(hosts)})
 
     async def create_ticket(request: Request) -> Response:
-        """Mobilize: open a GitHub issue summarising a host's findings and link it back on triage.ticket."""
+        """Mobilize: open a ticket (GitHub or Jira) summarising a host's findings; link it on triage.ticket."""
         from . import connectors
         from .secrets_store import SecretStore
         sid = request.path_params["id"]
@@ -729,11 +745,10 @@ def routes(state) -> list[Route]:
             allowed.add(scan["root_domain"])
             if host not in allowed:
                 return err(422, "not in this scan's scope")
-            store = SecretStore(db, state.master_key)
-            token = store.get("github_token")
-            repo = store.get("github_repo")
-            if not token or not repo:
-                return err(409, "Add a GitHub token and target repo in Settings \u2192 Ticketing first")
+            creds = _ticket_creds(SecretStore(db, state.master_key))
+            provider = _pick_provider(creds)
+            if not provider:
+                return err(409, "Add a GitHub or Jira connection in Settings \u2192 Ticketing first")
             fs = db.all("SELECT severity, title FROM findings WHERE scan_id = ? AND host = ? AND status != 'false_positive' "
                         "ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 "
                         "WHEN 'low' THEN 3 ELSE 4 END, title", sid, host)
@@ -743,21 +758,9 @@ def routes(state) -> list[Route]:
         counts = {sev: sum(1 for f in fs if f["severity"] == sev) for sev in order}
         summary = ", ".join(f"{counts[sev]} {sev}" for sev in order if counts[sev]) or "no open findings"
         title = f"[Outsider ASM] {host} \u2014 {summary}"
-        lines = [f"External attack-surface findings for **{host}** (Outsider ASM scan `{sid}`).", "",
-                 f"**Summary:** {summary}", ""]
-        if fs:
-            lines.append("| Severity | Finding |")
-            lines.append("| --- | --- |")
-            for f in fs[:50]:
-                t = f["title"].replace("|", "\\|")
-                lines.append("| " + f["severity"] + " | " + t + " |")
-            if len(fs) > 50:
-                lines.append("")
-                lines.append(f"\u2026and {len(fs) - 50} more.")
-        lines += ["", "_Opened from Outsider ASM. Review authentication, exposure and remediation for each._"]
-        body = "\n".join(lines)
+        findings = [{"severity": f["severity"], "title": f["title"]} for f in fs]
         try:
-            res = connectors.create_github_issue(token, repo, title, body)
+            res = connectors.create_issue(provider, creds, title=title, host=host, summary=summary, findings=findings, scan_id=sid)
         except connectors.ConnectorError as e:
             return err(e.status, e.message)
         db = state.db()
@@ -767,7 +770,26 @@ def routes(state) -> list[Route]:
                    sid, host, res["url"], now())
         finally:
             db.close()
-        return JSONResponse({"ticket": res["url"], "number": res["number"]}, status_code=201)
+        return JSONResponse({"ticket": res["url"], "ref": res["ref"], "provider": res["provider"]}, status_code=201)
+
+    async def ticket_status(request: Request) -> Response:
+        """Poll the linked ticket's open/closed state for a host (display only; no triage change)."""
+        from . import connectors
+        from .secrets_store import SecretStore
+        sid = request.path_params["id"]
+        host = request.query_params.get("host")
+        if not host:
+            return err(422, "host is required")
+        db = state.db()
+        try:
+            row = db.one("SELECT ticket FROM triage WHERE scan_id = ? AND host = ?", sid, host)
+            url = row["ticket"] if row else None
+            creds = _ticket_creds(SecretStore(db, state.master_key))
+        finally:
+            db.close()
+        if not url:
+            return JSONResponse({"state": "none", "ticket": None})
+        return JSONResponse({"state": connectors.issue_status(creds, url), "ticket": url})
 
     def _safe_path(scan, rel: str) -> Path:
         root = _run_dir(scan)
@@ -1229,6 +1251,7 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/triage", triage_put, methods=["PUT"]),
         Route("/api/scans/{id:str}/triage/cmdb", triage_cmdb, methods=["POST"]),
         Route("/api/scans/{id:str}/triage/ticket", create_ticket, methods=["POST"]),
+        Route("/api/scans/{id:str}/triage/ticket-status", ticket_status, methods=["GET"]),
         Route("/api/scans/{id:str}/files", files_list, methods=["GET"]),
         Route("/api/scans/{id:str}/files/raw", files_raw, methods=["GET"]),
         Route("/api/scans/{id:str}/series", series, methods=["GET"]),

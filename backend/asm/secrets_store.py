@@ -67,6 +67,19 @@ SECRET_INFO: dict[str, dict] = {
                      "signup": "https://github.com/settings/tokens"},
     "github_repo": {"label": "GitHub repo for issues (owner/repo)", "tier": "free", "group": "ticketing",
                     "note": "Target repository that created issues are opened in, e.g. your-org/security-findings."},
+    "jira_base_url": {"label": "Jira base URL", "tier": "free", "group": "ticketing",
+                      "note": "Your Jira site, e.g. https://your-org.atlassian.net"},
+    "jira_email": {"label": "Jira account email", "tier": "free", "group": "ticketing",
+                   "note": "The email of the account the API token belongs to."},
+    "jira_token": {"label": "Jira API token", "tier": "free", "group": "ticketing",
+                   "note": "API token for the account above; used with it as Basic auth to create issues.",
+                   "signup": "https://id.atlassian.com/manage-profile/security/api-tokens"},
+    "jira_project": {"label": "Jira project key", "tier": "free", "group": "ticketing",
+                     "note": "Project that issues are created in, e.g. SEC."},
+    "jira_issue_type": {"label": "Jira issue type", "tier": "free", "group": "ticketing",
+                        "note": "Issue type to create, matching your project (e.g. Task, Bug, Story). Defaults to Task if blank."},
+    "ticket_provider": {"label": "Preferred ticket provider (github / jira)", "tier": "free", "group": "ticketing",
+                        "note": "Which provider 'Create ticket' uses. Leave blank to auto-pick the one you've configured."},
 }
 TOOL_SECRETS: dict[str, str] = {k: v["label"] for k, v in SECRET_INFO.items()}
 NAME_RE = re.compile(r"^(?:[a-z0-9_]{2,32}|ai:[a-z0-9_-]{2,40})$")
