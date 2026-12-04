@@ -437,15 +437,41 @@ function ScheduleControl({ scanId, root }: { scanId: string; root: string }) {
     } catch (e) { toast(e instanceof ApiError ? e.message : "Couldn't start the scan", "bad"); }
   };
   const label = sched ? `every ${sched.interval_hours % 24 === 0 ? `${sched.interval_hours / 24}d` : `${sched.interval_hours}h`}` : "off";
+  const rel = (iso: string | null): string => {
+    if (!iso) return "—";
+    const ms = new Date(iso).getTime() - Date.now();
+    if (ms <= 0) return "due now";
+    const h = Math.round(ms / 3.6e6);
+    return h < 24 ? `in ${h}h` : `in ${Math.round(h / 24)}d`;
+  };
   return (
     <div className="sched-control">
-      <Button kind="secondary" small onClick={() => setOpen((o) => !o)}>Schedule: {label} ▾</Button>
+      <Button kind={sched ? "primary" : "secondary"} small onClick={() => setOpen((o) => !o)}>
+        {sched ? `Scheduled: ${label}` : "Schedule"} ▾
+      </Button>
       {open && (
         <div className="sched-menu">
-          <button className="sched-item" onClick={() => create(24)}>Every 24 hours</button>
-          <button className="sched-item" onClick={() => create(24 * 7)}>Every 7 days</button>
-          {sched && <button className="sched-item" onClick={runNow}>Run now</button>}
-          {sched && <button className="sched-item" onClick={remove}>Turn off</button>}
+          {sched ? (
+            <>
+              <div className="sched-info">
+                <div>Next run <strong>{rel(sched.next_run_at)}</strong></div>
+                <div className="muted small">{sched.next_run_at ? fmtDate(sched.next_run_at) : "not scheduled"}</div>
+                {sched.last_run_at && <div className="muted small">Last run {fmtDate(sched.last_run_at)}</div>}
+              </div>
+              <div className="sched-sep" />
+              <button className="sched-item" onClick={() => create(24)}>Every 24 hours{sched.interval_hours === 24 ? " ✓" : ""}</button>
+              <button className="sched-item" onClick={() => create(24 * 7)}>Every 7 days{sched.interval_hours === 168 ? " ✓" : ""}</button>
+              <div className="sched-sep" />
+              <button className="sched-item" onClick={runNow}>Run now</button>
+              <button className="sched-item sched-danger" onClick={remove}>Turn off schedule</button>
+            </>
+          ) : (
+            <>
+              <div className="sched-info muted small">Not scheduled — re-run this target automatically</div>
+              <button className="sched-item" onClick={() => create(24)}>Every 24 hours</button>
+              <button className="sched-item" onClick={() => create(24 * 7)}>Every 7 days</button>
+            </>
+          )}
         </div>
       )}
     </div>
