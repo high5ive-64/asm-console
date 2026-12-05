@@ -26,6 +26,10 @@ jobs:
           node-version: "20"
       - name: Install frontend deps
         run: cd frontend && npm install --no-audit --no-fund
+      # NOTE: this bundles the COMMITTED frontend/src/demo_snapshot.json as-is — it does not
+      # re-export it (no backend here). After the API gains/changes a field, re-export the
+      # snapshot (tools/export_demo_snapshot.py) and commit it, or the demo shows new UI on
+      # stale data. See README → Demo ("re-export after API changes").
       - name: Build redacted demo into docs/
         run: cd frontend && node build-demo.mjs
       - uses: actions/configure-pages@v5

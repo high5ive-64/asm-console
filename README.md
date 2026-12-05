@@ -38,6 +38,12 @@ The demo is the real results experience — RAG verdict, surface map, attack pat
 
 The same snapshot also powers the in-app **Demo** tab (`/demo`), so you can show the tool without exposing a live scan.
 
+> **Maintainer note — re-export after API changes.** The Pages workflow rebuilds the demo on every push to `main`, but it only bundles the **committed** `frontend/src/demo_snapshot.json` (CI has no backend to scan with). So UI changes go live automatically, but when the API grows or changes a field (e.g. a new finding/asset attribute), the snapshot must be re-exported once and committed, or the demo renders the new UI against stale data:
+> ```
+> python tools/export_demo_snapshot.py --out frontend/src/demo_snapshot.json   # in the app container, against a completed scan
+> git add frontend/src/demo_snapshot.json && git commit -m "Re-export demo snapshot"
+> ```
+
 ## Architecture
 
 ```mermaid
@@ -361,6 +367,8 @@ Built in milestones; **all 7 are done** — discovery & scope, authorisation, th
 **Mobilize (shipped, GitHub + Jira).** Findings become tracked work: Create a ticket from a host in GitHub or Jira, linked back on the triage record with a live open/closed status badge. ServiceNow adapters and auto-resolving a finding when its ticket closes are the next steps.
 
 **Quick wins (shipped).** First-seen/age on findings and assets, an exposed-files probe (.git/.env/.svn) in the webfiles stage, and a machine-readable JSON export of a scan.
+
+**Unified business-risk score (shipped).** Findings and assets carry a 0–100 risk score and band that fuses technical severity + exploitability, live exposure (capped so it can't dominate) and a manual business-criticality set per host in Triage (*crown jewel / standard / low*). An asset scores the max of its own exposure and its worst finding; each score explains itself in plain English. Pure scoring module, no new traffic.
 
 **Next up.** Promote the advisory CI steps (pip-audit, npm audit, tsc) to gates; a unified business-risk score; ServiceNow + auto-resolve to round out Mobilize; active auth-posture probing of agent endpoints; multi-tenant hardening if it ever moves beyond single-operator self-host.
 

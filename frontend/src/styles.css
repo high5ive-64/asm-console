@@ -1188,3 +1188,9 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .wf-ticket-val { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
 .muted-chip { opacity: .75; }
+
+/* risk-score band chips */
+.chip.risk-critical { background: color-mix(in srgb, #e5484d 22%, transparent); color: #ff9ca0; border-color: color-mix(in srgb, #e5484d 45%, transparent); }
+.chip.risk-high { background: color-mix(in srgb, #e5675b 18%, transparent); color: #f0a08f; border-color: color-mix(in srgb, #e5675b 40%, transparent); }
+.chip.risk-medium { background: color-mix(in srgb, #d8a657 16%, transparent); color: #e3c08a; border-color: color-mix(in srgb, #d8a657 38%, transparent); }
+.chip.risk-low { background: var(--panel-2); color: var(--muted); }
