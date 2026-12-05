@@ -362,6 +362,8 @@ Built in milestones; **all 7 are done** — discovery & scope, authorisation, th
 
 **Quick wins (shipped).** First-seen/age on findings and assets, an exposed-files probe (.git/.env/.svn) in the webfiles stage, and a machine-readable JSON export of a scan.
 
+**Unified business-risk score (shipped).** Findings and assets carry a 0–100 risk score and band that fuses technical severity + exploitability, live exposure (capped so it can't dominate) and a manual business-criticality set per host in Triage (*crown jewel / standard / low*). An asset scores the max of its own exposure and its worst finding; each score explains itself in plain English. Pure scoring module, no new traffic.
+
 **Next up.** Promote the advisory CI steps (pip-audit, npm audit, tsc) to gates; a unified business-risk score; ServiceNow + auto-resolve to round out Mobilize; active auth-posture probing of agent endpoints; multi-tenant hardening if it ever moves beyond single-operator self-host.
 
 Full change history: **[CHANGELOG.md](CHANGELOG.md)**.

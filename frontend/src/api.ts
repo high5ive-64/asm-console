@@ -498,6 +498,10 @@ export interface Asset {
   screenshot: string | null;
   security_txt: string | null;
   first_seen?: string | null;
+  criticality?: string | null;
+  risk?: number;
+  risk_band?: string;
+  risk_reasons?: string[];
   edge: { cdn?: string; waf?: string; cloud?: string };
   ports_confirmed: number[] | null;
   found_by: string[];
@@ -520,6 +524,9 @@ export interface Finding {
   note: string | null;
   status_at: string | null;
   first_seen?: string | null;
+  risk?: number;
+  risk_band?: string;
+  risk_reasons?: string[];
   /** On CISA's Known-Exploited Vulnerabilities catalogue. */
   kev?: boolean;
   /** FIRST EPSS probability (0..1), when known. */
@@ -604,6 +611,9 @@ export interface FindingDetail {
   cvss: number | null;
   exploit: "act_now" | "verify" | "defer" | null;
   first_seen: string | null;
+  risk: number;
+  risk_band: string;
+  risk_reasons: string[];
   guidance: { what: string; why: string; fix: string };
   references: RefLink[];
   raw: { evidence: string | null; tool: string; files_path: string; file: string | null };
@@ -628,6 +638,7 @@ export interface TriageHost {
   owner?: string | null;
   team?: string | null;
   ticket?: string | null;
+  criticality?: string | null;
   suggestion?: { decision: string; confidence: "high" | "medium" | "low"; reasons: string[] };
   detail?: {
     ips: string[];

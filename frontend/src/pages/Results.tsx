@@ -309,6 +309,11 @@ function ConfBadge(props: { c: string }) {
 }
 
 /** The facts a finding carries as fields: on CISA KEV, its EPSS score, and how sure the version match is. */
+const CRIT_LABEL: Record<string, string> = { crown_jewel: "Crown jewel", standard: "Standard", low: "Low" };
+function RiskChip({ score, band, reasons }: { score?: number; band?: string; reasons?: string[] }) {
+  if (score == null || !band) return null;
+  return <span className={`chip risk-${band}`} title={reasons && reasons.length ? `Why: ${reasons.join(", ")}` : undefined}>risk {score} · {band}</span>;
+}
 function ageLabel(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const t = new Date(iso).getTime();
@@ -1945,6 +1950,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                         <tr key={f.id} className={sel === f.id ? "frow-sel" : undefined}>
                           <td className="mono small" title={hostsOf(f).join("\n")}>{fmtHosts(hostsOf(f)) || "-"}</td>
                           <td className="small detail-cell">
+                            <RiskChip score={f.risk} band={f.risk_band} reasons={f.risk_reasons} />
                             {detailOf(f.title, g.title)}
                             <FactChips f={f} />
                             {f.first_seen && <div className="muted small" title="When this finding was first seen for the target">First seen {fmtDate(f.first_seen)} ({agePhrase(f.first_seen)})</div>}
@@ -2105,7 +2111,7 @@ function WfInput(props: { label: string; value: string; placeholder: string; onS
   );
 }
 
-function TriageWorkflow({ h, save, createTicket, scanId }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string }) => void; createTicket: (host: string) => void; scanId: string }) {
+function TriageWorkflow({ h, save, createTicket, scanId }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => void; createTicket: (host: string) => void; scanId: string }) {
   const isUrl = !!h.ticket && h.ticket.startsWith("http");
   const [tstate, setTstate] = useState<string | null>(null);
   const loadStatus = useCallback(() => {
@@ -2119,6 +2125,14 @@ function TriageWorkflow({ h, save, createTicket, scanId }: { h: TriageHost; save
     : (h.ticket ?? "").replace("https://github.com/", "").replace("https://www.github.com/", "");
   return (
     <div className="triage-wf">
+      <label className="wf-field">
+        <span className="wf-label">Criticality</span>
+        <select className="wf-input" value={h.criticality ?? "standard"} onChange={(e) => save([h.host], { criticality: e.target.value })}>
+          <option value="crown_jewel">Crown jewel</option>
+          <option value="standard">Standard</option>
+          <option value="low">Low</option>
+        </select>
+      </label>
       <WfInput label="Owner" value={h.owner ?? ""} placeholder="name / email" onSave={(v) => save([h.host], { owner: v })} />
       <WfInput label="Team" value={h.team ?? ""} placeholder="team" onSave={(v) => save([h.host], { team: v })} />
       {isUrl ? (
@@ -2197,7 +2211,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
   }, [hosts, show, q, liveOnly]);
   if (!hosts) return <Empty>Loading…</Empty>;
 
-  const save = async (hs: string[], body: { decision?: string | null; note?: string; owner?: string; team?: string; ticket?: string }) => {
+  const save = async (hs: string[], body: { decision?: string | null; note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => {
     try {
       await api(`/api/scans/${props.scanId}/triage`, { method: "PUT", json: { hosts: hs, ...body } });
       invalidateScan(props.scanId); // scope decisions change assets and the overview
@@ -2206,7 +2220,8 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
         ...("note" in body ? { note: body.note || null } : {}),
         ...("owner" in body ? { owner: body.owner || null } : {}),
         ...("team" in body ? { team: body.team || null } : {}),
-        ...("ticket" in body ? { ticket: body.ticket || null } : {}) } : h)));
+        ...("ticket" in body ? { ticket: body.ticket || null } : {}),
+        ...("criticality" in body ? { criticality: body.criticality || null } : {}) } : h)));
       if ("decision" in body) toast(`${hs.length} host${hs.length === 1 ? "" : "s"}: ${body.decision ? decisions[body.decision] : "decision cleared"}`, "good");
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn't save", "bad");
@@ -3025,6 +3040,8 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
             <div className="xlinks">{a.ports.length ? a.ports.map((pt) => <button key={pt} className={"chip mono chip-link" + (a.risky_ports.includes(pt) ? " sev-high" : "")} onClick={() => props.onEntity("port", pt)} title={a.risky_ports.includes(pt) ? "Risky service — open" : "Open port"}>{pt}</button>) : "—"}</div>
             <div className="k">security.txt</div><div>{a.security_txt ? <span className="ep-mark ep-ok" title={a.security_txt}>✓ {a.security_txt.startsWith("mailto:") ? a.security_txt.slice(7) : a.security_txt.startsWith("http") ? "advertised" : a.security_txt}</span> : <span className="ep-mark ep-off">✗ none</span>}</div>
             {a.first_seen && (<><div className="k">First seen</div><div>{fmtDate(a.first_seen)} ({agePhrase(a.first_seen)})</div></>)}
+            {a.risk_band && (<><div className="k">Risk</div><div><span className={`chip risk-${a.risk_band}`} title={a.risk_reasons && a.risk_reasons.length ? `Why: ${a.risk_reasons.join(", ")}` : undefined}>{a.risk} · {a.risk_band}</span></div></>)}
+            {a.criticality && (<><div className="k">Criticality</div><div>{CRIT_LABEL[a.criticality] ?? a.criticality}</div></>)}
             <div className="k">TLS</div><div>{a.tls_version ?? "—"}{a.tls_expiry ? ` · expires ${a.tls_expiry}` : ""}{a.tls_flags.length ? ` · ${a.tls_flags.join(", ")}` : ""}</div>
           </div>
         </div>
@@ -3522,6 +3539,12 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
         ))}
         {d.first_seen && <span className="chip" title="When this finding was first seen for the target">First seen {fmtDate(d.first_seen)} ({agePhrase(d.first_seen)})</span>}
       </div>
+      {d.risk_band && (
+        <div className="inline wrap small" style={{ marginTop: 6 }}>
+          <span className={`chip risk-${d.risk_band}`}>Risk {d.risk} · {d.risk_band}</span>
+          {d.risk_reasons.length > 0 && <span className="muted small">{d.risk_reasons.join(" · ")}</span>}
+        </div>
+      )}
 
       <AiFindingExplainer scanId={props.scanId} id={d.id} />
 
