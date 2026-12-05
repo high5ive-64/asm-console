@@ -470,6 +470,7 @@ def routes(state) -> list[Route]:
             "evidence_ref": row["evidence_ref"], "status": row["status"],
             "hosts": hosts, "cves": cves, "kev": kev, "epss": epss, "cvss": facts["cvss"],
             "exploit": facts["exploit"],
+            "first_seen": row["first_seen"],
             "guidance": {"what": guide.get("what", ""), "why": guide.get("why", ""), "fix": guide.get("fix", "")},
             "references": references,
             "raw": {"evidence": row["evidence_ref"], "tool": row["source_tool"], "files_path": hint, "file": raw_file or None},
@@ -549,6 +550,7 @@ def routes(state) -> list[Route]:
                 "suggestion": suggest_triage(a, a["host"] in takeover),
                 "tech_detail": techd.get(a["host"], []),
                 "security_txt": a["security_txt"],
+                "first_seen": a["first_seen"],
             })
         return JSONResponse({"assets": out, "decisions": TRIAGE_DECISIONS})
 
@@ -562,7 +564,7 @@ def routes(state) -> list[Route]:
         finally:
             db.close()
         keep = ("id", "area", "severity", "title", "group", "issue", "tags", "host", "hosts", "source_tool",
-                "evidence_ref", "status", "note", "status_at", "kev", "epss", "cves", "cvss")
+                "evidence_ref", "status", "note", "status_at", "kev", "epss", "cves", "cvss", "first_seen")
         out = [{**{k: r[k] for k in keep}, "version_confidence": r["confidence"], "exploit": exploit_tag(r),
                 "attack": refs.attack_for(r["group"], r["area"], r["source_tool"])} for r in view.findings]
         out.sort(key=lambda x: (SEV_ORDER.get(x["severity"], 9), 0 if x["exploit"] == "act_now" else 1 if x["exploit"] == "verify" else 2, x["area"], x["group"], x["host"] or ""))

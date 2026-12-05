@@ -1644,6 +1644,12 @@ async def run_pipeline(state, scan_id: str, only: list[str] | None = None, provi
         final = "cancelled" if unfinished else "completed_with_errors" if (errors or failed) else "completed"
         _set_status(state, scan_id, final, finished_at=now())
         if final in ("completed", "completed_with_errors"):
+            db = state.db()
+            try:
+                from .scan_view import stamp_first_seen
+                stamp_first_seen(db, scan_id)
+            finally:
+                db.close()
             await _maybe_autorun_ai(state, scan_id, runner)
             await _maybe_notify(state, scan_id, runner)
     except StageCancelled:

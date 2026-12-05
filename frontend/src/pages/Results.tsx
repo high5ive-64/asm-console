@@ -309,9 +309,25 @@ function ConfBadge(props: { c: string }) {
 }
 
 /** The facts a finding carries as fields: on CISA KEV, its EPSS score, and how sure the version match is. */
+function ageLabel(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const t = new Date(iso).getTime();
+  if (isNaN(t)) return null;
+  const days = Math.floor((Date.now() - t) / 86400000);
+  if (days <= 0) return "today";
+  if (days === 1) return "1d";
+  if (days < 30) return `${days}d`;
+  if (days < 365) return `${Math.floor(days / 30)}mo`;
+  return `${Math.floor(days / 365)}y`;
+}
+function agePhrase(iso: string | null | undefined): string {
+  const a = ageLabel(iso);
+  return !a ? "\u2014" : a === "today" ? "today" : `${a} ago`;
+}
+
 function FactChips(props: { f: Finding }) {
   const { f } = props;
-  if (!f.kev && f.epss == null && f.cvss == null && !f.version_confidence && !f.exploit) return null;
+  if (!f.kev && f.epss == null && f.cvss == null && !f.version_confidence && !f.exploit && !f.first_seen) return null;
   return (
     <span className="inline wrap" style={{ gap: 4, marginTop: 2 }}>
       {f.exploit === "act_now" && <span className="exposed-flag" title="On KEV or high EPSS and high severity — prioritise">Act now</span>}
@@ -320,6 +336,7 @@ function FactChips(props: { f: Finding }) {
       {f.cvss != null && <span className="chip" title="NVD CVSS base score">CVSS {f.cvss.toFixed(1)}</span>}
       {f.epss != null && <span className="chip" title="FIRST EPSS: probability of exploitation in the next 30 days">EPSS {Math.round(f.epss * 100)}%</span>}
       {f.version_confidence && <ConfBadge c={f.version_confidence} />}
+      {f.first_seen && <span className="chip muted-chip" title={`First seen ${fmtDate(f.first_seen)}`}>age {ageLabel(f.first_seen)}</span>}
     </span>
   );
 }
@@ -3001,6 +3018,7 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
             <div className="k">Open ports</div>
             <div className="xlinks">{a.ports.length ? a.ports.map((pt) => <button key={pt} className={"chip mono chip-link" + (a.risky_ports.includes(pt) ? " sev-high" : "")} onClick={() => props.onEntity("port", pt)} title={a.risky_ports.includes(pt) ? "Risky service — open" : "Open port"}>{pt}</button>) : "—"}</div>
             <div className="k">security.txt</div><div>{a.security_txt ? <span className="ep-mark ep-ok" title={a.security_txt}>✓ {a.security_txt.startsWith("mailto:") ? a.security_txt.slice(7) : a.security_txt.startsWith("http") ? "advertised" : a.security_txt}</span> : <span className="ep-mark ep-off">✗ none</span>}</div>
+            {a.first_seen && (<><div className="k">First seen</div><div>{fmtDate(a.first_seen)} ({agePhrase(a.first_seen)})</div></>)}
             <div className="k">TLS</div><div>{a.tls_version ?? "—"}{a.tls_expiry ? ` · expires ${a.tls_expiry}` : ""}{a.tls_flags.length ? ` · ${a.tls_flags.join(", ")}` : ""}</div>
           </div>
         </div>
@@ -3496,6 +3514,7 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
             {c}
           </span>
         ))}
+        {d.first_seen && <span className="chip" title={`First seen ${fmtDate(d.first_seen)}`}>First seen {agePhrase(d.first_seen)}</span>}
       </div>
 
       <AiFindingExplainer scanId={props.scanId} id={d.id} />
