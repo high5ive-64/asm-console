@@ -1414,10 +1414,38 @@ def _robots_paths(body: str, base: str) -> list[str]:
     return seen[:200]
 
 
+def _env_keys(body: str) -> list[str]:
+    keys = []
+    for line in body.splitlines():
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", line):
+            keys.append(line.split("=", 1)[0].strip())
+    return keys
+
+
+# Classic leak paths to probe on a live web host: (path, severity, title, content detector). The detector
+# runs only on a 200 whose body is not an HTML catch-all, so a site that returns its app page for everything
+# does not false-positive. Evidence never stores the file's secret values.
+EXPOSED_FILES = [
+    ("/.git/config", "high", "Exposed Git repository config", lambda b: "[core]" in b),
+    ("/.git/HEAD", "high", "Exposed Git repository (HEAD)", lambda b: b.strip().startswith("ref:") or bool(re.fullmatch(r"[0-9a-f]{40}", b.strip()))),
+    ("/.env", "high", "Exposed environment file (.env)", lambda b: bool(_env_keys(b))),
+    ("/.svn/entries", "medium", "Exposed Subversion metadata", lambda b: b.strip()[:12].split(chr(10), 1)[0].strip().isdigit() or "svn:" in b[:200]),
+]
+
+
+def _leak_evidence(path: str, body: str) -> str:
+    if path.startswith("/.env"):
+        keys = _env_keys(body)
+        shown = ", ".join(keys[:20]) + ("..." if len(keys) > 20 else "")
+        return f"{path} served HTTP 200. {len(keys)} variable name(s): {shown}. Values withheld."
+    return f"{path} served HTTP 200 with repository/metadata content. Retrieve it directly to assess; content withheld here."
+
+
 async def st_webfiles(c: Ctx) -> dict:
-    """Light, explicit fetch of robots.txt and /.well-known/security.txt for each live web host. BBOT's own
-    robots/securitytxt modules are conditional and often silent, so fetch them directly - two ordinary GETs
-    per host, no attack traffic."""
+    """Light, explicit fetch of robots.txt and /.well-known/security.txt for each live web host, plus a short
+    allowlist of classic leaks (.git/config, .env, .svn) that raise an exposure finding on a real 200. BBOT's
+    own modules are conditional and often silent, so fetch directly - ordinary GETs, no attack traffic; secret
+    values are never stored."""
     db = c.db()
     try:
         rows = db.all("SELECT host, web_url FROM assets WHERE scan_id = ? AND is_live = 1 AND web_url IS NOT NULL", c.scan_id)
@@ -1429,6 +1457,7 @@ async def st_webfiles(c: Ctx) -> dict:
     sem = asyncio.Semaphore(8)
     robots_lines: list[str] = []
     sec: dict[str, str] = {}
+    leaks: list[dict] = []
 
     async def one(host: str, base: str):
         async with sem:
@@ -1445,6 +1474,15 @@ async def st_webfiles(c: Ctx) -> dict:
                         m = re.search(r"(?im)^contact:\s*(.+)$", body)
                         sec[host] = (m.group(1).strip()[:200] if m else "") or (sp.get("url") or "present")
                         break
+            for path, sev, title, detect in EXPOSED_FILES:
+                ep = await c.providers.http_page(f"{base}{path}", timeout=12, max_bytes=64 * 1024)
+                if not (ep and ep.get("status") == 200 and isinstance(ep.get("body"), str)):
+                    continue
+                eb = ep["body"]
+                if "<html" in eb[:200].lower() or eb.lstrip()[:1] == "<":
+                    continue
+                if detect(eb):
+                    leaks.append({"host": host, "severity": sev, "title": f"{title} ({path})", "evidence": _leak_evidence(path, eb)})
 
     await asyncio.gather(*(one(h, b) for h, b in targets))
 
@@ -1462,7 +1500,16 @@ async def st_webfiles(c: Ctx) -> dict:
                     _upsert_asset(db, c.scan_id, host, security_txt=val)
         finally:
             db.close()
-    return {"hosts": len(targets), "robots_paths": len(uniq), "security_txt": len(sec)}
+    if leaks:
+        db = c.db()
+        try:
+            _clear(db, c.scan_id, "webfiles")
+            with db.tx():
+                for lk in leaks:
+                    _finding(db, c.scan_id, "exposure", lk["severity"], lk["title"], lk["host"], "webfiles", lk["evidence"])
+        finally:
+            db.close()
+    return {"hosts": len(targets), "robots_paths": len(uniq), "security_txt": len(sec), "exposed_files": len(leaks)}
 
 
 def _stage_fn(key: str) -> Callable[[Ctx], Awaitable[dict]]:
@@ -1635,6 +1682,12 @@ async def run_pipeline(state, scan_id: str, only: list[str] | None = None, provi
         final = "cancelled" if unfinished else "completed_with_errors" if (errors or failed) else "completed"
         _set_status(state, scan_id, final, finished_at=now())
         if final in ("completed", "completed_with_errors"):
+            db = state.db()
+            try:
+                from .scan_view import stamp_first_seen
+                stamp_first_seen(db, scan_id)
+            finally:
+                db.close()
             await _maybe_autorun_ai(state, scan_id, runner)
             await _maybe_notify(state, scan_id, runner)
     except StageCancelled:

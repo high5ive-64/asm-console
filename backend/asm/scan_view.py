@@ -104,6 +104,33 @@ def _previous_scan(db: DB, scan) -> str | None:
     return row["id"] if row else None
 
 
+def stamp_first_seen(db: DB, scan_id: str) -> None:
+    """Set findings.first_seen and assets.first_seen for a just-completed scan: inherit the date from the
+    same finding (area + normalised title + host) or host in the previous scan, else this scan's own date.
+    Forward-only, so a finding present before this ran keeps whatever the prior scan recorded (or the prior
+    scan's date as a floor)."""
+    scan = db.one("SELECT id, root_domain, created_at, finished_at FROM scans WHERE id = ?", scan_id)
+    if not scan:
+        return
+    now_date = scan["finished_at"] or scan["created_at"]
+    prev_id = _previous_scan(db, scan)
+    prev_f: dict = {}
+    prev_a: dict = {}
+    if prev_id:
+        prev = db.one("SELECT created_at, finished_at FROM scans WHERE id = ?", prev_id)
+        prev_date = (prev["finished_at"] or prev["created_at"]) if prev else now_date
+        for r in db.all("SELECT area, title, host, first_seen FROM findings WHERE scan_id = ?", prev_id):
+            prev_f[(r["area"], _ident(r["title"]), r["host"] or "")] = r["first_seen"] or prev_date
+        for r in db.all("SELECT host, first_seen FROM assets WHERE scan_id = ?", prev_id):
+            prev_a[r["host"]] = r["first_seen"] or prev_date
+    with db.tx():
+        for r in db.all("SELECT id, area, title, host FROM findings WHERE scan_id = ?", scan_id):
+            fs = prev_f.get((r["area"], _ident(r["title"]), r["host"] or ""), now_date)
+            db.run("UPDATE findings SET first_seen = ? WHERE id = ?", fs, r["id"])
+        for r in db.all("SELECT host FROM assets WHERE scan_id = ?", scan_id):
+            db.run("UPDATE assets SET first_seen = ? WHERE scan_id = ? AND host = ?", prev_a.get(r["host"], now_date), scan_id, r["host"])
+
+
 # ---- tags: what a link's filter means ------------------------------------------------------------
 # Each overview count and the findings list its link opens use the same predicate, so they can't disagree.
 # A finding carries every tag that holds for it; the UI filters on `tag`, it never re-derives the meaning.

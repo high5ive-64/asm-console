@@ -1186,3 +1186,5 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .wf-ticket-btn { align-self: center; white-space: nowrap; }
 
 .wf-ticket-val { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.muted-chip { opacity: .75; }

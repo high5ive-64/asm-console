@@ -360,7 +360,9 @@ Built in milestones; **all 7 are done** — discovery & scope, authorisation, th
 
 **Mobilize (shipped, GitHub + Jira).** Findings become tracked work: Create a ticket from a host in GitHub or Jira, linked back on the triage record with a live open/closed status badge. ServiceNow adapters and auto-resolving a finding when its ticket closes are the next steps.
 
-**Next up.** Promote the advisory CI steps (pip-audit, npm audit, tsc) to gates; active auth-posture probing of agent endpoints behind the active-check opt-in; multi-tenant hardening if it ever moves beyond single-operator self-host.
+**Quick wins (shipped).** First-seen/age on findings and assets, an exposed-files probe (.git/.env/.svn) in the webfiles stage, and a machine-readable JSON export of a scan.
+
+**Next up.** Promote the advisory CI steps (pip-audit, npm audit, tsc) to gates; a unified business-risk score; ServiceNow + auto-resolve to round out Mobilize; active auth-posture probing of agent endpoints; multi-tenant hardening if it ever moves beyond single-operator self-host.
 
 Full change history: **[CHANGELOG.md](CHANGELOG.md)**.
 

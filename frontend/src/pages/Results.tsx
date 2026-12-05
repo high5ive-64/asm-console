@@ -309,6 +309,22 @@ function ConfBadge(props: { c: string }) {
 }
 
 /** The facts a finding carries as fields: on CISA KEV, its EPSS score, and how sure the version match is. */
+function ageLabel(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const t = new Date(iso).getTime();
+  if (isNaN(t)) return null;
+  const days = Math.floor((Date.now() - t) / 86400000);
+  if (days <= 0) return "today";
+  if (days === 1) return "1d";
+  if (days < 30) return `${days}d`;
+  if (days < 365) return `${Math.floor(days / 30)}mo`;
+  return `${Math.floor(days / 365)}y`;
+}
+function agePhrase(iso: string | null | undefined): string {
+  const a = ageLabel(iso);
+  return !a ? "\u2014" : a === "today" ? "today" : `${a} ago`;
+}
+
 function FactChips(props: { f: Finding }) {
   const { f } = props;
   if (!f.kev && f.epss == null && f.cvss == null && !f.version_confidence && !f.exploit) return null;
@@ -1931,6 +1947,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                           <td className="small detail-cell">
                             {detailOf(f.title, g.title)}
                             <FactChips f={f} />
+                            {f.first_seen && <div className="muted small" title="When this finding was first seen for the target">First seen {fmtDate(f.first_seen)} ({agePhrase(f.first_seen)})</div>}
                             <button className="linklike small" style={{ display: "block", marginTop: 2 }} onClick={() => openDetail(f.id)}>
                               Details, references &amp; raw ›
                             </button>
@@ -2601,6 +2618,12 @@ function ReportsTab(props: { scanId: string }) {
           </div>
         )}
       </Card>
+      {capabilities().reports && (
+        <Card title="Machine-readable export">
+          <p className="muted small" style={{ marginTop: 0 }}>A JSON snapshot of every asset and finding — with CVEs, exploitability and first-seen — for external tooling or your own scripts.</p>
+          <a className="linklike" href={`/api/scans/${props.scanId}/export.json`} download>Download JSON ↓</a>
+        </Card>
+      )}
     </div>
   );
 }
@@ -3001,6 +3024,7 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
             <div className="k">Open ports</div>
             <div className="xlinks">{a.ports.length ? a.ports.map((pt) => <button key={pt} className={"chip mono chip-link" + (a.risky_ports.includes(pt) ? " sev-high" : "")} onClick={() => props.onEntity("port", pt)} title={a.risky_ports.includes(pt) ? "Risky service — open" : "Open port"}>{pt}</button>) : "—"}</div>
             <div className="k">security.txt</div><div>{a.security_txt ? <span className="ep-mark ep-ok" title={a.security_txt}>✓ {a.security_txt.startsWith("mailto:") ? a.security_txt.slice(7) : a.security_txt.startsWith("http") ? "advertised" : a.security_txt}</span> : <span className="ep-mark ep-off">✗ none</span>}</div>
+            {a.first_seen && (<><div className="k">First seen</div><div>{fmtDate(a.first_seen)} ({agePhrase(a.first_seen)})</div></>)}
             <div className="k">TLS</div><div>{a.tls_version ?? "—"}{a.tls_expiry ? ` · expires ${a.tls_expiry}` : ""}{a.tls_flags.length ? ` · ${a.tls_flags.join(", ")}` : ""}</div>
           </div>
         </div>
@@ -3496,6 +3520,7 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
             {c}
           </span>
         ))}
+        {d.first_seen && <span className="chip" title="When this finding was first seen for the target">First seen {fmtDate(d.first_seen)} ({agePhrase(d.first_seen)})</span>}
       </div>
 
       <AiFindingExplainer scanId={props.scanId} id={d.id} />

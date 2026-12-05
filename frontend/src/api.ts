@@ -497,6 +497,7 @@ export interface Asset {
   triage: string | null;
   screenshot: string | null;
   security_txt: string | null;
+  first_seen?: string | null;
   edge: { cdn?: string; waf?: string; cloud?: string };
   ports_confirmed: number[] | null;
   found_by: string[];
@@ -518,6 +519,7 @@ export interface Finding {
   status: "observation" | "verified" | "false_positive";
   note: string | null;
   status_at: string | null;
+  first_seen?: string | null;
   /** On CISA's Known-Exploited Vulnerabilities catalogue. */
   kev?: boolean;
   /** FIRST EPSS probability (0..1), when known. */
@@ -601,6 +603,7 @@ export interface FindingDetail {
   epss: boolean;
   cvss: number | null;
   exploit: "act_now" | "verify" | "defer" | null;
+  first_seen: string | null;
   guidance: { what: string; why: string; fix: string };
   references: RefLink[];
   raw: { evidence: string | null; tool: string; files_path: string; file: string | null };
