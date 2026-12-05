@@ -75,10 +75,11 @@ STAGES: list[StageDef] = [
              "ZAP spiders live web hosts and applies passive rules only: security headers, cookie flags, "
              "vulnerable JS libraries, information leaks. No attack payloads.", service="Free, open source",
              deps=("bbot_light", "tls", "tech"), switches=("zap_active", "zap_active_minutes"), active_switch="zap_active", tools={"zap": "ZAP"}, folder="zap"),
-    StageDef("webfiles", "robots.txt & security.txt", "light",
-             "A light, direct GET of /robots.txt and /.well-known/security.txt on each live web host. BBOT's own "
-             "modules for these are conditional and often emit nothing, so fetch them explicitly - two ordinary "
-             "requests per host, no attack traffic.", service="Free, open source",
+    StageDef("webfiles", "web files & leaks", "light",
+             "A light, direct GET of /robots.txt and /.well-known/security.txt on each live web host, plus a "
+             "short allowlist of classic leaks (.git/config, .env, .svn) that raise an exposure finding on a "
+             "real 200 (HTML catch-alls are ignored). Ordinary GETs, no attack traffic; secret values are never "
+             "stored.", service="Free, open source",
              deps=("bbot_light", "reenrich"), folder="urls"),
     StageDef("ports", "Exposed services", "none",
              "Open ports from Shodan's InternetDB for in-scope IPs. No packets are sent to your hosts.",

@@ -1462,7 +1462,16 @@ async def st_webfiles(c: Ctx) -> dict:
                     _upsert_asset(db, c.scan_id, host, security_txt=val)
         finally:
             db.close()
-    return {"hosts": len(targets), "robots_paths": len(uniq), "security_txt": len(sec)}
+    if leaks:
+        db = c.db()
+        try:
+            _clear(db, c.scan_id, "webfiles")
+            with db.tx():
+                for lk in leaks:
+                    _finding(db, c.scan_id, "exposure", lk["severity"], lk["title"], lk["host"], "webfiles", lk["evidence"])
+        finally:
+            db.close()
+    return {"hosts": len(targets), "robots_paths": len(uniq), "security_txt": len(sec), "exposed_files": len(leaks)}
 
 
 def _stage_fn(key: str) -> Callable[[Ctx], Awaitable[dict]]:
