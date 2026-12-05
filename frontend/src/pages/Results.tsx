@@ -327,7 +327,7 @@ function agePhrase(iso: string | null | undefined): string {
 
 function FactChips(props: { f: Finding }) {
   const { f } = props;
-  if (!f.kev && f.epss == null && f.cvss == null && !f.version_confidence && !f.exploit && !f.first_seen) return null;
+  if (!f.kev && f.epss == null && f.cvss == null && !f.version_confidence && !f.exploit) return null;
   return (
     <span className="inline wrap" style={{ gap: 4, marginTop: 2 }}>
       {f.exploit === "act_now" && <span className="exposed-flag" title="On KEV or high EPSS and high severity — prioritise">Act now</span>}
@@ -336,7 +336,6 @@ function FactChips(props: { f: Finding }) {
       {f.cvss != null && <span className="chip" title="NVD CVSS base score">CVSS {f.cvss.toFixed(1)}</span>}
       {f.epss != null && <span className="chip" title="FIRST EPSS: probability of exploitation in the next 30 days">EPSS {Math.round(f.epss * 100)}%</span>}
       {f.version_confidence && <ConfBadge c={f.version_confidence} />}
-      {f.first_seen && <span className="chip muted-chip" title={`First seen ${fmtDate(f.first_seen)}`}>age {ageLabel(f.first_seen)}</span>}
     </span>
   );
 }
@@ -1948,6 +1947,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                           <td className="small detail-cell">
                             {detailOf(f.title, g.title)}
                             <FactChips f={f} />
+                            {f.first_seen && <div className="muted small" title="When this finding was first seen for the target">First seen {fmtDate(f.first_seen)} ({agePhrase(f.first_seen)})</div>}
                             <button className="linklike small" style={{ display: "block", marginTop: 2 }} onClick={() => openDetail(f.id)}>
                               Details, references &amp; raw ›
                             </button>
@@ -3520,7 +3520,7 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
             {c}
           </span>
         ))}
-        {d.first_seen && <span className="chip" title={`First seen ${fmtDate(d.first_seen)}`}>First seen {agePhrase(d.first_seen)}</span>}
+        {d.first_seen && <span className="chip" title="When this finding was first seen for the target">First seen {fmtDate(d.first_seen)} ({agePhrase(d.first_seen)})</span>}
       </div>
 
       <AiFindingExplainer scanId={props.scanId} id={d.id} />
