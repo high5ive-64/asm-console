@@ -572,6 +572,46 @@ def routes(state) -> list[Route]:
                                      "by_severity", "kev", "tags")} for i in view.issues]
         return JSONResponse({"findings": out, "issues": issues, "statuses": FINDING_STATUSES})
 
+    async def export_json(request: Request) -> Response:
+        """Machine-readable JSON of a scan (assets + findings) for external tooling."""
+        sid = request.path_params["id"]
+        db = state.db()
+        try:
+            view = ScanView.load(db, sid)
+            if view is None:
+                return err(404, "scan not found")
+            scan = view.scan
+            risky = view.risky_ports_by_host()
+            sev_by_host = view.severity_by_host()
+        finally:
+            db.close()
+        findings = [{
+            "id": r["id"], "area": r["area"], "severity": r["severity"], "title": r["title"],
+            "host": r["host"], "hosts": r.get("hosts") or ([r["host"]] if r["host"] else []),
+            "source_tool": r["source_tool"], "status": r["status"], "cves": r["cves"],
+            "kev": bool(r["kev"]), "epss": r["epss"], "cvss": r["cvss"], "exploit": exploit_tag(r),
+            "first_seen": r["first_seen"],
+        } for r in view.findings if r["status"] != "false_positive"]
+        assets = []
+        for a in view.assets:
+            tls = json.loads(a["tls"] or "{}")
+            assets.append({
+                "host": a["host"], "ips": json.loads(a["ips"]), "is_live": bool(a["is_live"]),
+                "web_url": a["web_url"], "http_status": a["http_status"], "ports": json.loads(a["ports"]),
+                "tech": dedup_tech(json.loads(a["tech"])), "risky_ports": sorted(risky.get(a["host"], [])),
+                "cdn": bool(a["cdn"]), "third_party": bool(a["third_party"]), "in_cmdb": bool(a["in_cmdb"]),
+                "tls_version": tls.get("tls_version"), "tls_expiry": _tls_expiry(tls),
+                "tags": classify_host(a["host"]), "first_seen": a["first_seen"],
+                "findings": sev_by_host.get(a["host"], {}),
+            })
+        payload = {
+            "scan": {"id": scan["id"], "root_domain": scan.get("root_domain"), "status": scan.get("status"),
+                     "created_at": scan.get("created_at"), "finished_at": scan.get("finished_at")},
+            "generated_at": now(), "counts": {"assets": len(assets), "findings": len(findings)},
+            "assets": assets, "findings": findings,
+        }
+        return JSONResponse(payload, headers={"content-disposition": f'attachment; filename="outsider-asm-{sid}.json"'})
+
     async def findings_patch(request: Request) -> Response:
         sid = request.path_params["id"]
         try:
@@ -1246,6 +1286,7 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/graph", graph_view, methods=["GET"]),
         Route("/api/scans/{id:str}/attack-paths", attack_paths, methods=["GET"]),
         Route("/api/scans/{id:str}/findings", findings, methods=["GET"]),
+        Route("/api/scans/{id:str}/export.json", export_json, methods=["GET"]),
         Route("/api/scans/{id:str}/findings", findings_patch, methods=["PATCH"]),
         Route("/api/scans/{id:str}/findings/{fid:int}", finding_detail, methods=["GET"]),
         Route("/api/scans/{id:str}/findings/{fid:int}/paths", finding_paths, methods=["GET"]),

@@ -2618,6 +2618,12 @@ function ReportsTab(props: { scanId: string }) {
           </div>
         )}
       </Card>
+      {capabilities().reports && (
+        <Card title="Machine-readable export">
+          <p className="muted small" style={{ marginTop: 0 }}>A JSON snapshot of every asset and finding — with CVEs, exploitability and first-seen — for external tooling or your own scripts.</p>
+          <a className="linklike" href={`/api/scans/${props.scanId}/export.json`} download>Download JSON ↓</a>
+        </Card>
+      )}
     </div>
   );
 }
