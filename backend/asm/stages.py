@@ -80,7 +80,7 @@ STAGES: list[StageDef] = [
              "short allowlist of classic leaks (.git/config, .env, .svn) that raise an exposure finding on a "
              "real 200 (HTML catch-alls are ignored). Ordinary GETs, no attack traffic; secret values are never "
              "stored.", service="Free, open source",
-             deps=("bbot_light", "reenrich"), folder="urls"),
+             deps=("bbot_light", "reenrich"), tools={"webfiles": "web files & leaks"}, folder="urls"),
     StageDef("ports", "Exposed services", "none",
              "Open ports from Shodan's InternetDB for in-scope IPs. No packets are sent to your hosts.",
              service="Free, no key",
