@@ -22,6 +22,7 @@ from .graph import build_graph, graph_summary, to_payload
 from .attackpaths import simulate
 from . import report_refs as refs
 from .findings import exploit_tag
+from . import risk
 from .evidence import build_evidence
 from . import eol as eolmod
 from .scan_view import (  # noqa: F401  (compute_* , group_title, scan_row, _previous_scan are re-exported)
@@ -343,6 +344,27 @@ def compute_ips(db: DB, sid: str) -> list[dict]:
     return out
 
 
+def _age_days(iso: str | None) -> int | None:
+    if not iso:
+        return None
+    try:
+        dt = datetime.fromisoformat(iso)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return max(0, (datetime.now(timezone.utc) - dt).days)
+
+
+def _exposure(abh: dict, risky: dict, takeover: set, host: str):
+    a = abh.get(host)
+    if not a:
+        return risk.exposure_points(is_live=False, risky_ports=False, is_agent=False, takeover=False, no_tls=False)
+    no_tls = bool(a["is_live"]) and not str(a["web_url"] or "").startswith("https://")
+    return risk.exposure_points(is_live=bool(a["is_live"]), risky_ports=bool(risky.get(host)),
+                                is_agent=is_agent_surface(host), takeover=host in takeover, no_tls=no_tls)
+
+
 def _ticket_creds(store) -> dict:
     keys = ("github_token", "github_repo", "jira_base_url", "jira_email", "jira_token", "jira_project", "jira_issue_type", "ticket_provider")
     return {k: store.get(k) for k in keys}
@@ -431,6 +453,8 @@ def routes(state) -> list[Route]:
             if found is None:
                 return err(404, "finding not found")
             row, members = found
+            cr = db.one("SELECT criticality FROM triage WHERE scan_id = ? AND host = ?", sid, row["host"])
+            crit_host = cr["criticality"] if cr else None
         finally:
             db.close()
         group = row["group"]
@@ -438,6 +462,10 @@ def routes(state) -> list[Route]:
         hosts, cves, kev, epss = facts["hosts"], facts["cves"], facts["kev"], facts["epss"]
         guide = refs.guidance_for(group, row["area"], row["source_tool"])
         references = refs.finding_references(guide, cves=cves, kev=kev, epss=epss)
+        _abh = {a["host"]: a for a in view.assets}
+        _ep, _er = _exposure(_abh, view.risky_ports_by_host(), view.hosts_tagged("takeover"), row["host"])
+        _rk = risk.score_finding(severity=row["severity"], exploit=facts["exploit"], exposure_pts=_ep,
+                                 exposure_reasons=_er, criticality=crit_host, age_days=_age_days(row["first_seen"]))
         # raw-output pointer: prefer the exact artifact file the pipeline recorded for this finding
         # (verified to exist); else the tool's run-folder subdir; else the run-folder root.
         run_dir = None
@@ -471,6 +499,7 @@ def routes(state) -> list[Route]:
             "hosts": hosts, "cves": cves, "kev": kev, "epss": epss, "cvss": facts["cvss"],
             "exploit": facts["exploit"],
             "first_seen": row["first_seen"],
+            "risk": _rk["score"], "risk_band": _rk["band"], "risk_reasons": _rk["reasons"],
             "guidance": {"what": guide.get("what", ""), "why": guide.get("why", ""), "fix": guide.get("fix", "")},
             "references": references,
             "raw": {"evidence": row["evidence_ref"], "tool": row["source_tool"], "files_path": hint, "file": raw_file or None},
@@ -529,14 +558,26 @@ def routes(state) -> list[Route]:
             triage = view.triage
             takeover = view.hosts_tagged("takeover")
             risky = view.risky_ports_by_host()
+            crit = {r["host"]: r["criticality"] for r in db.all("SELECT host, criticality FROM triage WHERE scan_id = ?", sid)}
         finally:
             db.close()
         run = _run_dir(scan)
         shots = _screenshots(run)
         techd = _tech_detail(run)
+        abh = {a["host"]: a for a in rows}
+        worst: dict[str, int] = {}
+        for r in view.findings:
+            ep, er = _exposure(abh, risky, takeover, r["host"])
+            sc = risk.score_finding(severity=r["severity"], exploit=exploit_tag(r), exposure_pts=ep, exposure_reasons=er,
+                                    criticality=crit.get(r["host"]), age_days=_age_days(r["first_seen"]))["score"]
+            if sc > worst.get(r["host"], 0):
+                worst[r["host"]] = sc
         out = []
         for a in rows:
             tls = json.loads(a["tls"] or "{}")
+            _ep, _er = _exposure(abh, risky, takeover, a["host"])
+            arisk = risk.score_asset(exposure_pts=_ep, exposure_reasons=_er, criticality=crit.get(a["host"]),
+                                     worst_finding_score=worst.get(a["host"], 0))
             out.append({
                 "host": a["host"], "ips": json.loads(a["ips"]), "is_live": bool(a["is_live"]), "web_url": a["web_url"],
                 "http_status": a["http_status"], "tech": dedup_tech(json.loads(a["tech"])), "ports": json.loads(a["ports"]),
@@ -551,6 +592,8 @@ def routes(state) -> list[Route]:
                 "tech_detail": techd.get(a["host"], []),
                 "security_txt": a["security_txt"],
                 "first_seen": a["first_seen"],
+                "criticality": crit.get(a["host"]),
+                "risk": arisk["score"], "risk_band": arisk["band"], "risk_reasons": arisk["reasons"],
             })
         return JSONResponse({"assets": out, "decisions": TRIAGE_DECISIONS})
 
@@ -561,12 +604,23 @@ def routes(state) -> list[Route]:
             view = ScanView.load(db, sid)
             if view is None:
                 return err(404, "scan not found")
+            crit = {r["host"]: r["criticality"] for r in db.all("SELECT host, criticality FROM triage WHERE scan_id = ?", sid)}
         finally:
             db.close()
         keep = ("id", "area", "severity", "title", "group", "issue", "tags", "host", "hosts", "source_tool",
                 "evidence_ref", "status", "note", "status_at", "kev", "epss", "cves", "cvss", "first_seen")
-        out = [{**{k: r[k] for k in keep}, "version_confidence": r["confidence"], "exploit": exploit_tag(r),
-                "attack": refs.attack_for(r["group"], r["area"], r["source_tool"])} for r in view.findings]
+        abh = {a["host"]: a for a in view.assets}
+        risky = view.risky_ports_by_host()
+        takeover = view.hosts_tagged("takeover")
+        out = []
+        for r in view.findings:
+            ex = exploit_tag(r)
+            ep, er = _exposure(abh, risky, takeover, r["host"])
+            rk = risk.score_finding(severity=r["severity"], exploit=ex, exposure_pts=ep, exposure_reasons=er,
+                                    criticality=crit.get(r["host"]), age_days=_age_days(r["first_seen"]))
+            out.append({**{k: r[k] for k in keep}, "version_confidence": r["confidence"], "exploit": ex,
+                        "attack": refs.attack_for(r["group"], r["area"], r["source_tool"]),
+                        "risk": rk["score"], "risk_band": rk["band"], "risk_reasons": rk["reasons"]})
         out.sort(key=lambda x: (SEV_ORDER.get(x["severity"], 9), 0 if x["exploit"] == "act_now" else 1 if x["exploit"] == "verify" else 2, x["area"], x["group"], x["host"] or ""))
         issues = [{k: i[k] for k in ("key", "title", "area", "severity", "tool", "hosts", "count", "fid", "findings",
                                      "by_severity", "kev", "tags")} for i in view.issues]
@@ -686,6 +740,7 @@ def routes(state) -> list[Route]:
                 "cdn": bool(a and a["cdn"]), "issues": fcount.get(h, 0),
                 "decision": d["decision"] if d else None, "note": d["note"] if d else None, "decided_at": d["decided_at"] if d else None,
                 "owner": d["owner"] if d else None, "team": d["team"] if d else None, "ticket": d["ticket"] if d else None,
+                "criticality": d["criticality"] if d else None,
                 "suggestion": suggest_triage(a, h in takeover),
                 "detail": _triage_detail(dict(a) if a else {}, cname.get(h, []), ptr.get(h, []), asn_t.get(h, []), ftitles.get(h, [])),
             })
@@ -710,6 +765,9 @@ def routes(state) -> list[Route]:
             v = data.get(fld)
             if fld in data and v is not None and (not isinstance(v, str) or len(v) > 200):
                 return err(422, f"{fld} must be text up to 200 characters")
+        crit_v = data.get("criticality")
+        if "criticality" in data and crit_v is not None and crit_v not in risk.CRITICALITIES:
+            return err(422, "unknown criticality")
         db = state.db()
         try:
             scan = scan_row(db, sid)
@@ -726,16 +784,17 @@ def routes(state) -> list[Route]:
                 return (raw.strip() or None) if isinstance(raw, str) else (None if raw is None else raw)
             with db.tx():
                 for h in hosts:
-                    cur = db.one("SELECT decision, note, owner, team, ticket FROM triage WHERE scan_id = ? AND host = ?", sid, h)
+                    cur = db.one("SELECT decision, note, owner, team, ticket, criticality FROM triage WHERE scan_id = ? AND host = ?", sid, h)
                     dec = decision if has_decision else (cur["decision"] if cur else None)
                     nt = _txt(has_note, note, cur["note"] if cur else None)
                     ow = _txt("owner" in data, data.get("owner"), cur["owner"] if cur else None)
                     tm = _txt("team" in data, data.get("team"), cur["team"] if cur else None)
                     tk = _txt("ticket" in data, data.get("ticket"), cur["ticket"] if cur else None)
-                    db.run("INSERT INTO triage (scan_id, host, decision, note, owner, team, ticket, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                    cv = _txt("criticality" in data, data.get("criticality"), cur["criticality"] if cur else None)
+                    db.run("INSERT INTO triage (scan_id, host, decision, note, owner, team, ticket, criticality, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
                            "ON CONFLICT(scan_id, host) DO UPDATE SET decision = excluded.decision, note = excluded.note, "
                            "owner = excluded.owner, team = excluded.team, ticket = excluded.ticket, "
-                           "decided_at = excluded.decided_at", sid, h, dec, nt, ow, tm, tk, now())
+                           "criticality = excluded.criticality, decided_at = excluded.decided_at", sid, h, dec, nt, ow, tm, tk, cv, now())
         finally:
             db.close()
         return JSONResponse({"updated": len(hosts)})
