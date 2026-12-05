@@ -38,6 +38,12 @@ The demo is the real results experience — RAG verdict, surface map, attack pat
 
 The same snapshot also powers the in-app **Demo** tab (`/demo`), so you can show the tool without exposing a live scan.
 
+> **Maintainer note — re-export after API changes.** The Pages workflow rebuilds the demo on every push to `main`, but it only bundles the **committed** `frontend/src/demo_snapshot.json` (CI has no backend to scan with). So UI changes go live automatically, but when the API grows or changes a field (e.g. a new finding/asset attribute), the snapshot must be re-exported once and committed, or the demo renders the new UI against stale data:
+> ```
+> python tools/export_demo_snapshot.py --out frontend/src/demo_snapshot.json   # in the app container, against a completed scan
+> git add frontend/src/demo_snapshot.json && git commit -m "Re-export demo snapshot"
+> ```
+
 ## Architecture
 
 ```mermaid
