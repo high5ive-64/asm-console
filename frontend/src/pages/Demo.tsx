@@ -7,18 +7,16 @@ type Snapshot = { scanId: string; meta: Record<string, unknown>; endpoints: Reco
 function DemoBanner() {
   return (
     <div className="banner banner-info" style={{ marginBottom: 12 }}>
-      <strong>Demo — redacted snapshot.</strong> This is a real Outsider ASM scan of{" "}
-      <a href="https://pentest-ground.com" target="_blank" rel="noreferrer">pentest-ground.com</a>, a public
-      penetration-testing practice range. Every host name, IP and email has been replaced with a pseudonym
-      (<code>asset-01</code>, <code>ip-07</code>, <code>email-01</code>) by the same redaction used for the share
-      pack. Standards references (MITRE ATT&amp;CK/ATLAS, CWE, OWASP, NVD, EPSS, CISA KEV) are preserved so the
-      mappings stay clickable. The data is a point-in-time export; report generation and raw-evidence files are
-      disabled.
+            <strong>Demo — sample data.</strong> This is a synthetic scan of the fictional company{" "}
+      <code>acme.com</code>, built for this demo. The hosts, IPs (documentation ranges), findings and people are
+      invented, and exploit-likelihood scores are illustrative. CVE ids, KEV status and standards references (MITRE
+      ATT&amp;CK/ATLAS, CWE, OWASP, NVD, EPSS, CISA KEV) are real, so the mappings stay clickable. The data is a
+      point-in-time export; report generation and raw-evidence files are disabled.
     </div>
   );
 }
 
-/** Mounts the real Results UI against an in-memory redacted snapshot. */
+/** Mounts the real Results UI against an in-memory sample snapshot. */
 export function DemoView({ snap, standalone }: { snap: Snapshot; standalone?: boolean }) {
   // enable synchronously so Results' first data fetches resolve from the snapshot
   enableDemo(snap, standalone);
@@ -29,7 +27,7 @@ export function DemoView({ snap, standalone }: { snap: Snapshot; standalone?: bo
     <div className="page">
       <div className="results-head">
         <h1 className="mono">{(demoScan() as { root_domain: string }).root_domain}</h1>
-        <span className="muted small">Redacted demo snapshot</span>
+        <span className="muted small">Sample data (synthetic)</span>
       </div>
       <DemoBanner />
       <Results scan={demoScan()} />

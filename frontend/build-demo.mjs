@@ -1,5 +1,5 @@
 // Builds a self-contained, static demo into docs/ for GitHub Pages (project site at /<repo>/).
-// Asset URLs are RELATIVE (assets/...) so they resolve under the project sub-path. The redacted
+// Asset URLs are RELATIVE (assets/...) so they resolve under the project sub-path. The sample
 // snapshot is bundled into the JS (imported by main-demo.tsx), so docs/ needs no backend.
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
@@ -41,8 +41,8 @@ writeFileSync(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Outsider ASM — Demo (redacted)</title>
-<meta name="description" content="Redacted snapshot of an Outsider ASM external attack-surface scan.">
+<title>Outsider ASM — Demo (sample data)</title>
+<meta name="description" content="Sample snapshot of an Outsider ASM external attack-surface scan.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="stylesheet" href="assets/${cssName}">
 <script type="module" src="assets/${jsName}"></script>

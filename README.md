@@ -30,7 +30,7 @@ Built for security teams to review **their own** infrastructure, and for consult
 
 ## Demo
 
-> 🔗 **[Live demo (redacted)](https://high5ive-64.github.io/asm-console/)** — the full results UI running against a frozen, redacted snapshot of a real scan. No backend, nothing sensitive.
+> 🔗 **[Live demo](https://high5ive-64.github.io/asm-console/)** — the full results UI running against a frozen, synthetic scan of a fictional company (acme.com), with four scans of history. No backend, nothing real.
 
 The demo is the real results experience — RAG verdict, surface map, attack paths / kill chains, technologies and versions, CVE and MITRE ATT&CK/ATLAS mappings, findings with evidence — run against [pentest-ground.com](https://pentest-ground.com), a public penetration-testing practice range. Every host name, IP and email is pseudonymised (`asset-01`, `ip-07`, `email-01`) by the same redactor used for the share pack; standards references (MITRE, CWE, OWASP, NVD, EPSS, CISA KEV) are preserved so the mappings stay clickable. It is a point-in-time export, so report generation and raw-evidence files are disabled.
 
