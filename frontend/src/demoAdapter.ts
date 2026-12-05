@@ -1,4 +1,4 @@
-// The snapshot adapter: answers API requests from a frozen, redacted scan snapshot (the public demo and the
+// The snapshot adapter: answers API requests from a frozen, sample scan snapshot (the public demo and the
 // in-app Demo tab). It sits behind api(), so pages never ask "is this the demo?": they make the same requests
 // and get either the snapshot's answer or an ApiError, exactly as a live server would answer.
 //

@@ -30,19 +30,25 @@ Built for security teams to review **their own** infrastructure, and for consult
 
 ## Demo
 
-> 🔗 **[Live demo (redacted)](https://high5ive-64.github.io/asm-console/)** — the full results UI running against a frozen, redacted snapshot of a real scan. No backend, nothing sensitive.
+> 🔗 **[Live demo](https://high5ive-64.github.io/asm-console/)** — the full results UI running against a frozen, synthetic scan of a fictional company (acme.com), with four scans of history. No backend, nothing real.
 
-The demo is the real results experience — RAG verdict, surface map, attack paths / kill chains, technologies and versions, CVE and MITRE ATT&CK/ATLAS mappings, findings with evidence — run against [pentest-ground.com](https://pentest-ground.com), a public penetration-testing practice range. Every host name, IP and email is pseudonymised (`asset-01`, `ip-07`, `email-01`) by the same redactor used for the share pack; standards references (MITRE, CWE, OWASP, NVD, EPSS, CISA KEV) are preserved so the mappings stay clickable. It is a point-in-time export, so report generation and raw-evidence files are disabled.
+The demo is the real results experience — RAG verdict, surface map, attack paths / kill chains, technologies and versions, CVE and MITRE ATT&CK/ATLAS mappings, findings with evidence, business-risk scores and criticality, and change history across four scans — run against a **synthetic** scan of a fictional company, `acme.com`. Nothing in it comes from a real scan: hosts use documentation IP ranges and reserved `.example` lookalike domains, while CVE ids, KEV status and standards references (MITRE, CWE, OWASP, NVD, EPSS, CISA KEV) are real so the mappings stay clickable. EPSS and CVSS values are illustrative. It is a point-in-time export, so report generation and raw-evidence files are disabled.
 
 ![Outsider ASM surface map — exposed hosts wired to the attack paths they enable](screenshots/surface-map.jpg)
 
 The same snapshot also powers the in-app **Demo** tab (`/demo`), so you can show the tool without exposing a live scan.
 
-> **Maintainer note — re-export after API changes.** The Pages workflow rebuilds the demo on every push to `main`, but it only bundles the **committed** `frontend/src/demo_snapshot.json` (CI has no backend to scan with). So UI changes go live automatically, but when the API grows or changes a field (e.g. a new finding/asset attribute), the snapshot must be re-exported once and committed, or the demo renders the new UI against stale data:
-> ```
-> python tools/export_demo_snapshot.py --out frontend/src/demo_snapshot.json   # in the app container, against a completed scan
+> **Maintainer note — refreshing the demo.** The Pages workflow rebuilds the demo on every push to `main`, but it only bundles the **committed** `frontend/src/demo_snapshot.json` (CI has no backend). So UI changes go live automatically, but when the API gains a field, or you want the demo to show a new feature, the snapshot must be regenerated and committed. It is generated from a synthetic dataset, never from a real scan: the exporter refuses any scan whose root domain isn't in its allowlist (`acme.com`) unless `--allow-real` is given, and an `--allow-real` export must never be committed as the public demo.
+>
+> ```bash
+> python tools/seed_demo_db.py --out /tmp/acme-demo   # edit HOSTS / FINDINGS in this file to cover a new feature
+> mkdir -p /tmp/acme-secrets /tmp/acme-static
+> ASM_DATA_DIR=/tmp/acme-demo ASM_SECRETS_DIR=/tmp/acme-secrets ASM_STATIC_DIR=/tmp/acme-static PYTHONPATH=backend \
+>   python tools/export_demo_snapshot.py --out frontend/src/demo_snapshot.json
 > git add frontend/src/demo_snapshot.json && git commit -m "Re-export demo snapshot"
 > ```
+>
+> The first export into a fresh data folder prints a one-time access token and may fail with `401 login required`; run the same export command again.
 
 ## Architecture
 
@@ -306,7 +312,7 @@ A **gate** fails the build and blocks merge; **advisory** steps run and report b
 
 | Job (runner) | Step | Exactly what runs | |
 |---|---|---|---|
-| **backend** · Python 3.12 | Tests | `python -m pytest -q` — full suite, 220 tests | ✅ gate |
+| **backend** · Python 3.12 | Tests | `python -m pytest -q` — full suite, 221 tests | ✅ gate |
 | | Dependency audit | `pip-audit -r backend/requirements.txt` | advisory |
 | **frontend** · Node 20 | Typecheck | `npx tsc --noEmit` | advisory |
 | | Unit tests | `npm test` — Vitest (demo adapter, scan cache, transforms) | ✅ gate |
@@ -335,7 +341,7 @@ A local **gitleaks pre-commit hook** (`.githooks/pre-commit`, config in `.gitlea
 | `backend/asm/reports.py` | Builds the Typst reports (full document and redacted share-zip) |
 | `backend/asm/report_refs.py` | Canonical reference URLs (NVD/KEV/EPSS, CWE, OWASP, NIST, MITRE) |
 | `backend/asm/runner.py` | Runs allowlisted commands, streams masked output, handles cancel/timeouts |
-| `backend/tests/` | 220 tests: unit (allowlist, scope, crypto, SSRF, redaction) + integration (full pipeline with stubbed tools) |
+| `backend/tests/` | 221 tests: unit (allowlist, scope, crypto, SSRF, redaction) + integration (full pipeline with stubbed tools) |
 | `frontend/src/` | React + TypeScript UI, bundled by esbuild; `api.ts` + `demoAdapter.ts` are the one data seam, `demo_paths.json` lists what a demo snapshot serves |
 | `docker/` | Dockerfile and pinned tool versions |
 | `data/` | Database, run folders, exports — created on first start (git-ignored) |
@@ -353,7 +359,7 @@ Downstream stages loop back to pick up hosts found after the initial sweep; host
 
 ## Tests
 
-`make test` runs the backend suite (220 tests) inside the image, and `cd frontend && npm test` runs the frontend unit tests (Vitest); both gate every push in CI. Bare/stubbed runs and the dev loop are in [DEV.md](DEV.md).
+`make test` runs the backend suite (221 tests) inside the image, and `cd frontend && npm test` runs the frontend unit tests (Vitest); both gate every push in CI. Bare/stubbed runs and the dev loop are in [DEV.md](DEV.md).
 
 
 ## Roadmap

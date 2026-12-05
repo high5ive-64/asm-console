@@ -23,6 +23,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
 - **Exposed-files probe.** The light `webfiles` stage now also GETs a short allowlist of classic leaks (`.git/config`, `.git/HEAD`, `.env`, `.svn/entries`) and raises an exposure finding on a real 200 (HTML catch-alls ignored). Secret values are never stored — a `.env` finding lists variable names only.
 - **Machine-readable export.** `GET /api/scans/{id}/export.json` returns every asset and finding (CVEs, KEV/EPSS/CVSS, exploitability, first-seen) plus scan metadata, as a downloadable JSON for external tooling; a “Download JSON” card sits on the Reports tab.
 - **Unified business-risk score.** Every finding and asset now carries a 0–100 risk score and a band (critical / high / medium / low), combining three axes that were previously read separately: technical severity + exploitability verdict, live exposure (internet-facing, risky ports, agent/NHI, subdomain takeover, no-TLS — capped so exposure can't dominate), and a **manual business-criticality** you set per host in Triage (*crown jewel* / *standard* / *low*, default standard; `crown_jewel` ×1.3, `low` ×0.6). An asset's score is the max of its own exposure-based score and its worst finding, so a criticality bump lifts the whole host. Each score shows a plain-English "why" (the factors that drove it). Scoring lives in a pure `risk` module (no new scan traffic); criticality is stored on `triage.criticality` (**migration `017_asset_criticality.sql`**). Turns the separate severity / exploitability / exposure signals into one sortable number an exec can read.
+- **Synthetic demo dataset.** The public demo and the in-app Demo tab now run against a generated fictional company (`acme.com`: four scans, documentation-range IPs, reserved `.example` lookalikes) instead of a redacted real scan. `tools/seed_demo_db.py` builds it through the app's own migrations and write paths, so risk scores, first-seen ages, scan-to-scan changes and attack paths are computed, not hand-written; edit its host and finding lists to showcase a new feature. `tools/export_demo_snapshot.py` now exports only allowlisted synthetic targets and refuses any other scan unless `--allow-real` is passed (which redacts as before), so a real scan can't reach the public demo by accident.
 
 ### Changed
 - **Attack-surface-first overview.** The surface map and "Needs attention" worklist now lead the overview, stacked full-width with the findings heatmap directly below; the worklist scrolls after ~6 rows, the tail cards stay visible when empty, and every detail slide-out supports up/down (k/j) navigation through the list that opened it.
@@ -62,7 +63,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
 - Attack-path counts differed between the demo and a live scan.
 
 ### Tests
-- Backend: 220 tests (`test_scan_view.py`, `test_stages.py` and redaction/migration cases added).
+- Backend: 221 tests (`test_scan_view.py`, `test_stages.py` and redaction/migration cases added).
 - Frontend: first unit tests (Vitest) for the demo adapter, the scan cache and the result
   transforms, run by `npm test` and gating CI.
 

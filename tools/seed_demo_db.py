@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""Seed a synthetic acme.com database for the public demo (no real scan data anywhere).
+
+Builds a throwaway data dir (asm.db + runs/) through the app's own migrations and write paths:
+findings.record() for findings, stamp_first_seen() for ages, and the metrics shape the overview reads.
+Then export it with the real exporter, which runs the real handlers (scores, changes, attack paths...):
+
+    python tools/seed_demo_db.py --out /tmp/acme-demo
+    ASM_DATA_DIR=/tmp/acme-demo ASM_SECRETS_DIR=/tmp/acme-secrets PYTHONPATH=backend \
+        python tools/export_demo_snapshot.py --out frontend/src/demo_snapshot.json
+
+Everything is invented: acme.com, RFC 5737 documentation IPs, the reserved .example TLD, fictional people.
+CVE ids and KEV status are real; EPSS and CVSS values are illustrative.
+
+To cover a new feature in the demo: add a host or finding below, re-run both commands, commit the snapshot.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
+
+DOMAIN = "acme.com"
+SCANS = [("2026-11-16", "09:00:00", "09:41:12"), ("2026-11-23", "10:05:00", "10:48:31"),
+         ("2026-11-30", "09:30:00", "10:12:05"), ("2026-12-04", "14:20:00", "15:03:47")]
+LAST = len(SCANS)
+STAGES = ["discovery", "bbot_light", "cdn", "cloud", "cloudlist", "consolidate", "dns", "email", "feeds", "gau",
+          "hibp", "intel", "lookalikes", "port_check", "ports", "reenrich", "screenshots", "spiderfoot", "squat",
+          "takeover", "tech", "tls", "tls_deep", "urlscan", "webfiles", "zap"]
+SKIPPED = {"cloud", "cloudlist", "feeds", "port_check", "spiderfoot"}
+
+
+def iso(d: str, t: str) -> str:
+    return f"{d}T{t}+00:00"
+
+
+def tls(cn: str, not_after: str, ver: str = "tls13", **flags) -> dict:
+    return {"subject_cn": cn, "issuer": "R11 (Let's Encrypt)", "not_after": not_after, "tls_version": ver, "san": [cn], **flags}
+
+
+def H(host, ips, live, url, tech, ports, cmdb, since, until=LAST, **kw) -> dict:
+    return {"host": host, "ips": ips, "live": live, "url": url, "tech": tech, "ports": ports, "cmdb": cmdb,
+            "since": since, "until": until, "status": 200 if live else None, "tls": {}, "cdn": False,
+            "third": False, "edge": {}, "sectxt": None, "seen": None, "dns": [], **kw}
+
+
+def F(area, sev, title, hosts, tool, since, until=LAST, evidence=None, **kw) -> dict:
+    return {"area": area, "sev": sev, "title": title, "hosts": hosts, "tool": tool, "since": since,
+            "until": until, "evidence": evidence, "seen": None, **kw}
+
+
+HOSTS = [
+    H("acme.com", ["203.0.113.10"], True, "https://acme.com", ["Nginx 1.24.0", "HSTS", "HTTP/2"], [80, 443], True, 1,
+      tls=tls("acme.com", "2027-02-14T00:00:00Z"), sectxt="Contact: mailto:security@acme.com",
+      dns=[("MX", "mail.acme.com"), ("TXT", "v=spf1 ip4:203.0.113.90 include:_spf.acme.com ~all")]),
+    H("www.acme.com", ["198.51.100.50"], True, "https://www.acme.com", ["Cloudflare", "HTTP/3"], [80, 443], True, 1,
+      cdn=True, edge={"cdn": "cloudflare"}, tls=tls("www.acme.com", "2027-01-20T00:00:00Z")),
+    H("portal.acme.com", ["203.0.113.20"], True, "https://portal.acme.com", ["Citrix NetScaler 13.1", "jQuery 3.4.1"],
+      [80, 443], True, 1, tls=tls("portal.acme.com", "2027-03-02T00:00:00Z")),
+    H("billing.acme.com", ["203.0.113.30"], True, "https://billing.acme.com",
+      ["Spring Framework 5.3.17", "Apache Tomcat 9.0.30", "Nginx 1.24.0"], [443, 5432], True, 1,
+      tls=tls("billing.acme.com", "2027-02-01T00:00:00Z")),
+    H("api.acme.com", ["203.0.113.40"], True, "https://api.acme.com", ["Nginx 1.18.0", "Swagger UI"], [443], True, 1,
+      tls=tls("api.acme.com", "2027-02-18T00:00:00Z")),
+    H("crm.acme.com", ["203.0.113.110"], True, "https://crm.acme.com", ["Microsoft IIS 10.0"], [443], False, 1, 2,
+      tls=tls("crm.acme.com", "2026-11-02T00:00:00Z", ver="tls12", expired=True)),
+    H("legacy.acme.com", [], False, None, [], [], False, 1, third=True, seen="2026-10-06T09:00:00+00:00",
+      dns=[("CNAME", "acme-legacy.herokuapp.com")]),
+    H("mail.acme.com", ["203.0.113.90"], False, None, ["Postfix"], [25, 587], True, 1),
+    H("staging.acme.com", ["203.0.113.70"], True, "http://staging.acme.com", ["Apache 2.4.25", "PHP 7.4"], [22, 80],
+      False, 2),
+    H("agent.acme.com", ["203.0.113.60"], True, "https://agent.acme.com", ["Node.js", "Express"], [443], False, 3,
+      tls=tls("agent.acme.com", "2027-03-15T00:00:00Z")),
+    H("vpn.acme.com", ["203.0.113.100"], True, "https://vpn.acme.com", ["Palo Alto GlobalProtect"], [443], True, 3,
+      tls=tls("vpn.acme.com", "2026-12-21T00:00:00Z")),
+]
+
+FINDINGS = [
+    # exploitability tiers: act-now (KEV), verify (EPSS over the bar, CVSS under 7), defer (CVE, low EPSS)
+    F("vulns", "high", "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966",
+      ["portal.acme.com"], "intel-cve", 1, evidence="203.0.113.20:443", kev=True, epss=0.94, cvss=9.4, confidence="confirmed"),
+    F("vulns", "high", "Known-exploited vulnerability for vmware spring_framework 5.3.17: CVE-2022-22965",
+      ["billing.acme.com"], "intel-cve", 1, evidence="203.0.113.30:443", kev=True, epss=0.97, cvss=9.8,
+      confidence="probable", seen="2026-10-21T09:00:00+00:00"),
+    F("vulns", "high", "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211",
+      ["staging.acme.com"], "intel-cve", 2, evidence="203.0.113.70:80", kev=True, epss=0.86, cvss=7.8, confidence="confirmed"),
+    F("vulns", "medium", "Likely-exploited vulnerability reported: CVE-2020-11022", ["portal.acme.com"], "intel-cve", 1,
+      evidence="jQuery 3.4.1", epss=0.12, cvss=6.1, confidence="probable"),
+    F("vulns", "medium", "Vulnerability reported for nginx 1.18.0: CVE-2021-23017", ["api.acme.com"], "intel-cve", 1,
+      evidence="203.0.113.40:443", epss=0.02, cvss=7.7, confidence="probable"),
+    F("vulns", "info", "12 CVEs listed for nginx 1.18.0 (low exploit likelihood)", ["api.acme.com"], "intel-cve", 1),
+    # exposure
+    F("exposure", "high", "PostgreSQL exposed on port 5432", ["billing.acme.com"], "internetdb", 1, evidence="203.0.113.30:5432"),
+    F("exposure", "medium", "SSH exposed on port 22 (confirmed, not in Shodan's data)", ["staging.acme.com"], "naabu", 2, 3,
+      evidence="203.0.113.70:22"),
+    F("exposure", "high", "Exposed Git repository config", ["staging.acme.com"], "webfiles", 2,
+      evidence="http://staging.acme.com/.git/config"),
+    F("exposure", "high", "Exposed environment file (.env)", ["staging.acme.com"], "webfiles", 3,
+      evidence="http://staging.acme.com/.env (variables: DB_HOST, DB_PASSWORD, STRIPE_SECRET_KEY, JWT_SECRET)"),
+    F("exposure", "high", "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover",
+      ["legacy.acme.com"], "bbot:baddns", 1, evidence="legacy.acme.com CNAME acme-legacy.herokuapp.com",
+      seen="2026-10-06T09:00:00+00:00"),
+          F("vulns", "critical", "Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400",
+      ["vpn.acme.com"], "intel-cve", 4, evidence="203.0.113.100:443", kev=True, epss=0.95, cvss=10.0, confidence="probable"),
+    F("web", "low", "Cookie Without Secure Flag (1 instances)", ["agent.acme.com"], "zap", 4),
+    # tls
+    F("tls", "medium", "TLS certificate expires within 30 days", ["vpn.acme.com"], "tlsx", 3, evidence="vpn.acme.com:443 notAfter 2026-12-21"),
+    F("tls", "high", "Expired TLS certificate", ["crm.acme.com"], "tlsx", 1, 2, evidence="crm.acme.com:443 notAfter 2026-11-02"),
+    F("tls", "low", "TLS (HSTS): not offered", ["acme.com", "portal.acme.com", "api.acme.com", "billing.acme.com"], "testssl", 1),
+    # email
+    F("email", "high", "No DMARC record: the domain can be spoofed", ["acme.com"], "checkdmarc", 1, 2),
+    F("email", "medium", "DMARC policy is p=none: spoofed mail is not blocked", ["acme.com"], "checkdmarc", 3),
+    F("email", "medium", "SPF needs flattening: 12 DNS lookups (limit 10)", ["acme.com"], "checkdmarc", 2),
+    F("email", "low", "No valid MTA-STS policy: mail to you can be downgraded to plaintext", ["acme.com"], "checkdmarc", 1),
+    F("email", "info", "No TLS-RPT record (SMTP TLS failure reports)", ["acme.com"], "checkdmarc", 1),
+    # web
+    F("web", "medium", "Content Security Policy (CSP) Header Not Set (4 instances)",
+      ["www.acme.com", "portal.acme.com", "api.acme.com", "billing.acme.com"], "zap", 1),
+    F("web", "medium", "Missing Anti-clickjacking Header (2 instances)", ["portal.acme.com", "billing.acme.com"], "zap", 1),
+    F("web", "low", "Cookie No HttpOnly Flag (2 instances)", ["portal.acme.com"], "zap", 1),
+    F("web", "medium", "Application Error Disclosure (3 instances)", ["staging.acme.com"], "zap", 2),
+    F("web", "medium", "template: [swagger-api], name: [Public Swagger API - Detect]", ["api.acme.com"], "bbot:nuclei", 1,
+      evidence="https://api.acme.com/swagger/index.html"),
+    F("web", "high", "Server-Side Request Forgery (OOB Interaction) Type: [GETPARAM] Parameter Name: [url] Probe: [http://] Interaction: [dns]",
+      ["agent.acme.com"], "bbot:lightfuzz", 3, evidence="https://agent.acme.com/tools/fetch?url="),
+    F("web", "medium", "Application Error Disclosure (2 instances)", ["agent.acme.com"], "zap", 3),
+    # brand and surface
+    F("brand", "medium", "Registered lookalike with mail servers (look-alike characters): acrne-corp.example",
+      ["acrne-corp.example"], "dnstwist", 2),
+    F("brand", "medium", "Live page on a lookalike domain: acme-login.example", ["acme-login.example"], "urlscan", 3),
+    F("surface", "info", "Historical subdomain, no longer resolves (historical/unresolved)", ["dev-old.acme.com"], "reenrich", 1),
+]
+
+TRIAGE = [  # last scan only: (host, decision, criticality, owner, team, ticket, note)
+    ("billing.acme.com", None, "crown_jewel", "Priya Shah", "Payments Platform", "ACME-482",
+     "Patch Spring and take the database port off the internet."),
+    ("legacy.acme.com", "should_not_exist", "low", "Marcus Webb", "Web Engineering", "ACME-471",
+     "Decommission the Heroku app and remove the CNAME."),
+    ("agent.acme.com", "investigating", None, "Lena Fischer", "AI Platform", None,
+     "New MCP gateway: confirm authentication and rate limits."),
+    ("staging.acme.com", "ours_unrecorded", None, "Dev Patel", "Platform Engineering", "ACME-490",
+     "Remove the .git and .env files and restrict SSH."),
+]
+
+
+def prepare(out: Path) -> None:
+    allowed = {"asm.db", "asm.db-wal", "asm.db-shm", "runs"}
+    if out.exists():
+        extra = [p.name for p in out.iterdir() if p.name not in allowed]
+        if extra:
+            raise SystemExit(f"{out} holds other files {extra}: refusing to overwrite")
+        shutil.rmtree(out)
+    (out / "runs").mkdir(parents=True)
+
+
+def write_run_files(run_dir: Path, n: int, active: list[dict]) -> None:
+    posture = {"domain": DOMAIN, "mx": ["mail.acme.com"], "spf": "v=spf1 ip4:203.0.113.90 include:_spf.acme.com ~all",
+               "spf_lookups": 8 if n < 2 else 12, "dmarc": None, "dmarc_policy": None, "dmarc_sp": None,
+               "mta_sts": False, "mta_sts_mode": None, "tls_rpt": False, "bimi": False, "dnssec": False}
+    if n >= 3:
+        posture.update(dmarc="v=DMARC1; p=none; rua=mailto:dmarc@acme.com", dmarc_policy="none")
+    (run_dir / "email").mkdir(parents=True, exist_ok=True)
+    (run_dir / "email" / "posture.json").write_text(json.dumps([posture], indent=2))
+    versions = {"portal.acme.com": {"NetScaler Gateway": "13.1", "jQuery": "3.4.1"},
+                "billing.acme.com": {"Spring Framework": "5.3.17", "Apache Tomcat": "9.0.30"},
+                "api.acme.com": {"nginx": "1.18.0"}, "staging.acme.com": {"Apache": "2.4.25", "PHP": "7.4"}}
+    cpes = {"portal.acme.com": ["cpe:2.3:a:citrix:netscaler_gateway:13.1:*:*:*:*:*:*:*"],
+            "staging.acme.com": ["cpe:2.3:a:apache:http_server:2.4.25:*:*:*:*:*:*:*"]}
+    names = {h["host"] for h in active}
+    (run_dir / "tech").mkdir(exist_ok=True)
+    (run_dir / "tech" / "fingerprints.json").write_text(json.dumps({k: v for k, v in versions.items() if k in names}))
+    (run_dir / "tech" / "cpes.json").write_text(json.dumps({k: v for k, v in cpes.items() if k in names}))
+    (run_dir / "bbot" / "light").mkdir(parents=True, exist_ok=True)
+    events = [{"type": "EMAIL_ADDRESS", "data": e, "host": DOMAIN, "module": "emailformat"}
+              for e in ("security@acme.com", "press@acme.com", "careers@acme.com")]
+    (run_dir / "bbot" / "light" / "output.json").write_text("\n".join(json.dumps(e) for e in events) + "\n")
+
+
+def build_metrics(db, sid: str, finished: str, stage_status: dict) -> dict:
+    rows = db.all("SELECT area, severity FROM findings WHERE scan_id = ? AND status != 'false_positive'", sid)
+    by_area: dict = {}
+    total = {s: 0 for s in ("critical", "high", "medium", "low", "info")}
+    for r in rows:
+        by_area.setdefault(r["area"], {}).setdefault(r["severity"], 0)
+        by_area[r["area"]][r["severity"]] += 1
+        total[r["severity"]] += 1
+    assets = db.all("SELECT * FROM assets WHERE scan_id = ?", sid)
+    ips = {ip for a in assets for ip in json.loads(a["ips"])}
+    surface = {"root_domains": 1, "hosts_in_scope": len(assets) + 0, "third_party_hosted": sum(1 for a in assets if a["third_party"]),
+               "not_in_cmdb": sum(1 for a in assets if not a["in_cmdb"]), "public_ips": len(ips),
+               "live_web_hosts": sum(1 for a in assets if a["is_live"])}
+    return {"scan_id": sid, "generated_at": finished, "stages": stage_status, "surface": surface,
+            "findings": by_area, "findings_total": total}
+
+
+def stage_summary(key: str, c: dict) -> dict:
+    return {"discovery": {"subdomain": c["hosts"] - 1, "related": 0},
+            "bbot_light": {"live_hosts": c["live"], "findings": c["web"], "technologies": c["techs"], "netblocks": 0,
+                           "own_netblocks": 0, "web_endpoints": c["live"] * 5, "screenshots": 0},
+            "cdn": {"ips_checked": c["ips"], "cdn": 1, "waf": 0, "cloud": 0, "hosts_reclassified": 1},
+            "consolidate": {"root_domains": 1, "hosts_in_scope": c["hosts"], "third_party_hosted": 1,
+                            "not_in_cmdb": c["uncmdb"], "public_ips": c["ips"], "live_web_hosts": c["live"],
+                            "findings": c["findings"]},
+            "dns": {"hosts": c["hosts"], "records": c["hosts"] * 2, "cnames": 1, "private_addresses": 0},
+            "email": {"domains": 1, "dmarc_reject": 0, "spf_over_limit": 0, "mta_sts": 0, "findings": 4},
+            "gau": {"historical_urls": 180 + 25 * c["n"], "interesting": 6 + c["n"]},
+            "hibp": {"known_breaches": 0, "exposed_accounts": 0, "domains": 1, "sources": ["XposedOrNot"]},
+            "intel": {"ips_checked": c["ips"], "shodan_lookups": 0, "cves": 6, "kev": c["kev"], "epss_likely": 1},
+            "lookalikes": {"registered": 1 + (c["n"] >= 2), "with_mx": int(c["n"] >= 2)},
+            "ports": {"ips_checked": c["ips"], "ips_with_ports": 4, "shared_platform_ips": 1, "open_ports": 7 + c["n"],
+                      "risky_services": 1 + (c["n"] >= 2)},
+            "tls": {"hosts": c["live"], "expired": int(c["n"] <= 2), "expiring_30d": int(c["n"] >= 3), "self_signed": 0,
+                    "mismatched": 0, "legacy_tls": 0},
+            "webfiles": {"hosts": c["live"], "robots_paths": 0, "security_txt": 1, "exposed_files": 0 if c["n"] < 2 else 1 + (c["n"] >= 3)},
+            "zap": {"sites": c["live"], "third_party_sites": 1, "alerts": 20 + 4 * c["n"]},
+            }.get(key, {})
+
+
+def seed_scan(db, fmod, stamp, out: Path, n: int) -> str:
+    date, t0, t1 = SCANS[n - 1]
+    sid, finished = f"acme{n:012d}", iso(date, t1)
+    run_dir = out / "runs" / f"{date}-{sid}"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    active = [h for h in HOSTS if h["since"] <= n <= h["until"]]
+    db.run("INSERT INTO scans (id, root_domain, status, created_at, started_at, finished_at, run_dir, options, tool_versions) "
+           "VALUES (?, ?, 'completed', ?, ?, ?, ?, ?, ?)", sid, DOMAIN, iso(date, t0), iso(date, t0), finished,
+           str(run_dir), json.dumps({"stages": [k for k in STAGES if k not in SKIPPED]}),
+           json.dumps({"bbot": "3.0", "zap": "2.16", "testssl": "3.2"}))
+    db.run("INSERT INTO scope_items (scan_id, value, kind, grp, sources, reasons, confidence, decision, third_party, decided_at) "
+           "VALUES (?, ?, 'root', NULL, '[\"seed\"]', '[]', 'high', 'included', 0, ?)", sid, DOMAIN, iso(date, t0))
+    for h in active:
+        if h["host"] != DOMAIN:
+            db.run("INSERT INTO scope_items (scan_id, value, kind, grp, sources, reasons, confidence, decision, third_party, decided_at) "
+                   "VALUES (?, ?, 'subdomain', ?, '[\"certificates\",\"dns_infra\"]', '[]', 'high', 'included', ?, ?)",
+                   sid, h["host"], "third_party" if h["third"] else "resolves", int(h["third"]), iso(date, t0))
+    db.run("INSERT INTO authorisations (scan_id, approved_by, role, approved_on, scope_reference, soc_notified, soc_contact, "
+           "source_ip, test_window, attested, attested_at) VALUES (?, 'Jordan Reyes', 'CISO', ?, 'SEC-1042', 1, 'soc@acme.com', "
+           "'198.51.100.10', '09:00-17:00 UTC', 1, ?)", sid, date, iso(date, t0))
+    for h in active:
+        db.run("INSERT INTO assets (scan_id, host, ips, in_cmdb, is_live, web_url, tech, tls, ports, cdn, third_party, "
+               "http_status, edge, found_by, security_txt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+               sid, h["host"], json.dumps(h["ips"]), int(h["cmdb"]), int(h["live"]), h["url"], json.dumps(h["tech"]),
+               json.dumps(h["tls"]), json.dumps(h["ports"]), int(h["cdn"]), int(h["third"]), h["status"],
+               json.dumps(h["edge"]), '["certificates"]', h["sectxt"])
+        for ip in h["ips"]:
+            db.run("INSERT OR IGNORE INTO dns_records (scan_id, host, rtype, value) VALUES (?, ?, 'A', ?)", sid, h["host"], ip)
+        for rtype, val in h["dns"]:
+            db.run("INSERT OR IGNORE INTO dns_records (scan_id, host, rtype, value) VALUES (?, ?, ?, ?)", sid, h["host"], rtype, val)
+    for f in FINDINGS:
+        if f["since"] <= n <= f["until"]:
+            fmod.record(db, sid, f["area"], f["sev"], f["title"], f["hosts"], f["tool"], f["evidence"],
+                        kev=f.get("kev", False), epss=f.get("epss"), confidence=f.get("confidence"), cvss=f.get("cvss"))
+    if n == LAST:
+        db.run("UPDATE findings SET status = 'verified', status_at = ?, note = ? WHERE scan_id = ? AND title LIKE '%CVE-2023-4966%'",
+               finished, "Confirmed on the gateway; patch window booked.", sid)
+        db.run("UPDATE findings SET status = 'false_positive', status_at = ?, note = ? WHERE scan_id = ? AND title LIKE '%swagger-api%'",
+               finished, "Swagger is intentionally public (developer portal).", sid)
+        for host, decision, crit, owner, team, ticket, note in TRIAGE:
+            db.run("INSERT INTO triage (scan_id, host, decision, note, decided_at, owner, team, ticket, criticality) "
+                   "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", sid, host, decision, note, finished, owner, team, ticket, crit)
+    counts = {"n": n, "hosts": len(active), "live": sum(1 for h in active if h["live"]), "ips": len({i for h in active for i in h["ips"]}),
+              "uncmdb": sum(1 for h in active if not h["cmdb"]), "techs": sum(len(h["tech"]) for h in active),
+              "web": sum(1 for f in FINDINGS if f["area"] == "web" and f["since"] <= n <= f["until"]),
+              "findings": db.one("SELECT COUNT(*) AS c FROM findings WHERE scan_id = ?", sid)["c"],
+              "kev": sum(1 for f in FINDINGS if f.get("kev") and f["since"] <= n <= f["until"])}
+    status = {}
+    for k in STAGES:
+        status[k] = "skipped" if k in SKIPPED else "done"
+        db.run("INSERT INTO stages (scan_id, stage_key, status, started_at, finished_at, exit_code, summary) VALUES (?, ?, ?, ?, ?, 0, ?)",
+               sid, k, status[k], iso(date, t0), finished, json.dumps(stage_summary(k, counts) if status[k] == "done" else {}))
+    db.run("INSERT INTO metrics (scan_id, metrics) VALUES (?, ?)", sid, json.dumps(build_metrics(db, sid, finished, status)))
+    stamp(db, sid)
+    if n == 1:        # a few findings and hosts predate the first retained scan: the age logic carries them forward
+        for f in FINDINGS:
+            if f["seen"]:
+                db.run("UPDATE findings SET first_seen = ? WHERE scan_id = ? AND title = ?", f["seen"], sid, f["title"])
+        for h in HOSTS:
+            if h["seen"]:
+                db.run("UPDATE assets SET first_seen = ? WHERE scan_id = ? AND host = ?", h["seen"], sid, h["host"])
+    write_run_files(run_dir, n, active)
+    return sid
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--out", default="/tmp/acme-demo", help="throwaway data dir to create (asm.db + runs/)")
+    args = ap.parse_args()
+    out = Path(args.out).resolve()
+    prepare(out)
+    from asm import findings as fmod
+    from asm.db import DB, migrate
+    from asm.scan_view import stamp_first_seen
+    migrate(out / "asm.db")
+    db = DB(out / "asm.db")
+    try:
+        ids = [seed_scan(db, fmod, stamp_first_seen, out, n) for n in range(1, LAST + 1)]
+    finally:
+        db.close()
+    print(f"seeded {len(ids)} scans of {DOMAIN} into {out}")
+    print("next: ASM_DATA_DIR=%s ASM_SECRETS_DIR=/tmp/acme-secrets PYTHONPATH=backend "
+          "python tools/export_demo_snapshot.py --out frontend/src/demo_snapshot.json" % out)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
