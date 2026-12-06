@@ -502,6 +502,7 @@ export interface Asset {
   risk?: number;
   risk_band?: string;
   risk_reasons?: string[];
+  tech_detail?: { name: string; version: string | null; cpe: string | null; cve_url?: string | null }[];
   edge: { cdn?: string; waf?: string; cloud?: string };
   ports_confirmed: number[] | null;
   found_by: string[];

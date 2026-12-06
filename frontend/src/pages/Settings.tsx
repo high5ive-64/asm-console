@@ -1,5 +1,5 @@
 import { ChangeEvent, useEffect, useState } from "react";
-import { api, ApiError, AiProvider, AiProvidersResponse, CloudlistImport, SecretStatus, Settings } from "../api";
+import { api, ApiError, AiConfig, AiProvider, AiProvidersResponse, CloudlistImport, SecretStatus, Settings } from "../api";
 import { Badge, Button, Card, Empty, Field, fmtDate, useToast } from "../components/ui";
 
 const TABS = [
@@ -432,7 +432,7 @@ function AiSimpleConfig(props: { onSaved: () => void }) {
   };
   const onSave = async () => {
     setBusy("save");
-    try { await persist(); toast(cfg.configured ? "Saved" : "AI is ready — open a scan's AI tab to generate a summary.", "good"); }
+    try { await persist(); toast(cfg?.configured ? "Saved" : "AI is ready — open a scan's AI tab to generate a summary.", "good"); }
     catch (e) { toast(e instanceof ApiError ? e.message : "Save failed", "bad"); }
     finally { setBusy(""); }
   };

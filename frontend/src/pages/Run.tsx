@@ -874,7 +874,7 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
           )}
           <div className="clock-progress">
             <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-              <div className={`progress-bar ${running ? "progress-live" : ""}`} ref={(el) => el && (el.style.width = `${pct}%`)} />
+              <div className={`progress-bar ${running ? "progress-live" : ""}`} ref={(el) => { if (el) el.style.width = `${pct}%`; }} />
             </div>
             <div className="clock-label">
               {doneN} of {enabled.length} stages finished

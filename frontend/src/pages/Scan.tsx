@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, Candidate, CandidatesResponse, ScanEvent, SecretStatus, Settings } from "../api";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, ApiError, Candidate, CandidatesResponse, SecretStatus, Settings } from "../api";
 import { Badge, Button, Card, elapsed, Empty, fmtDate, fmtDur, Link, useNow, useToast } from "../components/ui";
 import { navigate } from "../router";
 import { Stepper } from "./NewScan";
