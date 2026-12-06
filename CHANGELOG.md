@@ -52,6 +52,11 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **Risk-score readability.** TLS cipher-suite observations now group into one “Weak or legacy TLS
+  cipher configuration” issue instead of one row per cipher; a grouped finding’s drawer score now
+  aggregates every affected host (worst severity, strongest exploitability, highest exposure, earliest
+  first-seen and highest criticality); and each score’s “why” now leads with its severity. Scores and
+  bands are unchanged.
 - The overview's "N dangling DNS" count included a tool whose findings its link didn't show; the
   count and the list it opens now match, and a takeover marked false positive no longer flags the asset.
 - The Copy-for-AI digest never compared with the previous scan (it read a value only the overview
@@ -63,7 +68,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
 - Attack-path counts differed between the demo and a live scan.
 
 ### Tests
-- Backend: 221 tests (`test_scan_view.py`, `test_stages.py` and redaction/migration cases added).
+- Backend: 224 tests (`test_scan_view.py`, `test_stages.py` and redaction/migration cases added).
 - Frontend: first unit tests (Vitest) for the demo adapter, the scan cache and the result
   transforms, run by `npm test` and gating CI.
 
