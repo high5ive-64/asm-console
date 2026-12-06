@@ -1,7 +1,7 @@
 """The scan-results view: one place derives counts, issues, link meanings and changes, and every reader agrees."""
 from asm import findings, reports
 from asm.app import state
-from asm.scan_view import ScanView, build_issues, tags_for
+from asm.scan_view import ScanView, build_issues, issue_key, tags_for
 
 from test_pipeline import tools  # noqa: F401  (fixture)
 from test_results import finished_scan  # noqa: F401
@@ -27,6 +27,25 @@ def test_issues_group_by_area_and_group_at_worst_severity():
     assert web["count"] == 2 and web["findings"] == 3 and web["fid"] == 1
     assert web["by_severity"] == {"medium": 1, "high": 1, "low": 1}
     assert issues["tls|CSP Header Not Set"]["count"] == 1 and len(issues) == 2
+
+
+def test_cipher_suite_findings_share_one_tls_issue():
+    host = "tls.acme.com"
+    ciphers = [
+        _f(1, "tls", "low", "TLS_RSA_WITH_3DES_EDE_CBC_SHA", host, "testssl"),
+        _f(2, "tls", "low", "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256", host, "testssl"),
+        _f(3, "tls", "low", "SSL_RSA_WITH_RC4_128_SHA", host, "testssl"),
+    ]
+    certificate = _f(4, "tls", "high", "Certificate expired", host, "testssl")
+    issues = build_issues([*ciphers, certificate])
+    cipher_key = "tls|Weak or legacy TLS cipher configuration"
+
+    assert {issue_key(f) for f in ciphers} == {cipher_key}
+    cipher_issue = next(issue for issue in issues if issue["key"] == cipher_key)
+    assert cipher_issue["title"] == "Weak or legacy TLS cipher configuration"
+    assert cipher_issue["findings"] == len(ciphers)
+    assert issue_key(certificate) != cipher_key
+    assert len(issues) == 2
 
 
 def test_tags_define_takeover_once():
