@@ -26,7 +26,9 @@ def exposure_points(*, is_live: bool, risky_ports: bool, is_agent: bool, takeove
     if is_agent:
         pts += 6; reasons.append("agent/MCP surface")
     if is_live:
-        pts += 5; reasons.append("internet-facing")
+        # every host in an external scan is internet-facing, so naming it as a reason says nothing about
+        # why one score is higher than another; the points still count, the label is just not listed
+        pts += 5
     if no_tls:
         pts += 4; reasons.append("no TLS")
     return min(pts, _EXPOSURE_CAP), reasons

@@ -1939,6 +1939,8 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                     <thead>
                       <tr>
                         <th>Host</th>
+                        <th>Risk</th>
+                        <th>Why</th>
                         <th>Detail</th>
                         <th>Evidence</th>
                         <th>Status</th>
@@ -1949,8 +1951,9 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                       {g.items.map((f) => (
                         <tr key={f.id} className={sel === f.id ? "frow-sel" : undefined}>
                           <td className="mono small" title={hostsOf(f).join("\n")}>{fmtHosts(hostsOf(f)) || "-"}</td>
+                          <td className="risk-cell"><RiskChip score={f.risk} band={f.risk_band} reasons={f.risk_reasons} /></td>
+                          <td className="why-cell">{f.risk_reasons?.length ? f.risk_reasons.join(" · ") : <span className="muted">—</span>}</td>
                           <td className="small detail-cell">
-                            <RiskChip score={f.risk} band={f.risk_band} reasons={f.risk_reasons} />
                             {detailOf(f.title, g.title)}
                             <FactChips f={f} />
                             {f.first_seen && <div className="muted small" title="When this finding was first seen for the target">First seen {fmtDate(f.first_seen)} ({agePhrase(f.first_seen)})</div>}
