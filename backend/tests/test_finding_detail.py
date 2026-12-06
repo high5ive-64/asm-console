@@ -92,6 +92,42 @@ def test_finding_detail_endpoint(authed, tools):
     assert "files_path" in body["raw"]
 
 
+def test_finding_detail_risk_uses_all_group_members(authed, tools):
+    from datetime import datetime, timedelta, timezone
+    from asm.app import state
+    client, h, sid = ready_scan(authed, tools)
+    representative, stronger_member = "web-a.acme.com", "web-b.acme.com"
+    now = datetime.now(timezone.utc)
+    recent, oldest = now.isoformat(), (now - timedelta(days=60)).isoformat()
+    db = state.db()
+    try:
+        db.run("INSERT INTO assets (scan_id,host,ips,in_cmdb,is_live,web_url,tech,tls,ports,cdn,third_party,http_status,edge,found_by,ports_confirmed) "
+               "VALUES (?,?,?,0,?,?, '[]','{}','[443]',0,0,200,'{}','[]',NULL)",
+               sid, representative, json.dumps(["45.33.32.8"]), 0, None)
+        db.run("INSERT INTO assets (scan_id,host,ips,in_cmdb,is_live,web_url,tech,tls,ports,cdn,third_party,http_status,edge,found_by,ports_confirmed) "
+               "VALUES (?,?,?,0,?,?, '[]','{}','[443]',0,0,200,'{}','[]',NULL)",
+               sid, stronger_member, json.dumps(["45.33.32.9"]), 1, f"http://{stronger_member}")
+        db.run("INSERT INTO triage (scan_id, host, decision, criticality, decided_at) VALUES (?, ?, ?, ?, ?)",
+               sid, stronger_member, "ours_unrecorded", "crown_jewel", now.isoformat())
+        fid = findings.record(db, sid, "web", "high", "Exposed admin panel", representative, "test-tool")
+        member_id = findings.record(db, sid, "web", "critical", "Exposed admin panel", stronger_member, "test-tool")
+        db.run("UPDATE findings SET first_seen = ? WHERE id = ?", recent, fid)
+        db.run("UPDATE findings SET first_seen = ? WHERE id = ?", oldest, member_id)
+    finally:
+        db.close()
+
+    response = client.get(f"/api/scans/{sid}/findings/{fid}", headers=h)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["risk"] == 70 and body["risk_band"] == "critical"
+    assert body["risk_reasons"][0] == "critical severity"
+    assert "act-now exploitability" not in body["risk_reasons"]
+    assert "no TLS" in body["risk_reasons"]
+    assert "crown-jewel asset" in body["risk_reasons"]
+    assert any(reason.startswith("open ") for reason in body["risk_reasons"])
+    assert body["severity"] == "high" and body["first_seen"] == recent
+
+
 def test_finding_detail_404(authed, tools):
     client, h, sid = ready_scan(authed, tools)
     assert client.get(f"/api/scans/{sid}/findings/999999", headers=h).status_code == 404
