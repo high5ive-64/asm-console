@@ -52,6 +52,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **Fresh-folder demo exporter.** The snapshot exporter now works in a single run against a freshly seeded data folder.
 - **Frontend typecheck is now a CI gate.** `frontend/package-lock.json` is committed and both workflows install with `npm ci`, so builds resolve the same React and TypeScript versions everywhere. The 14 existing `tsc` errors are fixed (missing `Asset.tech_detail` type, missing `AiConfig` import, unused imports, and effect/ref callbacks returning values), and `tsc --noEmit` no longer ignores failures.
 - **Risk-score readability.** TLS cipher-suite observations now group into one “Weak or legacy TLS
   cipher configuration” issue instead of one row per cipher; a grouped finding’s drawer score now

@@ -55,7 +55,7 @@ def main() -> int:
     from asgi_client import Client
     from asm.app import create_app
     from asm.db import DB
-    from asm.security import create_session, SESSION_COOKIE
+    from asm.security import create_session, SESSION_COOKIE, ensure_access_token
     from asm import config as cfgmod
     from asm.redaction import DEMO, Redactor
     from asm.stages import registry
@@ -87,6 +87,8 @@ def main() -> int:
     red = Redactor(None) if synthetic else Redactor(DEMO, root=root)
 
     app = create_app(cfg, check_tools=False)
+    # Keep fresh-folder startup from wiping the exporter session.
+    ensure_access_token(db)
     sess, _ = create_session(db, 12)
     db.close()
 
