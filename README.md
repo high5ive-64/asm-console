@@ -48,7 +48,7 @@ The same snapshot also powers the in-app **Demo** tab (`/demo`), so you can show
 > git add frontend/src/demo_snapshot.json && git commit -m "Re-export demo snapshot"
 > ```
 >
-> The first export into a fresh data folder prints a one-time access token and may fail with `401 login required`; run the same export command again.
+> A single export run works with a freshly seeded data folder; the exporter reads its data directory from `ASM_DATA_DIR` as shown above.
 
 ## Architecture
 
