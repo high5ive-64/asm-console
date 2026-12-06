@@ -43,6 +43,11 @@ def score_finding(*, severity: str, exploit: str | None, exposure_pts: int, expo
     crit = criticality if criticality in CRIT_FACTOR else "standard"
     base = SEV_BASE.get(severity, 2) + EXPLOIT_BONUS.get(exploit or "defer", 0) + exposure_pts
     reasons: list[str] = []
+    severity_label = {"critical": "critical severity", "high": "high severity",
+                      "medium": "medium severity", "low": "low severity",
+                      "info": "informational"}.get(severity)
+    if severity_label:
+        reasons.append(severity_label)
     if exploit == "act_now":
         reasons.append("act-now exploitability")
     elif exploit == "verify":
