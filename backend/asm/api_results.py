@@ -453,8 +453,8 @@ def routes(state) -> list[Route]:
             if found is None:
                 return err(404, "finding not found")
             row, members = found
-            cr = db.one("SELECT criticality FROM triage WHERE scan_id = ? AND host = ?", sid, row["host"])
-            crit_host = cr["criticality"] if cr else None
+            criticality_by_host = {r["host"]: r["criticality"]
+                                   for r in db.all("SELECT host, criticality FROM triage WHERE scan_id = ?", sid)}
         finally:
             db.close()
         group = row["group"]
@@ -463,9 +463,18 @@ def routes(state) -> list[Route]:
         guide = refs.guidance_for(group, row["area"], row["source_tool"])
         references = refs.finding_references(guide, cves=cves, kev=kev, epss=epss)
         _abh = {a["host"]: a for a in view.assets}
-        _ep, _er = _exposure(_abh, view.risky_ports_by_host(), view.hosts_tagged("takeover"), row["host"])
-        _rk = risk.score_finding(severity=row["severity"], exploit=facts["exploit"], exposure_pts=_ep,
-                                 exposure_reasons=_er, criticality=crit_host, age_days=_age_days(row["first_seen"]))
+        _risky = view.risky_ports_by_host()
+        _takeover = view.hosts_tagged("takeover")
+        _ep, _er = max((_exposure(_abh, _risky, _takeover, host) for host in hosts),
+                       key=lambda exposure: exposure[0], default=(0, []))
+        _severity = min((m["severity"] for m in members),
+                        key=lambda severity: SEV_ORDER.get(severity, 9), default=row["severity"])
+        _criticality_order = {"low": 0, "standard": 1, "crown_jewel": 2}
+        _criticality = max((criticality_by_host.get(host) or "standard" for host in hosts),
+                           key=lambda value: _criticality_order.get(value, 1), default="standard")
+        _first_seen = min((m.get("first_seen") for m in members if m.get("first_seen") is not None), default=None)
+        _rk = risk.score_finding(severity=_severity, exploit=facts["exploit"], exposure_pts=_ep,
+                                 exposure_reasons=_er, criticality=_criticality, age_days=_age_days(_first_seen))
         # raw-output pointer: prefer the exact artifact file the pipeline recorded for this finding
         # (verified to exist); else the tool's run-folder subdir; else the run-folder root.
         run_dir = None

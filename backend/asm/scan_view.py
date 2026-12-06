@@ -79,6 +79,12 @@ INSTANCES_RE = re.compile(r"\s*\(\d+ instances\)$")
 
 
 LOOKALIKE_RE = re.compile(r"^(Registered lookalike[^:]*): \S+$")
+TLS_CIPHER_SUITE_RE = re.compile(
+    r"\b(?:TLS|SSL)_(?:[A-Z0-9]+_)*(?:WITH_[A-Z0-9]+(?:_[A-Z0-9]+)*|"
+    r"AES_[0-9]+_(?:GCM|CCM|CBC)(?:_[0-9]+)?_SHA[0-9]*|"
+    r"CHACHA20_POLY1305_SHA[0-9]+|(?:EMPTY_RENEGOTIATION_INFO|FALLBACK)_SCSV)\b",
+    re.IGNORECASE,
+)
 
 
 def group_title(title: str) -> str:
@@ -89,7 +95,9 @@ def group_title(title: str) -> str:
     t = INSTANCES_RE.sub("", title)
     t = t.split(" Confidence: [", 1)[0].rstrip(" .")
     m = LOOKALIKE_RE.match(t)
-    return m.group(1) if m else t
+    if m:
+        return m.group(1)
+    return "Weak or legacy TLS cipher configuration" if TLS_CIPHER_SUITE_RE.search(t) else t
 
 
 def scan_row(db: DB, sid: str):
