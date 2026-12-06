@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap } from "../components/Charts";
 import { navigate } from "../router";
-import { api, apiBlob, capabilities, scanFileUrl, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EmailPostureResponse, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpRow, IpsResponse, FileEntry, Finding, FindingsResponse, Issue as ScanIssue, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, AgentsResponse, Scan, Schedule, SearchResponse, TriageHost } from "../api";
+import { api, apiBlob, capabilities, scanFileUrl, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EmailPostureResponse, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpsResponse, FileEntry, Finding, FindingsResponse, Issue as ScanIssue, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, AgentsResponse, Scan, Schedule, SearchResponse, TriageHost } from "../api";
 import { toolLabel, useStages } from "../stages";
 import { invalidateScan, useScan } from "../scanData";
 import { Tile, cveOf, fmtHosts, hostsOf, rankIssues, tilesOf } from "../transforms";
@@ -211,7 +211,7 @@ function GlobalSearch(props: { scanId: string; go: (l: NavLink) => void }) {
         })
         .catch(() => setRes(null));
     }, 180);
-    return () => timer.current && clearTimeout(timer.current);
+    return () => { if (timer.current) clearTimeout(timer.current); };
   }, [q, props.scanId]);
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
@@ -834,7 +834,7 @@ function KpiCards({ o, series, scanId, go }: { o: Overview; series: SeriesPoint[
   }
   const bc = paths?.summary.by_category ?? {};
   type KRow = [string, number];
-  const cards: { ico: string; title: string; big: string | JSX.Element; up: boolean; trend: string; rows: KRow[]; tab?: ResultsTab }[] = [
+  const cards: { ico: string; title: string; big: string | React.JSX.Element; up: boolean; trend: string; rows: KRow[]; tab?: ResultsTab }[] = [
     { ico: "◎", title: "Security posture", big: <span className={`rag-text-${o.rag}`}>{ragLabel[o.rag] ?? o.rag}</span>, up: false, trend: ragReason[o.rag] ?? o.rag.toUpperCase(),
       rows: [["High / critical", (sev.critical ?? 0) + (sev.high ?? 0)], ["KEV CVEs", v.kev_cves ?? 0], ["Risky services", v.risky_services ?? 0]] },
     { ico: "⚑", title: "Findings", big: total.toLocaleString(), up: true, trend: `${newDelta >= 0 ? "+" : ""}${newDelta.toLocaleString()} new vs last scan`,
@@ -1751,7 +1751,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
   // what a tag or issue means is decided by the server; this tab only matches it
   const [tag, setTag] = useState(typeof init.tag === "string" ? init.tag : "");
   const [issueKey, setIssueKey] = useState(typeof init.issue === "string" ? init.issue : "");
-  const [conf, setConf] = useState(typeof init.confidence === "string" ? init.confidence : "");
+  const [conf] = useState(typeof init.confidence === "string" ? init.confidence : "");
   const [attack, setAttack] = useState(typeof init.attack === "string" ? init.attack : "");
   const [status, setStatus] = useState<string>("open");
   const [open, setOpen] = useState<Set<string>>(new Set());

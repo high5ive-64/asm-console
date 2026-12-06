@@ -11,7 +11,7 @@ permissions:
 
 # Note: the backend test job runs the suite with pip deps only. If any test needs a scanner
 # binary (typst, bbot, zap...) it will surface here — those tests should be made hermetic or
-# moved behind a marker/Docker job. Advisory steps (pip-audit, npm audit, tsc) are non-blocking
+# moved behind a marker/Docker job. Advisory steps (pip-audit, npm audit) are non-blocking
 # for now; promote them to gates once the backlog is clear.
 jobs:
   backend:
@@ -36,9 +36,9 @@ jobs:
         with:
           node-version: "20"
       - name: Install frontend deps
-        run: cd frontend && npm install --no-audit --no-fund
-      - name: Typecheck (advisory)
-        run: cd frontend && npx tsc --noEmit || true
+        run: cd frontend && npm ci --no-audit --no-fund
+      - name: Typecheck (gate)
+        run: cd frontend && npx tsc --noEmit
       - name: Build (gate)
         run: cd frontend && node build.mjs
       - name: Unit tests (gate)
