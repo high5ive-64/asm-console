@@ -1,0 +1,104 @@
+"""Row intake: how a stage writes what it found, and the small helpers around those writes.
+
+Stages never talk to the database directly for findings or assets — they call `_finding`,
+`_upsert_asset` and `_clear`, which own the shape of those rows (severity bucketing, the merge rules
+for asset columns, the "tool prefix" convention for re-runs). Keeping them together is what makes the
+write path one thing instead of every stage re-deriving it.
+"""
+from __future__ import annotations
+
+import json
+import urllib.parse
+from datetime import datetime, timezone
+from pathlib import Path
+
+from ..db import DB
+from .. import findings
+
+# Ports whose mere reachability is worth a person's time, with the severity and label a finding carries.
+RISKY_PORTS = {
+    3389: ("high", "RDP"), 445: ("high", "SMB"), 139: ("high", "NetBIOS/SMB"), 135: ("high", "MS RPC"),
+    23: ("high", "Telnet"), 2375: ("high", "Docker API (unauthenticated)"), 6379: ("high", "Redis"),
+    9200: ("high", "Elasticsearch"), 27017: ("high", "MongoDB"), 11211: ("high", "Memcached"),
+    5900: ("high", "VNC"), 1433: ("high", "MSSQL"), 1521: ("high", "Oracle DB"), 3306: ("high", "MySQL"),
+    5432: ("high", "PostgreSQL"), 5985: ("high", "WinRM"), 21: ("medium", "FTP"), 22: ("medium", "SSH"),
+    25: ("low", "SMTP"), 110: ("medium", "POP3"), 143: ("medium", "IMAP"), 8443: ("low", "Alternate HTTPS / admin portal"),
+}
+
+
+def status_rank(code: int | None) -> int:
+    """Which root responses are worth a crawler's time: content first, then login prompts, then redirects."""
+    if code is None:
+        return 5
+    if code == 204:
+        return 9      # "No Content": nothing to crawl
+    if 200 <= code < 300:
+        return 0
+    if code == 401:
+        return 1
+    if 300 <= code < 400:
+        return 2
+    return 9          # 403 / 404 / 405 / 5xx: a bucket, CDN default or dead end; nothing to crawl
+
+
+def _valid_web_url(u: str | None) -> bool:
+    try:
+        p = urllib.parse.urlsplit(u or "")
+        return p.scheme in ("http", "https") and bool(p.hostname)
+    except ValueError:
+        return False
+
+
+def _upsert_asset(db: DB, scan_id: str, host: str, **fields) -> None:
+    row = db.one("SELECT * FROM assets WHERE scan_id = ? AND host = ?", scan_id, host)
+    if not row:
+        db.run("INSERT INTO assets (scan_id, host) VALUES (?, ?)", scan_id, host)
+        row = db.one("SELECT * FROM assets WHERE scan_id = ? AND host = ?", scan_id, host)
+    sets, args = [], []
+    for k, v in fields.items():
+        if k in ("ips", "tech", "ports", "found_by"):
+            merged = sorted(set(json.loads(row[k])) | set(v), key=str)
+            sets.append(f"{k} = ?"); args.append(json.dumps(merged))
+        elif k in ("tls", "edge"):
+            sets.append(f"{k} = ?"); args.append(json.dumps(v))
+        elif k == "cdn_exact":           # cdncheck's verdict replaces the tag-based guess
+            sets.append("cdn = ?"); args.append(int(bool(v)))
+        elif k in ("is_live", "cdn", "third_party", "in_cmdb"):
+            sets.append(f"{k} = MAX({k}, ?)"); args.append(int(bool(v)))
+        elif k == "http_status" and v:
+            if row["http_status"] is None or status_rank(int(v)) < status_rank(int(row["http_status"])):
+                sets.append("http_status = ?"); args.append(int(v))
+        elif k == "web_url":
+            if v and not _valid_web_url(v):
+                continue
+            if v and (not row["web_url"] or (v.startswith("https://") and not row["web_url"].startswith("https://"))):
+                sets.append("web_url = ?"); args.append(v)
+        elif k == "security_txt":
+            if v:
+                sets.append("security_txt = ?"); args.append(str(v)[:200])
+    if sets:
+        db.run(f"UPDATE assets SET {', '.join(sets)} WHERE scan_id = ? AND host = ?", *args, scan_id, host)
+
+
+def _finding(db: DB, scan_id: str, area: str, severity: str, title: str, host, tool: str,
+             evidence: str | None = None, efile: str | None = None, **facts) -> None:
+    """One finding; `host` is a host or a list of every affected host. Facts (kev, epss, cves, confidence)
+    are fields: see findings.record."""
+    findings.record(db, scan_id, area, severity, title, host, tool, evidence, efile, **facts)
+
+
+def _clear(db: DB, scan_id: str, tool_prefix: str) -> None:
+    db.run("DELETE FROM findings WHERE scan_id = ? AND source_tool LIKE ?", scan_id, tool_prefix + "%")
+
+
+def _sev(raw: str | None) -> str:
+    r = (raw or "").lower()
+    for s in ("critical", "high", "medium", "low"):
+        if r.startswith(s):
+            return s
+    return "info"
+
+
+def _rotate(path: Path) -> None:
+    if path.exists():
+        path.rename(path.with_name(path.name + ".prev." + datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")))

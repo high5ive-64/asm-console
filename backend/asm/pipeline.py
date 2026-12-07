@@ -21,7 +21,6 @@ from typing import Awaitable, Callable
 import yaml
 
 from .allowlist import ACTIVE_BBOT_FLAGS, ACTIVE_BBOT_MODULES, FORBIDDEN_BBOT_MODULES, NEVER_BBOT_MODULES
-from . import findings
 from .stages import STAGE_DEPS, STAGES, STAGE_KEYS, StageDef  # noqa: F401  (re-exported)
 from .db import DB, now
 from .discovery import BBOT_EXCLUDE_FLAGS, Providers, _write_bbot_config, parse_bbot_events
@@ -30,6 +29,9 @@ from .scope import host_of, is_public_ip
 from .secrets_store import SecretStore
 from .settings_model import Settings
 from .scan_run.context import Ctx, StageSkip  # noqa: F401  (re-exported; canonical home scan_run.context)
+from .scan_run.intake import (  # noqa: F401  (re-exported; canonical home scan_run.intake)
+    RISKY_PORTS, _clear, _finding, _rotate, _sev, _upsert_asset, _valid_web_url, status_rank,
+)
 
 # baddns (takeover checks) runs only in the DNS-only pass: those are the CNAME-to-third-party and
 # non-resolving names where takeovers happen. In the light pass it queued every name found in page
@@ -63,14 +65,6 @@ DNS_ONLY_MODULES = ["baddns"]
 GECKODRIVER = "/usr/local/bin/geckodriver"
 ZAP_JOB_TYPES = {"spider", "spiderAjax", "passiveScan-wait", "report"}
 ZAP_ACTIVE_JOB_TYPES = ZAP_JOB_TYPES | {"activeScan"}   # only when the ZAP active-scan switch is on
-RISKY_PORTS = {
-    3389: ("high", "RDP"), 445: ("high", "SMB"), 139: ("high", "NetBIOS/SMB"), 135: ("high", "MS RPC"),
-    23: ("high", "Telnet"), 2375: ("high", "Docker API (unauthenticated)"), 6379: ("high", "Redis"),
-    9200: ("high", "Elasticsearch"), 27017: ("high", "MongoDB"), 11211: ("high", "Memcached"),
-    5900: ("high", "VNC"), 1433: ("high", "MSSQL"), 1521: ("high", "Oracle DB"), 3306: ("high", "MySQL"),
-    5432: ("high", "PostgreSQL"), 5985: ("high", "WinRM"), 21: ("medium", "FTP"), 22: ("medium", "SSH"),
-    25: ("low", "SMTP"), 110: ("medium", "POP3"), 143: ("medium", "IMAP"), 8443: ("low", "Alternate HTTPS / admin portal"),
-}
 INTERESTING_URL = re.compile(
     r"/api/|/v[0-9]+/|/admin|/internal|/graphql|swagger|openapi|api-docs|actuator|/debug|/console|phpinfo|"
     r"\.env($|[?/])|\.git/|\.bak($|\?)|\.sql($|\?)|\.zip($|\?)|\.log($|\?)|backup|wp-admin|jenkins|kibana|grafana|/server-status",
@@ -104,20 +98,6 @@ def snapshot_scope(db: DB, scan_id: str, run_dir: Path) -> dict:
 
 # ---- helpers ------------------------------------------------------------------------
 
-def status_rank(code: int | None) -> int:
-    """Which root responses are worth a crawler's time: content first, then login prompts, then redirects."""
-    if code is None:
-        return 5
-    if code == 204:
-        return 9      # "No Content": nothing to crawl
-    if 200 <= code < 300:
-        return 0
-    if code == 401:
-        return 1
-    if 300 <= code < 400:
-        return 2
-    return 9          # 403 / 404 / 405 / 5xx: a bucket, CDN default or dead end; nothing to crawl
-
 
 def _securitytxt_value(ev) -> str:
     """A short security.txt marker for an asset: the Contact if visible, else where it is, else 'present'."""
@@ -128,61 +108,6 @@ def _securitytxt_value(ev) -> str:
         return m.group(0)[:200]
     u = ev_url(ev)
     return str(u)[:200] if u else "present"
-
-
-def _upsert_asset(db: DB, scan_id: str, host: str, **fields) -> None:
-    row = db.one("SELECT * FROM assets WHERE scan_id = ? AND host = ?", scan_id, host)
-    if not row:
-        db.run("INSERT INTO assets (scan_id, host) VALUES (?, ?)", scan_id, host)
-        row = db.one("SELECT * FROM assets WHERE scan_id = ? AND host = ?", scan_id, host)
-    sets, args = [], []
-    for k, v in fields.items():
-        if k in ("ips", "tech", "ports", "found_by"):
-            merged = sorted(set(json.loads(row[k])) | set(v), key=str)
-            sets.append(f"{k} = ?"); args.append(json.dumps(merged))
-        elif k in ("tls", "edge"):
-            sets.append(f"{k} = ?"); args.append(json.dumps(v))
-        elif k == "cdn_exact":           # cdncheck's verdict replaces the tag-based guess
-            sets.append("cdn = ?"); args.append(int(bool(v)))
-        elif k in ("is_live", "cdn", "third_party", "in_cmdb"):
-            sets.append(f"{k} = MAX({k}, ?)"); args.append(int(bool(v)))
-        elif k == "http_status" and v:
-            if row["http_status"] is None or status_rank(int(v)) < status_rank(int(row["http_status"])):
-                sets.append("http_status = ?"); args.append(int(v))
-        elif k == "web_url":
-            if v and not _valid_web_url(v):
-                continue
-            if v and (not row["web_url"] or (v.startswith("https://") and not row["web_url"].startswith("https://"))):
-                sets.append("web_url = ?"); args.append(v)
-        elif k == "security_txt":
-            if v:
-                sets.append("security_txt = ?"); args.append(str(v)[:200])
-    if sets:
-        db.run(f"UPDATE assets SET {', '.join(sets)} WHERE scan_id = ? AND host = ?", *args, scan_id, host)
-
-
-def _finding(db: DB, scan_id: str, area: str, severity: str, title: str, host, tool: str,
-             evidence: str | None = None, efile: str | None = None, **facts) -> None:
-    """One finding; `host` is a host or a list of every affected host. Facts (kev, epss, cves, confidence)
-    are fields: see findings.record."""
-    findings.record(db, scan_id, area, severity, title, host, tool, evidence, efile, **facts)
-
-
-def _clear(db: DB, scan_id: str, tool_prefix: str) -> None:
-    db.run("DELETE FROM findings WHERE scan_id = ? AND source_tool LIKE ?", scan_id, tool_prefix + "%")
-
-
-def _sev(raw: str | None) -> str:
-    r = (raw or "").lower()
-    for s in ("critical", "high", "medium", "low"):
-        if r.startswith(s):
-            return s
-    return "info"
-
-
-def _rotate(path: Path) -> None:
-    if path.exists():
-        path.rename(path.with_name(path.name + ".prev." + datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")))
 
 
 # ---- stage 1: BBOT light-touch ------------------------------------------------------
@@ -322,14 +247,6 @@ def ev_data(ev: dict):
             except (ValueError, SyntaxError):
                 return d
     return d
-
-
-def _valid_web_url(u: str | None) -> bool:
-    try:
-        p = urllib.parse.urlsplit(u or "")
-        return p.scheme in ("http", "https") and bool(p.hostname)
-    except ValueError:
-        return False
 
 
 def ev_url(ev: dict) -> str | None:
