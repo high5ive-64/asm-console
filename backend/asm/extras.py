@@ -223,7 +223,7 @@ async def st_takeover(c: Ctx) -> dict:
             c.runner.event("takeover", f"Cloudflare zone check failed ({exc}); file-based results kept.", "warn")
     # baddns over the LIVE hosts catches dangling SaaS/CNAME records that resolve fine (and so never reach the
     # dnsonly pass) — e.g. a CNAME to sites.framer.app or *.herokuapp.com. Light-touch (DNS + a little HTTP).
-    from .pipeline import run_baddns
+    from .scan_run.bbot import run_baddns
     baddns = await run_baddns(c, sorted(c.light_hosts)) if c.options.get("takeover_deep", True) else []
     seen = set()
     counts = {"hosts_checked": len(hosts), "confirmed": 0, "potential": 0, "unlikely": 0, "from_zones_only": zone_names,
