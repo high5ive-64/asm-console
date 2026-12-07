@@ -14,10 +14,9 @@ import re
 import shutil
 import time
 import urllib.parse
-from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Awaitable, Callable
 
 import yaml
 
@@ -30,6 +29,7 @@ from .runner import ZAP_GATES, ZAP_PROGRESS, ACTIVE, Runner, StageCancelled, Sta
 from .scope import host_of, is_public_ip
 from .secrets_store import SecretStore
 from .settings_model import Settings
+from .scan_run.context import Ctx, StageSkip  # noqa: F401  (re-exported; canonical home scan_run.context)
 
 # baddns (takeover checks) runs only in the DNS-only pass: those are the CNAME-to-third-party and
 # non-resolving names where takeovers happen. In the light pass it queued every name found in page
@@ -75,46 +75,6 @@ INTERESTING_URL = re.compile(
     r"/api/|/v[0-9]+/|/admin|/internal|/graphql|swagger|openapi|api-docs|actuator|/debug|/console|phpinfo|"
     r"\.env($|[?/])|\.git/|\.bak($|\?)|\.sql($|\?)|\.zip($|\?)|\.log($|\?)|backup|wp-admin|jenkins|kibana|grafana|/server-status",
     re.I)
-
-
-
-
-class StageSkip(Exception):
-    pass
-
-
-@dataclass
-class Ctx:
-    state: Any
-    scan_id: str
-    run_dir: Path
-    runner: Runner
-    providers: Any
-    settings: Settings
-    options: dict
-    roots: list[str]
-    light_hosts: list[str]
-    dns_hosts: list[str]
-    exclusions: list[str]
-    secrets: dict[str, str]
-    use_bbot: bool = True
-    reuse_output: bool = False
-    results: dict = field(default_factory=dict)
-
-    @property
-    def all_hosts(self) -> set[str]:
-        return set(self.light_hosts) | set(self.dns_hosts)
-
-    def db(self) -> DB:
-        return self.state.db()
-
-    def timeout(self, stage: str, default: int) -> int:
-        return int(self.settings.stage_timeout_minutes.get(stage, default)) * 60
-
-    def file(self, rel: str) -> Path:
-        p = self.run_dir / rel
-        p.parent.mkdir(parents=True, exist_ok=True)
-        return p
 
 
 # ---- scope snapshot ------------------------------------------------------------
