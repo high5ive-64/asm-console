@@ -195,8 +195,8 @@ def xtools(tools, monkeypatch):
     fp = tools / "wappalyzer" / "src" / "technologies"
     fp.mkdir(parents=True)
     (fp / "a.json").write_text(json.dumps(FINGERPRINTS))
-    import asm.extras
-    monkeypatch.setattr(asm.extras, "WAPPALYZER_DIRS", [tools / "wappalyzer"])
+    import asm.scan_run.stages.tech
+    monkeypatch.setattr(asm.scan_run.stages.tech, "WAPPALYZER_DIRS", [tools / "wappalyzer"])
     bindir = tools / "bin"
     for name, src in EXTRA_TOOLS.items():
         p = bindir / name
