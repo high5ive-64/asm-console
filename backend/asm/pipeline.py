@@ -32,6 +32,7 @@ from .scan_run.context import Ctx, StageSkip  # noqa: F401  (re-exported; canoni
 from .scan_run.intake import (  # noqa: F401  (re-exported; canonical home scan_run.intake)
     RISKY_PORTS, _clear, _finding, _rotate, _sev, _upsert_asset, _valid_web_url, status_rank,
 )
+from .scan_run.stages.lookalikes import lookalike_severity  # noqa: F401  (re-exported; the lookalikes stage's own helper)
 
 # baddns (takeover checks) runs only in the DNS-only pass: those are the CNAME-to-third-party and
 # non-resolving names where takeovers happen. In the light pass it queued every name found in page
@@ -1047,22 +1048,6 @@ async def st_gau(c: Ctx) -> dict:
 
 
 # ---- stage 7: lookalikes ---------------------------------------------------------------
-
-def lookalike_severity(root: str, domain: str, fuzzer: str) -> tuple[str, str]:
-    """Short brands collide with many real, unrelated names (acne.com, acmi.com); one-letter edits of
-    those are usually someone else's business. Brand-plus-word and look-alike characters are the ones
-    worth a person's time."""
-    brand = root.split(".")[0].replace("-", "")
-    label = domain.split(".")[0]
-    flat = label.replace("-", "")
-    if label.startswith("xn--") or fuzzer == "homoglyph":
-        return "medium", " (look-alike characters)"
-    if brand in flat and len(flat) >= len(brand) + 3:
-        return "medium", " (brand plus extra words)"
-    if len(brand) <= 5:
-        return "low", " (one-letter variant; often an unrelated business)"
-    return "medium", ""
-
 
 async def st_lookalikes(c: Ctx) -> dict:
     reg, with_mx = 0, 0
