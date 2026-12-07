@@ -22,8 +22,10 @@ from pathlib import Path
 import yaml
 
 from .findings import EPSS_LIKELY
-from .pipeline import Ctx, StageSkip, _clear, _finding, _rotate, _upsert_asset, lookalike_severity, status_rank
 from .runner import StageFailed
+from .scan_run.context import Ctx, StageSkip
+from .scan_run.intake import RISKY_PORTS, _clear, _finding, _rotate, _upsert_asset, status_rank, _valid_web_url
+from .scan_run.stages.lookalikes import lookalike_severity
 from .scope import is_ip, is_public_ip
 
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
@@ -1370,7 +1372,6 @@ async def st_tech(c: Ctx) -> dict:
         rows = db.all("SELECT host, web_url FROM assets WHERE scan_id = ? AND is_live = 1 AND web_url IS NOT NULL", c.scan_id)
     finally:
         db.close()
-    from .pipeline import _valid_web_url
     # a malformed stored address (seen from an early BBOT 3 parse) falls back to https://host/
     targets = [(r["host"], r["web_url"] if _valid_web_url(r["web_url"]) else f"https://{r['host']}/")
                for r in rows if r["host"] in c.light_hosts][:300]
@@ -1678,7 +1679,6 @@ async def st_port_check(c: Ctx) -> dict:
                                       "-c", "25", "-retries", "1", "-timeout", "1500", "-json", "-silent", "-duc", "-o", str(out)],
                        c.timeout("port_check", 30))
     found = parse_naabu(out.read_text(errors="replace") if out.exists() else "")
-    from .pipeline import RISKY_PORTS
     counts = {"ips_checked": len(targets), "ports_per_ip": len(ports), "confirmed_open": 0, "not_in_shodan": 0,
               "shodan_but_closed": 0, "new_risky": 0}
     report = {}
