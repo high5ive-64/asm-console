@@ -8,6 +8,7 @@ from asm.stages import (ACTIVE_WHEN, SOURCE_DEFS, STAGE_DEPS, STAGE_KEYS, STAGES
                         tool_label)
 
 ASM = Path(pipeline.__file__).parent
+SRC_FILES = (ASM / "pipeline.py", ASM / "extras.py", *sorted((ASM / "scan_run").rglob("*.py")))
 
 
 def test_every_stage_has_a_function_and_real_dependencies():
@@ -28,7 +29,7 @@ def test_switches_are_real_run_options():
 
 def test_every_tool_the_code_records_under_is_registered():
     """A finding's source_tool must have a stage (label, raw folder), so the UI never shows a bare tool id."""
-    src = (ASM / "pipeline.py").read_text() + (ASM / "extras.py").read_text()
+    src = "".join(f.read_text() for f in SRC_FILES)
     written = set(re.findall(r'_clear\(db, c\.scan_id, "([a-z][a-z0-9:_-]*)"\)', src))
     assert written, "pattern drifted"
     for t in written:
@@ -42,7 +43,7 @@ def test_raw_folder_agrees_with_where_evidence_is_written():
     assert reports._run_ref("dnsreaper") == "takeover/" and reports._run_ref("intel-cve") == "intel/"
     assert report_refs.raw_dir_hint("dnsreaper") == "takeover"
     # every efile="<dir>/..." a stage writes is the folder registered for that stage
-    for fn in (ASM / "pipeline.py", ASM / "extras.py"):
+    for fn in SRC_FILES:
         for m in re.finditer(r'"([a-z][a-z0-9:_-]*)",[^\n]{0,200}?efile=f?"([a-z_]+)/', fn.read_text()):
             tool, folder = m.groups()
             if stage_of_tool(tool):
