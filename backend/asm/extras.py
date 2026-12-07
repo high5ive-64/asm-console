@@ -35,102 +35,12 @@ from .scan_run.stages.port_check import st_port_check  # noqa: F401
 from .scan_run.stages.dns import st_dns  # noqa: F401
 from .scan_run.stages.tls_deep import st_tls_deep, parse_testssl  # noqa: F401
 from .scan_run.stages.cloudlist import st_cloudlist, cloudlist_import_path, parse_cloudlist, cloudlist_provider_config  # noqa: F401
+from .scan_run.stages.takeover import st_takeover, parse_dnsreaper  # noqa: F401
 from .scope import is_ip, is_public_ip
 
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 EPSS_URL = "https://api.first.org/data/v1/epss"
 TAKEOVER_TOOLS = ("bbot:baddns", "dnsreaper")
-
-
-def _lower_keys(d: dict) -> dict:
-    return {str(k).lower().replace(" ", "_"): v for k, v in d.items()}
-
-
-# ---- dnsReaper: subdomain takeover signatures (DNS only) ------------------------------
-
-DNSREAPER_SEV = {"confirmed": "high", "potential": "medium", "unlikely": "low"}
-
-
-def parse_dnsreaper(data) -> list[dict]:
-    rows = data if isinstance(data, list) else (data.get("findings") or data.get("results") or []) if isinstance(data, dict) else []
-    out = []
-    for r in rows:
-        if not isinstance(r, dict):
-            continue
-        r = _lower_keys(r)
-        dom = str(r.get("domain") or r.get("subdomain") or "").lower().rstrip(".")
-        if not dom:
-            continue
-        out.append({"domain": dom, "signature": str(r.get("signature") or "unknown"),
-                    "info": str(r.get("info") or ""), "confidence": str(r.get("confidence") or "POTENTIAL").lower(),
-                    "more_info": str(r.get("more_info_url") or r.get("more_info") or "")})
-    return out
-
-
-async def _dnsreaper_run(c: Ctx, tag: str, args: list[str]) -> list[dict]:
-    base = c.file(f"takeover/{tag}")
-    for p in (base, base.with_suffix(".json")):
-        _rotate(p)
-    await c.runner.run("takeover", ["dnsreaper", *args, "--out", str(base), "--out-format", "json", "--parallelism", "20"],
-                       c.timeout("takeover", 30))
-    # dnsReaper appends the format extension to --out
-    for p in (base.with_suffix(".json"), base):
-        if p.exists():
-            return parse_dnsreaper(_load_json_any(p))
-    return []
-
-
-async def st_takeover(c: Ctx) -> dict:
-    hosts = sorted(c.all_hosts)
-    if not hosts:
-        raise StageSkip("no hosts")
-    f = c.file("takeover/hosts.txt")
-    f.write_text("\n".join(hosts) + "\n")
-    found = await _dnsreaper_run(c, "dnsreaper", ["file", "--filename", str(f)])
-    zone_names = 0
-    token = c.secrets.get("cloud_cloudflare")
-    if token and c.options.get("takeover_zones", True):
-        # Every record in your Cloudflare zones, including names no enumeration found. Still DNS-only.
-        c.runner.event("takeover", "Also checking every record in your Cloudflare zones (read-only token).")
-        try:
-            zone = await _dnsreaper_run(c, "dnsreaper-cloudflare", ["cloudflare", "--cloudflare-token", token])
-            zone = [z for z in zone if _under(z["domain"], c.roots) and z["domain"] not in set(c.exclusions)]
-            zone_names = len({z["domain"] for z in zone} - set(hosts))
-            found += zone
-        except StageFailed as exc:
-            c.runner.event("takeover", f"Cloudflare zone check failed ({exc}); file-based results kept.", "warn")
-    # baddns over the LIVE hosts catches dangling SaaS/CNAME records that resolve fine (and so never reach the
-    # dnsonly pass) — e.g. a CNAME to sites.framer.app or *.herokuapp.com. Light-touch (DNS + a little HTTP).
-    from .scan_run.bbot import run_baddns
-    baddns = await run_baddns(c, sorted(c.light_hosts)) if c.options.get("takeover_deep", True) else []
-    seen = set()
-    counts = {"hosts_checked": len(hosts), "confirmed": 0, "potential": 0, "unlikely": 0, "from_zones_only": zone_names,
-              "baddns_live_hits": 0}
-    db = c.db()
-    try:
-        with db.tx():
-            _clear(db, c.scan_id, "dnsreaper")
-            _clear(db, c.scan_id, "baddns-live")   # deep-pass findings are kept separate from the dnsonly baddns ones
-            for b in baddns:
-                if not _under(b["host"], c.roots):
-                    continue
-                counts["baddns_live_hits"] += 1
-                _finding(db, c.scan_id, "exposure", b["severity"], b["title"], b["host"], "baddns-live", b.get("url"), efile=b.get("efile"))
-            for r in found:
-                key = (r["domain"], r["signature"])
-                if key in seen or not _under(r["domain"], c.roots):
-                    continue
-                seen.add(key)
-                conf = r["confidence"] if r["confidence"] in DNSREAPER_SEV else "potential"
-                counts[conf] += 1
-                if conf == "unlikely" and not c.options.get("takeover_include_unlikely"):
-                    continue
-                _finding(db, c.scan_id, "exposure", DNSREAPER_SEV[conf],
-                         f"Possible subdomain takeover ({r['signature']}, {conf})", r["domain"], "dnsreaper",
-                         (r["info"] + (" " + r["more_info"] if r["more_info"] else "")).strip()[:400] or None, efile="takeover/dnsreaper.json")
-    finally:
-        db.close()
-    return counts
 
 
 # ---- checkdmarc: SPF / DMARC / MTA-STS / TLS-RPT / BIMI ---------------------------------
