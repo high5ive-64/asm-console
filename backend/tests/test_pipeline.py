@@ -381,7 +381,8 @@ def test_bbot_idle_watchdog_reaps_wedged_pass(authed, tools, monkeypatch):
     """A pass that stops producing events is reaped by the idle watchdog, keeping partial results,
     instead of grinding to the outer time budget."""
     import asm.pipeline as pl
-    monkeypatch.setattr(pl, "BBOT_IDLE_TIMEOUT_S", 2)                 # reap after 2s of only heartbeats
+    from asm.scan_run import bbot as bbot_mod
+    monkeypatch.setattr(bbot_mod, "BBOT_IDLE_TIMEOUT_S", 2)                 # reap after 2s of only heartbeats
     monkeypatch.setattr(pl, "LIGHT_MODULES", pl.LIGHT_MODULES + ["zzidle"])
     client, h, sid = ready_scan(authed, tools)
     client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
