@@ -6,5 +6,5 @@ asset). The stage bodies themselves still live in `pipeline.py` and `extras.py`,
 everything here so existing imports keep working. `__init__` stays empty on purpose: importing this
 package must stay free of side effects and cycles.
 
-Still to come: `run.py` (`run_scan()`), `bbot.py`, and `stages/` holding the stage bodies.
+Still to come: `run.py` (`run_scan()`) and `stages/` holding the stage bodies.
 """

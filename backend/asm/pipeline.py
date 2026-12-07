@@ -34,6 +34,9 @@ from .scan_run.intake import (  # noqa: F401  (re-exported; canonical home scan_
 )
 from .scan_run.stages.lookalikes import lookalike_severity  # noqa: F401  (re-exported; the lookalikes stage's own helper)
 from .scan_run.events import ev_data, ev_url  # noqa: F401  (re-exported; canonical home scan_run.events)
+from .scan_run.bbot import (  # noqa: F401  (re-exported; canonical home scan_run.bbot)
+    DNS_ONLY_MODULES, _bbot_pass, _bbot_progress_line, run_baddns,
+)
 
 # baddns (takeover checks) runs only in the DNS-only pass: those are the CNAME-to-third-party and
 # non-resolving names where takeovers happen. In the light pass it queued every name found in page
@@ -63,7 +66,6 @@ ACTIVE_PASS_MODULES = ["nuclei", "lightfuzz", "telerik", "ajaxpro", "generic_ssr
                        "hunt",         # commonly-exploitable HTTP parameters (feeds lightfuzz targeting)
                        "ntlm"]         # internet-facing NTLM auth endpoints (internal hostname disclosure)
 # (secrets exposed in HTTP responses are already extracted by BBOT's internal `excavate` module.)
-DNS_ONLY_MODULES = ["baddns"]
 GECKODRIVER = "/usr/local/bin/geckodriver"
 ZAP_JOB_TYPES = {"spider", "spiderAjax", "passiveScan-wait", "report"}
 ZAP_ACTIVE_JOB_TYPES = ZAP_JOB_TYPES | {"activeScan"}   # only when the ZAP active-scan switch is on
@@ -88,126 +90,6 @@ def _securitytxt_value(ev) -> str:
 
 
 # ---- stage 1: BBOT light-touch ------------------------------------------------------
-
-# A BBOT pass that produces no new events for this long is treated as wedged and reaped (results kept).
-# Long enough to sit through a single slow request/OOB wait, short enough that a true hang costs minutes.
-BBOT_IDLE_TIMEOUT_S = 180
-
-
-def _bbot_progress_line(line: str) -> bool:
-    """False for BBOT's idle heartbeat lines, so a pass that only emits them is seen as making no progress.
-    When a module is genuinely working, events complete ('N processed' with N>0) or other lines appear,
-    which reset the idle watchdog; a wedged module prints only these three with no forward motion."""
-    if "No events in queue (0 processed" in line:        # nothing completed in the last interval
-        return False
-    if "Modules running (" in line:                      # per-module status tally
-        return False
-    if "Events produced so far:" in line:                # cumulative tally (unchanged while wedged)
-        return False
-    return True
-
-
-async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], active: bool = False,
-                     stage: str = "bbot_light") -> Path | None:
-    if not hosts:
-        return None
-    existing = c.run_dir / "bbot" / name / "output.json"
-    if c.reuse_output and existing.exists() and existing.stat().st_size:
-        c.runner.event(stage, f"Re-reading the saved output of BBOT pass {name} (not re-scanning).")
-        return existing
-    tfile = c.file(f"scope/{name}_targets.txt")
-    tfile.write_text("\n".join(hosts) + "\n")
-    out_root = c.run_dir / "bbot"
-    _rotate(out_root / name)
-
-    def _build(mods: list[str]) -> list[str]:
-        b = ["bbot", "-t", str(tfile)]
-        if c.exclusions:
-            b += ["-b", str(c.run_dir / "scope" / "blacklist.txt")]
-        if active:
-            # Active enumeration/vuln pass. The curated ACTIVE-tier modules are driven by -m only: no -f flag
-            # selection, because -f active would pull in BBOT's entire active module set (brute-forcers and
-            # all). portscan is excluded (the gated naabu stage owns port scanning) and the credential/content
-            # brute-forcers are excluded by name as defence-in-depth should a dependency try to enable them —
-            # the NEVER tier is blocked by the allowlist and the dry-run gate regardless.
-            b += ["--strict-scope", "-m", *mods, "-em", "portscan", "webbrute", "webbrute_shortnames",
-                  "-om", "json", "asset_inventory", "-o", str(out_root), "-n", name,
-                  "-y", "--force", "--no-deps", "--no-color"]
-        else:
-            b += ["--strict-scope", "-m", *mods, "-ef", *BBOT_EXCLUDE_FLAGS, "-em", "portscan",
-                  "-om", "json", "asset_inventory", "-o", str(out_root), "-n", name,
-                  "-y", "--force", "--no-deps", "--no-color"]
-        return b
-
-    log = c.run_dir / "logs" / f"{stage}.log"
-
-    async def _dry(mods: list[str]) -> tuple[str, str]:
-        start = log.stat().st_size if log.exists() else 0
-        await c.runner.run(stage, _build(mods) + ["--dry-run"], 300, allow_active=active,
-                           line_filter=lambda l: "Loaded" in l or "[ERRR]" in l or "[CRIT]" in l)
-        # start is a byte offset: slice bytes, then decode (earlier runs may have left multi-byte characters)
-        txt = log.read_bytes()[start:].decode("utf-8", errors="replace") if log.exists() else ""
-        ld = " ".join(l for l in txt.splitlines() if "Loaded" in l and "modules" in l)
-        return txt, ld
-
-    # Dry run first: confirm the exact module list BBOT will load contains nothing forbidden.
-    # Module names drift between BBOT versions (2.x -> 3.0 renamed and removed many), and a single
-    # unknown name makes BBOT refuse to start. So drop any module BBOT reports as unknown and retry,
-    # looping until the list loads or nothing is left — the pass runs with whatever modules this BBOT
-    # build actually has instead of failing the whole stage on one stale name.
-    cur = list(modules)
-    dropped: list[str] = []
-    text, loaded = await _dry(cur)
-    for _ in range(len(modules) + 1):
-        if "scan modules" in loaded:
-            break
-        unknown = re.findall(r'[Cc]ould not find scan module "([^"]+)"', text)
-        if not unknown:
-            break
-        cur = [m for m in cur if m not in unknown]
-        dropped += unknown
-        if not cur:
-            break
-        text, loaded = await _dry(cur)
-    if dropped:
-        c.runner.event(stage, f"This BBOT build does not have module(s) {', '.join(sorted(set(dropped)))}; "
-                              f"skipping them and continuing with the rest.", "warn")
-    if "scan modules" not in loaded:
-        if dropped and not cur:
-            c.runner.event(stage, "None of the requested modules are available in this BBOT build; "
-                                  "skipping this pass.", "warn")
-            return None
-        errs = [l.strip() for l in text.splitlines() if "[ERRR]" in l or "[CRIT]" in l]
-        raise StageFailed("BBOT would not start: " + (errs[0] if errs else "no modules loaded in the dry run"))
-    modules = cur
-    base = _build(modules)
-    forbidden = NEVER_BBOT_MODULES if active else FORBIDDEN_BBOT_MODULES
-    bad = sorted(m for m in forbidden if re.search(rf"[(,\s]{re.escape(m)}[,)\s]", loaded))
-    if bad:
-        raise StageFailed(f"dry run would load forbidden modules: {', '.join(bad)}")
-    # The active pass can wedge on a single slow module (e.g. generic_ssrf waiting out OOB callbacks
-    # against dead ports), so cap it tighter than the passive passes — a hung module reaps quickly and
-    # the results gathered so far are kept. Both honour a settings override on the bbot_light stage.
-    # The idle watchdog is the snappy path: a pass that stops producing events for BBOT_IDLE_TIMEOUT_S
-    # is reaped (results kept) long before the outer budget, so a hang costs minutes, not the full clock.
-    budget = c.timeout(stage, 30 if active else 90)
-    try:
-        rc = await c.runner.run(stage, base, budget, allow_active=active,
-                                idle_timeout_s=BBOT_IDLE_TIMEOUT_S, is_progress=_bbot_progress_line,
-                                line_filter=lambda l: any(t in l for t in ("[INFO]", "[WARN]", "[ERRR]", "[SUCC]", "[FINDING]", "[VULN")))
-    except StageFailed as exc:
-        if str(exc) != "timeout":
-            raise
-        # BBOT writes output.json as it goes: keep what it found rather than losing the whole pass
-        # (the runner already logged why it stopped — idle watchdog or the outer time budget).
-        c.runner.event(stage, f"BBOT pass {name} stopped early; keeping the results gathered so far.", "warn")
-        return out_root / name / "output.json"
-    out = out_root / name / "output.json"
-    if rc != 0:
-        c.runner.event(stage, f"BBOT pass {name} exited with code {rc}", "warn")
-    if not out.exists():
-        raise StageFailed(f"BBOT pass {name} produced no output (exit code {rc}); see the log")
-    return out
 
 
 SCREENSHOT_EXT = (".png", ".jpg", ".jpeg", ".webp")
@@ -493,33 +375,6 @@ async def st_reenrich(c: Ctx) -> dict:
                                f"({live} live web); {len(new_hosts) - len(resolved)} historical/unresolved.")
     return {"candidates": len(new_hosts), "added_live": live, "resolved": len(resolved),
             "historical": len(new_hosts) - len(resolved)}
-
-
-async def run_baddns(c: Ctx, hosts: list[str], stage: str = "takeover") -> list[dict]:
-    """Run BBOT's baddns over the given (live) hosts and return takeover findings.
-
-    baddns sends only DNS lookups and a little HTTP metadata, so this is light-touch, not an active scan. It
-    catches dangling records on *live* hosts that resolve to a third-party/SaaS target (e.g. a CNAME to
-    sites.framer.app or *.herokuapp.com) — the class the default dnsonly pass and dnsReaper can miss.
-    """
-    if not c.use_bbot or not hosts:
-        return []
-    out = await _bbot_pass(c, "baddns", sorted(set(hosts)), DNS_ONLY_MODULES, stage=stage)
-    rel = str(out.relative_to(c.run_dir)) if out else None
-    found: list[dict] = []
-    for ev in parse_bbot_events(out) if out else []:
-        if ev.get("type") not in ("FINDING", "VULNERABILITY"):
-            continue
-        host = (ev.get("host") or "").lower()
-        mod = ev.get("module", "")
-        d = ev_data(ev)
-        d = d if isinstance(d, dict) else {"description": str(d or "")}
-        desc = d.get("description") or json.dumps(d)[:300]
-        if "baddns" not in mod and "takeover" not in desc.lower() and "dangling" not in desc.lower():
-            continue
-        sev = _sev(d.get("severity")) if d.get("severity") else ("high" if "takeover" in desc.lower() else "medium")
-        found.append({"host": host, "severity": sev, "title": desc[:400], "url": d.get("url"), "efile": rel})
-    return found
 
 
 # ---- stage 2: ZAP passive plan --------------------------------------------------------
