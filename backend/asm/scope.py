@@ -1,9 +1,14 @@
-"""Scope rules: domain validation and the single in_scope() filter every stage uses."""
+"""Scope rules: domain validation, the single in_scope() filter every stage uses, and the scope
+snapshot a scan freezes when it starts (the only scope any stage ever reads)."""
 from __future__ import annotations
 
 import ipaddress
+import json
 import re
+from pathlib import Path
 from typing import Iterable
+
+from .db import DB
 
 LABEL = r"(?!-)[a-z0-9-]{1,63}(?<!-)"
 DOMAIN_RE = re.compile(rf"^(?:{LABEL}\.)+[a-z][a-z0-9-]{{1,62}}$")
@@ -78,3 +83,33 @@ def is_public_ip(value: str) -> bool:
     except ValueError:
         return False
     return ip.is_global
+
+
+# ---- the snapshot a scan freezes at start ------------------------------------------------
+
+def snapshot_scope(db: DB, scan_id: str, run_dir: Path) -> dict:
+    """Freeze the scan's scope: the roots, the light-touch hosts, the DNS-only hosts and the exclusions.
+
+    Written both as one JSON snapshot and as the flat word-lists tools take on the command line, so every
+    later stage reads the scope that was confirmed at start rather than the live (still-editable) rows.
+    """
+    scan = db.one("SELECT root_domain FROM scans WHERE id = ?", scan_id)
+    rows = db.all("SELECT value, kind, grp, decision, third_party FROM scope_items WHERE scan_id = ?", scan_id)
+    roots = [scan["root_domain"]] + sorted(r["value"] for r in rows
+                                           if r["kind"] == "related" and r["decision"] == "included" and not r["third_party"])
+    light, dns_only, excl = set(roots), set(), set()
+    for r in rows:
+        v = r["value"]
+        if r["kind"] == "exclusion" or (r["kind"] == "subdomain" and r["decision"] == "excluded"):
+            excl.add(v)
+        elif r["kind"] == "subdomain" and r["decision"] == "included" and not v.startswith("*."):
+            (dns_only if r["grp"] in ("third_party", "no_dns") else light).add(v)
+    light -= excl
+    dns_only -= excl | light
+    snap = {"roots": roots, "light_hosts": sorted(light), "dns_hosts": sorted(dns_only), "exclusions": sorted(excl)}
+    (run_dir / "scope").mkdir(parents=True, exist_ok=True)
+    for name, items in (("roots.txt", roots), ("hosts_light.txt", snap["light_hosts"]),
+                        ("hosts_dnsonly.txt", snap["dns_hosts"]), ("blacklist.txt", snap["exclusions"])):
+        (run_dir / "scope" / name).write_text("\n".join(items) + ("\n" if items else ""))
+    (run_dir / "scope" / "snapshot.json").write_text(json.dumps(snap, indent=2))
+    return snap

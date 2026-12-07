@@ -25,7 +25,7 @@ from .stages import STAGE_DEPS, STAGES, STAGE_KEYS, StageDef  # noqa: F401  (re-
 from .db import DB, now
 from .discovery import BBOT_EXCLUDE_FLAGS, Providers, _write_bbot_config, parse_bbot_events
 from .runner import ZAP_GATES, ZAP_PROGRESS, ACTIVE, Runner, StageCancelled, StageFailed
-from .scope import host_of, is_public_ip
+from .scope import host_of, is_public_ip, snapshot_scope
 from .secrets_store import SecretStore
 from .settings_model import Settings
 from .scan_run.context import Ctx, StageSkip  # noqa: F401  (re-exported; canonical home scan_run.context)
@@ -70,31 +70,6 @@ INTERESTING_URL = re.compile(
     r"/api/|/v[0-9]+/|/admin|/internal|/graphql|swagger|openapi|api-docs|actuator|/debug|/console|phpinfo|"
     r"\.env($|[?/])|\.git/|\.bak($|\?)|\.sql($|\?)|\.zip($|\?)|\.log($|\?)|backup|wp-admin|jenkins|kibana|grafana|/server-status",
     re.I)
-
-
-# ---- scope snapshot ------------------------------------------------------------
-
-def snapshot_scope(db: DB, scan_id: str, run_dir: Path) -> dict:
-    scan = db.one("SELECT root_domain FROM scans WHERE id = ?", scan_id)
-    rows = db.all("SELECT value, kind, grp, decision, third_party FROM scope_items WHERE scan_id = ?", scan_id)
-    roots = [scan["root_domain"]] + sorted(r["value"] for r in rows
-                                           if r["kind"] == "related" and r["decision"] == "included" and not r["third_party"])
-    light, dns_only, excl = set(roots), set(), set()
-    for r in rows:
-        v = r["value"]
-        if r["kind"] == "exclusion" or (r["kind"] == "subdomain" and r["decision"] == "excluded"):
-            excl.add(v)
-        elif r["kind"] == "subdomain" and r["decision"] == "included" and not v.startswith("*."):
-            (dns_only if r["grp"] in ("third_party", "no_dns") else light).add(v)
-    light -= excl
-    dns_only -= excl | light
-    snap = {"roots": roots, "light_hosts": sorted(light), "dns_hosts": sorted(dns_only), "exclusions": sorted(excl)}
-    (run_dir / "scope").mkdir(parents=True, exist_ok=True)
-    for name, items in (("roots.txt", roots), ("hosts_light.txt", snap["light_hosts"]),
-                        ("hosts_dnsonly.txt", snap["dns_hosts"]), ("blacklist.txt", snap["exclusions"])):
-        (run_dir / "scope" / name).write_text("\n".join(items) + ("\n" if items else ""))
-    (run_dir / "scope" / "snapshot.json").write_text(json.dumps(snap, indent=2))
-    return snap
 
 
 # ---- helpers ------------------------------------------------------------------------
