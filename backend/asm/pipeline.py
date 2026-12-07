@@ -33,6 +33,7 @@ from .scan_run.intake import (  # noqa: F401  (re-exported; canonical home scan_
     RISKY_PORTS, _clear, _finding, _rotate, _sev, _upsert_asset, _valid_web_url, status_rank,
 )
 from .scan_run.stages.lookalikes import lookalike_severity  # noqa: F401  (re-exported; the lookalikes stage's own helper)
+from .scan_run.events import ev_data, ev_url  # noqa: F401  (re-exported; canonical home scan_run.events)
 
 # baddns (takeover checks) runs only in the DNS-only pass: those are the CNAME-to-third-party and
 # non-resolving names where takeovers happen. In the light pass it queued every name found in page
@@ -207,31 +208,6 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
     if not out.exists():
         raise StageFailed(f"BBOT pass {name} produced no output (exit code {rc}); see the log")
     return out
-
-
-def ev_data(ev: dict):
-    """BBOT 3 puts plain values in "data" and structured ones (URL, TECHNOLOGY, FINDING...) in "data_json"."""
-    d = ev.get("data_json")
-    if d is None:
-        d = ev.get("data")
-    if isinstance(d, str) and d[:1] in "{[":
-        try:
-            return json.loads(d)
-        except json.JSONDecodeError:
-            try:
-                return ast.literal_eval(d)
-            except (ValueError, SyntaxError):
-                return d
-    return d
-
-
-def ev_url(ev: dict) -> str | None:
-    d = ev_data(ev)
-    url = d.get("url") if isinstance(d, dict) else d
-    if not isinstance(url, str):
-        return None
-    p = urllib.parse.urlsplit(url)
-    return url if p.scheme in ("http", "https") and p.hostname else None
 
 
 SCREENSHOT_EXT = (".png", ".jpg", ".jpeg", ".webp")
