@@ -33,6 +33,7 @@ from .scan_run.stages.urlscan import st_urlscan  # noqa: F401
 from .scan_run.stages.feeds import st_feeds  # noqa: F401
 from .scan_run.stages.port_check import st_port_check  # noqa: F401
 from .scan_run.stages.dns import st_dns  # noqa: F401
+from .scan_run.stages.tls_deep import st_tls_deep, parse_testssl  # noqa: F401
 from .scope import is_ip, is_public_ip
 
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
@@ -243,90 +244,6 @@ async def st_email_checkdmarc(c: Ctx) -> dict:
     return {"domains": len(posture), "dmarc_reject": sum(p["dmarc_policy"] == "reject" for p in posture),
             "spf_over_limit": sum(1 for p in posture if (p["spf_lookups"] or 0) > 10),
             "mta_sts": sum(p["mta_sts"] for p in posture), "findings": n}
-
-
-# ---- testssl.sh on a handful of key hosts ---------------------------------------------
-
-TESTSSL_SEV = {"CRITICAL": "high", "HIGH": "high", "MEDIUM": "medium", "LOW": "low"}
-TESTSSL_SAFE = ["--protocols", "--server-defaults", "--server-preference", "--std", "--headers"]
-TESTSSL_SKIP_IDS = re.compile(r"^(scanTime|engine_problem|service|pre_|clientsimulation|cipher_order|DNS_CAArecord$|cert_crlDistributionPoints)")
-
-
-def testssl_hosts(c: Ctx) -> list[str]:
-    chosen = [h for h in c.options.get("testssl_hosts") or [] if h in c.light_hosts]
-    if chosen:
-        return chosen[: int(c.options.get("testssl_max_hosts", 5))]
-    db = c.db()
-    try:
-        rows = {r["host"]: r for r in db.all("SELECT host, is_live, http_status FROM assets WHERE scan_id = ?", c.scan_id)}
-    finally:
-        db.close()
-    live = [h for h in c.light_hosts if rows.get(h) and rows[h]["is_live"]]
-    roots_first = sorted(live, key=lambda h: (0 if h in c.roots else 1 if h.startswith("www.") and h[4:] in c.roots else 2,
-                                              status_rank(rows[h]["http_status"]), len(h)))
-    return roots_first[: int(c.options.get("testssl_max_hosts", 5))]
-
-
-def parse_testssl(data) -> list[dict]:
-    rows = data if isinstance(data, list) else data.get("scanResult", []) if isinstance(data, dict) else []
-    flat = []
-    for r in rows:
-        if isinstance(r, dict) and "id" in r:
-            flat.append(r)
-        elif isinstance(r, dict):           # --json-pretty layout: sections of lists
-            for v in r.values():
-                if isinstance(v, list):
-                    flat += [x for x in v if isinstance(x, dict) and "id" in x]
-    return flat
-
-
-async def st_tls_deep(c: Ctx) -> dict:
-    hosts = testssl_hosts(c)
-    if not hosts:
-        raise StageSkip("no live hosts to test")
-    vuln = bool(c.options.get("testssl_vuln_checks"))
-    if vuln:
-        c.runner.event("tls_deep", "Vulnerability probes are ON: testssl.sh will send deliberately malformed TLS handshakes "
-                                   "(Heartbleed, CCS, ROBOT...). Make sure this is covered by your authorisation.", "warn")
-    counts = {"hosts": 0, "high": 0, "medium": 0, "low": 0, "grades": {}}
-    per_host = max(300, c.timeout("tls_deep", 60) // max(1, len(hosts)))
-    db = c.db()
-    try:
-        _clear(db, c.scan_id, "testssl")
-    finally:
-        db.close()
-    for h in hosts:
-        out = c.file(f"tls/testssl/{h}.json")
-        _rotate(out)
-        argv = ["testssl.sh", "--quiet", "--warnings", "batch", "--color", "0", "--ip", "one", "--connect-timeout", "10",
-                "--openssl-timeout", "10", *TESTSSL_SAFE, *(["--vulnerable"] if vuln else []), "--jsonfile", str(out), h]
-        try:
-            await c.runner.run("tls_deep", argv, per_host, line_filter=lambda l: False)
-        except StageFailed as exc:
-            c.runner.event("tls_deep", f"{h}: {exc}; moving on.", "warn")
-        rows = parse_testssl(_load_json_any(out))
-        if not rows:
-            continue
-        counts["hosts"] += 1
-        db = c.db()
-        try:
-            with db.tx():
-                for r in rows:
-                    rid = str(r.get("id", ""))
-                    if rid == "overall_grade":
-                        counts["grades"][h] = r.get("finding")
-                    sev = TESTSSL_SEV.get(str(r.get("severity", "")).upper())
-                    if not sev or TESTSSL_SKIP_IDS.match(rid):
-                        continue
-                    counts[sev] += 1
-                    title = f"TLS ({rid}): {str(r.get('finding', '')).strip()}"[:200]
-                    _finding(db, c.scan_id, "tls", sev, title, h, "testssl",
-                             " ".join(x for x in (str(r.get("cve") or ""), str(r.get("cwe") or "")) if x).strip() or None, efile=f"tls/testssl/{h}.json")
-        finally:
-            db.close()
-    grades = counts.pop("grades")
-    return counts | {"vulnerability_probes": vuln, "tested": ", ".join(hosts),
-                     "grades": ", ".join(f"{h} {g}" for h, g in grades.items()) or "n/a"}
 
 
 # ---- cloudlist: cloud inventory (import, or read-only keys) ---------------------------
