@@ -187,3 +187,41 @@ def test_bbot_light_retry_keeps_reenrich_bbot_findings(authed, tools, monkeypatc
     assert wait_done(client, sid)
     assert _bbot_rows(sid, reenrich=True) == 1       # bbot_light's prefix clear must not take reenrich's row
     assert _bbot_rows(sid, reenrich=False) == light  # and its own rows are replaced, not added to
+
+
+def test_clear_prefix_scopes_by_evidence_file_and_treats_null_as_bbot_light(tmp_path):
+    from asm.db import DB, migrate
+    from asm.scan_run.intake import REENRICH_EVIDENCE, _clear_prefix
+    p = tmp_path / "x.db"
+    migrate(p)
+    db = DB(p)
+
+    def seed():
+        db.run("DELETE FROM findings")
+        for host, efile in (("a", "bbot/light/output.json"), ("b", REENRICH_EVIDENCE + "output.json"), ("c", None)):
+            db.run("INSERT INTO findings (scan_id, area, severity, title, host, source_tool, evidence_file) "
+                   "VALUES ('s1', 'web', 'info', 't', ?, 'bbot:http', ?)", host, efile)
+
+    def left():
+        return sorted(r["host"] for r in db.all("SELECT host FROM findings"))
+    try:
+        db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) VALUES ('s1', 'acme.com', 'completed', 'now', '/tmp')")
+        seed(); _clear_prefix(db, "s1", "bbot:", except_efile=REENRICH_EVIDENCE)
+        assert left() == ["b"]                       # light + the NULL-evidence row go, reenrich's stays
+        seed(); _clear_prefix(db, "s1", "bbot:", only_efile=REENRICH_EVIDENCE)
+        assert left() == ["a", "c"]                  # only reenrich's goes; NULL is never reenrich's
+    finally:
+        db.close()
+
+
+def test_reenrich_rows_carry_the_shared_evidence_prefix(authed, tools, monkeypatch):
+    from asm.app import state
+    from asm.scan_run.intake import REENRICH_EVIDENCE
+    _reenrich_with_finding(monkeypatch)
+    _, _, sid = _run_both(authed, tools)
+    db = state.db()
+    try:
+        rows = db.all("SELECT evidence_file FROM findings WHERE scan_id = ? AND source_tool = 'bbot:http'", sid)
+    finally:
+        db.close()
+    assert rows and all(r["evidence_file"].startswith(REENRICH_EVIDENCE) for r in rows), rows

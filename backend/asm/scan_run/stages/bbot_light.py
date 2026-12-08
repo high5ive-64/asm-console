@@ -11,7 +11,7 @@ from ...runner import StageFailed
 from ...scope import is_public_ip
 from ..bbot import DNS_ONLY_MODULES, _bbot_pass
 from ..events import ev_data, ev_url
-from ..intake import _clear, _clear_prefix, _finding, _sev, _upsert_asset
+from ..intake import REENRICH_EVIDENCE, REENRICH_PASS, _clear, _clear_prefix, _finding, _sev, _upsert_asset
 
 
 # baddns (takeover checks) runs only in the DNS-only pass: those are the CNAME-to-third-party and
@@ -98,7 +98,7 @@ async def st_bbot_light(c: Ctx) -> dict:
     db = c.db()
     try:
         with db.tx():
-            _clear_prefix(db, c.scan_id, "bbot:")
+            _clear_prefix(db, c.scan_id, "bbot:", except_efile=REENRICH_EVIDENCE)
             _clear(db, c.scan_id, "asn")
             for out in passes:
                 rel = str(out.relative_to(c.run_dir)) if out else None   # the exact artifact this pass's findings came from
@@ -270,9 +270,9 @@ async def st_reenrich(c: Ctx) -> dict:
         return {"candidates": 0, "added_live": 0}
     c.runner.event("reenrich", f"{len(new_hosts)} in-scope host(s) that other sources found weren't probed yet; "
                                "checking which are live and enriching them.")
-    out = c.run_dir / "bbot" / "reenrich" / "output.json"
+    out = c.run_dir / "bbot" / REENRICH_PASS / "output.json"
     try:
-        out = await _bbot_pass(c, "reenrich", new_hosts, LIGHT_MODULES + ["gowitness"], stage="reenrich") or out
+        out = await _bbot_pass(c, REENRICH_PASS, new_hosts, LIGHT_MODULES + ["gowitness"], stage="reenrich") or out
     except StageFailed as exc:
         c.runner.event("reenrich", f"Re-enrichment probe stopped early; keeping what it found: {exc}", "warn")
     newset = set(new_hosts)
@@ -283,6 +283,7 @@ async def st_reenrich(c: Ctx) -> dict:
         rel = str(out.relative_to(c.run_dir)) if out and out.exists() else None
         with db.tx():
             _clear(db, c.scan_id, "reenrich")
+            _clear_prefix(db, c.scan_id, "bbot:", only_efile=REENRICH_EVIDENCE)
             for ev in (parse_bbot_events(out) if out and out.exists() else []):
                 t = ev.get("type")
                 host = (ev.get("host") or "").lower()
