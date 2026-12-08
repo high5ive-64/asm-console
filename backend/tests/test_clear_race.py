@@ -121,3 +121,107 @@ def test_reenrich_retry_does_not_duplicate_historical_findings(authed, tools, mo
     assert client.post(f"/api/scans/{sid}/stages/reenrich/retry", headers=h).status_code == 202
     assert wait_done(client, sid)
     assert _count_by_tool(sid, "reenrich") == 1
+
+
+# --- issue 51: st_reenrich's bbot:{mod} findings share a label with st_bbot_light's ---------------------------
+
+def _reenrich_with_finding(monkeypatch):
+    """Reenrich candidate old.acme.com whose BBOT pass reports one FINDING. The #50 test above stubs the pass to
+    nothing; here it must write real output, so only name == "reenrich" is replaced and the rest run the fake bbot."""
+    import json
+    import asm.scan_run.stages.bbot_light as bl
+    real_pass = bl._bbot_pass
+
+    async def pass_with_finding(c, name, *a, **kw):
+        if name != "reenrich":
+            return await real_pass(c, name, *a, **kw)
+        out = c.run_dir / "bbot" / "reenrich" / "output.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps({"type": "FINDING", "host": "old.acme.com", "module": "http",
+                                   "data_json": {"severity": "LOW", "description": "reenrich-only http finding"}}) + "\n")
+        return out
+
+    monkeypatch.setattr(bl, "_new_inscope_hosts", lambda c, cap=300: ["old.acme.com"])
+    monkeypatch.setattr(bl, "_bbot_pass", pass_with_finding)
+
+
+def _bbot_rows(sid, reenrich: bool):
+    """bbot:* rows whose evidence file is (or is not) the reenrich pass output."""
+    from asm.app import state
+    db = state.db()
+    try:
+        op = "" if reenrich else "NOT "
+        return db.one("SELECT COUNT(*) AS n FROM findings WHERE scan_id = ? AND source_tool LIKE 'bbot:%' "
+                      f"AND COALESCE(evidence_file, '') {op}LIKE 'bbot/reenrich/%'", sid)["n"]
+    finally:
+        db.close()
+
+
+def _run_both(authed, tools):
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False,
+                                                   "stages": ["bbot_light", "reenrich", "email"]}, headers=h)
+    assert client.post(f"/api/scans/{sid}/start", headers=h).status_code == 202
+    assert wait_done(client, sid)
+    return client, h, sid
+
+
+def test_reenrich_retry_does_not_duplicate_its_bbot_findings(authed, tools, monkeypatch):
+    _reenrich_with_finding(monkeypatch)
+    client, h, sid = _run_both(authed, tools)
+    assert _bbot_rows(sid, reenrich=True) == 1
+
+    assert client.post(f"/api/scans/{sid}/stages/reenrich/retry", headers=h).status_code == 202
+    assert wait_done(client, sid)
+    assert _bbot_rows(sid, reenrich=True) == 1
+
+
+def test_bbot_light_retry_keeps_reenrich_bbot_findings(authed, tools, monkeypatch):
+    _reenrich_with_finding(monkeypatch)
+    client, h, sid = _run_both(authed, tools)
+    light = _bbot_rows(sid, reenrich=False)
+    assert light > 0 and _bbot_rows(sid, reenrich=True) == 1
+
+    assert client.post(f"/api/scans/{sid}/stages/bbot_light/retry", headers=h).status_code == 202
+    assert wait_done(client, sid)
+    assert _bbot_rows(sid, reenrich=True) == 1       # bbot_light's prefix clear must not take reenrich's row
+    assert _bbot_rows(sid, reenrich=False) == light  # and its own rows are replaced, not added to
+
+
+def test_clear_prefix_scopes_by_evidence_file_and_treats_null_as_bbot_light(tmp_path):
+    from asm.db import DB, migrate
+    from asm.scan_run.intake import REENRICH_EVIDENCE, _clear_prefix
+    p = tmp_path / "x.db"
+    migrate(p)
+    db = DB(p)
+
+    def seed():
+        db.run("DELETE FROM findings")
+        for host, efile in (("a", "bbot/light/output.json"), ("b", REENRICH_EVIDENCE + "output.json"), ("c", None)):
+            db.run("INSERT INTO findings (scan_id, area, severity, title, host, source_tool, evidence_file) "
+                   "VALUES ('s1', 'web', 'info', 't', ?, 'bbot:http', ?)", host, efile)
+
+    def left():
+        return sorted(r["host"] for r in db.all("SELECT host FROM findings"))
+    try:
+        db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) VALUES ('s1', 'acme.com', 'completed', 'now', '/tmp')")
+        seed(); _clear_prefix(db, "s1", "bbot:", except_efile=REENRICH_EVIDENCE)
+        assert left() == ["b"]                       # light + the NULL-evidence row go, reenrich's stays
+        seed(); _clear_prefix(db, "s1", "bbot:", only_efile=REENRICH_EVIDENCE)
+        assert left() == ["a", "c"]                  # only reenrich's goes; NULL is never reenrich's
+    finally:
+        db.close()
+
+
+def test_reenrich_rows_carry_the_shared_evidence_prefix(authed, tools, monkeypatch):
+    from asm.app import state
+    from asm.scan_run.intake import REENRICH_EVIDENCE
+    _reenrich_with_finding(monkeypatch)
+    _, _, sid = _run_both(authed, tools)
+    db = state.db()
+    try:
+        rows = db.all("SELECT evidence_file FROM findings WHERE scan_id = ? AND source_tool = 'bbot:http'", sid)
+    finally:
+        db.close()
+    assert rows and all(r["evidence_file"].startswith(REENRICH_EVIDENCE) for r in rows), rows

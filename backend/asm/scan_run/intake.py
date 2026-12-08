@@ -91,9 +91,22 @@ def _clear(db: DB, scan_id: str, tool: str) -> None:
     """Delete the earlier findings of this stage for the exact label it records under (never a prefix)."""
     db.run("DELETE FROM findings WHERE scan_id = ? AND source_tool = ?", scan_id, tool)
 
-def _clear_prefix(db: DB, scan_id: str, tool_prefix: str) -> None:
-    """Delete a family of labels one stage owns but cannot enumerate (BBOT bbot:* labels)."""
-    db.run("DELETE FROM findings WHERE scan_id = ? AND source_tool LIKE ?", scan_id, tool_prefix + "%")
+# st_reenrich and st_bbot_light both record under bbot:{mod}; only the evidence file (relative to the run folder)
+# tells them apart. shortcut: POSIX separators, upgrade if the run folder ever lives on Windows.
+REENRICH_PASS = "reenrich"
+REENRICH_EVIDENCE = f"bbot/{REENRICH_PASS}/"
+
+
+def _clear_prefix(db: DB, scan_id: str, tool_prefix: str, *, only_efile: str | None = None,
+                  except_efile: str | None = None) -> None:
+    """Delete a family of labels one stage owns but cannot enumerate (BBOT bbot:* labels), optionally only the
+    rows whose evidence file starts with `only_efile`, or all but those (rows with no evidence file count as "all but")."""
+    sql, args = "DELETE FROM findings WHERE scan_id = ? AND source_tool LIKE ?", [scan_id, tool_prefix + "%"]
+    if only_efile:
+        sql += " AND evidence_file LIKE ?"; args.append(only_efile + "%")
+    if except_efile:
+        sql += " AND (evidence_file IS NULL OR evidence_file NOT LIKE ?)"; args.append(except_efile + "%")
+    db.run(sql, *args)
 
 
 def _sev(raw: str | None) -> str:
