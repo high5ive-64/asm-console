@@ -330,6 +330,33 @@ def test_run_scan_entry_point_end_to_end_acme(authed, tools):
     assert m["surface"]["hosts_in_scope"] >= 5 and m["findings"]["exposure"]["high"] >= 3   # RDP + dnsReaper + baddns
 
 
+def test_broken_probe_surfaces_as_stage_failure(authed, tools, monkeypatch):
+    """Phase 4 locality check: a deliberately broken probe inside one stage is caught by run_scan's
+    error boundary — the stage fails with a proper summary, the scan completes with errors, and no
+    ImportError or unhandled exception escapes to kill the whole run."""
+    _add_fake_dnsreaper(tools)
+    from asm.scan_run.stages import takeover as takeover_mod
+
+    async def broken_run_baddns(c, hosts, stage="takeover"):
+        raise RuntimeError("broken probe")
+
+    monkeypatch.setattr(takeover_mod, "run_baddns", broken_run_baddns)
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light", "takeover", "email"]},
+               headers=h)
+    run_scan_now(client, sid)
+
+    st = client.get(f"/api/scans/{sid}/stages").json()
+    by = {s["key"]: s for s in st["stages"]}
+    assert st["status"] == "completed_with_errors", st["status"]          # not "failed": nothing escaped run_scan
+    assert by["takeover"]["status"] == "failed"
+    assert "RuntimeError: broken probe" in by["takeover"]["summary"]["error"]
+    assert by["bbot_light"]["status"] == "done" and by["email"]["status"] == "done"   # independent stages unaffected
+    ev = [e["message"] for e in client.get(f"/api/scans/{sid}/events?after=0").json()["events"]]
+    assert not any("Pipeline error" in m or "ImportError" in m for m in ev), ev
+
+
 def test_forbidden_module_in_dry_run_fails_stage(authed, tools, monkeypatch):
     (tools / "home" / "LOAD_FORBIDDEN").write_text("1")
     client, h, sid = ready_scan(authed, tools)
