@@ -136,6 +136,45 @@ class PipelineProviders(FakeProviders):
         return await super().http_json(url, headers, data, timeout)
 
 
+def _add_fake_dnsreaper(tools):
+    """takeover's dnsReaper binary, faked the same way tests/test_extras.py fakes it (acme fixture data)."""
+    import sys
+    p = tools / "bin" / "dnsreaper"
+    p.write_text(f"#!{sys.executable}\n" + textwrap.dedent(r'''
+        import json, os, sys
+        a = sys.argv[1:]
+        open(os.path.join(os.environ["HOME"], "dnsreaper_calls.log"), "a").write(" ".join(a) + "\n")
+        out = a[a.index("--out") + 1] + ".json"
+        if a[0] == "file":
+            hosts = [h.strip() for h in open(a[a.index("--filename") + 1]) if h.strip()]
+            rows = [{"domain": hosts[0], "signature": "AWS S3", "info": "bucket missing", "confidence": "CONFIRMED"},
+                    {"domain": "other.example", "signature": "x", "confidence": "CONFIRMED"}]
+        else:
+            rows = [{"domain": "zoneonly.acme.com", "signature": "Heroku", "confidence": "POTENTIAL"},
+                    {"domain": "notmine.org", "signature": "Heroku", "confidence": "CONFIRMED"}]
+        json.dump(rows, open(out, "w"))
+    '''))
+    p.chmod(p.stat().st_mode | stat.S_IEXEC)
+
+
+def run_scan_now(client, sid):
+    """Invoke run_scan() directly — the refactored single entry point — on the client's event loop.
+    The HTTP start endpoint (api_run._start) snapshots the scope and flattens the stored options
+    ({**opts, **opts["run"]}) before launching run_scan; the direct call replicates both."""
+    from asm.app import state
+    from asm.scope import snapshot_scope
+    from asm.scan_run.run import run_scan
+    db = state.db()
+    try:
+        run_dir = Path(db.one("SELECT run_dir FROM scans WHERE id = ?", sid)["run_dir"])
+        snapshot_scope(db, sid, run_dir)
+        opts = json.loads(db.one("SELECT options FROM scans WHERE id = ?", sid)["options"])
+        db.run("UPDATE scans SET options = ? WHERE id = ?", json.dumps({**opts, **opts["run"]}), sid)
+    finally:
+        db.close()
+    client.loop.run_until_complete(run_scan(state, sid, providers=state.providers, use_bbot=True))
+
+
 @pytest.fixture
 def tools(tmp_path, monkeypatch):
     bindir = tmp_path / "bin"; bindir.mkdir()
@@ -258,6 +297,37 @@ def test_full_pipeline(authed, tools):
     # scope is locked after the run
     r = client.request("PATCH", f"/api/scans/{sid}/scope", json={"exclude": ["www.acme.com"]}, headers=h)
     assert r.status_code == 409
+
+
+def test_run_scan_entry_point_end_to_end_acme(authed, tools):
+    """Phase 4 locality check: the refactored single entry point run_scan() still runs the whole
+    pipeline against the acme.com fixture, completing every chosen stage with real findings."""
+    _add_fake_dnsreaper(tools)
+    client, h, sid = ready_scan(authed, tools, extra_dns={"cdn.acme.com": {"cname": [], "ips": ["104.16.0.1"]}})
+    client.put("/api/secrets/hibp", json={"value": "HIBPKEY-1234567"}, headers=h)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    stages = ["bbot_light", "zap", "tls", "ports", "email", "gau", "lookalikes", "hibp", "cloud", "takeover"]
+    r = client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": stages,
+                                                      "extra_ips": ["1.0.0.1"], "zap_max_hosts": 2}, headers=h)
+    assert r.status_code == 200, r.text
+    run_scan_now(client, sid)
+
+    st = client.get(f"/api/scans/{sid}/stages").json()
+    by = {s["key"]: s for s in st["stages"]}
+    assert st["status"] == "completed", {k: (v["status"], v["summary"]) for k, v in by.items()}
+    assert all(by[k]["status"] == "done" for k in stages + ["consolidate"]), \
+        {k: (v["status"], v["summary"]) for k, v in by.items()}
+    assert all(v["status"] == "skipped" for k, v in by.items() if k not in stages + ["consolidate"])
+
+    # real findings, not a partial/skipped run
+    assert by["tls"]["summary"]["expired"] == 1 and by["tls"]["summary"]["legacy_tls"] == 1
+    assert by["hibp"]["summary"]["exposed_accounts"] == 2
+    assert by["gau"]["summary"] == {"historical_urls": 3, "interesting": 2}
+    assert by["ports"]["summary"]["risky_services"] >= 1
+    # takeover ran its two probes: dnsReaper (confirmed AWS S3 on the first in-scope host) and baddns live
+    assert by["takeover"]["summary"]["confirmed"] == 1 and by["takeover"]["summary"]["baddns_live_hits"] == 1
+    m = client.get(f"/api/scans/{sid}/metrics").json()["metrics"]
+    assert m["surface"]["hosts_in_scope"] >= 5 and m["findings"]["exposure"]["high"] >= 3   # RDP + dnsReaper + baddns
 
 
 def test_forbidden_module_in_dry_run_fails_stage(authed, tools, monkeypatch):
