@@ -183,7 +183,7 @@ def test_active_modules_need_authorised_active_pass(run_dir):
             validate(["bbot", "-t", "acme.com", "-m", m, "-y"], passive)
         validate(["bbot", "-t", "acme.com", "-m", m, "-y"], active)        # allowed now (allow_active)
     # the exact active-pass command (explicit -m, no -f flag selection) must validate on an active pass
-    from asm.pipeline import ACTIVE_PASS_MODULES
+    from asm.scan_run.stages.bbot_light import ACTIVE_PASS_MODULES
     validate(["bbot", "-t", "acme.com", "-m", *ACTIVE_PASS_MODULES,
               "-em", "portscan", "webbrute", "webbrute_shortnames", "-y"], active)
     # the dead 2.x flag names are no longer accepted

@@ -295,7 +295,7 @@ def test_cancel_then_resume_and_retry(authed, tools, monkeypatch):
 
 def test_interrupted_on_restart(tmp_path):
     from asm.db import DB, migrate
-    from asm.pipeline import mark_interrupted
+    from asm.scan_run.run import mark_interrupted
     p = tmp_path / "x.db"; migrate(p)
     db = DB(p)
     db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) VALUES ('a','acme.com','running','x','/tmp')")
@@ -309,7 +309,9 @@ def test_interrupted_on_restart(tmp_path):
 
 
 def test_zap_plan_builder_is_passive_and_scoped():
-    from asm.pipeline import build_zap_plan, validate_zap_plan, Ctx, StageFailed
+    from asm.runner import StageFailed
+    from asm.scan_run.context import Ctx
+    from asm.scan_run.stages.zap import build_zap_plan, validate_zap_plan
     from asm.settings_model import Settings
     import re
     c = Ctx(state=None, scan_id="x", run_dir=__import__("pathlib").Path("/tmp/r"), runner=None, providers=None,
@@ -346,8 +348,8 @@ def test_resume_after_cancel_runs_only_unfinished(authed, tools):
 
 
 def test_bbot_timeout_keeps_partial_results(authed, tools, monkeypatch):
-    import asm.pipeline as pl
-    monkeypatch.setattr(pl.Ctx, "timeout", lambda self, stage, default: 2 if stage == "bbot_light" else default * 60)
+    from asm.scan_run.context import Ctx
+    monkeypatch.setattr(Ctx, "timeout", lambda self, stage, default: 2 if stage == "bbot_light" else default * 60)
     (tools / "home" / "BBOT_HANG").write_text("30")
     client, h, sid = ready_scan(authed, tools)
     client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
@@ -380,7 +382,6 @@ def test_bbot_error_fails_stage_and_zap_falls_back_to_tls(authed, tools):
 def test_bbot_idle_watchdog_reaps_wedged_pass(authed, tools, monkeypatch):
     """A pass that stops producing events is reaped by the idle watchdog, keeping partial results,
     instead of grinding to the outer time budget."""
-    import asm.pipeline as pl
     from asm.scan_run import bbot as bbot_mod
     from asm.scan_run.stages import bbot_light as bbot_light_mod
     monkeypatch.setattr(bbot_mod, "BBOT_IDLE_TIMEOUT_S", 2)                 # reap after 2s of only heartbeats
@@ -398,7 +399,7 @@ def test_bbot_idle_watchdog_reaps_wedged_pass(authed, tools, monkeypatch):
 
 
 def test_bbot_progress_line_predicate():
-    from asm.pipeline import _bbot_progress_line as p
+    from asm.scan_run.bbot import _bbot_progress_line as p
     assert p("[INFO] active: No events in queue (0 processed in the past 15 seconds)") is False
     assert p("[INFO] active: No events in queue (3 processed in the past 15 seconds)") is True   # work happening
     assert p("[INFO] active: Modules running (incoming:processing:outgoing) generic_ssrf(0:1:0)") is False
@@ -409,7 +410,6 @@ def test_bbot_progress_line_predicate():
 
 def test_bbot_self_heals_unknown_modules(authed, tools, monkeypatch):
     """Unknown/renamed module names must not kill the pass: each is dropped and the pass loops until clean."""
-    import asm.pipeline as pl
     from asm.scan_run.stages import bbot_light as bbot_light_mod
     monkeypatch.setattr(bbot_light_mod, "LIGHT_MODULES", bbot_light_mod.LIGHT_MODULES + ["zzbad", "zzbad2"])   # two stale names
     client, h, sid = ready_scan(authed, tools)
@@ -431,7 +431,7 @@ def test_bbot_self_heals_unknown_modules(authed, tools, monkeypatch):
 
 
 def test_lookalike_severity():
-    from asm.pipeline import lookalike_severity as ls
+    from asm.scan_run.stages.lookalikes import lookalike_severity as ls
     assert ls("acme.com", "acne.com", "replacement")[0] == "low"
     assert ls("acme.com", "acme-acme.com", "addition")[0] == "medium"
     assert ls("acme.com", "acmelogin.com", "addition")[0] == "medium"
@@ -528,7 +528,7 @@ def test_bbot3_output_parsed_and_reuse(authed, tools):
 
 
 def test_ev_data_formats():
-    from asm.pipeline import ev_data, ev_url
+    from asm.scan_run.events import ev_data, ev_url
     assert ev_url({"data_json": {"url": "https://a.example/x"}}) == "https://a.example/x"
     assert ev_url({"data_json": "{'url': 'https://a.example/'}"}) == "https://a.example/"
     assert ev_url({"data": "https://b.example/"}) == "https://b.example/"
@@ -537,7 +537,7 @@ def test_ev_data_formats():
 
 
 def test_parse_nmap_normal():
-    from asm.pipeline import parse_nmap_normal
+    from asm.scan_run.stages.ports import parse_nmap_normal
     text = """# Nmap 7.99 scan initiated Wed Nov 18 18:10:12 2026
 Nmap scan report for readmessl.com (104.16.241.118)
 Host is up.
@@ -554,7 +554,7 @@ PORT   STATE SERVICE
 
 
 def test_shared_infra():
-    from asm.pipeline import is_shared_infra
+    from asm.scan_run.stages.ports import is_shared_infra
     assert is_shared_infra("certara2.mktoweb.com", ["acme.com"])
     assert not is_shared_infra("api.acme.com", ["acme.com"])
     assert not is_shared_infra(None, ["acme.com"])
@@ -607,7 +607,8 @@ def test_start_keeps_discovery_record(authed, tools):
 
 
 def test_zap_plan_one_context_per_host_and_limits():
-    from asm.pipeline import build_zap_plan, zap_minutes, Ctx
+    from asm.scan_run.context import Ctx
+    from asm.scan_run.stages.zap import build_zap_plan, zap_minutes
     from asm.settings_model import Settings
     import re
     c = Ctx(state=None, scan_id="x", run_dir=__import__("pathlib").Path("/tmp/r"), runner=None, providers=None,
@@ -625,7 +626,7 @@ def test_zap_plan_one_context_per_host_and_limits():
 
 
 def test_status_rank_and_dead_hosts_skipped():
-    from asm.pipeline import status_rank
+    from asm.scan_run.intake import status_rank
     assert status_rank(200) < status_rank(401) < status_rank(301) < status_rank(None) < status_rank(403) == status_rank(503)
 
 

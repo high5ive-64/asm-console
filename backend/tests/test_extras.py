@@ -9,8 +9,12 @@ import textwrap
 import pytest
 
 from asm.allowlist import CommandRejected, Ctx as ACtx, validate
-from asm.extras import (email_findings, parse_cdncheck, parse_cloudlist, parse_dnsreaper, parse_opensquat, parse_testssl,
-                        cloudlist_provider_config)
+from asm.scan_run.stages.cdn import parse_cdncheck
+from asm.scan_run.stages.cloudlist import cloudlist_provider_config, parse_cloudlist
+from asm.scan_run.stages.email import email_findings
+from asm.scan_run.stages.squat import parse_opensquat
+from asm.scan_run.stages.takeover import parse_dnsreaper
+from asm.scan_run.stages.tls_deep import parse_testssl
 from test_pipeline import AUTH, PipelineProviders, ready_scan, tools, wait_done  # noqa: F401 (tools is a fixture)
 
 EXTRA_TOOLS = {
@@ -289,7 +293,7 @@ def test_new_stages_end_to_end(authed, xtools, monkeypatch):
 
 
 def test_nvd_parse_and_version_range():
-    from asm.extras import _parse_nvd, _version_in_range
+    from asm.scan_run.stages.intel import _parse_nvd, _version_in_range
     cve = {"id": "CVE-X", "published": "2023-01-01T00:00:00",
            "metrics": {"cvssMetricV31": [{"cvssData": {"baseScore": 9.8, "vectorString": "V"}, "baseSeverity": "CRITICAL"}]},
            "weaknesses": [{"description": [{"value": "CWE-89"}, {"value": "NVD-CWE-noinfo"}]}],
@@ -479,7 +483,7 @@ def test_tech_dns_and_port_check(authed, xtools, monkeypatch):
 
 def test_port_check_is_off_by_default_and_marked_active():
     from asm.api_run import OptionsIn
-    from asm.pipeline import STAGES
+    from asm.stages import STAGES
     assert "port_check" not in OptionsIn().stages
     assert next(s for s in STAGES if s.key == "port_check").traffic == "active"
     ctx = ACtx(allowed_dirs=[__import__("pathlib").Path("/tmp")])
@@ -551,7 +555,7 @@ def test_tech_survives_malformed_stored_url(authed, xtools):
     assert tech["status"] == "done", tech["summary"]
     assert "https://www.acme.com/" in seen
     # and the store refuses to save such an address again
-    from asm.pipeline import _upsert_asset, _valid_web_url
+    from asm.scan_run.intake import _upsert_asset, _valid_web_url
     assert not _valid_web_url("://") and not _valid_web_url("ftp://x") and _valid_web_url("https://a.b")
 
 
@@ -625,7 +629,7 @@ def test_active_switches_off_by_default_and_gated(authed, xtools):
 def test_asn_netblocks(authed, xtools):
     """BBOT's passive asn module: netblocks surfaced, shared platforms vs possibly-owned labelled, toggle respected."""
     from asm.app import state
-    from asm.pipeline import asn_kind
+    from asm.scan_run.stages.bbot_light import asn_kind
     assert asn_kind("AMAZON-02", "Amazon.com") == "shared" and asn_kind("ACME-NET", "Acme Corp") == "own"
 
     client, h, sid = ready_scan(authed, xtools)

@@ -2,21 +2,22 @@
 import re
 from pathlib import Path
 
-from asm import extras, pipeline, report_refs, reports
+from asm import report_refs, reports
 from asm.api_run import OptionsIn
+from asm.scan_run.stages import STAGE_FUNCS
 from asm.stages import (ACTIVE_WHEN, SOURCE_DEFS, STAGE_DEPS, STAGE_KEYS, STAGES, SWITCH_KEYS, stage_of_tool, tool_folder,
                         tool_label)
 
-ASM = Path(pipeline.__file__).parent
-SRC_FILES = (ASM / "pipeline.py", ASM / "extras.py", *sorted((ASM / "scan_run").rglob("*.py")))
+ASM = Path(report_refs.__file__).parent
+SRC_FILES = sorted((ASM / "scan_run").rglob("*.py"))
 
 
 def test_every_stage_has_a_function_and_real_dependencies():
     for s in STAGES:
-        assert getattr(pipeline, f"st_{s.key}", None) or getattr(extras, f"st_{s.key}", None), s.key
+        assert s.key in STAGE_FUNCS, s.key
         assert set(s.deps) <= set(STAGE_KEYS) - {s.key}, s.key
     assert STAGE_DEPS["consolidate"] == set(STAGE_KEYS) - {"consolidate"}
-    assert set(pipeline.STAGE_FUNCS) == set(STAGE_KEYS)
+    assert set(STAGE_FUNCS) == set(STAGE_KEYS)
 
 
 def test_switches_are_real_run_options():
