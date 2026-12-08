@@ -1,0 +1,269 @@
+"""ZAP passive (and opt-in active) scan: one context per host, AJAX spider only where it pays."""
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import time
+import urllib.parse
+
+import yaml
+
+from ..context import Ctx, StageSkip
+from ...db import DB
+from ...runner import ACTIVE, StageCancelled, StageFailed, ZAP_GATES, ZAP_PROGRESS
+from ...scope import host_of
+from ..intake import _clear, _finding, _sev, status_rank
+
+# JS single-page-app frameworks: the only hosts where ZAP's headless AJAX spider earns its (slow) time.
+
+
+SPA_TECH = {"react", "angular", "angularjs", "vue", "vue.js", "nuxt", "nuxt.js", "next.js", "svelte",
+            "sveltekit", "ember", "ember.js", "backbone", "backbone.js", "preact", "gatsby", "remix",
+            "solidjs", "alpine", "alpine.js"}
+
+
+GECKODRIVER = "/usr/local/bin/geckodriver"
+
+
+ZAP_JOB_TYPES = {"spider", "spiderAjax", "passiveScan-wait", "report"}
+
+
+ZAP_ACTIVE_JOB_TYPES = ZAP_JOB_TYPES | {"activeScan"}   # only when the ZAP active-scan switch is on
+
+
+ZAP_GROUP = {0: "content", 1: "login", 2: "redirect", 5: "unknown", 9: "dead end"}
+
+
+def zap_candidates(db: DB, scan_id: str, light_hosts: list[str], roots: list[str], max_hosts: int,
+                   selected: list[str] | None = None) -> dict:
+    """Every host ZAP could scan, best first, with the default (recommended) pick and the current selection."""
+    light = set(light_hosts)
+    rows = db.all("SELECT host, web_url, http_status, tls FROM assets WHERE scan_id = ?", scan_id)
+    live = {r["host"]: r["web_url"] for r in rows if r["host"] in light and r["web_url"]}
+    from_tls = False
+    if not live:
+        # BBOT found nothing (failed or skipped): use hosts that completed a TLS handshake with a matching certificate
+        for r in rows:
+            t = json.loads(r["tls"] or "{}")
+            if r["host"] in light and t and not t.get("mismatched"):
+                live[r["host"]] = f"https://{r['host']}/"
+        from_tls = bool(live)
+    live = {h: u for h, u in live.items()
+            if urllib.parse.urlsplit(u or "").scheme in ("http", "https") and urllib.parse.urlsplit(u).hostname}
+    status = {r["host"]: r["http_status"] for r in rows}
+    root_set = set(roots)
+    order = sorted(live, key=lambda h: (h not in root_set, status_rank(status.get(h)), not h.startswith("www."), h))
+    recommended = [h for h in order if h in root_set or status_rank(status.get(h)) != 9][:max_hosts]
+    rec = set(recommended)
+    chosen = [h for h in order if h in set(selected)] if selected is not None else recommended
+    cs = set(chosen)
+    items = []
+    for h in order:
+        rk = status_rank(status.get(h))
+        items.append({"host": h, "url": live[h], "status": status.get(h), "group": ZAP_GROUP.get(rk, "unknown"),
+                      "root": h in root_set, "recommended": h in rec, "selected": h in cs,
+                      "note": ("answers " + str(status.get(h)) + " at the front page; usually nothing to crawl") if rk == 9 else None})
+    return {"candidates": items, "selected": chosen, "recommended": recommended, "from_tls": from_tls,
+            "dead_ends": sum(1 for h in order if h not in root_set and status_rank(status.get(h)) == 9)}
+
+
+def zap_targets(c: Ctx) -> list[str]:
+    db = c.db()
+    try:
+        info = zap_candidates(db, c.scan_id, c.light_hosts, c.roots, int(c.options.get("zap_max_hosts", 30)),
+                              c.options.get("zap_selected"))
+    finally:
+        db.close()
+    c.results["zap_from_tls"] = info["from_tls"]
+    c.results["zap_skipped_dead"] = info["dead_ends"]
+    url = {i["host"]: i["url"] for i in info["candidates"]}
+    return [url[h] for h in info["selected"]]
+
+
+ZAP_SPIDER_MAX_DEPTH = 5       # links followed from the start page
+
+
+ZAP_SPIDER_MAX_CHILDREN = 25   # child links per node: keeps big marketing sites from exploding into tens of thousands of URLs
+
+
+def _spa_hosts(c: Ctx) -> set[str]:
+    """Hosts fingerprinted as JS single-page apps, where ZAP's headless AJAX spider is worth its time."""
+    if c.state is None:        # pure plan-building (no scan/DB context): nothing to look up
+        return set()
+    db = c.db()
+    try:
+        rows = db.all("SELECT host, tech FROM assets WHERE scan_id = ?", c.scan_id)
+    finally:
+        db.close()
+    out: set[str] = set()
+    for r in rows:
+        for t in json.loads(r["tech"] or "[]"):
+            if str(t).split(" ")[0].strip().lower() in SPA_TECH:
+                out.add(r["host"]); break
+    return out
+
+
+def build_zap_plan(c: Ctx, targets: list[str]) -> dict:
+    """One ZAP context per host, so each crawl stays on its own host instead of re-crawling the whole estate."""
+    spider = int(c.options.get("zap_spider_minutes", c.settings.zap_spider_minutes))
+    ajax = int(c.options.get("zap_ajax_minutes", c.settings.zap_ajax_minutes))
+    ajax_mode = str(c.options.get("zap_ajax_hosts", getattr(c.settings, "zap_ajax_hosts", "spa"))).lower()
+    spa = _spa_hosts(c) if ajax_mode == "spa" else set()
+    excludes = [rf"https?://([a-z0-9-]+\.)*{re.escape(e)}(:\d+)?([/?#].*)?" for e in c.exclusions]
+    contexts, jobs = [], []
+    for i, t in enumerate(targets, 1):
+        host = urllib.parse.urlsplit(t).hostname
+        name = f"host{i:03d}"
+        contexts.append({"name": name, "urls": [t], "includePaths": [rf"https?://{re.escape(host)}(:\d+)?([/?#].*)?"],
+                         "excludePaths": excludes})
+        jobs.append({"type": "spider", "parameters": {"context": name, "url": t, "maxDuration": spider,
+                                                      "maxDepth": ZAP_SPIDER_MAX_DEPTH, "maxChildren": ZAP_SPIDER_MAX_CHILDREN}})
+        if ajax_mode == "all" or (ajax_mode == "spa" and host in spa):   # headless AJAX crawl only where it pays off
+            jobs.append({"type": "spiderAjax", "parameters": {"context": name, "url": t, "maxDuration": ajax,
+                                                              "maxCrawlDepth": ZAP_SPIDER_MAX_DEPTH, "browserId": "firefox-headless"}})
+    active = bool(c.options.get("zap_active"))
+    if active:
+        per = int(c.options.get("zap_active_minutes", 10))
+        for ctx in contexts:
+            jobs.append({"type": "activeScan", "parameters": {
+                "context": ctx["name"], "policy": "Default Policy",
+                "maxScanDurationInMins": per, "maxRuleDurationInMins": max(1, per // 5)}})
+    out = str(c.run_dir / "zap")
+    jobs += [
+        {"type": "passiveScan-wait", "parameters": {"maxDuration": 30}},
+        {"type": "report", "parameters": {"template": "traditional-json", "reportDir": out, "reportFile": "zap-estate.json"}},
+        {"type": "report", "parameters": {"template": "traditional-html", "reportDir": out, "reportFile": "zap-estate.html"}},
+    ]
+    return {
+        "env": {"contexts": contexts,
+                "parameters": {"failOnError": False, "failOnWarning": False, "progressToStdout": True}},
+        "jobs": jobs,
+    }
+
+
+def zap_minutes(c: Ctx, n_targets: int) -> int:
+    """A time limit that fits the plan: per-host spider + browser crawl + startup slack, plus passive wait."""
+    spider = int(c.options.get("zap_spider_minutes", c.settings.zap_spider_minutes))
+    ajax = int(c.options.get("zap_ajax_minutes", c.settings.zap_ajax_minutes))
+    active_per = int(c.options.get("zap_active_minutes", 10)) if c.options.get("zap_active") else 0
+    return max(int(c.settings.stage_timeout_minutes.get("zap", 240)),
+               int(n_targets * (spider + ajax + active_per + 1.5)) + 45)
+
+
+def validate_zap_plan(plan: dict, allow_active: bool = False) -> None:
+    allowed = ZAP_ACTIVE_JOB_TYPES if allow_active else ZAP_JOB_TYPES
+    types = {j.get("type") for j in plan.get("jobs", [])}
+    if not types <= allowed:
+        extra = sorted(types - allowed)
+        raise StageFailed(f"ZAP plan contains jobs that aren't permitted here: {extra}"
+                          + (" (active scanning is off)" if "activeScan" in extra else ""))
+
+
+def _reload_options(c: Ctx) -> None:
+    db = c.db()
+    try:
+        c.options = json.loads(db.one("SELECT options FROM scans WHERE id = ?", c.scan_id)["options"])
+    finally:
+        db.close()
+
+
+async def st_zap(c: Ctx) -> dict:
+    active = bool(c.options.get("zap_active"))
+    # A passive scan sends no attack traffic, so it starts automatically on the recommended hosts.
+    # Only an active scan (attack payloads) pauses to let the operator confirm the target list.
+    if active and c.options.get("zap_confirm_targets", True):
+        # Checkpoint: wait for the operator to choose hosts. Other stages carry on meanwhile.
+        n = len(zap_targets(c))
+        if n:
+            gate = ZAP_GATES[c.scan_id] = asyncio.Event()
+            c.runner.set_stage("zap", "waiting")
+            c.runner.event("zap", f"Waiting for you to choose which hosts ZAP should scan ({n} recommended). "
+                                  "Other stages carry on meanwhile.", "warn")
+            try:
+                while not gate.is_set():
+                    if c.runner.cancelled:
+                        raise StageCancelled()
+                    try:
+                        await asyncio.wait_for(gate.wait(), timeout=2)
+                    except asyncio.TimeoutError:
+                        pass
+            finally:
+                ZAP_GATES.pop(c.scan_id, None)
+            c.runner.set_stage("zap", "running", keep_started=True)
+            _reload_options(c)
+            c.runner.event("zap", f"Hosts confirmed: {len(c.options.get('zap_selected') or [])} selected.")
+    targets = zap_targets(c)
+    if not targets:
+        raise StageSkip("no live web hosts (BBOT found none and no host completed a TLS handshake with a matching certificate)")
+    if c.results.get("zap_from_tls"):
+        c.runner.event("zap", "BBOT found no live web hosts; using hosts that answered on TLS instead.", "warn")
+    if active:
+        c.runner.event("zap", "ACTIVE scanning is ON: ZAP will send attack payloads (injection, XSS and other "
+                              "checks) to the selected hosts, and the AJAX spider submits forms. Only run this with "
+                              "authorisation for active web-app testing and the SOC informed.", "warn")
+    plan = build_zap_plan(c, targets)
+    validate_zap_plan(plan, allow_active=active)
+    path = c.file("zap/plan.yaml")
+    path.write_text(yaml.safe_dump(plan, sort_keys=False))
+    validate_zap_plan(yaml.safe_load(path.read_text()), allow_active=active)  # re-check what's on disk, right before running
+    skipped = c.results.get("zap_skipped_dead", 0)
+    limit = zap_minutes(c, len(targets))
+    c.runner.event("zap", f"ZAP passive plan: {len(targets)} hosts, one at a time (time limit {limit} min)"
+                          + (f"; skipped {skipped} hosts that only answer 403/404/5xx at the root" if skipped else ""))
+    argv = ["zap.sh", "-cmd", "-autorun", str(path),
+            "-config", f"network.connection.defaultUserAgent={c.settings.user_agent}",
+            "-config", f"selenium.firefoxDriver={GECKODRIVER}"]
+    hosts = [urllib.parse.urlsplit(t).hostname for t in targets]
+    prog = ZAP_PROGRESS[c.scan_id] = {"hosts": hosts, "host": 0, "job": "starting", "since": time.monotonic()}
+
+    def watch(line: str) -> bool:
+        m = re.match(r"Job (spider|spiderAjax|passiveScan-wait|report) started", line.strip())
+        if m:
+            if m.group(1) == "spider":
+                prog["host"] += 1
+            prog["job"], prog["since"] = m.group(1), time.monotonic()
+        return any(t in line.lower() for t in ("job", "error", "warn", "report", "finished"))
+
+    async def heartbeat():
+        words = {"spider": "spidering", "spiderAjax": "crawling with headless Firefox", "passiveScan-wait": "finishing passive checks",
+                 "report": "writing the report", "starting": "starting up"}
+        while True:
+            await asyncio.sleep(60)
+            if c.runner.paused:
+                continue
+            n = prog["host"]
+            where = f" {hosts[n - 1]} (host {n} of {len(hosts)})" if 0 < n <= len(hosts) and prog["job"] in ("spider", "spiderAjax") else ""
+            mins = int((time.monotonic() - prog["since"]) // 60)
+            c.runner.event("zap", f"ZAP still working: {words.get(prog['job'], prog['job'])}{where}, {mins} min on this step")
+
+    hb = asyncio.create_task(heartbeat())
+    try:
+        await c.runner.run("zap", argv, limit * 60, line_filter=watch)
+    finally:
+        hb.cancel()
+        prog["job"] = "done"
+    report = c.run_dir / "zap" / "zap-estate.json"
+    if not report.exists():
+        raise StageFailed("ZAP produced no report")
+    data = json.loads(report.read_text(errors="replace") or "{}")
+    in_scope_hosts = c.all_hosts
+    counts: dict[str, int] = {"sites": 0, "third_party_sites": 0, "alerts": 0}
+    db = c.db()
+    try:
+        with db.tx():
+            _clear(db, c.scan_id, "zap")
+            for site in data.get("site", []):
+                host = host_of(site.get("@name", ""))
+                if host not in in_scope_hosts:
+                    counts["third_party_sites"] += 1
+                    continue
+                counts["sites"] += 1
+                for al in site.get("alerts", []):
+                    n = al.get("count") or len(al.get("instances") or [])
+                    _finding(db, c.scan_id, "web", _sev(al.get("riskdesc")), f"{al.get('name')} ({n} instances)",
+                             host, "zap", f"zap:{al.get('pluginid', '')}", efile="zap/zap-estate.json")
+                    counts["alerts"] += 1
+    finally:
+        db.close()
+    return counts
