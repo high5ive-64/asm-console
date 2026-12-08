@@ -195,8 +195,8 @@ def xtools(tools, monkeypatch):
     fp = tools / "wappalyzer" / "src" / "technologies"
     fp.mkdir(parents=True)
     (fp / "a.json").write_text(json.dumps(FINGERPRINTS))
-    import asm.extras
-    monkeypatch.setattr(asm.extras, "WAPPALYZER_DIRS", [tools / "wappalyzer"])
+    import asm.scan_run.stages.tech
+    monkeypatch.setattr(asm.scan_run.stages.tech, "WAPPALYZER_DIRS", [tools / "wappalyzer"])
     bindir = tools / "bin"
     for name, src in EXTRA_TOOLS.items():
         p = bindir / name
@@ -219,7 +219,7 @@ def _run(client, h, sid, **opts):
 
 
 def test_new_stages_end_to_end(authed, xtools, monkeypatch):
-    import asm.extras as _ex
+    import asm.scan_run.stages.intel as _ex
     monkeypatch.setattr(_ex, "NVD_INTERVAL_NOKEY", 0)        # don't sleep between NVD lookups in tests
     client, h, sid = ready_scan(authed, xtools, extra_dns={"cdn.acme.com": {"cname": [], "ips": ["104.16.0.1"]}})
     from asm.app import state
@@ -441,7 +441,7 @@ def test_stages_added_after_a_scan_can_be_run(authed, xtools):
 
 
 def test_tech_dns_and_port_check(authed, xtools, monkeypatch):
-    import asm.extras as _ex
+    import asm.scan_run.stages.intel as _ex
     monkeypatch.setattr(_ex, "NVD_INTERVAL_NOKEY", 0)
     from asm.app import state
     client, h, sid = ready_scan(authed, xtools)

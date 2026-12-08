@@ -1,0 +1,104 @@
+"""naabu: opt-in active port confirmation (TCP connect, low rate)."""
+from __future__ import annotations
+
+import json
+
+from ..context import Ctx, StageSkip
+from ..intake import RISKY_PORTS, _clear, _finding, _rotate
+from ._common import _own_ips
+
+
+TOP_100_PORTS = [7, 9, 13, 21, 22, 23, 25, 26, 37, 53, 79, 80, 81, 88, 106, 110, 111, 113, 119, 135, 139, 143, 144, 179, 199,
+                 389, 427, 443, 444, 445, 465, 513, 514, 515, 543, 544, 548, 554, 587, 631, 646, 873, 990, 993, 995, 1025,
+                 1026, 1027, 1028, 1029, 1110, 1433, 1720, 1723, 1755, 1900, 2000, 2001, 2049, 2121, 2717, 3000, 3128, 3306,
+                 3389, 3986, 4899, 5000, 5009, 5051, 5060, 5101, 5190, 5357, 5432, 5631, 5666, 5800, 5900, 6000, 6001, 6646,
+                 7070, 8000, 8008, 8009, 8080, 8081, 8443, 8888, 9100, 9999, 10000, 32768, 49152, 49153, 49154, 49155,
+                 49156, 49157]
+
+
+def parse_naabu(text: str) -> dict[str, set[int]]:
+    out: dict[str, set[int]] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if line.startswith("{"):
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            ip, port = str(r.get("ip") or r.get("host") or ""), r.get("port")
+            if isinstance(port, dict):
+                port = port.get("Port") or port.get("port")
+        else:
+            ip, _, port = line.rpartition(":")
+        try:
+            out.setdefault(ip, set()).add(int(port))
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
+async def st_port_check(c: Ctx) -> dict:
+    ips = _own_ips(c)
+    if not ips:
+        raise StageSkip("no public IPs of yours known (CDN and shared-platform IPs are never scanned)")
+    db = c.db()
+    try:
+        reported: dict[str, set[int]] = {}
+        for r in db.all("SELECT ips, ports FROM assets WHERE scan_id = ?", c.scan_id):
+            for ip in json.loads(r["ips"]):
+                if ip in ips:
+                    reported.setdefault(ip, set()).update(int(p) for p in json.loads(r["ports"]))
+    finally:
+        db.close()
+    targets = sorted(ips)[:256]
+    ports = sorted(set(TOP_100_PORTS) | {p for s in reported.values() for p in s if 0 < p < 65536})
+    c.runner.event("port_check", f"ACTIVE: TCP connect checks on {len(ports)} ports across {len(targets)} of your own IPs "
+                                 "(~100 packets/second). CDN edges and shared third-party platforms are excluded.", "warn")
+    f = c.file("services/port_check_ips.txt")
+    f.write_text("\n".join(targets) + "\n")
+    out = c.file("services/naabu.jsonl")
+    _rotate(out)
+    await c.runner.run("port_check", ["naabu", "-list", str(f), "-p", ",".join(map(str, ports)), "-s", "c", "-rate", "100",
+                                      "-c", "25", "-retries", "1", "-timeout", "1500", "-json", "-silent", "-duc", "-o", str(out)],
+                       c.timeout("port_check", 30))
+    found = parse_naabu(out.read_text(errors="replace") if out.exists() else "")
+    counts = {"ips_checked": len(targets), "ports_per_ip": len(ports), "confirmed_open": 0, "not_in_shodan": 0,
+              "shodan_but_closed": 0, "new_risky": 0}
+    report = {}
+    db = c.db()
+    try:
+        with db.tx():
+            _clear(db, c.scan_id, "naabu")
+            for ip in targets:
+                open_now, rep = found.get(ip, set()), reported.get(ip, set())
+                counts["confirmed_open"] += len(open_now)
+                new, stale = open_now - rep, rep - open_now
+                counts["not_in_shodan"] += len(new)
+                counts["shodan_but_closed"] += len(stale)
+                report[ip] = {"open": sorted(open_now), "new": sorted(new), "closed_since_shodan": sorted(stale)}
+                hosts = ips.get(ip, [])
+                for h in hosts or [ip]:
+                    row = db.one("SELECT ports_confirmed FROM assets WHERE scan_id = ? AND host = ?", c.scan_id, h)
+                    if row is not None:
+                        db.run("UPDATE assets SET ports_confirmed = ? WHERE scan_id = ? AND host = ?",
+                               json.dumps(sorted(open_now)), c.scan_id, h)
+                where = hosts or ip
+                for p in sorted(new):
+                    if p in RISKY_PORTS:
+                        sev, label = RISKY_PORTS[p]
+                        counts["new_risky"] += 1
+                        _finding(db, c.scan_id, "exposure", sev, f"{label} exposed on port {p} (confirmed, not in Shodan's data)",
+                                 where, "naabu", f"{ip}:{p}", efile="services/port_check.json")
+                if new:
+                    _finding(db, c.scan_id, "exposure", "info", f"{len(new)} open port{'s' if len(new) != 1 else ''} not in Shodan's data",
+                             where, "naabu", f"{ip}: " + ", ".join(map(str, sorted(new))), efile="services/port_check.json")
+                if stale:
+                    _finding(db, c.scan_id, "exposure", "info",
+                             f"{len(stale)} port{'s' if len(stale) != 1 else ''} Shodan lists as open are closed now",
+                             where, "naabu", f"{ip}: " + ", ".join(map(str, sorted(stale))), efile="services/port_check.json")
+    finally:
+        db.close()
+    c.file("services/port_check.json").write_text(json.dumps(report, indent=2))
+    return counts

@@ -38,6 +38,7 @@ from .scan_run.bbot import (  # noqa: F401  (re-exported; canonical home scan_ru
     DNS_ONLY_MODULES, _bbot_pass, _bbot_progress_line, run_baddns,
 )
 
+from .scan_run.stages.email import st_email  # noqa: F401  (re-exported; canonical home scan_run.stages.email)
 # baddns (takeover checks) runs only in the DNS-only pass: those are the CNAME-to-third-party and
 # non-resolving names where takeovers happen. In the light pass it queued every name found in page
 # content (600+) and took hours at its fixed 8-at-a-time rate.
@@ -785,50 +786,6 @@ async def st_cloud(c: Ctx) -> dict:
     return {"ips_checked": len(ips), "ips_with_ports": len(found), "open_ports": sum(len(set(p)) for p in found.values()),
             "risky_services": risky}
 
-
-# ---- stage 5: email security ------------------------------------------------------------
-
-def _dmarc_policy(rec: str) -> str | None:
-    m = re.search(r"(?:^|;)\s*p\s*=\s*([a-z]+)", rec.lower())
-    return m.group(1) if m else None
-
-
-async def st_email(c: Ctx) -> dict:
-    if shutil.which("checkdmarc"):
-        from .extras import st_email_checkdmarc
-        return await st_email_checkdmarc(c)
-    posture = []
-    db = c.db()
-    try:
-        _clear(db, c.scan_id, "dns-email")
-    finally:
-        db.close()
-    for d in c.roots:
-        mx = await c.providers.records(d, "MX")
-        txt = await c.providers.records(d, "TXT")
-        dmarc = [t for t in await c.providers.records(f"_dmarc.{d}", "TXT") if t.lower().startswith("v=dmarc1")]
-        sts = await c.providers.records(f"_mta-sts.{d}", "TXT")
-        spf = next((t for t in txt if t.lower().startswith("v=spf1")), None)
-        pol = _dmarc_policy(dmarc[0]) if dmarc else None
-        posture.append({"domain": d, "mx": mx, "spf": spf, "dmarc": dmarc[0] if dmarc else None, "dmarc_policy": pol, "mta_sts": bool(sts)})
-        db = c.db()
-        try:
-            if not dmarc:
-                _finding(db, c.scan_id, "email", "high", "No DMARC record: the domain can be spoofed", d, "dns-email", efile="email/posture.json")
-            elif pol == "none":
-                _finding(db, c.scan_id, "email", "medium", "DMARC policy is p=none (monitoring only)", d, "dns-email", efile="email/posture.json")
-            elif pol == "quarantine":
-                _finding(db, c.scan_id, "email", "low", "DMARC policy is quarantine, not reject", d, "dns-email", efile="email/posture.json")
-            if not spf:
-                _finding(db, c.scan_id, "email", "medium", "No SPF record", d, "dns-email", efile="email/posture.json")
-            elif spf.rstrip().endswith("+all"):
-                _finding(db, c.scan_id, "email", "high", "SPF allows any sender (+all)", d, "dns-email", efile="email/posture.json")
-            if not mx and (not spf or "-all" not in spf):
-                _finding(db, c.scan_id, "email", "low", "Domain sends no mail but isn't locked down (v=spf1 -all)", d, "dns-email", efile="email/posture.json")
-        finally:
-            db.close()
-    c.file("email/posture.json").write_text(json.dumps(posture, indent=2))
-    return {"domains": len(posture), "dmarc_reject": sum(p["dmarc_policy"] == "reject" for p in posture)}
 
 
 # ---- stage 6: historical URLs ------------------------------------------------------------
