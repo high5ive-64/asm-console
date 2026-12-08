@@ -39,6 +39,7 @@ from .scan_run.bbot import (  # noqa: F401  (re-exported; canonical home scan_ru
 )
 
 from .scan_run.stages.email import st_email  # noqa: F401  (re-exported; canonical home scan_run.stages.email)
+from .scan_run.stages.ports import st_ports, st_cloud, parse_nmap_normal, is_shared_infra  # noqa: F401  (re-exported; canonical home scan_run.stages.ports)
 from .scan_run.stages.webfiles import st_webfiles  # noqa: F401  (re-exported; canonical home scan_run.stages.webfiles)
 from .scan_run.stages.hibp import st_hibp  # noqa: F401  (re-exported; canonical home scan_run.stages.hibp)
 from .scan_run.stages.gau import st_gau  # noqa: F401  (re-exported; canonical home scan_run.stages.gau)
@@ -614,128 +615,6 @@ async def st_zap(c: Ctx) -> dict:
     finally:
         db.close()
     return counts
-
-
-# ---- stage 4 & 9: exposed services from InternetDB ---------------------------------------
-
-NMAP_REPORT_RE = re.compile(r"^Nmap scan report for (?:\S+ \(([^)]+)\)|(\S+))\s*$")
-NMAP_PORT_RE = re.compile(r"^(\d+)/(tcp|udp)\s+open\b")
-
-
-def parse_nmap_names(text: str) -> dict[str, str]:
-    """The hostname smap reports for each IP (from Shodan), when it gives one."""
-    out = {}
-    for line in text.splitlines():
-        m = re.match(r"^Nmap scan report for (\S+) \(([^)]+)\)\s*$", line.strip())
-        if m:
-            out[m.group(2).strip("[]")] = m.group(1).lower().rstrip(".")
-    return out
-
-
-def parse_nmap_normal(text: str) -> dict[str, list[int]]:
-    """smap writes nmap's normal (-oN) format: a 'Nmap scan report for name (ip)' line, then 'port/tcp open ...' lines."""
-    out: dict[str, list[int]] = {}
-    ip = None
-    for line in text.splitlines():
-        m = NMAP_REPORT_RE.match(line.strip())
-        if m:
-            ip = (m.group(1) or m.group(2)).strip("[]")
-            continue
-        m = NMAP_PORT_RE.match(line.strip())
-        if m and ip:
-            out.setdefault(ip, []).append(int(m.group(1)))
-    return out
-
-
-async def _smap(c: Ctx, stage: str, ips: list[str], tag: str) -> dict[str, list[int]]:
-    if not ips:
-        return {}
-    ip_file = c.file(f"services/{tag}_ips.txt")
-    ip_file.write_text("\n".join(ips) + "\n")
-    normal = c.file(f"services/{tag}.txt")
-    # smap doesn't write nmap's -oP "pairs" format, so read the normal output it does write
-    await c.runner.run(stage, ["smap", "-iL", str(ip_file), "-oN", str(normal)], c.timeout(stage, 30))
-    text = normal.read_text(errors="replace") if normal.exists() else ""
-    c.results[f"smap_names_{tag}"] = parse_nmap_names(text)
-    return parse_nmap_normal(text)
-
-
-def _risky(db: DB, c: Ctx, ip: str, ports: list[int], hosts: list[str], tool: str) -> int:
-    n = 0
-    for p in sorted(set(ports)):
-        if p in RISKY_PORTS:
-            sev, label = RISKY_PORTS[p]
-            _finding(db, c.scan_id, "exposure", sev, f"{label} exposed on port {p}", hosts or ip, tool, f"{ip}:{p}", efile="services/shared_ips.json")
-            n += 1
-    return n
-
-
-def is_shared_infra(shodan_name: str | None, roots: list[str]) -> bool:
-    if not shodan_name:
-        return False
-    return not any(shodan_name == r or shodan_name.endswith("." + r) for r in roots)
-
-
-async def st_ports(c: Ctx) -> dict:
-    db = c.db()
-    try:
-        rows = db.all("SELECT host, ips, cdn FROM assets WHERE scan_id = ?", c.scan_id)
-    finally:
-        db.close()
-    ip_hosts: dict[str, list[str]] = {}
-    for r in rows:
-        if r["cdn"]:
-            continue
-        for ip in json.loads(r["ips"]):
-            if is_public_ip(ip):
-                ip_hosts.setdefault(ip, []).append(r["host"])
-    if not ip_hosts:
-        raise StageSkip("no non-CDN public IPs known yet")
-    found = await _smap(c, "ports", sorted(ip_hosts), "dns")
-    names = c.results.get("smap_names_dns", {})
-    risky, shared = 0, 0
-    db = c.db()
-    try:
-        with db.tx():
-            _clear(db, c.scan_id, "internetdb")
-            for ip, ports in found.items():
-                for h in ip_hosts.get(ip, []):
-                    _upsert_asset(db, c.scan_id, h, ports=ports)
-                if is_shared_infra(names.get(ip), c.roots):
-                    # Shodan names the IP after someone else (a SaaS or hosting platform your subdomain points at):
-                    # its open ports are the vendor's, so they aren't reported as your exposed services.
-                    shared += 1
-                    continue
-                risky += _risky(db, c, ip, ports, ip_hosts.get(ip, []), "internetdb")
-    finally:
-        db.close()
-    own = {ip: p for ip, p in found.items() if not is_shared_infra(names.get(ip), c.roots)}
-    c.file("services/shared_ips.json").write_text(json.dumps(sorted(ip for ip in found if ip not in own)))
-    if shared:
-        c.runner.event("ports", f"{shared} IPs belong to shared third-party platforms (Shodan names them after other "
-                                "organisations); their ports aren't counted as your exposed services.")
-    return {"ips_checked": len(ip_hosts), "ips_with_ports": len(own), "shared_platform_ips": shared,
-            "open_ports": sum(len(set(p)) for p in own.values()), "risky_services": risky}
-
-
-async def st_cloud(c: Ctx) -> dict:
-    from .extras import _extra_ips
-    ips = _extra_ips(c)        # pasted IPs plus cloudlist's public IPs
-    if not ips:
-        raise StageSkip("no extra IPs supplied and none from cloudlist")
-    found = await _smap(c, "cloud", ips, "extra")
-    risky = 0
-    db = c.db()
-    try:
-        with db.tx():
-            _clear(db, c.scan_id, "internetdb-extra")
-            for ip, ports in found.items():
-                _upsert_asset(db, c.scan_id, ip, ips=[ip], ports=ports)
-                risky += _risky(db, c, ip, ports, [], "internetdb-extra")
-    finally:
-        db.close()
-    return {"ips_checked": len(ips), "ips_with_ports": len(found), "open_ports": sum(len(set(p)) for p in found.values()),
-            "risky_services": risky}
 
 
 def _lazy(name: str) -> Callable[[Ctx], Awaitable[dict]]:
