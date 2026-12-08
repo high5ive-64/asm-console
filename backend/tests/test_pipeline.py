@@ -282,7 +282,7 @@ def test_full_pipeline(authed, tools):
 
     m = client.get(f"/api/scans/{sid}/metrics").json()["metrics"]
     assert m["surface"]["hosts_in_scope"] >= 5 and m["findings"]["email"]["medium"] == 1
-    assert m["findings"]["exposure"]["high"] >= 2      # RDP + takeover
+    assert m["findings"]["exposure"]["high"] >= 2      # RDP on acme.com + RDP on the pasted extra IP (1.0.0.1)
     # nothing from out-of-scope hosts, and the HIBP key never reaches the log
     ev = client.get(f"/api/scans/{sid}/events?after=0").json()["events"]
     assert all("HIBPKEY-1234567" not in e["message"] for e in ev)

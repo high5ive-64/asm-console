@@ -87,7 +87,12 @@ def _finding(db: DB, scan_id: str, area: str, severity: str, title: str, host, t
     findings.record(db, scan_id, area, severity, title, host, tool, evidence, efile, **facts)
 
 
-def _clear(db: DB, scan_id: str, tool_prefix: str) -> None:
+def _clear(db: DB, scan_id: str, tool: str) -> None:
+    """Delete the earlier findings of this stage for the exact label it records under (never a prefix)."""
+    db.run("DELETE FROM findings WHERE scan_id = ? AND source_tool = ?", scan_id, tool)
+
+def _clear_prefix(db: DB, scan_id: str, tool_prefix: str) -> None:
+    """Delete a family of labels one stage owns but cannot enumerate (BBOT bbot:* labels)."""
     db.run("DELETE FROM findings WHERE scan_id = ? AND source_tool LIKE ?", scan_id, tool_prefix + "%")
 
 
