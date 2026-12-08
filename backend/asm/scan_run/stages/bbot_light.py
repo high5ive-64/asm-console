@@ -11,7 +11,7 @@ from ...runner import StageFailed
 from ...scope import is_public_ip
 from ..bbot import DNS_ONLY_MODULES, _bbot_pass
 from ..events import ev_data, ev_url
-from ..intake import _clear_prefix, _finding, _sev, _upsert_asset
+from ..intake import _clear, _clear_prefix, _finding, _sev, _upsert_asset
 
 
 # baddns (takeover checks) runs only in the DNS-only pass: those are the CNAME-to-third-party and
@@ -99,6 +99,7 @@ async def st_bbot_light(c: Ctx) -> dict:
     try:
         with db.tx():
             _clear_prefix(db, c.scan_id, "bbot:")
+            _clear(db, c.scan_id, "asn")
             for out in passes:
                 rel = str(out.relative_to(c.run_dir)) if out else None   # the exact artifact this pass's findings came from
                 for ev in parse_bbot_events(out) if out else []:
@@ -281,6 +282,7 @@ async def st_reenrich(c: Ctx) -> dict:
     try:
         rel = str(out.relative_to(c.run_dir)) if out and out.exists() else None
         with db.tx():
+            _clear(db, c.scan_id, "reenrich")
             for ev in (parse_bbot_events(out) if out and out.exists() else []):
                 t = ev.get("type")
                 host = (ev.get("host") or "").lower()
