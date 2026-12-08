@@ -49,21 +49,7 @@ from .scan_run.stages.tls import st_tls  # noqa: F401  (re-exported; canonical h
 from .scan_run.stages.bbot_light import st_bbot_light, st_screenshots, st_reenrich, asn_kind, ACTIVE_PASS_MODULES  # noqa: F401  (re-exported; canonical home scan_run.stages.bbot_light)
 
 
-def _lazy(name: str) -> Callable[[Ctx], Awaitable[dict]]:
-    """v0.6 stages live in extras.py, which imports helpers from this module; resolve them at call time."""
-    async def run(c: Ctx) -> dict:
-        from . import extras
-        return await getattr(extras, name)(c)
-    run.__name__ = name
-    return run
-
-
-def _stage_fn(key: str) -> Callable[[Ctx], Awaitable[dict]]:
-    """A stage's function is st_<key>: defined in this module, else in extras (imported on first use)."""
-    return globals().get(f"st_{key}") or _lazy(f"st_{key}")
-
-
-STAGE_FUNCS: dict[str, Callable[[Ctx], Awaitable[dict]]] = {s.key: _stage_fn(s.key) for s in STAGES}
+from .scan_run.stages import STAGE_FUNCS  # noqa: F401  (re-exported; canonical home scan_run.stages)
 
 
 # ---- orchestration ----------------------------------------------------------------------
