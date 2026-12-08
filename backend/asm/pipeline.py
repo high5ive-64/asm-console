@@ -32,7 +32,7 @@ from .scan_run.context import Ctx, StageSkip  # noqa: F401  (re-exported; canoni
 from .scan_run.intake import (  # noqa: F401  (re-exported; canonical home scan_run.intake)
     RISKY_PORTS, _clear, _finding, _rotate, _sev, _upsert_asset, _valid_web_url, status_rank,
 )
-from .scan_run.stages.lookalikes import lookalike_severity  # noqa: F401  (re-exported; the lookalikes stage's own helper)
+from .scan_run.stages.lookalikes import lookalike_severity, st_lookalikes  # noqa: F401  (re-exported; the lookalikes stage's own helper)
 from .scan_run.events import ev_data, ev_url  # noqa: F401  (re-exported; canonical home scan_run.events)
 from .scan_run.bbot import (  # noqa: F401  (re-exported; canonical home scan_run.bbot)
     DNS_ONLY_MODULES, _bbot_pass, _bbot_progress_line, run_baddns,
@@ -759,43 +759,6 @@ async def st_gau(c: Ctx) -> dict:
     interesting = sorted({u for u in hist if INTERESTING_URL.search(u)})
     c.file("urls/interesting.txt").write_text("\n".join(interesting) + "\n")
     return {"historical_urls": len(hist), "interesting": len(interesting)}
-
-
-# ---- stage 7: lookalikes ---------------------------------------------------------------
-
-async def st_lookalikes(c: Ctx) -> dict:
-    reg, with_mx = 0, 0
-    db = c.db()
-    try:
-        _clear(db, c.scan_id, "dnstwist")
-    finally:
-        db.close()
-    for d in c.roots:
-        out = c.file(f"lookalikes/{d}.json")
-        probe = ["--banners", "--mxcheck"] if c.options.get("lookalike_probe") else []
-        if probe and d == c.roots[0]:
-            c.runner.event("lookalikes", "Probing is ON: dnstwist will connect to registered lookalike domains (HTTP/SMTP banners "
-                                         "and a mail-interception check). Those are other people's servers.", "warn")
-        await c.runner.run("lookalikes", ["dnstwist", "--registered", *probe, "--format", "json", d],
-                           c.timeout("lookalikes", 30), stdout_file=out)
-        try:
-            rows = json.loads(out.read_text(errors="replace") or "[]")
-        except json.JSONDecodeError:
-            rows = []
-        db = c.db()
-        try:
-            for r in rows:
-                if r.get("fuzzer") == "*original":
-                    continue
-                reg += 1
-                if r.get("dns_mx"):
-                    with_mx += 1
-                    sev, note = lookalike_severity(d, str(r.get("domain", "")), str(r.get("fuzzer", "")))
-                    _finding(db, c.scan_id, "brand", sev, f"Registered lookalike with mail servers{note}: {r.get('domain')}",
-                             d, "dnstwist", r.get("fuzzer"), efile=f"lookalikes/{d}.json")
-        finally:
-            db.close()
-    return {"registered": reg, "with_mx": with_mx}
 
 
 # ---- stage 8: HIBP ----------------------------------------------------------------------

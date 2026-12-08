@@ -1,6 +1,11 @@
 """The lookalikes stage's judgement call: which look-alike domains are worth a person's time."""
 from __future__ import annotations
 
+import json
+
+from ..context import Ctx
+from ..intake import _clear, _finding
+
 
 def lookalike_severity(root: str, domain: str, fuzzer: str) -> tuple[str, str]:
     """Short brands collide with many real, unrelated names (acne.com, acmi.com); one-letter edits of
@@ -16,3 +21,38 @@ def lookalike_severity(root: str, domain: str, fuzzer: str) -> tuple[str, str]:
     if len(brand) <= 5:
         return "low", " (one-letter variant; often an unrelated business)"
     return "medium", ""
+
+
+async def st_lookalikes(c: Ctx) -> dict:
+    reg, with_mx = 0, 0
+    db = c.db()
+    try:
+        _clear(db, c.scan_id, "dnstwist")
+    finally:
+        db.close()
+    for d in c.roots:
+        out = c.file(f"lookalikes/{d}.json")
+        probe = ["--banners", "--mxcheck"] if c.options.get("lookalike_probe") else []
+        if probe and d == c.roots[0]:
+            c.runner.event("lookalikes", "Probing is ON: dnstwist will connect to registered lookalike domains (HTTP/SMTP banners "
+                                         "and a mail-interception check). Those are other people's servers.", "warn")
+        await c.runner.run("lookalikes", ["dnstwist", "--registered", *probe, "--format", "json", d],
+                           c.timeout("lookalikes", 30), stdout_file=out)
+        try:
+            rows = json.loads(out.read_text(errors="replace") or "[]")
+        except json.JSONDecodeError:
+            rows = []
+        db = c.db()
+        try:
+            for r in rows:
+                if r.get("fuzzer") == "*original":
+                    continue
+                reg += 1
+                if r.get("dns_mx"):
+                    with_mx += 1
+                    sev, note = lookalike_severity(d, str(r.get("domain", "")), str(r.get("fuzzer", "")))
+                    _finding(db, c.scan_id, "brand", sev, f"Registered lookalike with mail servers{note}: {r.get('domain')}",
+                             d, "dnstwist", r.get("fuzzer"), efile=f"lookalikes/{d}.json")
+        finally:
+            db.close()
+    return {"registered": reg, "with_mx": with_mx}
