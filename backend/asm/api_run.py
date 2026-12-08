@@ -129,7 +129,6 @@ from .stages import ACTIVE_WHEN, SWITCH_KEYS  # noqa: E402
 
 
 def _active_now(key: str, opts: dict) -> bool:
-    from .stages import STAGES
     if next((s.traffic for s in STAGES if s.key == key), "") == "active":
         return True
     return bool(opts.get(ACTIVE_WHEN.get(key, "")))
