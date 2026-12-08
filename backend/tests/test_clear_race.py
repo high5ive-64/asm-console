@@ -1,0 +1,79 @@
+"""Issue 43: st_ports _clear(internetdb) must not delete st_cloud internetdb-extra findings.
+
+ports and cloud have no dependency on each other, so they can run side by
+side; a prefix-LIKE clear let one stage delete the other rows mid-flight.
+"""
+from test_pipeline import AUTH, ready_scan, tools, wait_done  # noqa: F401
+
+
+def test_clear_deletes_only_its_own_label(tmp_path):
+    from asm.db import DB, migrate
+    from asm.scan_run.intake import _clear
+    p = tmp_path / "x.db"
+    migrate(p)
+    db = DB(p)
+    try:
+        db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) "
+               "VALUES (?, ?, ?, ?, ?)", "s1", "acme.com", "completed", "now", "/tmp")
+        for tool in ("internetdb", "internetdb-extra"):
+            db.run("INSERT INTO findings (scan_id, area, severity, title, host, source_tool) "
+                   "VALUES (?, ?, ?, ?, ?, ?)", "s1", "exposure", "high",
+                          "RDP exposed on port 3389", "1.0.0.1", tool)
+        _clear(db, "s1", "internetdb")
+        left = [r["source_tool"] for r in db.all(
+            "SELECT source_tool FROM findings WHERE scan_id = ?", "s1")]
+    finally:
+        db.close()
+    assert left == ["internetdb-extra"], left
+
+
+def test_ports_clear_cannot_delete_cloud_extra_ip_findings(authed, tools, monkeypatch):
+    import asm.scan_run.stages.ports as ports_mod
+
+    client, h, sid = ready_scan(authed, tools,
+        extra_dns={"cdn.acme.com": {"cname": [], "ips": ["104.16.0.1"]}})
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={
+        "zap_confirm_targets": False,
+        "stages": ["bbot_light", "ports", "email"],
+        "extra_ips": ["1.0.0.1"]}, headers=h)
+
+    real_smap = ports_mod._smap
+    injected = [False]
+
+    async def smap_then_cloud(c, stage, ips, tag):
+        out = await real_smap(c, stage, ips, tag)
+        if stage == "ports" and not injected[0]:
+            injected[0] = True
+            await ports_mod.st_cloud(c)   # cloud commits mid-flight
+        return out
+
+    monkeypatch.setattr(ports_mod, "_smap", smap_then_cloud)
+    assert client.post(f"/api/scans/{sid}/start", headers=h).status_code == 202
+    st = wait_done(client, sid)
+
+    def exposure_highs():
+        from asm.app import state
+        db = state.db()
+        try:
+            sql = "SELECT source_tool, host FROM findings"
+            sql += " WHERE scan_id = ? AND area = ? AND severity = ?"
+            return [dict(r) for r in db.all(sql, sid, "exposure", "high")]
+        finally:
+            db.close()
+
+    by = {s["key"]: s for s in st["stages"]}
+    assert st["status"] == "completed", {k: (v["status"], v["summary"]) for k, v in by.items()}
+    assert injected[0], {k: (v["status"], v["summary"]) for k, v in by.items()}
+    assert by["ports"]["summary"]["risky_services"] >= 1
+    rows = exposure_highs()
+    on_extra = [r for r in rows if r["host"] == "1.0.0.1"]
+    assert on_extra and all(r["source_tool"] == "internetdb-extra" for r in on_extra), rows
+
+    assert client.post(f"/api/scans/{sid}/stages/ports/retry", headers=h).status_code == 202
+    st = wait_done(client, sid)
+    assert st["status"] == "completed", st["status"]
+    rows = exposure_highs()
+    on_extra = [r for r in rows if r["host"] == "1.0.0.1"]
+    assert on_extra and all(r["source_tool"] == "internetdb-extra" for r in on_extra), rows
+    assert not any(r["source_tool"] == "internetdb" and r["host"] == "1.0.0.1" for r in rows), rows

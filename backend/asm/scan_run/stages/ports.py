@@ -77,12 +77,14 @@ async def st_ports(c: Ctx) -> dict:
         rows = db.all("SELECT host, ips, cdn FROM assets WHERE scan_id = ?", c.scan_id)
     finally:
         db.close()
+    # st_cloud reports pasted + cloudlist IPs under internetdb-extra; ports must not double-report
+    extra = set(_extra_ips(c))
     ip_hosts: dict[str, list[str]] = {}
     for r in rows:
         if r["cdn"]:
             continue
         for ip in json.loads(r["ips"]):
-            if is_public_ip(ip):
+            if is_public_ip(ip) and ip not in extra:
                 ip_hosts.setdefault(ip, []).append(r["host"])
     if not ip_hosts:
         raise StageSkip("no non-CDN public IPs known yet")
