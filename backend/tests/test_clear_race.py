@@ -77,3 +77,47 @@ def test_ports_clear_cannot_delete_cloud_extra_ip_findings(authed, tools, monkey
     on_extra = [r for r in rows if r["host"] == "1.0.0.1"]
     assert on_extra and all(r["source_tool"] == "internetdb-extra" for r in on_extra), rows
     assert not any(r["source_tool"] == "internetdb" and r["host"] == "1.0.0.1" for r in rows), rows
+
+
+def _count_by_tool(sid, tool):
+    from asm.app import state
+    db = state.db()
+    try:
+        return db.one("SELECT COUNT(*) AS n FROM findings WHERE scan_id = ? AND source_tool = ?", sid, tool)["n"]
+    finally:
+        db.close()
+
+
+def test_bbot_light_retry_does_not_duplicate_asn_findings(authed, tools):
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light", "email"]}, headers=h)
+    assert client.post(f"/api/scans/{sid}/start", headers=h).status_code == 202
+    assert wait_done(client, sid)
+    assert _count_by_tool(sid, "asn") == 2           # the fake bbot emits two netblocks
+
+    assert client.post(f"/api/scans/{sid}/stages/bbot_light/retry", headers=h).status_code == 202
+    assert wait_done(client, sid)
+    assert _count_by_tool(sid, "asn") == 2           # a re-run replaces them, it does not add to them
+
+
+def test_reenrich_retry_does_not_duplicate_historical_findings(authed, tools, monkeypatch):
+    import asm.scan_run.stages.bbot_light as bl
+    real_pass = bl._bbot_pass
+
+    async def pass_unless_reenrich(c, name, *a, **kw):
+        return None if name == "reenrich" else await real_pass(c, name, *a, **kw)
+
+    monkeypatch.setattr(bl, "_new_inscope_hosts", lambda c, cap=300: ["old.acme.com"])   # seen only in history
+    monkeypatch.setattr(bl, "_bbot_pass", pass_unless_reenrich)                          # ...and it never resolves
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False,
+                                                   "stages": ["bbot_light", "reenrich", "email"]}, headers=h)
+    assert client.post(f"/api/scans/{sid}/start", headers=h).status_code == 202
+    assert wait_done(client, sid)
+    assert _count_by_tool(sid, "reenrich") == 1
+
+    assert client.post(f"/api/scans/{sid}/stages/reenrich/retry", headers=h).status_code == 202
+    assert wait_done(client, sid)
+    assert _count_by_tool(sid, "reenrich") == 1
