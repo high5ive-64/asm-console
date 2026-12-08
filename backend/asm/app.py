@@ -276,7 +276,7 @@ def startup(cfg: config_mod.Config) -> None:
         saved = db.get_setting("app", {})
         if saved.get("user_agent") in OLD_DEFAULT_USER_AGENTS:
             db.set_setting("app", {**saved, "user_agent": DEFAULT_USER_AGENT})
-        from .pipeline import mark_interrupted
+        from .scan_run.run import mark_interrupted
         if mark_interrupted(db):
             print("Scans interrupted by the restart were marked 'interrupted'; resume them from the UI.", flush=True)
     finally:

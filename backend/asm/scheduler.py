@@ -9,7 +9,9 @@ import secrets as pysecrets
 from datetime import datetime, timedelta, timezone
 
 from .db import DB, now
-from .pipeline import run_pipeline, snapshot_scope, STAGE_KEYS
+from .scan_run.run import run_scan
+from .scope import snapshot_scope
+from .stages import STAGE_KEYS
 
 POLL_SECONDS = 60
 _RUN_SUBDIRS = ["scope", "bbot", "zap", "tls", "services", "email", "urls", "lookalikes", "hibp",
@@ -82,7 +84,7 @@ def clone_scan(state, db: DB, template_id: str, origin: str | None = None) -> st
 
 
 def launch(state, sid: str) -> None:
-    task = asyncio.create_task(run_pipeline(state, sid, providers=getattr(state, "providers", None),
+    task = asyncio.create_task(run_scan(state, sid, providers=getattr(state, "providers", None),
                                             use_bbot=getattr(state, "use_bbot", True)))
     _TASKS.add(task)
     task.add_done_callback(_TASKS.discard)

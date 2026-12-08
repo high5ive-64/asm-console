@@ -110,7 +110,7 @@ def routes(state) -> list[Route]:
         return JSONResponse({"deleted": sid})
 
     async def cloudlist_status(request: Request) -> Response:
-        from .extras import cloudlist_import_path, parse_cloudlist
+        from .scan_run.stages.cloudlist import cloudlist_import_path, parse_cloudlist
         p = cloudlist_import_path(state)
         if not p.exists():
             return JSONResponse({"present": False})
@@ -121,7 +121,7 @@ def routes(state) -> list[Route]:
                              "updated_at": datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).isoformat(timespec="seconds")})
 
     async def cloudlist_upload(request: Request) -> Response:
-        from .extras import cloudlist_import_path, parse_cloudlist
+        from .scan_run.stages.cloudlist import cloudlist_import_path, parse_cloudlist
         raw = await request.body()
         if len(raw) > 20 * 1024 * 1024:
             return err(413, "file too large (20 MB max)")
@@ -137,7 +137,7 @@ def routes(state) -> list[Route]:
         return await cloudlist_status(request)
 
     async def cloudlist_clear(request: Request) -> Response:
-        from .extras import cloudlist_import_path
+        from .scan_run.stages.cloudlist import cloudlist_import_path
         cloudlist_import_path(state).unlink(missing_ok=True)
         return JSONResponse({"present": False})
 

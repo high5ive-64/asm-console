@@ -14,9 +14,11 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from .db import now
-from .pipeline import zap_candidates, estimate_total, STAGE_DEPS, STAGES, STAGE_KEYS, estimate_minutes, run_pipeline, snapshot_scope
+from .scan_run.run import estimate_minutes, estimate_total, run_scan
+from .scan_run.stages.zap import zap_candidates
+from .stages import STAGE_DEPS, STAGE_KEYS, STAGES
 from .runner import ZAP_GATES, ZAP_PROGRESS, ACTIVE, TASKS
-from .scope import is_public_ip
+from .scope import is_public_ip, snapshot_scope
 from .settings_model import Settings
 
 EDITABLE = ("scope_confirmed", "interrupted", "completed", "completed_with_errors", "cancelled", "failed")
@@ -127,7 +129,7 @@ from .stages import ACTIVE_WHEN, SWITCH_KEYS  # noqa: E402
 
 
 def _active_now(key: str, opts: dict) -> bool:
-    from .pipeline import STAGES
+    from .stages import STAGES
     if next((s.traffic for s in STAGES if s.key == key), "") == "active":
         return True
     return bool(opts.get(ACTIVE_WHEN.get(key, "")))
@@ -136,7 +138,7 @@ def _active_now(key: str, opts: dict) -> bool:
 def readiness(state) -> dict[str, dict]:
     """Per stage: is what it needs in place (keys, uploads, tools)? Shown next to each stage in Options."""
     import shutil
-    from .extras import cloudlist_import_path
+    from .scan_run.stages.cloudlist import cloudlist_import_path
     db = state.db()
     try:
         have = {r["name"] for r in db.all("SELECT name FROM secrets")}
@@ -156,7 +158,7 @@ def readiness(state) -> dict[str, dict]:
     note("intel", True, "Shodan host lookups on (free key)" if "shodan" in have else "InternetDB only (add a free Shodan key for more)")
     note("urlscan", True, "Using your free key" if "urlscan" in have else "No key: works at a lower rate limit")
     note("takeover", True, "Also checking your Cloudflare zones" if "cloud_cloudflare" in have else "Names from discovery")
-    from .extras import _find_tech_dir
+    from .scan_run.stages.tech import _find_tech_dir
     if not _find_tech_dir():
         note("tech", False, "Wappalyzer fingerprints aren't installed in this image (rebuild the container)")
     note("port_check", True, "Active: TCP connects to your own IPs. Only with authorisation for port scanning")
@@ -366,7 +368,7 @@ def routes(state) -> list[Route]:
                              "dns_only_hosts": len(snap["dns_hosts"]), "roots": snap["roots"]})
 
     def _start(sid: str, only: list[str] | None = None, reuse_output: bool = False):
-        TASKS[sid] = asyncio.create_task(run_pipeline(state, sid, only=only, providers=getattr(state, "providers", None),
+        TASKS[sid] = asyncio.create_task(run_scan(state, sid, only=only, providers=getattr(state, "providers", None),
                                                       use_bbot=getattr(state, "use_bbot", True), reuse_output=reuse_output))
 
     async def start(request: Request) -> Response:

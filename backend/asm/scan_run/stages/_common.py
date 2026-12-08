@@ -1,7 +1,7 @@
 """Shared stage utilities: the small host/JSON/HTTP/IP helpers several stages use.
 
 Canonical home for `_under`, `_http_code`, `_load_json_any`, `_own_ips` and `_extra_ips`,
-moved out of `extras.py`. `extras.py` re-imports them so existing callers keep working.
+moved out of the old `extras.py` module, which the scan_run extraction deleted.
 """
 from __future__ import annotations
 

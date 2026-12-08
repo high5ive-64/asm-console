@@ -1,69 +1,25 @@
-"""The light-touch scan pipeline (stages 1-10), run after scope and authorisation are confirmed.
+"""Where a scan runs: `run_scan`, and the whole-scan helpers around it.
 
-Each stage reads only the scope snapshot written when the scan starts, runs allowlisted tools
-through the Runner, parses their output into assets/findings rows, and returns a summary.
-Third-party-hosted names (CNAME to a SaaS/CDN) and names with no DNS get DNS-level takeover
-checks only; nothing else touches them.
+`run_scan` is the app's one entry into a scan: it builds the `Ctx`, runs the stages from the registry
+side by side wherever their dependencies allow (the dependency graph is `asm/stages.py` STAGE_DEPS),
+records each stage's status and events, and decides the scan's final status. `mark_interrupted` and
+the wall-clock estimate for the options screen live here too — they are about a whole scan, not a
+stage, so they don't belong to any one stage module.
 """
 from __future__ import annotations
 
-import ast
 import asyncio
 import json
-import re
-import shutil
-import time
-import urllib.parse
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import Awaitable, Callable
 
-import yaml
-
-from .allowlist import ACTIVE_BBOT_FLAGS, ACTIVE_BBOT_MODULES, FORBIDDEN_BBOT_MODULES, NEVER_BBOT_MODULES
-from .stages import STAGE_DEPS, STAGES, STAGE_KEYS, StageDef  # noqa: F401  (re-exported)
-from .db import DB, now
-from .discovery import BBOT_EXCLUDE_FLAGS, Providers, _write_bbot_config, parse_bbot_events
-from .runner import ZAP_GATES, ZAP_PROGRESS, ACTIVE, Runner, StageCancelled, StageFailed
-from .scope import host_of, is_public_ip, snapshot_scope
-from .secrets_store import SecretStore
-from .settings_model import Settings
-from .scan_run.context import Ctx, StageSkip  # noqa: F401  (re-exported; canonical home scan_run.context)
-from .scan_run.intake import (  # noqa: F401  (re-exported; canonical home scan_run.intake)
-    RISKY_PORTS, _clear, _finding, _rotate, _sev, _upsert_asset, _valid_web_url, status_rank,
-)
-from .scan_run.stages.lookalikes import lookalike_severity, st_lookalikes  # noqa: F401  (re-exported; the lookalikes stage's own helper)
-from .scan_run.events import ev_data, ev_url  # noqa: F401  (re-exported; canonical home scan_run.events)
-from .scan_run.bbot import (  # noqa: F401  (re-exported; canonical home scan_run.bbot)
-    DNS_ONLY_MODULES, _bbot_pass, _bbot_progress_line, run_baddns,
-)
-
-from .scan_run.stages.email import st_email  # noqa: F401  (re-exported; canonical home scan_run.stages.email)
-from .scan_run.stages.zap import st_zap, zap_candidates, build_zap_plan, validate_zap_plan, zap_minutes  # noqa: F401  (re-exported; canonical home scan_run.stages.zap)
-from .scan_run.stages.ports import st_ports, st_cloud, parse_nmap_normal, is_shared_infra  # noqa: F401  (re-exported; canonical home scan_run.stages.ports)
-from .scan_run.stages.webfiles import st_webfiles  # noqa: F401  (re-exported; canonical home scan_run.stages.webfiles)
-from .scan_run.stages.hibp import st_hibp  # noqa: F401  (re-exported; canonical home scan_run.stages.hibp)
-from .scan_run.stages.gau import st_gau  # noqa: F401  (re-exported; canonical home scan_run.stages.gau)
-from .scan_run.stages.consolidate import st_consolidate  # noqa: F401  (re-exported; canonical home scan_run.stages.consolidate)
-from .scan_run.stages.tls import st_tls  # noqa: F401  (re-exported; canonical home scan_run.stages.tls)
-from .scan_run.stages.bbot_light import st_bbot_light, st_screenshots, st_reenrich, asn_kind, ACTIVE_PASS_MODULES  # noqa: F401  (re-exported; canonical home scan_run.stages.bbot_light)
-
-
-def _lazy(name: str) -> Callable[[Ctx], Awaitable[dict]]:
-    """v0.6 stages live in extras.py, which imports helpers from this module; resolve them at call time."""
-    async def run(c: Ctx) -> dict:
-        from . import extras
-        return await getattr(extras, name)(c)
-    run.__name__ = name
-    return run
-
-
-def _stage_fn(key: str) -> Callable[[Ctx], Awaitable[dict]]:
-    """A stage's function is st_<key>: defined in this module, else in extras (imported on first use)."""
-    return globals().get(f"st_{key}") or _lazy(f"st_{key}")
-
-
-STAGE_FUNCS: dict[str, Callable[[Ctx], Awaitable[dict]]] = {s.key: _stage_fn(s.key) for s in STAGES}
+from ..db import DB, now
+from ..discovery import Providers, _write_bbot_config
+from ..runner import ACTIVE, Runner, StageCancelled
+from ..secrets_store import SecretStore
+from ..settings_model import Settings
+from ..stages import STAGE_DEPS, STAGE_KEYS, STAGES
+from .context import Ctx, StageSkip
+from .stages import STAGE_FUNCS
 
 
 # ---- orchestration ----------------------------------------------------------------------
@@ -71,8 +27,8 @@ STAGE_FUNCS: dict[str, Callable[[Ctx], Awaitable[dict]]] = {s.key: _stage_fn(s.k
 async def _maybe_notify(state, scan_id: str, runner) -> None:
     """Best-effort: if a notify_webhook secret is set, POST a scan-completion summary. Never raises."""
     try:
-        from . import notifier
-        from .secrets_store import SecretStore
+        from .. import notifier
+        from ..secrets_store import SecretStore
     except Exception:
         return
     db = state.db()
@@ -96,8 +52,8 @@ async def _maybe_autorun_ai(state, scan_id: str, runner) -> None:
     """After a scan completes, optionally draft AI summaries. Fully best-effort:
     off by default, and any failure is logged to the scan, never raised."""
     try:
-        from . import ai
-        from .secrets_store import SecretStore
+        from .. import ai
+        from ..secrets_store import SecretStore
     except Exception:
         return
     db = state.db()
@@ -135,8 +91,8 @@ def _set_status(state, scan_id: str, status: str, **extra) -> None:
         db.close()
 
 
-async def run_pipeline(state, scan_id: str, only: list[str] | None = None, providers=None, use_bbot: bool = True,
-                       reuse_output: bool = False) -> None:
+async def run_scan(state, scan_id: str, only: list[str] | None = None, providers=None, use_bbot: bool = True,
+                   reuse_output: bool = False) -> None:
     db = state.db()
     try:
         scan = db.one("SELECT * FROM scans WHERE id = ?", scan_id)
@@ -230,7 +186,7 @@ async def run_pipeline(state, scan_id: str, only: list[str] | None = None, provi
         if final in ("completed", "completed_with_errors"):
             db = state.db()
             try:
-                from .scan_view import stamp_first_seen
+                from ..scan_view import stamp_first_seen
                 stamp_first_seen(db, scan_id)
             finally:
                 db.close()

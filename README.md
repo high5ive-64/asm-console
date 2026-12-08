@@ -312,7 +312,7 @@ A **gate** fails the build and blocks merge; **advisory** steps run and report b
 
 | Job (runner) | Step | Exactly what runs | |
 |---|---|---|---|
-| **backend** · Python 3.12 | Tests | `python -m pytest -q` — full suite, 221 tests | ✅ gate |
+| **backend** · Python 3.12 | Tests | `python -m pytest -q` — full suite, 225 tests | ✅ gate |
 | | Dependency audit | `pip-audit -r backend/requirements.txt` | advisory |
 | **frontend** · Node 20 | Typecheck | `npx tsc --noEmit` | advisory |
 | | Unit tests | `npm test` — Vitest (demo adapter, scan cache, transforms) | ✅ gate |
@@ -332,16 +332,16 @@ A local **gitleaks pre-commit hook** (`.githooks/pre-commit`, config in `.gitlea
 | `backend/asm/secrets_store.py` | AES-256-GCM encrypted, write-only API keys |
 | `backend/asm/discovery.py` | Passive discovery + the SSRF-guarded HTTP client |
 | `backend/asm/stages.py` | The stage registry: every stage's tier, dependencies, switches, tools and folders (served at `GET /api/stages`) |
-| `backend/asm/pipeline.py` | Stage functions and the parallel scheduler |
+| `backend/asm/scan_run/run.py` | `run_scan()` — the parallel scheduler and whole-scan helpers |
 | `backend/asm/scan_view.py` | One derived view of a scan's results: issues, tags, overview counts and links, compare-with-previous |
 | `backend/asm/redaction.py` | Pseudonymises hosts, IPs and emails for the share pack, AI input, AI export and demo |
-| `backend/asm/extras.py` | The extra non-invasive sources (breach exposure, KEV/EPSS, lookalikes, urlscan, cloud…) |
+| `backend/asm/scan_run/stages/` | One module per stage body — the light-touch and extra non-invasive sources |
 | `backend/asm/attackpaths.py` | Derives kill-chain attack paths (MITRE ATT&CK / ATLAS) — theoretical, sends no traffic |
 | `backend/asm/evidence.py` | Maps each finding to its structured per-tool evidence |
 | `backend/asm/reports.py` | Builds the Typst reports (full document and redacted share-zip) |
 | `backend/asm/report_refs.py` | Canonical reference URLs (NVD/KEV/EPSS, CWE, OWASP, NIST, MITRE) |
 | `backend/asm/runner.py` | Runs allowlisted commands, streams masked output, handles cancel/timeouts |
-| `backend/tests/` | 221 tests: unit (allowlist, scope, crypto, SSRF, redaction) + integration (full pipeline with stubbed tools) |
+| `backend/tests/` | 225 tests: unit (allowlist, scope, crypto, SSRF, redaction) + integration (full pipeline with stubbed tools) |
 | `frontend/src/` | React + TypeScript UI, bundled by esbuild; `api.ts` + `demoAdapter.ts` are the one data seam, `demo_paths.json` lists what a demo snapshot serves |
 | `docker/` | Dockerfile and pinned tool versions |
 | `data/` | Database, run folders, exports — created on first start (git-ignored) |
@@ -359,7 +359,7 @@ Downstream stages loop back to pick up hosts found after the initial sweep; host
 
 ## Tests
 
-`make test` runs the backend suite (221 tests) inside the image, and `cd frontend && npm test` runs the frontend unit tests (Vitest); both gate every push in CI. Bare/stubbed runs and the dev loop are in [DEV.md](DEV.md).
+`make test` runs the backend suite (225 tests) inside the image, and `cd frontend && npm test` runs the frontend unit tests (Vitest); both gate every push in CI. Bare/stubbed runs and the dev loop are in [DEV.md](DEV.md).
 
 
 ## Roadmap
