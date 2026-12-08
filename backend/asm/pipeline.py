@@ -39,6 +39,7 @@ from .scan_run.bbot import (  # noqa: F401  (re-exported; canonical home scan_ru
 )
 
 from .scan_run.stages.email import st_email  # noqa: F401  (re-exported; canonical home scan_run.stages.email)
+from .scan_run.stages.gau import st_gau  # noqa: F401  (re-exported; canonical home scan_run.stages.gau)
 from .scan_run.stages.consolidate import st_consolidate  # noqa: F401  (re-exported; canonical home scan_run.stages.consolidate)
 from .scan_run.stages.tls import st_tls  # noqa: F401  (re-exported; canonical home scan_run.stages.tls)
 # baddns (takeover checks) runs only in the DNS-only pass: those are the CNAME-to-third-party and
@@ -72,10 +73,6 @@ ACTIVE_PASS_MODULES = ["nuclei", "lightfuzz", "telerik", "ajaxpro", "generic_ssr
 GECKODRIVER = "/usr/local/bin/geckodriver"
 ZAP_JOB_TYPES = {"spider", "spiderAjax", "passiveScan-wait", "report"}
 ZAP_ACTIVE_JOB_TYPES = ZAP_JOB_TYPES | {"activeScan"}   # only when the ZAP active-scan switch is on
-INTERESTING_URL = re.compile(
-    r"/api/|/v[0-9]+/|/admin|/internal|/graphql|swagger|openapi|api-docs|actuator|/debug|/console|phpinfo|"
-    r"\.env($|[?/])|\.git/|\.bak($|\?)|\.sql($|\?)|\.zip($|\?)|\.log($|\?)|backup|wp-admin|jenkins|kibana|grafana|/server-status",
-    re.I)
 
 
 # ---- helpers ------------------------------------------------------------------------
@@ -738,28 +735,6 @@ async def st_cloud(c: Ctx) -> dict:
     return {"ips_checked": len(ips), "ips_with_ports": len(found), "open_ports": sum(len(set(p)) for p in found.values()),
             "risky_services": risky}
 
-
-
-# ---- stage 6: historical URLs ------------------------------------------------------------
-
-async def st_gau(c: Ctx) -> dict:
-    raw = c.file("urls/gau_raw.txt")
-    await c.runner.run("gau", ["gau", "--subs", "--threads", "5", "--providers", "wayback,commoncrawl,otx,urlscan",
-                               "--blacklist", "png,jpg,jpeg,gif,svg,ico,css,woff,woff2,ttf,eot,mp4,webp",
-                               "--o", str(raw), *c.roots], c.timeout("gau", 30), line_filter=lambda l: False)
-    from .scope import in_scope
-    urls = in_scope(raw.read_text(errors="replace").splitlines() if raw.exists() else [], c.roots, c.exclusions)
-    inscope = c.file("urls/gau_inscope.txt")
-    inscope.write_text("\n".join(urls) + "\n")
-    dedup = c.file("urls/historical.txt")
-    if shutil.which("uro"):
-        await c.runner.run("gau", ["uro", "-i", str(inscope), "-o", str(dedup)], 600, line_filter=lambda l: False)
-    if not dedup.exists() or dedup.stat().st_size == 0:
-        dedup.write_text("\n".join(sorted(set(urls))) + "\n")
-    hist = [u for u in dedup.read_text(errors="replace").splitlines() if u]
-    interesting = sorted({u for u in hist if INTERESTING_URL.search(u)})
-    c.file("urls/interesting.txt").write_text("\n".join(interesting) + "\n")
-    return {"historical_urls": len(hist), "interesting": len(interesting)}
 
 
 # ---- stage 8: HIBP ----------------------------------------------------------------------
