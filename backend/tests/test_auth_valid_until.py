@@ -258,3 +258,16 @@ def test_renewal_lets_stage_reruns_launch(authed, tools, runs, path):  # noqa: F
     r = client.post(f"/api/scans/{sid}{path}", headers=h)
     assert r.status_code == 202, r.text
     assert len(runs) == 1 and runs[0][0] == sid
+
+
+def test_schedules_list_returns_approved_on(authed, tools, launched):  # noqa: F811
+    """The schedule menu's date input needs the template's approval date for its minimum."""
+    client, h, sid = finished_scan(authed, tools)
+    schid = make_schedule(client, h, sid)
+    set_valid_until(sid, NEXT_YEAR)
+    r = client.get("/api/schedules", headers=h)
+    assert r.status_code == 200, r.text
+    row = next(s for s in r.json()["schedules"] if s["id"] == schid)
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", row["approved_on"])
+    assert row["approved_on"] == auth_row(sid)["approved_on"]
+    assert row["valid_until"] == NEXT_YEAR
