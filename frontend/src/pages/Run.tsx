@@ -5,6 +5,10 @@ import { Badge, Button, Card, elapsed, Empty, Field, fmtDate, fmtDur, useNow, us
 import { EventLog } from "../components/EventLog";
 import { Ticker } from "../components/Ticker";
 import { ZapTargets } from "../components/ZapTargets";
+import { ValidUntilEdit } from "../components/ValidUntilEdit";
+
+// statuses where the end date can still be changed on a scan that has run (the backend's EDITABLE, minus scope_confirmed)
+const FINISHED: string[] = ["completed", "completed_with_errors", "cancelled", "failed", "interrupted"];
 
 const TRAFFIC: Record<string, { label: string; tone: "good" | "info" | "warn" | "bad" }> = {
   none: { label: "no traffic to targets", tone: "good" },
@@ -580,7 +584,15 @@ function ReviewStep(props: {
         <dt>Window</dt>
         <dd>{auth.test_window}</dd>
         <dt>Valid until</dt>
-        <dd>{auth.valid_until ?? <span className="warn-text">No end date</span>}</dd>
+        <dd>
+          {ro && FINISHED.includes(props.scan.status) ? (
+            <>
+              <ValidUntilEdit scanId={props.scan.id} value={auth.valid_until} min={auth.approved_on}
+                onSaved={(v) => { setAuth({ ...auth, valid_until: v }); toast("Authorisation updated", "good"); }} />
+              <div className="muted small">Changes this scan's authorisation only. A schedule uses the scan it copies.</div>
+            </>
+          ) : (auth.valid_until ?? <span className="warn-text">No end date</span>)}
+        </dd>
         <dt>Source IP</dt>
         <dd className="mono">{auth.source_ip}</dd>
         <dt>SOC</dt>

@@ -597,7 +597,7 @@ def routes(state) -> list[Route]:
     async def list_schedules(request: Request) -> Response:
         db = state.db()
         try:
-            rows = [dict(r) for r in db.all("SELECT s.*, a.valid_until FROM schedules s LEFT JOIN authorisations a "
+            rows = [dict(r) for r in db.all("SELECT s.*, a.valid_until, a.approved_on FROM schedules s LEFT JOIN authorisations a "
                                             "ON a.scan_id = s.template_scan_id ORDER BY s.created_at DESC")]
         finally:
             db.close()
