@@ -74,7 +74,8 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
 - An authorisation's end date could only be set in the new-scan wizard, so an expired or open-ended approval
   behind a schedule or a finished scan couldn't be renewed. The schedule menu and a finished scan's
   Authorisation card can now set, change or clear it (`PATCH /api/scans/{id}/authorisation`: the date only,
-  logged in the scan's events); renewing clears the schedule's stale "blocked" note.
+  logged in the scan's events); renewing clears the schedule's stale "blocked" note. Renewing does not launch
+  a run; the schedule resumes at its next due time.
 
 ### Tests
 - Backend: 224 tests (`test_scan_view.py`, `test_stages.py` and redaction/migration cases added).
