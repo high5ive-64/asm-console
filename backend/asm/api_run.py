@@ -836,6 +836,13 @@ def routes(state) -> list[Route]:
         gate = ZAP_GATES.get(sid)
         if not gate:
             return err(409, "ZAP isn't waiting for a host choice")
+        db = state.db()
+        try:
+            blocked = _auth_409(db, sid)    # the approval may have expired since the run started
+        finally:
+            db.close()
+        if blocked is not None:
+            return blocked
         bad = await _zap_save(request, sid)
         if bad is not None:
             return bad
