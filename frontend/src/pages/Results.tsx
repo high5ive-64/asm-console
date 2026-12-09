@@ -462,7 +462,7 @@ function ScheduleControl({ scanId, root }: { scanId: string; root: string }) {
       toast("Scan started", "good");
       load();
       if (r.started) navigate(`/scans/${r.started}`);
-    } catch (e) { toast(e instanceof ApiError ? e.message : "Couldn't start the scan", "bad"); }
+    } catch (e) { toast(e instanceof ApiError ? e.message : "Couldn't start the scan", "bad"); load(); }
   };
   const label = sched ? `every ${sched.interval_hours % 24 === 0 ? `${sched.interval_hours / 24}d` : `${sched.interval_hours}h`}` : "off";
   const rel = (iso: string | null): string => {
@@ -475,7 +475,7 @@ function ScheduleControl({ scanId, root }: { scanId: string; root: string }) {
   return (
     <div className="sched-control">
       <Button kind={sched ? "primary" : "secondary"} small onClick={() => setOpen((o) => !o)}>
-        {sched ? `Scheduled: ${label}` : "Schedule"} ▾
+        {sched ? `Scheduled: ${label}${sched.last_block_reason ? " · blocked" : ""}` : "Schedule"} ▾
       </Button>
       {open && (
         <div className="sched-menu">
@@ -485,6 +485,12 @@ function ScheduleControl({ scanId, root }: { scanId: string; root: string }) {
                 <div>Next run <strong>{rel(sched.next_run_at)}</strong></div>
                 <div className="muted small">{sched.next_run_at ? fmtDate(sched.next_run_at) : "not scheduled"}</div>
                 {sched.last_run_at && <div className="muted small">Last run {fmtDate(sched.last_run_at)}</div>}
+                {sched.last_block_reason && (
+                  <div className="warn-text small">Blocked {sched.last_blocked_at ? fmtDate(sched.last_blocked_at) : ""}: authorisation {sched.last_block_reason}</div>
+                )}
+                {sched.valid_until
+                  ? <div className="muted small">Authorised until {sched.valid_until}</div>
+                  : <div className="warn-text small">Authorisation has no end date</div>}
               </div>
               <div className="sched-sep" />
               <button className="sched-item" onClick={() => create(24)}>Every 24 hours{sched.interval_hours === 24 ? " ✓" : ""}</button>
@@ -888,11 +894,9 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
       toast("Scan started", "good");
       navigate(`/scans/${r.started}`);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409 && /authorisation/.test(e.message)) {
-        navigate("/scans/new");
-      } else {
-        toast(e instanceof ApiError ? e.message : "Couldn't start the scan", "bad");
-      }
+      toast(e instanceof ApiError ? e.message : "Couldn't start the scan", "bad");
+      // only a missing authorisation is fixed by starting over; an expired one needs a fresh approval, so just say why
+      if (e instanceof ApiError && e.status === 409 && /no completed authorisation/.test(e.message)) navigate("/scans/new");
     }
   };
   if (!o) return <OverviewSkeleton />;

@@ -232,6 +232,7 @@ export interface Authorisation {
   source_ip: string;
   test_window: string;
   attested: boolean;
+  valid_until: string | null;
 }
 
 export interface StageDef {
@@ -696,7 +697,7 @@ export interface EmailPosture {
 export interface EmailPostureResponse { domains: EmailPosture[]; count: number }
 export interface AgentHost { host: string; kinds: string[]; web_url: string | null; is_live: boolean; http_status: number | null; tls: "ok" | "weak" | "none" | "n/a"; behind_edge: boolean; risky_ports: number[]; findings: Record<string, number> }
 export interface AgentsResponse { agents: AgentHost[]; count: number }
-export interface Schedule { id: string; template_scan_id: string; root_domain: string; interval_hours: number; enabled: number; created_at: string; last_run_at: string | null; last_scan_id: string | null; next_run_at: string | null }
+export interface Schedule { id: string; template_scan_id: string; root_domain: string; interval_hours: number; enabled: number; created_at: string; last_run_at: string | null; last_scan_id: string | null; next_run_at: string | null; valid_until: string | null; last_blocked_at: string | null; last_block_reason: string | null }
 
 // ---- AI (M7) -----------------------------------------------------------
 export interface AiProvider {

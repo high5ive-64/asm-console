@@ -64,6 +64,7 @@ const EMPTY_AUTH: Authorisation = {
   source_ip: "",
   test_window: "",
   attested: false,
+  valid_until: null,
 };
 
 function AuthStep(props: { scanId: string; onDone: () => void; onBack: () => void }) {
@@ -104,6 +105,10 @@ function AuthStep(props: { scanId: string; onDone: () => void; onBack: () => voi
           {text("role", "Their role")}
           <Field label="Approved on" error={errors.approved_on}>
             <input type="date" value={a.approved_on} onChange={(e) => set("approved_on", e.target.value)} />
+          </Field>
+          <Field label="Valid until" error={errors.valid_until}
+            hint="Last day the approval covers. Leave empty only if it has no end date: scheduled re-runs will never stop on their own.">
+            <input type="date" value={a.valid_until ?? ""} min={a.approved_on} onChange={(e) => set("valid_until", e.target.value || null)} />
           </Field>
           {text("scope_reference", "Scope reference", "Ticket, email or document recording the approval.")}
           {text("soc_contact", "SOC / MDR contact")}
@@ -574,6 +579,8 @@ function ReviewStep(props: {
         <dd>{auth.scope_reference}</dd>
         <dt>Window</dt>
         <dd>{auth.test_window}</dd>
+        <dt>Valid until</dt>
+        <dd>{auth.valid_until ?? <span className="warn-text">No end date</span>}</dd>
         <dt>Source IP</dt>
         <dd className="mono">{auth.source_ip}</dd>
         <dt>SOC</dt>

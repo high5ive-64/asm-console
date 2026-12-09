@@ -1173,6 +1173,7 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .ep-off { color: var(--muted); }
 
 /* schedule control */
+.warn-text { color: var(--warn); }
 .sched-control { position: relative; display: inline-block; }
 .sched-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); min-width: 160px; padding: 4px; display: flex; flex-direction: column; }
 .sched-item { text-align: left; background: none; border: none; color: var(--text); padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; }
