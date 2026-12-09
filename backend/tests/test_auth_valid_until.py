@@ -1,5 +1,6 @@
 """Issue #58: set, change, clear or renew only the end date of an existing authorisation (PATCH), so an expired
 schedule or finished scan can launch again without re-entering the whole approval."""
+import re
 from datetime import timedelta
 
 import pytest
@@ -98,6 +99,24 @@ def test_edit_is_audited(authed, tools, old, new):  # noqa: F811
     assert added == [{"stage_key": None, "level": "info", "message": msg(old, new)}]
 
 
+def test_same_date_twice_writes_one_event(authed, tools):  # noqa: F811
+    client, h, sid = finished_scan(authed, tools)
+    before = len(events(sid))
+    for _ in range(2):
+        r = patch(client, h, sid, {"valid_until": NEXT_YEAR})
+        assert r.status_code == 200 and r.json() == {"valid_until": NEXT_YEAR}, r.text
+    assert events(sid)[before:] == [{"stage_key": None, "level": "info", "message": msg(None, NEXT_YEAR)}]
+
+
+def test_same_date_still_clears_stale_block(authed, tools, launched):  # noqa: F811
+    client, h, sid = finished_scan(authed, tools)
+    schid = make_schedule(client, h, sid)
+    set_valid_until(sid, TOMORROW)
+    block(schid)
+    assert patch(client, h, sid, {"valid_until": TOMORROW}).status_code == 200
+    assert stored_block(schid) == (None, None)
+
+
 def test_humanize_shows_stage_less_info_event():
     """The audit line has no stage: the friendly event log must still show it, unchanged."""
     from asm.humanize import humanize
@@ -131,6 +150,16 @@ def test_before_approval_date_rejected(authed, tools):  # noqa: F811
     r = patch(client, h, sid, {"valid_until": "2099-05-31"})
     assert r.status_code == 422 and any(i["field"] == "valid_until" for i in r.json()["issues"]), r.text
     assert auth_row(sid)["valid_until"] is None
+
+
+def test_approval_date_itself_accepted(authed, tools):  # noqa: F811
+    """approved_on is stored as a plain date (put_auth writes date.isoformat()), so the string comparison is a date comparison."""
+    client, h, sid = finished_scan(authed, tools)
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", auth_row(sid)["approved_on"])
+    _run("UPDATE authorisations SET approved_on = ? WHERE scan_id = ?", TOMORROW, sid)   # not past, so only the approval rule applies
+    r = patch(client, h, sid, {"valid_until": TOMORROW})
+    assert r.status_code == 200, r.text
+    assert auth_row(sid)["valid_until"] == TOMORROW
 
 
 @pytest.mark.parametrize("status", ["running", "discovering", "awaiting_scope", "draft"])

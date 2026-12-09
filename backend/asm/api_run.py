@@ -323,9 +323,10 @@ def routes(state) -> list[Route]:
                 return err(422, "validation failed",
                            issues=[{"field": "valid_until", "message": "can't be earlier than the approval date"}])
             with db.tx():
-                db.run("UPDATE authorisations SET valid_until = ? WHERE scan_id = ?", new, sid)
-                db.run("INSERT INTO events (scan_id, stage_key, ts, level, message) VALUES (?, NULL, ?, 'info', ?)", sid, now(),
-                       f"Authorisation end date changed: {a['valid_until'] or 'none'} → {new or 'none'}")
+                if new != a["valid_until"]:   # saving the same date again is not a change: no event
+                    db.run("UPDATE authorisations SET valid_until = ? WHERE scan_id = ?", new, sid)
+                    db.run("INSERT INTO events (scan_id, stage_key, ts, level, message) VALUES (?, NULL, ?, 'info', ?)", sid, now(),
+                           f"Authorisation end date changed: {a['valid_until'] or 'none'} → {new or 'none'}")
                 # a schedule's stored block is stale once its template's authorisation covers a launch again
                 if auth_block_reason(db, sid) is None:
                     db.run("UPDATE schedules SET last_blocked_at = NULL, last_block_reason = NULL WHERE template_scan_id = ?", sid)
