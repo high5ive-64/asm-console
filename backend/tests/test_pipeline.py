@@ -249,13 +249,16 @@ def test_options_validation(authed, tools):
 def test_full_pipeline(authed, tools):
     client, h, sid = ready_scan(authed, tools, extra_dns={"cdn.acme.com": {"cname": [], "ips": ["104.16.0.1"]}})
     client.put("/api/secrets/hibp", json={"value": "HIBPKEY-1234567"}, headers=h)
-    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    assert client.put(f"/api/scans/{sid}/authorisation", json={**AUTH, "valid_until": "2099-12-31"}, headers=h).status_code == 200
     client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light", "zap", "tls", "ports", "email", "gau", "lookalikes", "hibp", "cloud"],
                                                "extra_ips": ["1.0.0.1"], "zap_max_hosts": 2}, headers=h)
     assert client.post(f"/api/scans/{sid}/start", headers=h).status_code == 202
     st = wait_done(client, sid)
     by = {s["key"]: s for s in st["stages"]}
     assert st["status"] == "completed", {k: (v["status"], v["summary"]) for k, v in by.items()}
+    from asm.app import state
+    db = state.db(); run_dir = Path(db.one("SELECT run_dir FROM scans WHERE id = ?", sid)["run_dir"]); db.close()
+    assert json.loads((run_dir / "scope" / "authorisation.json").read_text())["valid_until"] == "2099-12-31"
     chosen = {"bbot_light", "zap", "tls", "ports", "email", "gau", "lookalikes", "hibp", "cloud", "consolidate"}
     assert all(by[k]["status"] == "done" for k in chosen), {k: v["status"] for k, v in by.items()}
     assert all(v["status"] == "skipped" for k, v in by.items() if k not in chosen)

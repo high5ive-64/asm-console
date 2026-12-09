@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import secrets as pysecrets
 from datetime import datetime, timedelta, timezone
 
@@ -14,6 +15,7 @@ from .scope import snapshot_scope
 from .stages import STAGE_KEYS
 
 POLL_SECONDS = 60
+log = logging.getLogger("asm.scheduler")
 _RUN_SUBDIRS = ["scope", "bbot", "zap", "tls", "services", "email", "urls", "lookalikes", "hibp",
                 "cloud", "summary", "report", "share", "logs"]
 _TASKS: set = set()
@@ -36,9 +38,25 @@ def _root_busy(db: DB, root: str) -> bool:
     return db.one("SELECT COUNT(*) AS n FROM scans WHERE root_domain = ? AND status = 'running'", root)["n"] > 0
 
 
-def _authorised(db: DB, template_id: str) -> bool:
-    return db.one("SELECT 1 AS ok FROM authorisations WHERE scan_id = ? AND attested = 1 AND soc_notified = 1",
-                  template_id) is not None
+def auth_block_reason(db: DB, scan_id: str) -> str | None:
+    """The one authorisation check for every launch path (tick, Run now, Re-run, start, schedule).
+    None if the scan may run, else a short reason for the operator."""
+    a = db.one("SELECT attested, soc_notified, valid_until FROM authorisations WHERE scan_id = ?", scan_id)
+    if not a:
+        return "no authorisation"
+    if not a["attested"]:
+        return "not attested"
+    if not a["soc_notified"]:
+        return "SOC not notified"
+    # valid_until is the last covered day, inclusive, compared on the UTC date
+    if a["valid_until"] and a["valid_until"] < datetime.now(timezone.utc).date().isoformat():
+        return f"expired on {a['valid_until']}"
+    return None
+
+
+def record_block(db: DB, sch: dict, reason: str) -> None:
+    db.run("UPDATE schedules SET last_blocked_at = ?, last_block_reason = ? WHERE id = ?", now(), reason, sch["id"])
+    log.warning("schedule %s (%s) blocked: authorisation %s", sch["id"], sch["root_domain"], reason)
 
 
 def clone_scan(state, db: DB, template_id: str, origin: str | None = None) -> str:
@@ -66,10 +84,11 @@ def clone_scan(state, db: DB, template_id: str, origin: str | None = None) -> st
         a = db.one("SELECT * FROM authorisations WHERE scan_id = ?", template_id)
         if a:
             db.run("INSERT INTO authorisations (scan_id, approved_by, role, approved_on, scope_reference, "
-                   "soc_notified, soc_contact, source_ip, test_window, attested, attested_at) "
-                   "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                   "soc_notified, soc_contact, source_ip, test_window, attested, attested_at, valid_until) "
+                   "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                    new_sid, a["approved_by"], a["role"], a["approved_on"], a["scope_reference"], a["soc_notified"],
-                   a["soc_contact"], a["source_ip"], a["test_window"], a["attested"], a["attested_at"])
+                   a["soc_contact"], a["source_ip"], a["test_window"], a["attested"], a["attested_at"],
+                   a["valid_until"])   # carried unchanged: a scheduled run can't renew its own authorisation
             (run_dir / "scope" / "authorisation.json").write_text(json.dumps(dict(a), indent=2))
     snapshot_scope(db, new_sid, run_dir)
     with db.tx():
@@ -96,7 +115,9 @@ async def _tick(state) -> None:
         for sch in due(db, _now_iso()):
             if _root_busy(db, sch["root_domain"]):
                 continue
-            if not _authorised(db, sch["template_scan_id"]):
+            reason = auth_block_reason(db, sch["template_scan_id"])
+            if reason:
+                record_block(db, sch, reason)
                 db.run("UPDATE schedules SET next_run_at = ? WHERE id = ?", next_run(sch["interval_hours"]), sch["id"])
                 continue
             try:
@@ -105,8 +126,8 @@ async def _tick(state) -> None:
                 db.run("UPDATE schedules SET next_run_at = ? WHERE id = ?", next_run(sch["interval_hours"]), sch["id"])
                 continue
             launch(state, new_sid)
-            db.run("UPDATE schedules SET last_run_at = ?, last_scan_id = ?, next_run_at = ? WHERE id = ?",
-                   now(), new_sid, next_run(sch["interval_hours"]), sch["id"])
+            db.run("UPDATE schedules SET last_run_at = ?, last_scan_id = ?, next_run_at = ?, last_blocked_at = NULL, "
+                   "last_block_reason = NULL WHERE id = ?", now(), new_sid, next_run(sch["interval_hours"]), sch["id"])
     finally:
         db.close()
 

@@ -8,7 +8,7 @@ import secrets as pysecrets
 from datetime import date
 from pathlib import Path
 
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError, ValidationInfo, field_validator
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
@@ -35,6 +35,15 @@ class AuthIn(BaseModel):
     source_ip: str = Field(min_length=3, max_length=64)
     test_window: str = Field(min_length=3, max_length=200)
     attested: bool
+    valid_until: date | None = None   # last day the approval covers; None = no end date
+
+    @field_validator("valid_until")
+    @classmethod
+    def not_before_approval(cls, v: date | None, info: ValidationInfo) -> date | None:
+        approved = info.data.get("approved_on")
+        if v and approved and v < approved:
+            raise ValueError("can't be earlier than the approval date")
+        return v
 
     @field_validator("soc_notified", "attested")
     @classmethod
@@ -267,13 +276,13 @@ def routes(state) -> list[Route]:
                 return err(409, "confirm scope first" if scan["status"] in ("draft", "awaiting_scope") else
                            f"can't change authorisation while the scan is {scan['status']}")
             db.run("INSERT INTO authorisations (scan_id, approved_by, role, approved_on, scope_reference, soc_notified, "
-                   "soc_contact, source_ip, test_window, attested, attested_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) "
+                   "soc_contact, source_ip, test_window, attested, attested_at, valid_until) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
                    "ON CONFLICT(scan_id) DO UPDATE SET approved_by=excluded.approved_by, role=excluded.role, "
                    "approved_on=excluded.approved_on, scope_reference=excluded.scope_reference, soc_notified=excluded.soc_notified, "
                    "soc_contact=excluded.soc_contact, source_ip=excluded.source_ip, test_window=excluded.test_window, "
-                   "attested=excluded.attested, attested_at=excluded.attested_at",
+                   "attested=excluded.attested, attested_at=excluded.attested_at, valid_until=excluded.valid_until",
                    sid, a.approved_by, a.role, a.approved_on.isoformat(), a.scope_reference, 1, a.soc_contact,
-                   a.source_ip, a.test_window, 1, now())
+                   a.source_ip, a.test_window, 1, now(), a.valid_until.isoformat() if a.valid_until else None)
         finally:
             db.close()
         return JSONResponse({"saved": True})
@@ -382,9 +391,13 @@ def routes(state) -> list[Route]:
             if scan["status"] not in STARTABLE:
                 return err(409, "confirm scope before starting" if scan["status"] in ("draft", "awaiting_scope")
                            else f"can't start a scan that is {scan['status']}")
-            auth = db.one("SELECT * FROM authorisations WHERE scan_id = ? AND attested = 1 AND soc_notified = 1", sid)
-            if not auth:
+            from .scheduler import auth_block_reason
+            reason = auth_block_reason(db, sid)
+            if reason == "no authorisation":
                 return err(409, "complete the authorisation step before starting")
+            if reason:
+                return err(409, f"authorisation {reason}")
+            auth = db.one("SELECT * FROM authorisations WHERE scan_id = ?", sid)
             opts = json.loads(scan["options"])
             if "run" not in opts:
                 opts["run"] = OptionsIn().model_dump()
@@ -512,7 +525,8 @@ def routes(state) -> list[Route]:
     async def list_schedules(request: Request) -> Response:
         db = state.db()
         try:
-            rows = [dict(r) for r in db.all("SELECT * FROM schedules ORDER BY created_at DESC")]
+            rows = [dict(r) for r in db.all("SELECT s.*, a.valid_until FROM schedules s LEFT JOIN authorisations a "
+                                            "ON a.scan_id = s.template_scan_id ORDER BY s.created_at DESC")]
         finally:
             db.close()
         return JSONResponse({"schedules": rows})
@@ -532,8 +546,11 @@ def routes(state) -> list[Route]:
                 return err(404, "scan not found")
             if scan["status"] not in FINISHED:
                 return err(409, "schedule from a finished scan")
-            if not db.one("SELECT 1 FROM authorisations WHERE scan_id = ? AND attested = 1 AND soc_notified = 1", sid):
+            reason = sched.auth_block_reason(db, sid)
+            if reason == "no authorisation":
                 return err(409, "this scan has no completed authorisation to carry forward")
+            if reason:
+                return err(409, f"authorisation {reason}")
             db.run("DELETE FROM schedules WHERE root_domain = ?", scan["root_domain"])   # one schedule per target
             schid = pysecrets.token_hex(8)
             db.run("INSERT INTO schedules (id, template_scan_id, root_domain, interval_hours, enabled, created_at, next_run_at) "
@@ -560,9 +577,13 @@ def routes(state) -> list[Route]:
                 return err(404, "schedule not found")
             if sched._root_busy(db, schd["root_domain"]):
                 return err(409, "a scan for this target is already running")
+            reason = sched.auth_block_reason(db, schd["template_scan_id"])
+            if reason:
+                sched.record_block(db, dict(schd), reason)
+                return err(409, f"authorisation {reason}")
             new_sid = sched.clone_scan(state, db, schd["template_scan_id"], origin="schedule")
-            db.run("UPDATE schedules SET last_run_at = ?, last_scan_id = ?, next_run_at = ? WHERE id = ?",
-                   now(), new_sid, sched.next_run(schd["interval_hours"]), schd["id"])
+            db.run("UPDATE schedules SET last_run_at = ?, last_scan_id = ?, next_run_at = ?, last_blocked_at = NULL, "
+                   "last_block_reason = NULL WHERE id = ?", now(), new_sid, sched.next_run(schd["interval_hours"]), schd["id"])
         finally:
             db.close()
         sched.launch(state, new_sid)
@@ -579,8 +600,11 @@ def routes(state) -> list[Route]:
                 return err(404, "scan not found")
             if scan["status"] not in FINISHED:
                 return err(409, f"can't re-run while the scan is {scan['status']}")
-            if not db.one("SELECT 1 FROM authorisations WHERE scan_id = ? AND attested = 1 AND soc_notified = 1", sid):
+            reason = sched.auth_block_reason(db, sid)
+            if reason == "no authorisation":
                 return err(409, "this scan has no completed authorisation to carry forward")
+            if reason:
+                return err(409, f"authorisation {reason}")
             if sched._root_busy(db, scan["root_domain"]):
                 return err(409, "a scan for this target is already running")
             new_sid = sched.clone_scan(state, db, sid)
