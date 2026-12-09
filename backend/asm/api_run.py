@@ -5,10 +5,10 @@ import asyncio
 import json
 import re
 import secrets as pysecrets
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
-from pydantic import BaseModel, Field, ValidationError, ValidationInfo, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, ValidationInfo, field_validator
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
@@ -58,6 +58,19 @@ class AuthIn(BaseModel):
         if any(ord(ch) < 32 for ch in v):
             raise ValueError("control characters are not allowed")
         return v.strip()
+
+
+class ValidUntilIn(BaseModel):
+    """Only the end date of an existing authorisation: renew, change or clear it without re-attesting."""
+    model_config = ConfigDict(extra="forbid")
+    valid_until: date | None = Field(strict=True)   # required: clearing is an explicit null
+
+    @field_validator("valid_until")
+    @classmethod
+    def not_past(cls, v: date | None) -> date | None:
+        if v and v < datetime.now(timezone.utc).date():
+            raise ValueError("can't be in the past")
+        return v
 
 
 class ZapHostsIn(BaseModel):
@@ -286,6 +299,40 @@ def routes(state) -> list[Route]:
         finally:
             db.close()
         return JSONResponse({"saved": True})
+
+    async def patch_auth(request: Request) -> Response:
+        """Set, change or clear only valid_until; audited in the scan's event log."""
+        from .scheduler import auth_block_reason
+        sid = request.path_params["id"]
+        try:
+            v = await body(request, ValidUntilIn)
+        except ValidationError as exc:
+            return validation_response(exc)
+        new = v.valid_until.isoformat() if v.valid_until else None
+        db = state.db()
+        try:
+            scan = scan_row(db, sid)
+            if not scan:
+                return err(404, "scan not found")
+            if scan["status"] not in EDITABLE:
+                return err(409, f"can't change authorisation while the scan is {scan['status']}")
+            a = db.one("SELECT approved_on, valid_until FROM authorisations WHERE scan_id = ?", sid)
+            if not a:
+                return err(409, "this scan has no authorisation to change")
+            if new and new < a["approved_on"]:
+                return err(422, "validation failed",
+                           issues=[{"field": "valid_until", "message": "can't be earlier than the approval date"}])
+            with db.tx():
+                if new != a["valid_until"]:   # saving the same date again is not a change: no event
+                    db.run("UPDATE authorisations SET valid_until = ? WHERE scan_id = ?", new, sid)
+                    db.run("INSERT INTO events (scan_id, stage_key, ts, level, message) VALUES (?, NULL, ?, 'info', ?)", sid, now(),
+                           f"Authorisation end date changed: {a['valid_until'] or 'none'} → {new or 'none'}")
+                # a schedule's stored block is stale once its template's authorisation covers a launch again
+                if auth_block_reason(db, sid) is None:
+                    db.run("UPDATE schedules SET last_blocked_at = NULL, last_block_reason = NULL WHERE template_scan_id = ?", sid)
+        finally:
+            db.close()
+        return JSONResponse({"valid_until": new})
 
     async def get_options(request: Request) -> Response:
         db = state.db()
@@ -550,7 +597,7 @@ def routes(state) -> list[Route]:
     async def list_schedules(request: Request) -> Response:
         db = state.db()
         try:
-            rows = [dict(r) for r in db.all("SELECT s.*, a.valid_until FROM schedules s LEFT JOIN authorisations a "
+            rows = [dict(r) for r in db.all("SELECT s.*, a.valid_until, a.approved_on FROM schedules s LEFT JOIN authorisations a "
                                             "ON a.scan_id = s.template_scan_id ORDER BY s.created_at DESC")]
         finally:
             db.close()
@@ -820,6 +867,7 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/zap/confirm", zap_confirm, methods=["POST"]),
         Route("/api/scans/{id:str}/authorisation", get_auth, methods=["GET"]),
         Route("/api/scans/{id:str}/authorisation", put_auth, methods=["PUT"]),
+        Route("/api/scans/{id:str}/authorisation", patch_auth, methods=["PATCH"]),
         Route("/api/scans/{id:str}/options", get_options, methods=["GET"]),
         Route("/api/scans/{id:str}/options", put_options, methods=["PUT"]),
         Route("/api/scans/{id:str}/estimate", estimate, methods=["GET"]),

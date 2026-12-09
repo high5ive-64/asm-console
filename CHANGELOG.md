@@ -71,6 +71,11 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
 - Retrying a stage, re-running every stage, and running new stages on a finished scan skipped the authorisation
   check, so they could launch scans after approval had expired; they now refuse with the reason. Retrying
   Consolidate (no traffic) is still allowed.
+- An authorisation's end date could only be set in the new-scan wizard, so an expired or open-ended approval
+  behind a schedule or a finished scan couldn't be renewed. The schedule menu and a finished scan's
+  Authorisation card can now set, change or clear it (`PATCH /api/scans/{id}/authorisation`: the date only,
+  logged in the scan's events); renewing clears the schedule's stale "blocked" note. Renewing does not launch
+  a run; the schedule resumes at its next due time.
 
 ### Tests
 - Backend: 224 tests (`test_scan_view.py`, `test_stages.py` and redaction/migration cases added).

@@ -1181,6 +1181,10 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 
 .sched-info { padding: 7px 10px; font-size: 13px; }
 .sched-info strong { color: var(--text); font-weight: 600; }
+.sched-auth { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.valid-until { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.valid-until-edit { flex-basis: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.valid-until-actions { display: inline-flex; gap: 6px; }
 .sched-sep { height: 1px; background: var(--border); margin: 4px 0; }
 .sched-danger { color: #e5675b; }
 

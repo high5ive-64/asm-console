@@ -6,6 +6,7 @@ import { toolLabel, useStages } from "../stages";
 import { invalidateScan, useScan } from "../scanData";
 import { Tile, cveOf, fmtHosts, hostsOf, rankIssues, tilesOf } from "../transforms";
 import { AiMark, Badge, Button, Card, Empty, ErrorBoundary, fmtDate, useToast } from "../components/ui";
+import { ValidUntilEdit } from "../components/ValidUntilEdit";
 
 const TABS: { key: ResultsTab; label: string }[] = [
   { key: "overview", label: "Overview" },
@@ -488,9 +489,15 @@ function ScheduleControl({ scanId, root }: { scanId: string; root: string }) {
                 {sched.last_block_reason && (
                   <div className="warn-text small">Blocked {sched.last_blocked_at ? fmtDate(sched.last_blocked_at) : ""}: authorisation {sched.last_block_reason}</div>
                 )}
-                {sched.valid_until
-                  ? <div className="muted small">Authorised until {sched.valid_until}</div>
-                  : <div className="warn-text small">Authorisation has no end date</div>}
+                <div className="small sched-auth">
+                  <div className="muted">Schedule authorised until</div>
+                  <ValidUntilEdit scanId={sched.template_scan_id} value={sched.valid_until} min={sched.approved_on}
+                    onSaved={() => { toast("Schedule authorisation updated", "good"); load(); }} />
+                  <div className="muted">
+                    {sched.template_scan_id === scanId ? "Changes this scan's authorisation, which the schedule copies."
+                      : "Changes the authorisation of the scan the schedule copies, not this scan's."}
+                  </div>
+                </div>
               </div>
               <div className="sched-sep" />
               <button className="sched-item" onClick={() => create(24)}>Every 24 hours{sched.interval_hours === 24 ? " ✓" : ""}</button>
