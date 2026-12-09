@@ -68,6 +68,9 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
 - Raw-evidence links for dnsReaper and KEV/EPSS findings pointed at the wrong run folder.
 - Coverage marked the active port probe as run whenever ZAP had findings.
 - Attack-path counts differed between the demo and a live scan.
+- Retrying a stage, re-running every stage, and running new stages on a finished scan skipped the authorisation
+  check, so they could launch scans after approval had expired; they now refuse with the reason. Retrying
+  Consolidate (no traffic) is still allowed.
 
 ### Tests
 - Backend: 224 tests (`test_scan_view.py`, `test_stages.py` and redaction/migration cases added).

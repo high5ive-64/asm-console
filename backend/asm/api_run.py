@@ -379,6 +379,14 @@ def routes(state) -> list[Route]:
         TASKS[sid] = asyncio.create_task(run_scan(state, sid, only=only, providers=getattr(state, "providers", None),
                                                       use_bbot=getattr(state, "use_bbot", True), reuse_output=reuse_output))
 
+    def _auth_409(db, sid: str) -> Response | None:
+        """409 if the scan's authorisation doesn't cover a launch right now (the stage re-run endpoints), else None."""
+        from .scheduler import auth_block_reason
+        reason = auth_block_reason(db, sid)
+        if reason == "no authorisation":
+            return err(409, "this scan has no completed authorisation to re-run stages")
+        return err(409, f"authorisation {reason}") if reason else None
+
     async def start(request: Request) -> Response:
         sid = request.path_params["id"]
         if sid in ACTIVE or (sid in TASKS and not TASKS[sid].done()):
@@ -443,6 +451,14 @@ def routes(state) -> list[Route]:
             return err(404, "scan not found")
         if scan["status"] not in FINISHED:
             return err(409, f"can't retry while the scan is {scan['status']}")
+        if key != "consolidate":       # consolidate only reads the DB and writes metrics: no traffic, no approval needed
+            db = state.db()
+            try:
+                blocked = _auth_409(db, sid)
+            finally:
+                db.close()
+            if blocked:
+                return blocked
         if not st:                     # a stage added after this scan ran: create its record and run it
             _add_missing(sid, [key])
         run_opts = json.loads(scan["options"]).get("run") or {}
@@ -476,6 +492,13 @@ def routes(state) -> list[Route]:
             db.close()
         if scan["status"] not in FINISHED:
             return err(409, f"can't run stages while the scan is {scan['status']}")
+        db = state.db()
+        try:
+            blocked = _auth_409(db, sid)
+        finally:
+            db.close()
+        if blocked:
+            return blocked
         new = [s.key for s in STAGES if s.key not in have and s.default and s.key != "consolidate"]
         if not new:
             return err(409, "no new stages to run")
@@ -511,6 +534,8 @@ def routes(state) -> list[Route]:
                 return err(404, "scan not found")
             if scan["status"] not in FINISHED:
                 return err(409, f"can't re-run while the scan is {scan['status']}")
+            if blocked := _auth_409(db, sid):
+                return blocked
             enabled = set(json.loads(scan["options"]).get("stages") or []) | {"consolidate"}
             keys = [k for k in STAGE_KEYS if k in enabled]
             with db.tx():
