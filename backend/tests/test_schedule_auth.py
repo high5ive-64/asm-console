@@ -169,8 +169,8 @@ def test_valid_until_before_approved_on_rejected(authed, tools):  # noqa: F811
     client, h, sid = ready_scan(authed, tools)
     r = client.put(f"/api/scans/{sid}/authorisation", json={**AUTH, "valid_until": "2026-11-01"}, headers=h)
     assert r.status_code == 422 and any(i["field"] == "valid_until" for i in r.json()["issues"])
-    assert client.put(f"/api/scans/{sid}/authorisation", json={**AUTH, "valid_until": "2026-12-31"}, headers=h).status_code == 200
-    assert client.get(f"/api/scans/{sid}/authorisation", headers=h).json()["authorisation"]["valid_until"] == "2026-12-31"
+    assert client.put(f"/api/scans/{sid}/authorisation", json={**AUTH, "valid_until": "2099-12-31"}, headers=h).status_code == 200
+    assert client.get(f"/api/scans/{sid}/authorisation", headers=h).json()["authorisation"]["valid_until"] == "2099-12-31"
 
 
 def test_clone_carries_valid_until(authed, tools):  # noqa: F811
