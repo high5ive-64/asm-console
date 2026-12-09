@@ -38,11 +38,15 @@ export function ValidUntilEdit(props: { scanId: string; value: string | null; mi
         ? value < today ? <span className="warn-text">Expired on {value}</span> : <span>{value}</span>
         : <span className="warn-text">No end date</span>}
       {editing ? (
-        <>
-          <input type="date" aria-label="New end date" value={draft} min={floor} onChange={(e) => setDraft(e.target.value)} />
-          <Button small kind="primary" disabled={busy || !draft} onClick={() => save(draft)}>Save</Button>
-          <Button small kind="ghost" disabled={busy} onClick={() => setEditing(false)}>Cancel</Button>
-        </>
+        // actions sit above the input: the native date popup opens below it and would cover them
+        <span className="valid-until-edit">
+          <span className="valid-until-actions">
+            <Button small kind="primary" disabled={busy || !draft} onClick={() => save(draft)}>Save</Button>
+            <Button small kind="ghost" disabled={busy} onClick={() => setEditing(false)}>Cancel</Button>
+          </span>
+          <input type="date" aria-label="New end date" value={draft} min={floor} onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (draft && !busy) save(draft); } }} />
+        </span>
       ) : (
         <>
           <Button small kind="ghost" disabled={busy} onClick={() => { setDraft(value && value >= floor ? value : ""); setEditing(true); }}>Change</Button>
