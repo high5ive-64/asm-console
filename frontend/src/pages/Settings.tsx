@@ -29,7 +29,7 @@ const GROUPS: { key: string; title: string; intro: string }[] = [
       "Lists public IPs and DNS names straight from your cloud accounts. Either upload cloudlist's output (no keys stored here) or save read-only keys.",
   },
   { key: "discovery", title: "Discovery sources", intro: "Used by BBOT's passive discovery to find more subdomains." },
-  { key: "notify", title: "Notifications", intro: "Optional. POST a summary to a webhook (Slack, Teams, or any JSON endpoint) when a scan finishes with new exposure. A first scan notifies only when it finds something; improvements stay silent." },
+  { key: "notify", title: "Notifications", intro: "Optional. POST a summary to a webhook (Slack, Teams, or any JSON endpoint) when a scan finishes with new exposure. A first scan notifies only when it finds something; improvements stay silent. A separate events webhook gets one JSON event per new critical finding, for a SIEM or automation." },
   { key: "ticketing", title: "Ticketing (Mobilize)", intro: "Optional. Create a ticket from a host\u2019s findings and link it back, with an open/closed badge. Configure GitHub (token + owner/repo), Jira (base URL, email, API token, project) or ServiceNow (instance URL, user, password); set a preferred provider if you use more than one. Closing a linked ticket resolves the host\u2019s findings." },
 ];
 

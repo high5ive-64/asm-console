@@ -25,7 +25,8 @@ from .stages import STAGE_FUNCS
 # ---- orchestration ----------------------------------------------------------------------
 
 async def _maybe_notify(state, scan_id: str, runner) -> None:
-    """Best-effort: if a notify_webhook secret is set, POST a scan-completion summary. Never raises."""
+    """Best-effort: POST a scan-completion summary (notify_webhook) and new-critical events
+    (notify_events_webhook), each only if its secret is set. Never raises."""
     try:
         from .. import notifier
         from ..secrets_store import SecretStore
@@ -33,17 +34,22 @@ async def _maybe_notify(state, scan_id: str, runner) -> None:
         return
     db = state.db()
     try:
-        url = SecretStore(db, state.master_key).get("notify_webhook")
-        if not url:
-            return
-        status = await asyncio.to_thread(notifier.notify_scan_complete, db, scan_id, url)
-        if status:
-            runner.event(None, f"Notification sent: {status}")
-    except Exception as exc:  # noqa: BLE001
-        try:
-            runner.event(None, f"Notification skipped: {type(exc).__name__}: {exc}", "warn")
-        except Exception:
-            pass
+        store = SecretStore(db, state.master_key)
+        for secret, send in (("notify_webhook", notifier.notify_scan_complete), ("notify_events_webhook", notifier.notify_critical_events)):
+            url = store.get(secret)
+            if not url:
+                continue
+            try:
+                status = await asyncio.to_thread(send, db, scan_id, url)
+                if status:
+                    runner.event(None, f"Notification sent: {status}")
+            except Exception as exc:  # noqa: BLE001  (one endpoint failing doesn't stop the other)
+                try:
+                    runner.event(None, f"Notification skipped: {type(exc).__name__}: {exc}", "warn")
+                except Exception:
+                    pass
+    except Exception:  # noqa: BLE001
+        pass
     finally:
         db.close()
 
