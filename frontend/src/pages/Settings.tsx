@@ -1,6 +1,7 @@
 import { ChangeEvent, useEffect, useState } from "react";
 import { api, ApiError, AiConfig, AiProvider, AiProvidersResponse, CloudlistImport, ExportToken, SecretStatus, Settings } from "../api";
 import { Badge, Button, Card, Empty, Field, fmtDate, useToast } from "../components/ui";
+import { DEFAULT_RISK_WEIGHTS, RISK_WEIGHT_ROWS, weightOf, withWeight } from "../riskWeights";
 
 const TABS = [
   { key: "keys", label: "Sources & keys" },
@@ -311,6 +312,32 @@ function DefaultsTab() {
             </Field>
           ))}
         </div>
+      </Card>
+      <Card
+        title="Risk score weights"
+        actions={<Button small kind="ghost" onClick={() => set("risk_weights", DEFAULT_RISK_WEIGHTS)}>Reset to defaults</Button>}
+      >
+        <p className="muted small">
+          A finding's 0–100 risk score adds its severity, exploitability, exposure (up to the cap) and age points, then
+          multiplies by the asset's criticality. The bands stay fixed: critical from 70, high from 45, medium from 25.
+          A value set to 0 drops out of the score's "why", and while any value differs from the default, scores list
+          "custom weights". Higher severities, act-now and crown jewels can't count for less than the level below them.
+          Save to apply; Reset fills in the documented defaults.
+        </p>
+        {errors.risk_weights && <div className="banner banner-warn" role="alert">{errors.risk_weights}</div>}
+        {RISK_WEIGHT_ROWS.map((row) => (
+          <div key={row.title}>
+            <div className="small" style={{ fontWeight: 600, marginTop: 8 }}>{row.title}</div>
+            <div className="grid-3">
+              {row.fields.map((f) => (
+                <Field key={f.key} label={f.label} error={errors[`risk_weights.${f.table}.${f.key}`]}>
+                  <input type="number" min={f.min} max={f.max} step={f.step} value={weightOf(s.risk_weights, f)}
+                    onChange={(e) => set("risk_weights", withWeight(s.risk_weights, f, Number(e.target.value)))} />
+                </Field>
+              ))}
+            </div>
+          </div>
+        ))}
       </Card>
       <Card title="Third-party providers">
         <Field

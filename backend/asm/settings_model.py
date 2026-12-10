@@ -1,7 +1,9 @@
 """Validated, non-secret application settings with defaults."""
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from .risk import DEFAULT_WEIGHTS
 
 DEFAULT_THIRD_PARTY = [
     "cloudflare.com", "cloudflare.net", "cloudflaressl.com", "cloudflare-dns.com", "incapsula.com", "impervadns.net",
@@ -38,6 +40,78 @@ DEFAULT_TIMEOUTS = {
 DEFAULT_SLA = {"critical": 7, "high": 30, "medium": 90, "low": 180}
 
 
+# risk-score weights (#30): every table value in risk.py, defaults from risk.DEFAULT_WEIGHTS
+_W = DEFAULT_WEIGHTS
+
+
+def _pts(table: str, key: str):
+    return Field(_W[table][key], ge=0, le=100)
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class SeverityPoints(_Strict):
+    critical: int = _pts("severity", "critical")
+    high: int = _pts("severity", "high")
+    medium: int = _pts("severity", "medium")
+    low: int = _pts("severity", "low")
+    info: int = _pts("severity", "info")
+
+
+class ExploitPoints(_Strict):
+    act_now: int = _pts("exploit", "act_now")
+    verify: int = _pts("exploit", "verify")
+
+
+class ExposurePoints(_Strict):
+    takeover: int = _pts("exposure", "takeover")
+    risky_port: int = _pts("exposure", "risky_port")
+    agent: int = _pts("exposure", "agent")
+    live: int = _pts("exposure", "live")
+    no_tls: int = _pts("exposure", "no_tls")
+    cap: int = _pts("exposure", "cap")
+
+
+class CriticalityFactors(_Strict):
+    crown_jewel: float = Field(_W["criticality"]["crown_jewel"], ge=0, le=2)
+    low: float = Field(_W["criticality"]["low"], ge=0, le=2)
+
+    @field_validator("crown_jewel", "low")
+    @classmethod
+    def one_decimal(cls, v: float) -> float:
+        return round(v, 1)   # the UI steps by 0.1; rounding avoids float noise like 1.2999999
+
+
+class AgeWeight(_Strict):
+    days: int = Field(_W["age"]["days"], ge=1, le=3650)
+    points: int = _pts("age", "points")
+
+
+class RiskWeights(_Strict):
+    severity: SeverityPoints = Field(default_factory=SeverityPoints)
+    exploit: ExploitPoints = Field(default_factory=ExploitPoints)
+    exposure: ExposurePoints = Field(default_factory=ExposurePoints)
+    criticality: CriticalityFactors = Field(default_factory=CriticalityFactors)
+    age: AgeWeight = Field(default_factory=AgeWeight)
+
+    @model_validator(mode="after")
+    def documented_order(self) -> "RiskWeights":
+        """Keep the documented order: a worse severity, verdict or criticality never counts for less (equal is fine)."""
+        s = self.severity
+        for hi, lo in (("critical", "high"), ("high", "medium"), ("medium", "low"), ("low", "info")):
+            if getattr(s, hi) < getattr(s, lo):
+                raise ValueError(f"{hi} severity points must be at least {lo}'s")
+        if self.exploit.act_now < self.exploit.verify:
+            raise ValueError("act-now points must be at least verify's")
+        if self.criticality.crown_jewel < 1.0:
+            raise ValueError("the crown-jewel factor must be at least 1.0 (a standard asset)")
+        if self.criticality.low > 1.0:
+            raise ValueError("the low-value factor must be at most 1.0 (a standard asset)")
+        return self
+
+
 class Settings(BaseModel):
     user_agent: str = Field(DEFAULT_USER_AGENT, min_length=8, max_length=300)
     company_name: str = Field("", max_length=120)
@@ -51,6 +125,7 @@ class Settings(BaseModel):
     third_party_providers: list[str] = Field(default_factory=lambda: list(DEFAULT_THIRD_PARTY))
     large_scope_warning: int = Field(500, ge=10, le=100000)
     sla_days: dict[str, int] = Field(default_factory=lambda: dict(DEFAULT_SLA))
+    risk_weights: RiskWeights = Field(default_factory=RiskWeights)
 
     @field_validator("user_agent", "company_name")
     @classmethod
