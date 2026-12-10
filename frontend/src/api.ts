@@ -125,6 +125,16 @@ export interface Settings {
   large_scope_warning: number;
   /** Remediation target in days from first seen, per severity (critical/high/medium/low). */
   sla_days: Record<string, number>;
+  /** Risk-score weights (#30): every table value behind the 0-100 score. Defaults in riskWeights.ts. */
+  risk_weights: RiskWeights;
+}
+
+export interface RiskWeights {
+  severity: { critical: number; high: number; medium: number; low: number; info: number };
+  exploit: { act_now: number; verify: number };
+  exposure: { takeover: number; risky_port: number; agent: number; live: number; no_tls: number; cap: number };
+  criticality: { crown_jewel: number; low: number };
+  age: { days: number; points: number };
 }
 
 /** A read-only export token (#29). The token itself is returned once, by the create call only. */

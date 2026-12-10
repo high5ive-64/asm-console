@@ -383,7 +383,7 @@ Built in milestones; **all 7 are done** — discovery & scope, authorisation, th
 
 **Quick wins (shipped).** First-seen/age on findings and assets, an exposed-files probe (.git/.env/.svn) in the webfiles stage, and a machine-readable JSON export of a scan.
 
-**Unified business-risk score (shipped).** Findings and assets carry a 0–100 risk score and band that fuses technical severity + exploitability, live exposure (capped so it can't dominate) and a manual business-criticality set per host in Triage (*crown jewel / standard / low*). An asset scores the max of its own exposure and its worst finding; each score explains itself in plain English. Pure scoring module, no new traffic.
+**Unified business-risk score (shipped).** Findings and assets carry a 0–100 risk score and band that fuses technical severity + exploitability, live exposure (capped so it can't dominate) and a manual business-criticality set per host in Triage (*crown jewel / standard / low*). An asset scores the max of its own exposure and its worst finding; each score explains itself in plain English. Pure scoring module, no new traffic. Every weight in it (severity, exploitability, exposure and age points, the exposure cap, the criticality multipliers) is tunable in Settings → Defaults → Risk score weights, within the documented order; tuned scores list "custom weights" in their why, and the band cut-offs stay fixed.
 
 **Next up.** Move the dev tooling to vitest 5 and esbuild 0.28 so the full `npm audit` can become a gate too; ServiceNow + auto-resolve to round out Mobilize; active auth-posture probing of agent endpoints; multi-tenant hardening if it ever moves beyond single-operator self-host.
 
