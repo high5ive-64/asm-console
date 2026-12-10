@@ -7,6 +7,7 @@ import { invalidateScan, useScan } from "../scanData";
 import { Tile, cveOf, fmtHosts, hostsOf, rankIssues, tilesOf } from "../transforms";
 import { AiMark, Badge, Button, Card, Empty, ErrorBoundary, fmtDate, useToast } from "../components/ui";
 import { ValidUntilEdit } from "../components/ValidUntilEdit";
+import { SCHEDULE_END_DATE_RULE, scheduleBlockText } from "../scheduleText";
 
 const TABS: { key: ResultsTab; label: string }[] = [
   { key: "overview", label: "Overview" },
@@ -45,7 +46,6 @@ const AREA_LABEL: Record<string, string> = {
 const STATUS_LABEL: Record<string, string> = { observation: "Observation", verified: "Verified", false_positive: "False positive" };
 // shared scan resources (scanData.ts): one cached request each, read by every tab and drawer
 const NONE: never[] = [];
-const BUSY_REASON = "scan already in progress";   // must match BUSY_REASON in backend/asm/scheduler.py
 const pickAssets = (r: { assets: Asset[] }) => r.assets;
 const pickFindings = (r: FindingsResponse) => r.findings;
 const pickIssues = (r: FindingsResponse) => r.issues ?? NONE;
@@ -466,6 +466,8 @@ function ScheduleControl({ scanId, root }: { scanId: string; root: string }) {
       if (r.started) navigate(`/scans/${r.started}`);
     } catch (e) { toast(e instanceof ApiError ? e.message : "Couldn't start the scan", "bad"); load(); }
   };
+  const block = sched?.last_block_reason
+    ? scheduleBlockText(sched.last_block_reason, sched.last_blocked_at ? fmtDate(sched.last_blocked_at) : "") : null;
   const label = sched ? `every ${sched.interval_hours % 24 === 0 ? `${sched.interval_hours / 24}d` : `${sched.interval_hours}h`}` : "off";
   const rel = (iso: string | null): string => {
     if (!iso) return "—";
@@ -477,7 +479,7 @@ function ScheduleControl({ scanId, root }: { scanId: string; root: string }) {
   return (
     <div className="sched-control">
       <Button kind={sched ? "primary" : "secondary"} small onClick={() => setOpen((o) => !o)}>
-        {sched ? `Scheduled: ${label}${sched.last_block_reason ? (sched.last_block_reason === BUSY_REASON ? " · waiting" : " · blocked") : ""}` : "Schedule"} ▾
+        {sched ? `Scheduled: ${label}${block ? ` · ${block.tag}` : ""}` : "Schedule"} ▾
       </Button>
       {open && (
         <div className="sched-menu">
@@ -487,20 +489,14 @@ function ScheduleControl({ scanId, root }: { scanId: string; root: string }) {
                 <div>Next run <strong>{rel(sched.next_run_at)}</strong></div>
                 <div className="muted small">{sched.next_run_at ? fmtDate(sched.next_run_at) : "not scheduled"}</div>
                 {sched.last_run_at && <div className="muted small">Last run {fmtDate(sched.last_run_at)}</div>}
-                {sched.last_block_reason && (
-                  <div className="warn-text small">
-                    {sched.last_block_reason === BUSY_REASON
-                      ? <>Waiting {sched.last_blocked_at ? fmtDate(sched.last_blocked_at) : ""}: a scan of this target is already running</>
-                      : <>Blocked {sched.last_blocked_at ? fmtDate(sched.last_blocked_at) : ""}: authorisation {sched.last_block_reason}</>}
-                  </div>
-                )}
+                {block && <div className="warn-text small">{block.text}</div>}
                 <div className="small sched-auth">
                   <div className="muted">Schedule authorised until</div>
-                  <ValidUntilEdit scanId={sched.template_scan_id} value={sched.valid_until} min={sched.approved_on}
+                  <ValidUntilEdit scanId={sched.template_scan_id} value={sched.valid_until} min={sched.approved_on} required
                     onSaved={() => { toast("Schedule authorisation updated", "good"); load(); }} />
                   <div className="muted">
                     {sched.template_scan_id === scanId ? "Changes this scan's authorisation, which the schedule copies."
-                      : "Changes the authorisation of the scan the schedule copies, not this scan's."}
+                      : "Changes the authorisation of the scan the schedule copies, not this scan's."} {SCHEDULE_END_DATE_RULE}
                   </div>
                 </div>
               </div>
@@ -513,7 +509,7 @@ function ScheduleControl({ scanId, root }: { scanId: string; root: string }) {
             </>
           ) : (
             <>
-              <div className="sched-info muted small">Not scheduled — re-run this target automatically</div>
+              <div className="sched-info muted small">Not scheduled — re-run this target automatically. {SCHEDULE_END_DATE_RULE}</div>
               <button className="sched-item" onClick={() => create(24)}>Every 24 hours</button>
               <button className="sched-item" onClick={() => create(24 * 7)}>Every 7 days</button>
             </>

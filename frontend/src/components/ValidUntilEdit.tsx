@@ -5,8 +5,9 @@ import { Button, useToast } from "./ui";
 /** Today as YYYY-MM-DD in UTC: the backend checks valid_until against the UTC date, not the browser's. */
 export const utcToday = (): string => new Date().toISOString().slice(0, 10);
 
-/** Show and change one authorisation's end date (last covered day, inclusive) through PATCH /authorisation. */
-export function ValidUntilEdit(props: { scanId: string; value: string | null; min?: string | null; onSaved: (v: string | null) => void }) {
+/** Show and change one authorisation's end date (last covered day, inclusive) through PATCH /authorisation.
+ *  `required`: a schedule uses it, so there is no "Clear end date" (the backend refuses it too). */
+export function ValidUntilEdit(props: { scanId: string; value: string | null; min?: string | null; required?: boolean; onSaved: (v: string | null) => void }) {
   const { scanId, value } = props;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -50,7 +51,7 @@ export function ValidUntilEdit(props: { scanId: string; value: string | null; mi
       ) : (
         <>
           <Button small kind="ghost" disabled={busy} onClick={() => { setDraft(value && value >= floor ? value : ""); setEditing(true); }}>Change</Button>
-          {value && <Button small kind="ghost" disabled={busy} onClick={() => save(null)}>Clear end date</Button>}
+          {value && !props.required && <Button small kind="ghost" disabled={busy} onClick={() => save(null)}>Clear end date</Button>}
         </>
       )}
     </span>

@@ -17,7 +17,9 @@ from .stages import STAGE_KEYS
 
 POLL_SECONDS = 60
 log = logging.getLogger("asm.scheduler")
-BUSY_REASON = "scan already in progress"   # frontend/src/pages/Results.tsx matches on this exact text
+BUSY_REASON = "scan already in progress"   # frontend/src/scheduleText.ts matches on this exact text
+NO_END_DATE_REASON = "has no end date"   # shown after "authorisation "; frontend/src/scheduleText.ts matches it
+CLONE_FAILED_REASON = "couldn't prepare the scheduled run"   # frontend/src/scheduleText.ts matches on this exact text
 _RUN_SUBDIRS = ["scope", "bbot", "zap", "tls", "services", "email", "urls", "lookalikes", "hibp",
                 "cloud", "summary", "report", "share", "logs"]
 _TASKS: set = set()
@@ -64,6 +66,19 @@ def auth_block_reason(db: DB, scan_id: str) -> str | None:
     if a["valid_until"] and a["valid_until"] < datetime.now(timezone.utc).date().isoformat():
         return f"expired on {a['valid_until']}"
     return None
+
+
+def schedule_block_reason(db: DB, scan_id: str) -> str | None:
+    """auth_block_reason plus the scheduled-run rule (#72): an unattended run needs an end date."""
+    reason = auth_block_reason(db, scan_id)
+    if reason:
+        return reason
+    a = db.one("SELECT valid_until FROM authorisations WHERE scan_id = ?", scan_id)
+    return None if a["valid_until"] else NO_END_DATE_REASON
+
+
+def is_template(db: DB, scan_id: str) -> bool:
+    return db.one("SELECT 1 FROM schedules WHERE template_scan_id = ?", scan_id) is not None
 
 
 def skip_busy(db: DB, sch: dict) -> None:
@@ -136,7 +151,7 @@ async def _tick(state) -> None:
             if _root_busy(db, sch["root_domain"]):
                 skip_busy(db, sch)
                 continue
-            reason = auth_block_reason(db, sch["template_scan_id"])
+            reason = schedule_block_reason(db, sch["template_scan_id"])
             if reason:
                 record_block(db, sch, reason)
                 db.run("UPDATE schedules SET next_run_at = ? WHERE id = ?", next_run(sch["interval_hours"]), sch["id"])
@@ -144,6 +159,8 @@ async def _tick(state) -> None:
             try:
                 new_sid = clone_scan(state, db, sch["template_scan_id"], origin="schedule")
             except Exception:
+                log.exception("schedule %s (%s): clone of %s failed", sch["id"], sch["root_domain"], sch["template_scan_id"])
+                record_block(db, sch, CLONE_FAILED_REASON)
                 db.run("UPDATE schedules SET next_run_at = ? WHERE id = ?", next_run(sch["interval_hours"]), sch["id"])
                 continue
             launch(state, new_sid)

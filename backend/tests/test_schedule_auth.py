@@ -59,6 +59,8 @@ def set_valid_until(sid, value):
 
 
 def make_schedule(client, h, sid):
+    # #72: a schedule's authorisation needs an end date; give one only if the test hasn't set its own
+    _run("UPDATE authorisations SET valid_until = COALESCE(valid_until, '2099-01-01') WHERE scan_id = ?", sid)
     r = client.post(f"/api/scans/{sid}/schedule", json={"interval_hours": 24}, headers=h)
     assert r.status_code == 201, r.text
     _run("UPDATE schedules SET next_run_at = NULL WHERE id = ?", r.json()["id"])   # due now
@@ -113,9 +115,11 @@ def test_blocked_tick_records_reason(authed, tools, launched, caplog):  # noqa: 
     assert not any("authorisation expired on" in r.getMessage() for r in caplog.records)
 
 
-def test_tick_runs_when_valid_until_null(authed, tools, launched):  # noqa: F811
+def test_tick_runs_with_future_end_date(authed, tools, launched):  # noqa: F811
+    # was test_tick_runs_when_valid_until_null; #72 blocks NULL (test_schedule_end_date.py)
     client, h, sid = finished_scan(authed, tools)
     schid = make_schedule(client, h, sid)
+    set_valid_until(sid, (TODAY + timedelta(days=1)).isoformat())
     tick(client)
     assert len(launched) == 1
     assert _one("SELECT last_scan_id FROM schedules WHERE id = ?", schid)["last_scan_id"] == launched[0]

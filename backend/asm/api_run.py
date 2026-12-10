@@ -32,6 +32,9 @@ def not_in_past(v: date | None) -> date | None:
     return v
 
 
+SCHEDULED_NEEDS_END_DATE = "required: a schedule uses this authorisation, so it needs an end date"
+
+
 class AuthIn(BaseModel):
     approved_by: str = Field(min_length=2, max_length=120)
     role: str = Field(min_length=2, max_length=120)
@@ -293,6 +296,9 @@ def routes(state) -> list[Route]:
             if scan["status"] not in EDITABLE:
                 return err(409, "confirm scope first" if scan["status"] in ("draft", "awaiting_scope") else
                            f"can't change authorisation while the scan is {scan['status']}")
+            from .scheduler import is_template
+            if a.valid_until is None and is_template(db, sid):
+                return err(422, "validation failed", issues=[{"field": "valid_until", "message": SCHEDULED_NEEDS_END_DATE}])
             db.run("INSERT INTO authorisations (scan_id, approved_by, role, approved_on, scope_reference, soc_notified, "
                    "soc_contact, source_ip, test_window, attested, attested_at, valid_until) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
                    "ON CONFLICT(scan_id) DO UPDATE SET approved_by=excluded.approved_by, role=excluded.role, "
@@ -307,7 +313,7 @@ def routes(state) -> list[Route]:
 
     async def patch_auth(request: Request) -> Response:
         """Set, change or clear only valid_until; audited in the scan's event log."""
-        from .scheduler import auth_block_reason
+        from .scheduler import is_template, schedule_block_reason
         sid = request.path_params["id"]
         try:
             v = await body(request, ValidUntilIn)
@@ -324,6 +330,8 @@ def routes(state) -> list[Route]:
             a = db.one("SELECT approved_on, valid_until FROM authorisations WHERE scan_id = ?", sid)
             if not a:
                 return err(409, "this scan has no authorisation to change")
+            if new is None and is_template(db, sid):
+                return err(422, "validation failed", issues=[{"field": "valid_until", "message": SCHEDULED_NEEDS_END_DATE}])
             if new and new < a["approved_on"]:
                 return err(422, "validation failed",
                            issues=[{"field": "valid_until", "message": "can't be earlier than the approval date"}])
@@ -333,7 +341,7 @@ def routes(state) -> list[Route]:
                     db.run("INSERT INTO events (scan_id, stage_key, ts, level, message) VALUES (?, NULL, ?, 'info', ?)", sid, now(),
                            f"Authorisation end date changed: {a['valid_until'] or 'none'} → {new or 'none'}")
                 # a schedule's stored block is stale once its template's authorisation covers a launch again
-                if auth_block_reason(db, sid) is None:
+                if schedule_block_reason(db, sid) is None:
                     db.run("UPDATE schedules SET last_blocked_at = NULL, last_block_reason = NULL WHERE template_scan_id = ?", sid)
         finally:
             db.close()
@@ -625,9 +633,11 @@ def routes(state) -> list[Route]:
                 return err(404, "scan not found")
             if scan["status"] not in FINISHED:
                 return err(409, "schedule from a finished scan")
-            reason = sched.auth_block_reason(db, sid)
+            reason = sched.schedule_block_reason(db, sid)
             if reason == "no authorisation":
                 return err(409, "this scan has no completed authorisation to carry forward")
+            if reason == sched.NO_END_DATE_REASON:
+                return err(409, "set an end date on this scan's authorisation before scheduling it")
             if reason:
                 return err(409, f"authorisation {reason}")
             db.run("DELETE FROM schedules WHERE root_domain = ?", scan["root_domain"])   # one schedule per target
@@ -656,7 +666,7 @@ def routes(state) -> list[Route]:
                 return err(404, "schedule not found")
             if sched._root_busy(db, schd["root_domain"]):
                 return err(409, "a scan for this target is already running")
-            reason = sched.auth_block_reason(db, schd["template_scan_id"])
+            reason = sched.schedule_block_reason(db, schd["template_scan_id"])
             if reason:
                 sched.record_block(db, dict(schd), reason)
                 return err(409, f"authorisation {reason}")
