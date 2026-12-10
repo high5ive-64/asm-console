@@ -1,11 +1,12 @@
 import { stageInfo, useStages } from "../stages";
 import { FormEvent, Fragment, useCallback, useEffect, useState } from "react";
-import { api, ApiError, Authorisation, Estimate, Metrics, Readiness, RunOptions, Scan, StageDef, StageState } from "../api";
+import { api, ApiError, Authorisation, Estimate, Metrics, Readiness, RunOptions, Scan, Schedule, StageDef, StageState } from "../api";
 import { Badge, Button, Card, elapsed, Empty, Field, fmtDate, fmtDur, useNow, useToast } from "../components/ui";
 import { EventLog } from "../components/EventLog";
 import { Ticker } from "../components/Ticker";
 import { ZapTargets } from "../components/ZapTargets";
 import { utcToday, ValidUntilEdit } from "../components/ValidUntilEdit";
+import { isScheduleTemplate, validUntilHint } from "../scheduleText";
 
 // statuses where the end date can still be changed on a scan that has run (the backend's EDITABLE, minus scope_confirmed)
 const FINISHED: string[] = ["completed", "completed_with_errors", "cancelled", "failed", "interrupted"];
@@ -71,9 +72,19 @@ const EMPTY_AUTH: Authorisation = {
   valid_until: null,
 };
 
+/** Whether a schedule copies this scan's authorisation, so its end date can't be empty (#72). */
+function useIsScheduleTemplate(scanId: string): boolean {
+  const [template, setTemplate] = useState(false);
+  useEffect(() => {
+    api<{ schedules: Schedule[] }>("/api/schedules").then((r) => setTemplate(isScheduleTemplate(scanId, r.schedules))).catch(() => {});
+  }, [scanId]);
+  return template;
+}
+
 function AuthStep(props: { scanId: string; onDone: () => void; onBack: () => void }) {
   const [a, setA] = useState<Authorisation>(EMPTY_AUTH);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const template = useIsScheduleTemplate(props.scanId);
   const toast = useToast();
   useEffect(() => {
     api<{ authorisation: Authorisation | null }>(`/api/scans/${props.scanId}/authorisation`).then((r) => {
@@ -111,8 +122,8 @@ function AuthStep(props: { scanId: string; onDone: () => void; onBack: () => voi
             <input type="date" value={a.approved_on} onChange={(e) => set("approved_on", e.target.value)} />
           </Field>
           <Field label="Valid until" error={errors.valid_until}
-            hint="Last day the approval covers. Leave empty only if it has no end date: scheduled re-runs will never stop on their own.">
-            <input type="date" value={a.valid_until ?? ""} min={a.approved_on > utcToday() ? a.approved_on : utcToday()} onChange={(e) => set("valid_until", e.target.value || null)} />
+            hint={validUntilHint(template)}>
+            <input type="date" required={template} value={a.valid_until ?? ""} min={a.approved_on > utcToday() ? a.approved_on : utcToday()} onChange={(e) => set("valid_until", e.target.value || null)} />
           </Field>
           {text("scope_reference", "Scope reference", "Ticket, email or document recording the approval.")}
           {text("soc_contact", "SOC / MDR contact")}
@@ -523,6 +534,7 @@ function ReviewStep(props: {
   const [opts, setOpts] = useState<{ options: RunOptions; stages: StageDef[] } | null>(null);
   const [est, setEst] = useState<Estimate | null>(null);
   const [busy, setBusy] = useState(false);
+  const template = useIsScheduleTemplate(props.scan.id);
   const toast = useToast();
   useEffect(() => {
     const id = props.scan.id;
@@ -587,7 +599,7 @@ function ReviewStep(props: {
         <dd>
           {ro && FINISHED.includes(props.scan.status) ? (
             <>
-              <ValidUntilEdit scanId={props.scan.id} value={auth.valid_until} min={auth.approved_on}
+              <ValidUntilEdit scanId={props.scan.id} value={auth.valid_until} min={auth.approved_on} required={template}
                 onSaved={(v) => { setAuth({ ...auth, valid_until: v }); toast("Authorisation updated", "good"); }} />
               <div className="muted small">Changes this scan's authorisation only. A schedule uses the scan it copies.</div>
             </>
