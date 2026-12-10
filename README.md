@@ -326,7 +326,7 @@ A **gate** fails the build and blocks merge; **advisory** steps run and report b
 | | Unit tests | `npm test` — Vitest (demo adapter, scan cache, transforms) | ✅ gate |
 | | Build | `node build.mjs` — esbuild production bundle | ✅ gate |
 | | Dependency audit, shipped deps | `npm audit --omit=dev` (React only ships to the browser) | ✅ gate |
-| | Dependency audit, dev tooling | `npm audit` — known: vitest/tinypool and esbuild advisories, fixed only in major versions | advisory |
+| | Dependency audit, everything | `npm audit` — the full tree, dev tooling included (vitest, esbuild, Playwright) | ✅ gate |
 | **e2e** · Python 3.12 + Node 20 | Browser tests | `npm run e2e` — Playwright in Chromium against the built app and a seeded synthetic database (login, results, findings detail, Settings, Run page, export tokens), plus desktop and phone screenshots uploaded as an artifact | ✅ gate |
 | **secrets** | Secret scan | `gitleaks-action@v2` over full history, config `.gitleaks.toml` | ✅ gate |
 
@@ -386,7 +386,7 @@ Built in milestones; **all 7 are done** — discovery & scope, authorisation, th
 
 **Unified business-risk score (shipped).** Findings and assets carry a 0–100 risk score and band that fuses technical severity + exploitability, live exposure (capped so it can't dominate) and a manual business-criticality set per host in Triage (*crown jewel / standard / low*). An asset scores the max of its own exposure and its worst finding; each score explains itself in plain English. Pure scoring module, no new traffic. Every weight in it (severity, exploitability, exposure and age points, the exposure cap, the criticality multipliers) is tunable in Settings → Defaults → Risk score weights, within the documented order; tuned scores list "custom weights" in their why, and the band cut-offs stay fixed.
 
-**Next up.** Move the dev tooling to vitest 5 and esbuild 0.28 so the full `npm audit` can become a gate too; ServiceNow + auto-resolve to round out Mobilize; active auth-posture probing of agent endpoints; multi-tenant hardening if it ever moves beyond single-operator self-host.
+**Next up.** ServiceNow + auto-resolve to round out Mobilize; active auth-posture probing of agent endpoints; multi-tenant hardening if it ever moves beyond single-operator self-host.
 
 Full change history: **[CHANGELOG.md](CHANGELOG.md)**.
 
