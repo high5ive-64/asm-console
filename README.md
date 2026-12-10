@@ -312,12 +312,13 @@ A **gate** fails the build and blocks merge; **advisory** steps run and report b
 
 | Job (runner) | Step | Exactly what runs | |
 |---|---|---|---|
-| **backend** · Python 3.12 | Tests | `python -m pytest -q` — full suite, 225 tests | ✅ gate |
-| | Dependency audit | `pip-audit -r backend/requirements.txt` | advisory |
-| **frontend** · Node 20 | Typecheck | `npx tsc --noEmit` | advisory |
+| **backend** · Python 3.12 | Tests | `python -m pytest -q` — full suite | ✅ gate |
+| | Dependency audit | `pip-audit -r backend/requirements.txt` | ✅ gate |
+| **frontend** · Node 20 | Typecheck | `npx tsc --noEmit` | ✅ gate |
 | | Unit tests | `npm test` — Vitest (demo adapter, scan cache, transforms) | ✅ gate |
 | | Build | `node build.mjs` — esbuild production bundle | ✅ gate |
-| | Dependency audit | `npm audit` | advisory |
+| | Dependency audit, shipped deps | `npm audit --omit=dev` (React only ships to the browser) | ✅ gate |
+| | Dependency audit, dev tooling | `npm audit` — known: vitest/tinypool and esbuild advisories, fixed only in major versions | advisory |
 | **secrets** | Secret scan | `gitleaks-action@v2` over full history, config `.gitleaks.toml` | ✅ gate |
 
 A local **gitleaks pre-commit hook** (`.githooks/pre-commit`, config in `.gitleaks.toml`) catches secrets before they're committed. See `DEV.md` for the dev loop.
@@ -376,7 +377,7 @@ Built in milestones; **all 7 are done** — discovery & scope, authorisation, th
 
 **Unified business-risk score (shipped).** Findings and assets carry a 0–100 risk score and band that fuses technical severity + exploitability, live exposure (capped so it can't dominate) and a manual business-criticality set per host in Triage (*crown jewel / standard / low*). An asset scores the max of its own exposure and its worst finding; each score explains itself in plain English. Pure scoring module, no new traffic.
 
-**Next up.** Promote the advisory CI steps (pip-audit, npm audit, tsc) to gates; a unified business-risk score; ServiceNow + auto-resolve to round out Mobilize; active auth-posture probing of agent endpoints; multi-tenant hardening if it ever moves beyond single-operator self-host.
+**Next up.** Move the dev tooling to vitest 5 and esbuild 0.28 so the full `npm audit` can become a gate too; ServiceNow + auto-resolve to round out Mobilize; active auth-posture probing of agent endpoints; multi-tenant hardening if it ever moves beyond single-operator self-host.
 
 Full change history: **[CHANGELOG.md](CHANGELOG.md)**.
 

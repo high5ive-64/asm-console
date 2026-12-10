@@ -11,8 +11,9 @@ permissions:
 
 # Note: the backend test job runs the suite with pip deps only. If any test needs a scanner
 # binary (typst, bbot, zap...) it will surface here — those tests should be made hermetic or
-# moved behind a marker/Docker job. Advisory steps (pip-audit, npm audit) are non-blocking
-# for now; promote them to gates once the backlog is clear.
+# moved behind a marker/Docker job. pip-audit and the production npm audit are gates; the full
+# npm audit stays advisory because its known findings are dev-only tooling (vitest, esbuild) whose
+# fixes are major-version bumps.
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -25,8 +26,8 @@ jobs:
         run: pip install -r backend/requirements.txt pytest
       - name: Tests (gate)
         run: cd backend && python -m pytest -q
-      - name: Dependency audit (advisory)
-        run: pip install pip-audit && pip-audit -r backend/requirements.txt || true
+      - name: Dependency audit (gate)
+        run: pip install pip-audit && pip-audit -r backend/requirements.txt
 
   frontend:
     runs-on: ubuntu-latest
@@ -43,7 +44,9 @@ jobs:
         run: cd frontend && node build.mjs
       - name: Unit tests (gate)
         run: cd frontend && npm test
-      - name: npm audit (advisory)
+      - name: npm audit, shipped dependencies (gate)
+        run: cd frontend && npm audit --omit=dev
+      - name: npm audit, dev tooling (advisory)
         run: cd frontend && npm audit || true
 
   secrets:
