@@ -298,6 +298,20 @@ function DefaultsTab() {
           <input value={s.spiderfoot_url} onChange={(e) => set("spiderfoot_url", e.target.value)} />
         </Field>
       </Card>
+      <Card title="Remediation SLA (days)">
+        <p className="muted small">
+          How long a finding may stay open, counted from when it was first seen for the target. Past this, it is flagged
+          overdue in the findings list and detail. Info findings have no target.
+        </p>
+        <div className="grid-3">
+          {(["critical", "high", "medium", "low"] as const).map((sev) => (
+            <Field key={sev} label={sev[0].toUpperCase() + sev.slice(1)} error={errors.sla_days}>
+              <input type="number" min={1} max={3650} value={s.sla_days[sev] ?? ""}
+                onChange={(e) => set("sla_days", { ...s.sla_days, [sev]: Number(e.target.value) })} />
+            </Field>
+          ))}
+        </div>
+      </Card>
       <Card title="Third-party providers">
         <Field
           label="Domains treated as third parties"

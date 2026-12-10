@@ -105,8 +105,9 @@ FINDINGS = [
     F("exposure", "high", "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover",
       ["legacy.acme.com"], "bbot:baddns", 1, evidence="legacy.acme.com CNAME acme-legacy.herokuapp.com",
       seen="2026-10-06T09:00:00+00:00"),
-          F("vulns", "critical", "Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400",
-      ["vpn.acme.com"], "intel-cve", 4, evidence="203.0.113.100:443", kev=True, epss=0.95, cvss=10.0, confidence="probable"),
+    # found when vpn.acme.com first appeared (scan 3): open past the 7-day critical SLA, so the demo shows an overdue critical (#28)
+    F("vulns", "critical", "Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400",
+      ["vpn.acme.com"], "intel-cve", 3, evidence="203.0.113.100:443", kev=True, epss=0.95, cvss=10.0, confidence="probable"),
     F("web", "low", "Cookie Without Secure Flag (1 instances)", ["agent.acme.com"], "zap", 4),
     # tls
     F("tls", "medium", "TLS certificate expires within 30 days", ["vpn.acme.com"], "tlsx", 3, evidence="vpn.acme.com:443 notAfter 2026-12-21"),

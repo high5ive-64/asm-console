@@ -36,3 +36,9 @@ export function rankIssues(issues: Tile[], minSev: number, cap: number): { head:
   const room = cap - 1 - critHigh.length;
   return { head: [...critHigh, ...rest.slice(0, room)], tail: rest.slice(room) };
 }
+
+/** The overdue chip (#28): only when the server says the finding is past its severity's SLA. */
+export function overdueText(f: { overdue?: boolean; age_days?: number | null; sla_days?: number | null }): string | null {
+  if (!f.overdue || f.age_days == null || f.sla_days == null) return null;
+  return `Overdue · open ${f.age_days}d (SLA ${f.sla_days}d)`;
+}
