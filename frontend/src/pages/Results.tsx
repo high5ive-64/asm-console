@@ -4,7 +4,7 @@ import { navigate } from "../router";
 import { api, apiBlob, capabilities, scanFileUrl, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EmailPostureResponse, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpsResponse, FileEntry, Finding, FindingsResponse, Issue as ScanIssue, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, AgentsResponse, Scan, Schedule, SearchResponse, TriageHost } from "../api";
 import { toolLabel, useStages } from "../stages";
 import { invalidateScan, useScan } from "../scanData";
-import { Tile, cveOf, fmtHosts, hostsOf, rankIssues, tilesOf } from "../transforms";
+import { Tile, cveOf, fmtHosts, hostsOf, overdueText, rankIssues, tilesOf } from "../transforms";
 import { AiMark, Badge, Button, Card, Empty, ErrorBoundary, fmtDate, useToast } from "../components/ui";
 import { ValidUntilEdit } from "../components/ValidUntilEdit";
 import { SCHEDULE_END_DATE_RULE, scheduleBlockText } from "../scheduleText";
@@ -1969,6 +1969,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                             {detailOf(f.title, g.title)}
                             <FactChips f={f} />
                             {f.first_seen && <div className="muted small" title="When this finding was first seen for the target">First seen {fmtDate(f.first_seen)} ({agePhrase(f.first_seen)})</div>}
+                            {overdueText(f) && <span className="chip sev-critical" title="Open longer than the remediation SLA set in Settings">{overdueText(f)}</span>}
                             <button className="linklike small" style={{ display: "block", marginTop: 2 }} onClick={() => openDetail(f.id)}>
                               Details, references &amp; raw ›
                             </button>
@@ -3553,6 +3554,7 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
           </span>
         ))}
         {d.first_seen && <span className="chip" title="When this finding was first seen for the target">First seen {fmtDate(d.first_seen)} ({agePhrase(d.first_seen)})</span>}
+        {overdueText(d) && <span className="chip sev-critical" title="Open longer than the remediation SLA set in Settings">{overdueText(d)}</span>}
       </div>
       {d.risk_band && (
         <div className="inline wrap small" style={{ marginTop: 6 }}>

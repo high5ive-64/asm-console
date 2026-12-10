@@ -123,6 +123,8 @@ export interface Settings {
   stage_timeout_minutes: Record<string, number>;
   third_party_providers: string[];
   large_scope_warning: number;
+  /** Remediation target in days from first seen, per severity (critical/high/medium/low). */
+  sla_days: Record<string, number>;
 }
 
 export interface SecretStatus {
@@ -526,6 +528,9 @@ export interface Finding {
   note: string | null;
   status_at: string | null;
   first_seen?: string | null;
+  age_days?: number | null;
+  sla_days?: number | null;
+  overdue?: boolean;
   risk?: number;
   risk_band?: string;
   risk_reasons?: string[];
@@ -613,6 +618,9 @@ export interface FindingDetail {
   cvss: number | null;
   exploit: "act_now" | "verify" | "defer" | null;
   first_seen: string | null;
+  age_days?: number | null;
+  sla_days?: number | null;
+  overdue?: boolean;
   risk: number;
   risk_band: string;
   risk_reasons: string[];

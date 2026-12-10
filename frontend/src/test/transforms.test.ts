@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Finding, Issue } from "../api";
-import { fmtHosts, hostsOf, rankIssues, tilesOf } from "../transforms";
+import { fmtHosts, hostsOf, overdueText, rankIssues, tilesOf } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -29,5 +29,14 @@ describe("transforms", () => {
     expect(toolLabel("intel-cve", reg)).toBe("KEV / EPSS");
     expect(toolLabel("bbot:hunt", reg)).toBe("BBOT (hunt)");
     expect(toolLabel("mystery", reg)).toBe("mystery");
+  });
+});
+
+describe("overdue chip (#28)", () => {
+  it("shows only when the server flags the finding overdue", () => {
+    expect(overdueText({ overdue: true, age_days: 10, sla_days: 7 })).toBe("Overdue · open 10d (SLA 7d)");
+    expect(overdueText({ overdue: false, age_days: 3, sla_days: 7 })).toBeNull();
+    expect(overdueText({})).toBeNull();
+    expect(overdueText({ overdue: true, age_days: null, sla_days: 7 })).toBeNull();
   });
 });

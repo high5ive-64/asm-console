@@ -34,6 +34,10 @@ DEFAULT_TIMEOUTS = {
 }
 
 
+# remediation targets per severity, in days from first seen (#28); info findings have no target
+DEFAULT_SLA = {"critical": 7, "high": 30, "medium": 90, "low": 180}
+
+
 class Settings(BaseModel):
     user_agent: str = Field(DEFAULT_USER_AGENT, min_length=8, max_length=300)
     company_name: str = Field("", max_length=120)
@@ -46,6 +50,7 @@ class Settings(BaseModel):
     stage_timeout_minutes: dict[str, int] = Field(default_factory=lambda: dict(DEFAULT_TIMEOUTS))
     third_party_providers: list[str] = Field(default_factory=lambda: list(DEFAULT_THIRD_PARTY))
     large_scope_warning: int = Field(500, ge=10, le=100000)
+    sla_days: dict[str, int] = Field(default_factory=lambda: dict(DEFAULT_SLA))
 
     @field_validator("user_agent", "company_name")
     @classmethod
@@ -61,6 +66,18 @@ class Settings(BaseModel):
         for k, m in v.items():
             if not 1 <= int(m) <= 1440:
                 raise ValueError(f"timeout for {k} must be 1-1440 minutes")
+        return v
+
+    @field_validator("sla_days")
+    @classmethod
+    def sane_sla(cls, v: dict[str, int]) -> dict[str, int]:
+        unknown = set(v) - set(DEFAULT_SLA)
+        if unknown:
+            raise ValueError(f"unknown severity: {', '.join(sorted(unknown))}")
+        v = {**DEFAULT_SLA, **v}
+        for k, d in v.items():
+            if not 1 <= int(d) <= 3650:
+                raise ValueError(f"SLA for {k} must be 1-3650 days")
         return v
 
     @field_validator("third_party_providers")

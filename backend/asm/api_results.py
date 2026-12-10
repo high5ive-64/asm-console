@@ -356,6 +356,20 @@ def _age_days(iso: str | None) -> int | None:
     return max(0, (datetime.now(timezone.utc) - dt).days)
 
 
+def _sla_days(db: DB) -> dict[str, int]:
+    from .settings_model import Settings
+    return Settings.model_validate(db.get_setting("app", {})).sla_days
+
+
+def sla_status(severity: str, first_seen: str | None, status: str | None, sla: dict[str, int]) -> dict:
+    """Age against the severity's remediation target (#28). Overdue only past the target day, never for info
+    findings, false positives or a finding with no first-seen date. Derived at read time: no stored state."""
+    age = _age_days(first_seen)
+    target = sla.get(severity)
+    overdue = age is not None and target is not None and status != "false_positive" and age > target
+    return {"age_days": age, "sla_days": target, "overdue": overdue}
+
+
 def _exposure(abh: dict, risky: dict, takeover: set, host: str):
     a = abh.get(host)
     if not a:
@@ -455,6 +469,7 @@ def routes(state) -> list[Route]:
             row, members = found
             criticality_by_host = {r["host"]: r["criticality"]
                                    for r in db.all("SELECT host, criticality FROM triage WHERE scan_id = ?", sid)}
+            sla = _sla_days(db)
         finally:
             db.close()
         group = row["group"]
@@ -508,6 +523,7 @@ def routes(state) -> list[Route]:
             "hosts": hosts, "cves": cves, "kev": kev, "epss": epss, "cvss": facts["cvss"],
             "exploit": facts["exploit"],
             "first_seen": row["first_seen"],
+            **sla_status(_severity, _first_seen, row["status"], sla),
             "risk": _rk["score"], "risk_band": _rk["band"], "risk_reasons": _rk["reasons"],
             "guidance": {"what": guide.get("what", ""), "why": guide.get("why", ""), "fix": guide.get("fix", "")},
             "references": references,
@@ -614,6 +630,7 @@ def routes(state) -> list[Route]:
             if view is None:
                 return err(404, "scan not found")
             crit = {r["host"]: r["criticality"] for r in db.all("SELECT host, criticality FROM triage WHERE scan_id = ?", sid)}
+            sla = _sla_days(db)
         finally:
             db.close()
         keep = ("id", "area", "severity", "title", "group", "issue", "tags", "host", "hosts", "source_tool",
@@ -629,7 +646,8 @@ def routes(state) -> list[Route]:
                                     criticality=crit.get(r["host"]), age_days=_age_days(r["first_seen"]))
             out.append({**{k: r[k] for k in keep}, "version_confidence": r["confidence"], "exploit": ex,
                         "attack": refs.attack_for(r["group"], r["area"], r["source_tool"]),
-                        "risk": rk["score"], "risk_band": rk["band"], "risk_reasons": rk["reasons"]})
+                        "risk": rk["score"], "risk_band": rk["band"], "risk_reasons": rk["reasons"],
+                        **sla_status(r["severity"], r["first_seen"], r["status"], sla)})
         out.sort(key=lambda x: (SEV_ORDER.get(x["severity"], 9), 0 if x["exploit"] == "act_now" else 1 if x["exploit"] == "verify" else 2, x["area"], x["group"], x["host"] or ""))
         issues = [{k: i[k] for k in ("key", "title", "area", "severity", "tool", "hosts", "count", "fid", "findings",
                                      "by_severity", "kev", "tags")} for i in view.issues]
@@ -646,6 +664,7 @@ def routes(state) -> list[Route]:
             scan = view.scan
             risky = view.risky_ports_by_host()
             sev_by_host = view.severity_by_host()
+            sla = _sla_days(db)
         finally:
             db.close()
         findings = [{
@@ -653,7 +672,7 @@ def routes(state) -> list[Route]:
             "host": r["host"], "hosts": r.get("hosts") or ([r["host"]] if r["host"] else []),
             "source_tool": r["source_tool"], "status": r["status"], "cves": r["cves"],
             "kev": bool(r["kev"]), "epss": r["epss"], "cvss": r["cvss"], "exploit": exploit_tag(r),
-            "first_seen": r["first_seen"],
+            "first_seen": r["first_seen"], **sla_status(r["severity"], r["first_seen"], r["status"], sla),
         } for r in view.findings if r["status"] != "false_positive"]
         assets = []
         for a in view.assets:
