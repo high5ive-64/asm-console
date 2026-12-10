@@ -22,8 +22,8 @@ from . import config as config_mod
 from .db import DB, migrate
 from .secrets_store import SecretError, SecretStore, load_or_create_master_key, valid_name
 from .security import (
-    CSRF_COOKIE, SESSION_COOKIE, GuardMiddleware, check_access_token, create_session, delete_session,
-    ensure_access_token, get_session,
+    CSRF_COOKIE, SESSION_COOKIE, GuardMiddleware, check_access_token, create_export_token, create_session,
+    delete_session, ensure_access_token, get_session, list_export_tokens, revoke_export_token,
 )
 from .settings_model import Settings
 from .tools import tool_versions
@@ -169,6 +169,45 @@ def store(db: DB) -> SecretStore:
     return SecretStore(db, state.master_key)
 
 
+# ---- export tokens (#29): created and revoked from a session only; the token works only on the export paths ----
+
+class ExportTokenIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+async def get_export_tokens(request: Request) -> Response:
+    db = state.db()
+    try:
+        return JSONResponse({"tokens": list_export_tokens(db)})
+    finally:
+        db.close()
+
+
+async def post_export_token(request: Request) -> Response:
+    try:
+        t = await body(request, ExportTokenIn)
+    except ValidationError as exc:
+        return validation_response(exc)
+    name = t.name.strip()
+    if not name or any(ord(c) < 32 for c in name):
+        return err(422, "validation failed", issues=[{"field": "name", "message": "give the token a plain name"}])
+    db = state.db()
+    try:
+        return JSONResponse(create_export_token(db, name), status_code=201)   # the only time the token is returned
+    finally:
+        db.close()
+
+
+async def delete_export_token(request: Request) -> Response:
+    db = state.db()
+    try:
+        if not revoke_export_token(db, request.path_params["tid"]):
+            return err(404, "no such active token")
+    finally:
+        db.close()
+    return JSONResponse({"revoked": True})
+
+
 async def list_secrets(request: Request) -> Response:
     db = state.db()
     try:
@@ -310,6 +349,9 @@ def create_app(cfg: config_mod.Config | None = None, check_tools: bool = True) -
         Route("/api/about", about),
         Route("/api/settings", get_settings, methods=["GET"]),
         Route("/api/settings", put_settings, methods=["PUT"]),
+        Route("/api/export-tokens", get_export_tokens, methods=["GET"]),
+        Route("/api/export-tokens", post_export_token, methods=["POST"]),
+        Route("/api/export-tokens/{tid:str}", delete_export_token, methods=["DELETE"]),
         Route("/api/secrets", list_secrets),
         Route("/api/secrets/{name:str}", put_secret, methods=["PUT"]),
         Route("/api/secrets/{name:str}", delete_secret, methods=["DELETE"]),

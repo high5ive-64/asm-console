@@ -127,6 +127,9 @@ export interface Settings {
   sla_days: Record<string, number>;
 }
 
+/** A read-only export token (#29). The token itself is returned once, by the create call only. */
+export interface ExportToken { id: string; name: string; created_at: string; last_used_at: string | null; revoked_at: string | null }
+
 export interface SecretStatus {
   name: string;
   label: string;

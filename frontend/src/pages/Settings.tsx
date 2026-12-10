@@ -1,5 +1,5 @@
 import { ChangeEvent, useEffect, useState } from "react";
-import { api, ApiError, AiConfig, AiProvider, AiProvidersResponse, CloudlistImport, SecretStatus, Settings } from "../api";
+import { api, ApiError, AiConfig, AiProvider, AiProvidersResponse, CloudlistImport, ExportToken, SecretStatus, Settings } from "../api";
 import { Badge, Button, Card, Empty, Field, fmtDate, useToast } from "../components/ui";
 
 const TABS = [
@@ -326,7 +326,76 @@ function DefaultsTab() {
           Save settings
         </Button>
       </div>
+      <ExportTokensCard />
     </div>
+  );
+}
+
+/** Read-only tokens for scripts (#29): list scans and pull a scan's export.json, nothing else. */
+function ExportTokensCard() {
+  const [tokens, setTokens] = useState<ExportToken[] | null>(null);
+  const [name, setName] = useState("");
+  const [fresh, setFresh] = useState<{ name: string; token: string } | null>(null);
+  const toast = useToast();
+  const load = () => api<{ tokens: ExportToken[] }>("/api/export-tokens").then((r) => setTokens(r.tokens)).catch(() => {});
+  useEffect(() => {
+    load();
+  }, []);
+  const create = async () => {
+    try {
+      const r = await api<{ id: string; name: string; token: string }>("/api/export-tokens", { method: "POST", json: { name } });
+      setFresh({ name: r.name, token: r.token });
+      setName("");
+      load();
+    } catch (e) {
+      toast(e instanceof ApiError ? [e.message, e.issues?.[0]?.message].filter(Boolean).join(": ") : "Couldn't create the token", "bad");
+    }
+  };
+  const revoke = async (t: ExportToken) => {
+    if (!window.confirm(`Revoke "${t.name}"? Scripts using it will stop working.`)) return;
+    try {
+      await api(`/api/export-tokens/${t.id}`, { method: "DELETE" });
+      toast("Token revoked", "info");
+      load();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn't revoke the token", "bad");
+    }
+  };
+  return (
+    <Card title="Export API tokens">
+      <p className="muted small">
+        Read-only tokens for scripts. A token can list scans and download a scan's <span className="mono">export.json</span>, and nothing
+        else: no other data, no changes, no scans. Send it as <span className="mono">Authorization: Bearer …</span>.
+      </p>
+      {fresh && (
+        <div className="banner banner-warn" role="status">
+          Copy the token for "{fresh.name}" now. It won't be shown again.
+          <div className="mono small" style={{ userSelect: "all", wordBreak: "break-all", marginTop: 4 }}>{fresh.token}</div>
+          <Button small kind="ghost" onClick={() => setFresh(null)}>Done</Button>
+        </div>
+      )}
+      <div className="inline">
+        <input aria-label="New token name" placeholder="Name, e.g. nightly CI pull" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+        <Button small kind="primary" disabled={!name.trim()} onClick={create}>Create token</Button>
+      </div>
+      {tokens && tokens.length > 0 && (
+        <table className="table small">
+          <thead>
+            <tr><th>Name</th><th>Created</th><th>Last used</th><th /></tr>
+          </thead>
+          <tbody>
+            {tokens.map((t) => (
+              <tr key={t.id}>
+                <td>{t.name}</td>
+                <td>{fmtDate(t.created_at)}</td>
+                <td>{t.last_used_at ? fmtDate(t.last_used_at) : <span className="muted">never</span>}</td>
+                <td>{t.revoked_at ? <Badge tone="muted">revoked</Badge> : <Button small kind="ghost" onClick={() => revoke(t)}>Revoke</Button>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
   );
 }
 
