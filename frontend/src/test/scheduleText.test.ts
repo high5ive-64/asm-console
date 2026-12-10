@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BUSY_REASON, CLONE_FAILED_REASON, NO_END_DATE_REASON, isScheduleTemplate, scheduleBlockText, validUntilHint } from "../scheduleText";
+import { BUSY_REASON, CLONE_FAILED_REASON, NO_END_DATE_REASON, blockedByAuth, isScheduleTemplate, runBlockText, scheduleBlockText, validUntilHint } from "../scheduleText";
 
 describe("schedule block text (#72)", () => {
   it("tells the operator a missing end date blocks the schedule and where to fix it", () => {
@@ -38,5 +38,23 @@ describe("wizard end date (#72)", () => {
     expect(validUntilHint(true)).toMatch(/^Required: a schedule uses this authorisation/);
     expect(validUntilHint(false)).toContain("Optional for a one-off scan");
     expect(validUntilHint(false)).toContain("A schedule needs an authorisation end date");
+  });
+});
+
+describe("Run page authorisation block (#62)", () => {
+  it("says why re-runs are blocked and where to renew", () => {
+    expect(runBlockText(null)).toBeNull();
+    expect(runBlockText("expired on 2026-12-01")).toBe(
+      "Re-runs are blocked: authorisation expired on 2026-12-01. Renew it in Scan setup → Authorisation.",
+    );
+    expect(runBlockText("no authorisation")).toBe("Re-runs are blocked: this scan has no completed authorisation.");
+  });
+
+  it("blocks every launch except a consolidate-only retry", () => {
+    expect(blockedByAuth(null, "tls")).toBe(false);
+    expect(blockedByAuth("expired on 2026-12-01")).toBe(true);
+    expect(blockedByAuth("expired on 2026-12-01", "tls")).toBe(true);
+    expect(blockedByAuth("expired on 2026-12-01", "bbot_light")).toBe(true);   // re-read output still needs approval
+    expect(blockedByAuth("expired on 2026-12-01", "consolidate")).toBe(false);
   });
 });

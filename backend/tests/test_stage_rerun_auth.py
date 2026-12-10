@@ -118,3 +118,18 @@ def test_unknown_stage_is_404_even_when_expired(authed, tools, runs):  # noqa: F
     set_valid_until(sid, YESTERDAY)
     assert client.post(f"/api/scans/{sid}/stages/nope/retry", headers=h).status_code == 404
     assert runs == []
+
+
+# ---- #62: the Run page reads the block reason from GET /authorisation --------------------------------------------
+
+def test_get_authorisation_returns_block_reason(authed, tools):  # noqa: F811
+    from test_pipeline import ready_scan
+    client, h, sid = seeded(authed, tools)
+    assert client.get(f"/api/scans/{sid}/authorisation", headers=h).json()["block_reason"] is None
+    set_valid_until(sid, YESTERDAY)
+    assert client.get(f"/api/scans/{sid}/authorisation", headers=h).json()["block_reason"] == f"expired on {YESTERDAY}"
+    set_valid_until(sid, TOMORROW)
+    assert client.get(f"/api/scans/{sid}/authorisation", headers=h).json()["block_reason"] is None
+    _, _, bare = ready_scan(authed, tools)                  # authorisation step not done
+    r = client.get(f"/api/scans/{bare}/authorisation", headers=h).json()
+    assert r == {"authorisation": None, "block_reason": "no authorisation"}

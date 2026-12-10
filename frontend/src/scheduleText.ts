@@ -24,3 +24,13 @@ export const validUntilHint = (template: boolean): string =>
   template
     ? "Required: a schedule uses this authorisation. Last day the approval covers."
     : `Last day the approval covers. Optional for a one-off scan. ${SCHEDULE_END_DATE_RULE}`;
+
+/** A scan's authorisation block (#62), from GET /authorisation's block_reason: the persistent Run-page warning. */
+export function runBlockText(reason: string | null): string | null {
+  if (!reason) return null;
+  if (reason === "no authorisation") return "Re-runs are blocked: this scan has no completed authorisation.";
+  return `Re-runs are blocked: authorisation ${reason}. Renew it in Scan setup → Authorisation.`;
+}
+
+/** Whether a launch from the Run page is refused by the authorisation. Consolidate sends no traffic, so it never is. */
+export const blockedByAuth = (reason: string | null, stageKey?: string): boolean => !!reason && stageKey !== "consolidate";

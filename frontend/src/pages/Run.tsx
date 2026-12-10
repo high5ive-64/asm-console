@@ -6,7 +6,7 @@ import { EventLog } from "../components/EventLog";
 import { Ticker } from "../components/Ticker";
 import { ZapTargets } from "../components/ZapTargets";
 import { utcToday, ValidUntilEdit } from "../components/ValidUntilEdit";
-import { isScheduleTemplate, validUntilHint } from "../scheduleText";
+import { blockedByAuth, isScheduleTemplate, runBlockText, validUntilHint } from "../scheduleText";
 
 // statuses where the end date can still be changed on a scan that has run (the backend's EDITABLE, minus scope_confirmed)
 const FINISHED: string[] = ["completed", "completed_with_errors", "cancelled", "failed", "interrupted"];
@@ -748,6 +748,7 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [armed, setArmed] = useState<string | null>(null); // active stage awaiting its confirming second click
   const [confirmAll, setConfirmAll] = useState(false);
+  const [authBlock, setAuthBlock] = useState<string | null>(null);
   const toast = useToast();
   const id = props.scan.id;
   const running = data?.status === "running";
@@ -759,6 +760,7 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
     if (d.status !== "running") {
       const m = await api<{ metrics: Metrics | null }>(`/api/scans/${id}/metrics`);
       setMetrics(m.metrics);
+      api<{ block_reason: string | null }>(`/api/scans/${id}/authorisation`).then((r) => setAuthBlock(r.block_reason)).catch(() => {});
     }
   }, [id]);
 
@@ -786,6 +788,7 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
   const total = elapsed(data.started_at, running ? null : data.finished_at, now);
   const estMs = (est?.total_minutes ?? 0) * 60000;
   const title = (k: string) => data.stages.find((x) => x.key === k)?.title ?? k;
+  const blockText = running ? null : runBlockText(authBlock);
   const unfinished = new Set(data.stages.filter((x) => ["pending", "running"].includes(x.status)).map((x) => x.key));
 
   const act = async (path: string, msg: string) => {
@@ -813,6 +816,7 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
         mode="run"
         refreshKey={`${data.status}|${data.finished_at}|${data.stages.map((s) => s.status + (s.finished_at ?? "")).join(",")}`}
       />
+      {blockText && <div className="banner banner-warn" role="status">{blockText}</div>}
       {data.zap_waiting && (
         <Card
           title={
@@ -858,18 +862,19 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
           ) : (
             <span className="inline">
               {["interrupted", "cancelled"].includes(data.status) && (
-                <Button small kind="primary" onClick={() => act(`/api/scans/${id}/start`, "Resuming…")}>
+                <Button small kind="primary" disabled={blockedByAuth(authBlock)} onClick={() => act(`/api/scans/${id}/start`, "Resuming…")}>
                   Resume
                 </Button>
               )}
               {notRun.length > 0 && (
-                <Button small kind="primary" onClick={() => act(`/api/scans/${id}/run-new`, `Running ${notRun.length} new stages…`)}>
+                <Button small kind="primary" disabled={blockedByAuth(authBlock)} onClick={() => act(`/api/scans/${id}/run-new`, `Running ${notRun.length} new stages…`)}>
                   Run {notRun.length} new stage{notRun.length > 1 ? "s" : ""}
                 </Button>
               )}
               <Button
                 small
                 kind={confirmAll ? "danger" : "secondary"}
+                disabled={blockedByAuth(authBlock)}
                 onClick={() => {
                   if (!confirmAll) {
                     setConfirmAll(true);
@@ -967,7 +972,7 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
                 </button>
                 <span className="stage-actions">
                   {!running && s.key === "bbot_light" && ["done", "failed"].includes(s.status) && (
-                    <Button small kind="ghost" onClick={() => act(`/api/scans/${id}/stages/${s.key}/retry?reuse=1`, "Re-reading BBOT's saved output…")}>
+                    <Button small kind="ghost" disabled={blockedByAuth(authBlock, s.key)} onClick={() => act(`/api/scans/${id}/stages/${s.key}/retry?reuse=1`, "Re-reading BBOT's saved output…")}>
                       Re-read output
                     </Button>
                   )}
@@ -975,6 +980,7 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
                     <Button
                       small
                       kind={armed === s.key ? "danger" : s.status === "failed" || s.status === "cancelled" ? "secondary" : "ghost"}
+                      disabled={blockedByAuth(authBlock, s.key)}
                       onClick={() => {
                         if (s.traffic === "active" && armed !== s.key) {
                           setArmed(s.key);

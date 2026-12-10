@@ -275,12 +275,15 @@ def routes(state) -> list[Route]:
         return db.one("SELECT * FROM scans WHERE id = ?", sid)
 
     async def get_auth(request: Request) -> Response:
+        from .scheduler import auth_block_reason
         db = state.db()
         try:
-            row = db.one("SELECT * FROM authorisations WHERE scan_id = ?", request.path_params["id"])
+            sid = request.path_params["id"]
+            row = db.one("SELECT * FROM authorisations WHERE scan_id = ?", sid)
+            reason = auth_block_reason(db, sid)   # the same check every launch path uses (#62)
         finally:
             db.close()
-        return JSONResponse({"authorisation": dict(row) if row else None})
+        return JSONResponse({"authorisation": dict(row) if row else None, "block_reason": reason})
 
     async def put_auth(request: Request) -> Response:
         sid = request.path_params["id"]
