@@ -61,7 +61,7 @@ SECRET_INFO: dict[str, dict] = {
                          "note": "Token with Zone:Read and DNS:Read. Also lets dnsReaper check every record in your zones."},
     "cloud_do": {"label": "DigitalOcean (read token)", "tier": "free", "group": "cloud", "note": "Read-only personal access token."},
     "notify_webhook": {"label": "Notification webhook (Slack / Teams / generic)", "tier": "free", "group": "notify",
-                       "note": "POST a JSON summary here when a scan finishes with new exposure (new high/critical findings, new live hosts, newly opened ports, or a worse overall status). Slack/Teams incoming webhooks accept it as-is."},
+                       "note": "POST a JSON summary here when a scan finishes with new exposure (new high/critical findings, new live hosts, newly opened ports, or a worse overall status). A first scan is sent only when it finds something (a status worse than GREEN, or high/critical findings); improvements are never sent. Slack/Teams incoming webhooks accept it as-is."},
     "github_token": {"label": "GitHub token (Issues)", "tier": "free", "group": "ticketing",
                      "note": "Token with permission to create issues in the target repo. Used by 'Create ticket' on a host to open a GitHub issue summarising its findings.",
                      "signup": "https://github.com/settings/tokens"},

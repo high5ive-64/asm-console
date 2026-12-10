@@ -1,6 +1,8 @@
 """Best-effort outbound notification when a scan completes: a summary of new exposure POSTed to a
 configured webhook (Slack / Teams / generic JSON). The webhook URL is an operator-set secret
-(notify_webhook); nothing is sent unless it's configured and something material changed."""
+(notify_webhook); nothing is sent unless it's configured and something material changed: a worse overall
+status, new high/critical findings, new live hosts or newly opened ports. Improvements are silent, and a
+first scan is sent only when its status is worse than GREEN or it has high/critical findings."""
 from __future__ import annotations
 
 import json
@@ -8,6 +10,8 @@ import urllib.request
 
 from .db import DB
 from .scan_view import ScanView, _previous_scan
+
+_RANK = {"green": 0, "amber": 1, "red": 2}   # same order scan_view derives the headline status in
 
 
 def _summary(db: DB, sid: str) -> dict | None:
@@ -28,14 +32,18 @@ def _summary(db: DB, sid: str) -> dict | None:
         new_live = ch["live"]["added"]
         opened = ch["ports"]["opened"]
         rag = ch["rag"]
-        if not (hi or new_live or opened or rag["before"] != rag["after"]):
+        worse = _RANK.get(rag["after"], 0) > _RANK.get(rag["before"], 0)
+        if not (hi or new_live or opened or worse):
             return None
         return {"root": root, "rag": ov["rag"], "first": False, "new_high": len(hi),
                 "new_findings": len(new_f), "new_live": new_live, "opened_ports": opened,
                 "lines": ch.get("headline") or []}
     sev = ov.get("severity", {})
+    new_high = sev.get("critical", 0) + sev.get("high", 0)
+    if _RANK.get(ov["rag"], 0) == 0 and not new_high:
+        return None   # a clean first scan is silent
     return {"root": root, "rag": ov["rag"], "first": True,
-            "new_high": sev.get("critical", 0) + sev.get("high", 0),
+            "new_high": new_high,
             "new_findings": sum(sev.values()), "new_live": [], "opened_ports": [], "lines": []}
 
 
