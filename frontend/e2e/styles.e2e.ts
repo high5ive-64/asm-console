@@ -1,0 +1,107 @@
+import { expect, test } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { card, LATEST } from "./helpers";
+
+// #59: the components that used a thick coloured side stripe (border-left) now carry their tone on the whole
+// box. Each check asserts no side stripe (all four borders the same width) and that the tone still shows, and
+// saves an element screenshot to e2e/screenshots/component-*.png for a human to compare. The style checks are soft
+// so every screenshot is still taken when one fails.
+
+async function borders(el: Locator) {
+  return el.evaluate((n) => {
+    const c = getComputedStyle(n);
+    return { l: c.borderLeftWidth, r: c.borderRightWidth, t: c.borderTopWidth, b: c.borderBottomWidth, top: c.borderTopColor };
+  });
+}
+
+async function expectNoSideStripe(el: Locator) {
+  const b = await borders(el);
+  expect.soft(b.l, "left border matches right").toBe(b.r);
+  expect.soft(b.l, "left border matches top").toBe(b.t);
+  expect.soft(b.t, "top border matches bottom").toBe(b.b);
+}
+
+/** The neutral card border colour, to tell a toned border from a plain one. */
+async function neutralBorder(page: Page) {
+  return (await borders(page.locator("section.card").first())).top;
+}
+
+async function shot(el: Locator, name: string) {
+  await el.screenshot({ path: `e2e/screenshots/component-${name}.png` });
+}
+
+test("toasts carry their tone on the whole border, not a side stripe", async ({ page }) => {
+  await page.goto("/settings");
+  await page.getByRole("tab", { name: "Defaults" }).click();
+  const neutral = await neutralBorder(page);
+
+  await page.getByRole("button", { name: "Save settings" }).click();
+  const good = page.locator(".toast-good").first();
+  await expect(good).toBeVisible();
+  await expectNoSideStripe(good);
+  await shot(good, "toast-good");
+
+  await card(page, "Risk score weights").getByLabel("High", { exact: true }).fill("45");   // out of order: refused
+  await page.getByRole("button", { name: "Save settings" }).click();
+  const bad = page.locator(".toast-bad").first();
+  await expect(bad).toBeVisible();
+  await expectNoSideStripe(bad);
+  await shot(bad, "toast-bad");
+
+  const [g, b] = [await borders(good), await borders(bad)];
+  expect.soft(g.top, "good and bad toasts differ").not.toBe(b.top);
+  expect.soft(g.top, "good toast is toned").not.toBe(neutral);
+  expect.soft(b.top, "bad toast is toned").not.toBe(neutral);
+});
+
+test("the AI summary teaser and the finding's AI section keep their accent without a stripe", async ({ page }) => {
+  await page.goto(`/scans/${LATEST}`);
+  const neutral = await neutralBorder(page);
+  const teaser = page.locator(".ai-teaser");
+  await expect(teaser).toBeVisible();
+  await expectNoSideStripe(teaser);
+  expect.soft((await borders(teaser)).top, "teaser is toned").not.toBe(neutral);
+  await shot(teaser, "ai-teaser");
+
+  await page.locator("nav button.section", { hasText: "Risk" }).click();
+  await page.locator("button.fgroup-head", { hasText: /pan-os/i }).click();
+  await page.locator(".fgroup.open tbody tr").first().getByRole("button", { name: /Details, references/ }).click();
+  const ai = page.locator(".dsec.ai-finding");
+  await expect(ai).toBeVisible();
+  await expectNoSideStripe(ai);
+  await shot(ai, "ai-finding");
+
+  // the kill-chain step detail lists its hosts (.step-host)
+  await page.locator(".killchain-link").first().click();
+  await page.locator(".kc-click").first().click();
+  const host = page.locator(".step-host").first();
+  await expect(host).toBeVisible();
+  await expectNoSideStripe(host);
+  await shot(host, "step-host");
+});
+
+test("the error box and evidence instances have no side stripe", async ({ page }) => {
+  // neither renders with the seeded data (an error box needs a render error; no seeded finding has instances),
+  // so mount their real markup into the running app, styled by the real stylesheet
+  await page.goto(`/scans/${LATEST}`);
+  const neutral = await neutralBorder(page);
+  await page.evaluate(() => {
+    const d = document.createElement("div");
+    d.id = "e2e-fixtures";
+    d.style.cssText = "padding:16px;max-width:620px";
+    d.innerHTML = `
+      <div class="errbox"><strong>This view hit an error and could not render.</strong>
+        <p class="muted small">Cannot read properties of undefined (reading 'hosts')</p>
+        <button class="btn btn-secondary btn-sm">Try again</button></div>
+      <div class="ev-insts" style="margin-top:16px"><div class="muted small ev-insts-h">2 instances</div>
+        <div class="ev-inst"><div class="ev-inst-loc">https://portal.acme.com/login</div><div class="ev-inst-obs mono">X-Powered-By: PHP/7.4.3</div></div>
+        <div class="ev-inst"><div class="ev-inst-loc">https://portal.acme.com/reset</div><div class="ev-inst-obs mono">X-Powered-By: PHP/7.4.3</div></div></div>`;
+    document.querySelector("main")!.prepend(d);
+  });
+  const err = page.locator("#e2e-fixtures .errbox");
+  await expectNoSideStripe(err);
+  expect.soft((await borders(err)).top, "error box is toned").not.toBe(neutral);
+  await shot(err, "errbox");
+  await expectNoSideStripe(page.locator("#e2e-fixtures .ev-inst").first());
+  await shot(page.locator("#e2e-fixtures .ev-insts"), "ev-insts");
+});
