@@ -7,7 +7,7 @@ import { LATEST, OLDEST } from "./helpers";
 // screen rendered without an error box, so they never fail on pixels.
 const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
   { name: "home", open: async (p) => { await p.goto("/"); } },
-  { name: "overview", open: async (p) => { await p.goto(`/scans/${LATEST}`); await expect(p.getByText("Security posture")).toBeVisible(); } },
+  { name: "overview", open: async (p) => { await p.goto(`/scans/${LATEST}`); await expect(p.getByText("Security posture", { exact: true })).toBeVisible(); } },
   { name: "findings", open: async (p) => {
     await p.goto(`/scans/${LATEST}`);
     await p.locator("nav button.section", { hasText: "Risk" }).click();
