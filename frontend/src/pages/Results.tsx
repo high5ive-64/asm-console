@@ -2131,7 +2131,7 @@ function WfInput(props: { label: string; value: string; placeholder: string; onS
   );
 }
 
-function TriageWorkflow({ h, save, createTicket, scanId }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => void; createTicket: (host: string) => void; scanId: string }) {
+function TriageWorkflow({ h, save, createTicket, scanId, onFindingsMoved }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => void; createTicket: (host: string) => void; scanId: string; onFindingsMoved: () => void }) {
   const isUrl = !!h.ticket && h.ticket.startsWith("http");
   const toast = useToast();
   const [tstate, setTstate] = useState<string | null>(null);
@@ -2143,8 +2143,9 @@ function TriageWorkflow({ h, save, createTicket, scanId }: { h: TriageHost; save
         const n = (k: number) => `${k} finding${k === 1 ? "" : "s"}`;
         if (r.resolved) toast(`Ticket closed: ${n(r.resolved)} on ${h.host} marked resolved`, "good");
         if (r.reopened) toast(`Ticket reopened: ${n(r.reopened)} on ${h.host} back to their earlier status`);
+        if (r.resolved || r.reopened) onFindingsMoved();
       }).catch(() => setTstate(null));
-  }, [isUrl, scanId, h.host, toast]);
+  }, [isUrl, scanId, h.host, toast, onFindingsMoved]);
   // the live state; when the provider can't say (unreachable, no credentials, the demo), the last one seen
   const shown = tstate && tstate !== "unknown" ? tstate : h.ticket_state ?? tstate;
   useEffect(() => { loadStatus(); }, [loadStatus, h.ticket]);
@@ -2203,6 +2204,8 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
   useEffect(() => {
     load();
   }, [load]);
+  // a ticket poll that resolved or reopened findings moves counts on every tab, and this list's issue counts
+  const onFindingsMoved = useCallback(() => { invalidateScan(props.scanId); load(); }, [props.scanId, load]);
   const [aiHint, setAiHint] = useState<AiOutput | null | undefined>(undefined);
   const [aiBusy, setAiBusy] = useState(false);
   const loadAi = useCallback(() => {
@@ -2417,7 +2420,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
                 </td>
                 <td>
                   {h.decision === "investigating"
-                    ? <TriageWorkflow h={h} save={save} createTicket={createTicket} scanId={props.scanId} />
+                    ? <TriageWorkflow h={h} save={save} createTicket={createTicket} scanId={props.scanId} onFindingsMoved={onFindingsMoved} />
                     : <NoteBox initial={h.note ?? ""} placeholder="Owner, ticket…" onSave={(n) => save([h.host], { note: n })} compact />}
                 </td>
               </tr>
