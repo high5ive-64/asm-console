@@ -110,6 +110,7 @@ def test_blocked_tick_records_reason(authed, tools, launched, caplog):  # noqa: 
     assert row["last_block_reason"] == f"expired on {YESTERDAY}"
     assert row["last_blocked_at"]
     assert any(f"expired on {YESTERDAY}" in r.getMessage() and schid in r.getMessage() for r in caplog.records)
+    assert not any("authorisation expired on" in r.getMessage() for r in caplog.records)
 
 
 def test_tick_runs_when_valid_until_null(authed, tools, launched):  # noqa: F811
@@ -349,3 +350,68 @@ def test_other_root_not_blocked(authed, tools, starts):  # noqa: F811
     client, h, sid = startable(authed, tools)
     other_scan("example.org", "running")
     assert start(client, h, sid).status_code == 202 and starts == [sid]
+
+
+# --- #54 B2: a busy skip records why ---
+
+def _warnings(caplog):
+    return [r for r in caplog.records if r.name == "asm.scheduler" and r.levelno == logging.WARNING]
+
+
+def test_busy_reason_constant():
+    from asm import scheduler
+    assert scheduler.BUSY_REASON == "scan already in progress"
+
+
+def test_busy_tick_records_reason(authed, tools, launched):  # noqa: F811
+    from asm import scheduler
+    client, h, sid = finished_scan(authed, tools)
+    schid = make_schedule(client, h, sid)
+    other_scan("acme.com", "running")
+    before = _scan_count()
+    tick(client)
+    row = _one("SELECT last_blocked_at, last_block_reason FROM schedules WHERE id = ?", schid)
+    assert row["last_block_reason"] == scheduler.BUSY_REASON
+    assert row["last_blocked_at"]
+    assert launched == [] and _scan_count() == before
+
+
+def test_busy_ticks_log_once_and_keep_schedule(authed, tools, launched, caplog):  # noqa: F811
+    client, h, sid = finished_scan(authed, tools)
+    schid = make_schedule(client, h, sid)
+    other_scan("acme.com", "running")
+    with caplog.at_level(logging.WARNING, logger="asm.scheduler"):
+        tick(client)
+        first = _one("SELECT last_blocked_at, next_run_at FROM schedules WHERE id = ?", schid)
+        tick(client)
+        tick(client)
+    assert len(_warnings(caplog)) == 1
+    assert _one("SELECT last_blocked_at, next_run_at FROM schedules WHERE id = ?", schid) == first
+    assert first["next_run_at"] is None   # not advanced
+
+
+def test_busy_clears_when_root_frees(authed, tools, launched):  # noqa: F811
+    client, h, sid = finished_scan(authed, tools)
+    schid = make_schedule(client, h, sid)
+    other = other_scan("acme.com", "running")
+    tick(client)
+    assert launched == []
+    _run("UPDATE scans SET status = 'completed' WHERE id = ?", other)
+    tick(client)
+    assert len(launched) == 1
+    row = _one("SELECT last_blocked_at, last_block_reason FROM schedules WHERE id = ?", schid)
+    assert row["last_blocked_at"] is None and row["last_block_reason"] is None
+
+
+def test_auth_block_then_busy_logs_again(authed, tools, launched, caplog):  # noqa: F811
+    from asm import scheduler
+    client, h, sid = finished_scan(authed, tools)
+    schid = make_schedule(client, h, sid)
+    set_valid_until(sid, YESTERDAY)
+    with caplog.at_level(logging.WARNING, logger="asm.scheduler"):
+        tick(client)
+        _run("UPDATE schedules SET next_run_at = NULL WHERE id = ?", schid)   # due again
+        other_scan("acme.com", "running")
+        tick(client)
+    assert len(_warnings(caplog)) == 2
+    assert _one("SELECT last_block_reason FROM schedules WHERE id = ?", schid)["last_block_reason"] == scheduler.BUSY_REASON

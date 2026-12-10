@@ -17,6 +17,7 @@ from .stages import STAGE_KEYS
 
 POLL_SECONDS = 60
 log = logging.getLogger("asm.scheduler")
+BUSY_REASON = "scan already in progress"   # frontend/src/pages/Results.tsx matches on this exact text
 _RUN_SUBDIRS = ["scope", "bbot", "zap", "tls", "services", "email", "urls", "lookalikes", "hibp",
                 "cloud", "summary", "report", "share", "logs"]
 _TASKS: set = set()
@@ -65,9 +66,17 @@ def auth_block_reason(db: DB, scan_id: str) -> str | None:
     return None
 
 
+def skip_busy(db: DB, sch: dict) -> None:
+    """A due schedule waits for a running scan. next_run_at is left alone so it starts on the first poll after
+    the root is free. Stamp and log only when the reason changes, so the stamp is when waiting began and a
+    long scan doesn't log every poll."""
+    if sch["last_block_reason"] != BUSY_REASON:
+        record_block(db, sch, BUSY_REASON)
+
+
 def record_block(db: DB, sch: dict, reason: str) -> None:
     db.run("UPDATE schedules SET last_blocked_at = ?, last_block_reason = ? WHERE id = ?", now(), reason, sch["id"])
-    log.warning("schedule %s (%s) blocked: authorisation %s", sch["id"], sch["root_domain"], reason)
+    log.warning("schedule %s (%s) blocked: %s", sch["id"], sch["root_domain"], reason)
 
 
 def clone_scan(state, db: DB, template_id: str, origin: str | None = None) -> str:
@@ -125,6 +134,7 @@ async def _tick(state) -> None:
     try:
         for sch in due(db, _now_iso()):
             if _root_busy(db, sch["root_domain"]):
+                skip_busy(db, sch)
                 continue
             reason = auth_block_reason(db, sch["template_scan_id"])
             if reason:

@@ -45,6 +45,7 @@ const AREA_LABEL: Record<string, string> = {
 const STATUS_LABEL: Record<string, string> = { observation: "Observation", verified: "Verified", false_positive: "False positive" };
 // shared scan resources (scanData.ts): one cached request each, read by every tab and drawer
 const NONE: never[] = [];
+const BUSY_REASON = "scan already in progress";   // must match BUSY_REASON in backend/asm/scheduler.py
 const pickAssets = (r: { assets: Asset[] }) => r.assets;
 const pickFindings = (r: FindingsResponse) => r.findings;
 const pickIssues = (r: FindingsResponse) => r.issues ?? NONE;
@@ -476,7 +477,7 @@ function ScheduleControl({ scanId, root }: { scanId: string; root: string }) {
   return (
     <div className="sched-control">
       <Button kind={sched ? "primary" : "secondary"} small onClick={() => setOpen((o) => !o)}>
-        {sched ? `Scheduled: ${label}${sched.last_block_reason ? " · blocked" : ""}` : "Schedule"} ▾
+        {sched ? `Scheduled: ${label}${sched.last_block_reason ? (sched.last_block_reason === BUSY_REASON ? " · waiting" : " · blocked") : ""}` : "Schedule"} ▾
       </Button>
       {open && (
         <div className="sched-menu">
@@ -487,7 +488,11 @@ function ScheduleControl({ scanId, root }: { scanId: string; root: string }) {
                 <div className="muted small">{sched.next_run_at ? fmtDate(sched.next_run_at) : "not scheduled"}</div>
                 {sched.last_run_at && <div className="muted small">Last run {fmtDate(sched.last_run_at)}</div>}
                 {sched.last_block_reason && (
-                  <div className="warn-text small">Blocked {sched.last_blocked_at ? fmtDate(sched.last_blocked_at) : ""}: authorisation {sched.last_block_reason}</div>
+                  <div className="warn-text small">
+                    {sched.last_block_reason === BUSY_REASON
+                      ? <>Waiting {sched.last_blocked_at ? fmtDate(sched.last_blocked_at) : ""}: a scan of this target is already running</>
+                      : <>Blocked {sched.last_blocked_at ? fmtDate(sched.last_blocked_at) : ""}: authorisation {sched.last_block_reason}</>}
+                  </div>
                 )}
                 <div className="small sched-auth">
                   <div className="muted">Schedule authorised until</div>
