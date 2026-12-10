@@ -1,0 +1,91 @@
+"""A local fake of the ServiceNow Table API, just enough for the incident adapter (#32). 127.0.0.1 only.
+
+Implements POST /api/now/table/incident and GET /api/now/table/incident?sysparm_query=number=...,
+checks Basic auth, and records every request so tests can assert on what was sent.
+Run standalone for a browser test: python tests/fake_servicenow.py PORT (prints "ready" when listening).
+"""
+from __future__ import annotations
+
+import base64
+import json
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+USER, PASSWORD = "asm-integration", "s3cret"
+
+
+class FakeServiceNow:
+    def __init__(self, port: int = 0):
+        self.incidents: dict[str, dict] = {}     # number -> record
+        self.requests: list[dict] = []
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *a):  # quiet
+                pass
+
+            def _send(self, code: int, payload: dict):
+                raw = json.dumps(payload).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def _authed(self) -> bool:
+                want = "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
+                if self.headers.get("Authorization") == want:
+                    return True
+                self._send(401, {"error": {"message": "User Not Authenticated", "detail": "Required to provide Auth information"}})
+                return False
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                fake.requests.append({"method": "POST", "path": self.path, "body": body})
+                if urlsplit(self.path).path == "/_fake/state":          # test control: move an incident's state
+                    fake.set_state(body["number"], body["state"])
+                    return self._send(200, {"ok": True})
+                if not self._authed():
+                    return
+                if urlsplit(self.path).path != "/api/now/table/incident":
+                    return self._send(404, {"error": {"message": "Invalid table"}})
+                number = f"INC{10001 + len(fake.incidents):07d}"
+                rec = {"number": number, "sys_id": f"{len(fake.incidents) + 1:032x}", "state": "1", **body}
+                fake.incidents[number] = rec
+                self._send(201, {"result": rec})
+
+            def do_GET(self):
+                fake.requests.append({"method": "GET", "path": self.path, "body": None})
+                if not self._authed():
+                    return
+                parts = urlsplit(self.path)
+                if parts.path != "/api/now/table/incident":
+                    return self._send(404, {"error": {"message": "Invalid table"}})
+                q = parse_qs(parts.query).get("sysparm_query", [""])[0]
+                number = q.split("number=", 1)[1] if q.startswith("number=") else None
+                rec = fake.incidents.get(number or "")
+                fields = (parse_qs(parts.query).get("sysparm_fields", [""])[0] or "").split(",")
+                self._send(200, {"result": [{k: rec[k] for k in fields if k in rec}] if rec else []})
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        self.port = self.server.server_address[1]
+        self.url = f"http://127.0.0.1:{self.port}"
+
+    def start(self) -> "FakeServiceNow":
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        return self
+
+    def stop(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+    def set_state(self, number: str, state: str) -> None:
+        self.incidents[number]["state"] = state
+
+
+if __name__ == "__main__":
+    fake = FakeServiceNow(int(sys.argv[1]) if len(sys.argv) > 1 else 0)
+    print("ready", fake.port, flush=True)
+    fake.server.serve_forever()

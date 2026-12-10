@@ -2148,9 +2148,9 @@ function TriageWorkflow({ h, save, createTicket, scanId }: { h: TriageHost; save
   // the live state; when the provider can't say (unreachable, no credentials, the demo), the last one seen
   const shown = tstate && tstate !== "unknown" ? tstate : h.ticket_state ?? tstate;
   useEffect(() => { loadStatus(); }, [loadStatus, h.ticket]);
-  const label = h.ticket && h.ticket.includes("/browse/")
-    ? h.ticket.split("/browse/")[1]
-    : (h.ticket ?? "").replace("https://github.com/", "").replace("https://www.github.com/", "");
+  // Jira KEY-1 / ServiceNow INC0010001 from the URL; GitHub shows owner/repo/issues/N
+  const label = (h.ticket ?? "").match(/(?:\/browse\/|sysparm_query=number=)([^/&]+)$/)?.[1]
+    ?? (h.ticket ?? "").replace("https://github.com/", "").replace("https://www.github.com/", "");
   return (
     <div className="triage-wf">
       <label className="wf-field">
@@ -2177,7 +2177,7 @@ function TriageWorkflow({ h, save, createTicket, scanId }: { h: TriageHost; save
       ) : (
         <WfInput label="Ticket" value={h.ticket ?? ""} placeholder="JIRA-123" onSave={(v) => save([h.host], { ticket: v })} />
       )}
-      <button type="button" className="linklike small wf-ticket-btn" onClick={() => createTicket(h.host)} title="Open a ticket (GitHub or Jira) summarising this host's findings">+ Create ticket</button>
+      <button type="button" className="linklike small wf-ticket-btn" onClick={() => createTicket(h.host)} title="Open a ticket (GitHub, Jira or ServiceNow) summarising this host's findings">+ Create ticket</button>
       <NoteBox initial={h.note ?? ""} placeholder="Message / context…" onSave={(n) => save([h.host], { note: n })} compact />
     </div>
   );

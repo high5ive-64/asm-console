@@ -78,7 +78,15 @@ SECRET_INFO: dict[str, dict] = {
                      "note": "Project that issues are created in, e.g. SEC."},
     "jira_issue_type": {"label": "Jira issue type", "tier": "free", "group": "ticketing",
                         "note": "Issue type to create, matching your project (e.g. Task, Bug, Story). Defaults to Task if blank."},
-    "ticket_provider": {"label": "Preferred ticket provider (github / jira)", "tier": "free", "group": "ticketing",
+    "servicenow_instance": {"label": "ServiceNow instance URL", "tier": "paid", "group": "ticketing",
+                            "note": "Your instance, e.g. https://your-org.service-now.com (https only). 'Create ticket' opens an incident through the Table API."},
+    "servicenow_user": {"label": "ServiceNow user", "tier": "paid", "group": "ticketing",
+                        "note": "An integration user that can create and read incidents (e.g. the itil role)."},
+    "servicenow_password": {"label": "ServiceNow password", "tier": "paid", "group": "ticketing",
+                            "note": "The user's password; sent as Basic auth over https."},
+    "servicenow_assignment_group": {"label": "ServiceNow assignment group (optional)", "tier": "paid", "group": "ticketing",
+                                    "note": "Group name or sys_id that new incidents are assigned to. Leave blank for your instance's default."},
+    "ticket_provider": {"label": "Preferred ticket provider (github / jira / servicenow)", "tier": "free", "group": "ticketing",
                         "note": "Which provider 'Create ticket' uses. Leave blank to auto-pick the one you've configured."},
 }
 TOOL_SECRETS: dict[str, str] = {k: v["label"] for k, v in SECRET_INFO.items()}

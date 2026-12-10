@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from . import github, jira
+from . import github, jira, servicenow
 from .common import ConnectorError
 
 __all__ = ["ConnectorError", "TicketProvider", "PROVIDERS", "CRED_KEYS", "load_creds", "get_provider"]
@@ -27,7 +27,7 @@ class TicketProvider(Protocol):
 
 
 # Order matters: it is the auto-detect order when no ticket_provider secret is set.
-PROVIDERS: tuple[TicketProvider, ...] = (github, jira)  # type: ignore[assignment]
+PROVIDERS: tuple[TicketProvider, ...] = (github, jira, servicenow)  # type: ignore[assignment]
 CRED_KEYS = tuple(k for p in PROVIDERS for k in p.cred_keys) + ("ticket_provider",)
 
 
