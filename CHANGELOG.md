@@ -52,6 +52,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **Starting a scan no longer overlaps another scan of the same target (#54).** `start` now refuses with a 409 ("a scan for this target is already running") while another scan on the root is running, discovering, or has a live task. The same wider check now applies to Run now, re-scan and the scheduler tick, which previously only counted `running`. Interrupted and cancelled scans never block a new start, and a scan can't block itself.
 - **Confirming ZAP's hosts re-checks the authorisation (#61).** If the approval expired (or was withdrawn) while a run waited at ZAP's host choice, confirming now returns a 409 with the reason and ZAP stays waiting, instead of starting active traffic. Stages already running are not stopped.
 - **Authorisation wizard refuses an end date in the past (#64).** The wizard's "Valid until" now follows the same rule as the end-date edit: today (UTC) is the last valid day, earlier dates are rejected with a 422, and the date picker won't offer them. Re-saving an authorisation whose stored end date has already passed needs a new date (or none).
 - **Fresh-folder demo exporter.** The snapshot exporter now works in a single run against a freshly seeded data folder.

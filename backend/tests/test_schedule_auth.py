@@ -1,4 +1,5 @@
 """Issue #54 (part 1): authorisation expiry, one shared check, and a visible block reason on schedules."""
+import asyncio
 import json
 import logging
 from datetime import datetime, timedelta, timezone
@@ -197,3 +198,154 @@ def test_successful_run_clears_block(authed, tools, launched):  # noqa: F811
     assert len(launched) == 1
     row = _one("SELECT last_blocked_at, last_block_reason FROM schedules WHERE id = ?", schid)
     assert row["last_blocked_at"] is None and row["last_block_reason"] is None
+
+
+# ---- #54 B1: one scan per target; start joins Run now / rescan / tick in refusing to overlap ----------------------
+
+BUSY_MSG = "a scan for this target is already running"
+
+
+@pytest.fixture
+def starts(monkeypatch):
+    """Replace the pipeline with a recorder so a start that is allowed can be seen without running anything."""
+    from asm import api_run
+    calls = []
+
+    def fake(state, sid, **kw):
+        calls.append(sid)
+
+        async def _noop():
+            return None
+        return _noop()
+
+    monkeypatch.setattr(api_run, "run_scan", fake)
+    return calls
+
+
+def other_scan(root, status):
+    """A bare scan row for `root`: enough for the busy check, no pipeline behind it."""
+    sid = "other" + status[:3] + root[:4]
+    _run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) VALUES (?, ?, ?, '2026-12-01T00:00:00+00:00', '/nowhere')",
+         sid, root, status)
+    return sid
+
+
+def startable(authed, tools):  # noqa: F811
+    client, h, sid = ready_scan(authed, tools)
+    assert client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h).status_code == 200
+    return client, h, sid
+
+
+def start(client, h, sid):
+    return client.post(f"/api/scans/{sid}/start", headers=h)
+
+
+@pytest.mark.parametrize("status", ["running", "discovering"])
+def test_start_blocked_when_root_busy(authed, tools, starts, status):  # noqa: F811
+    client, h, sid = startable(authed, tools)
+    other_scan("acme.com", status)
+    r = start(client, h, sid)
+    assert r.status_code == 409 and r.json()["error"] == BUSY_MSG
+    assert starts == [] and _one("SELECT status FROM scans WHERE id = ?", sid)["status"] == "scope_confirmed"
+
+
+def test_start_blocked_by_live_task(authed, tools, starts, monkeypatch):  # noqa: F811
+    from asm import runner
+    client, h, sid = startable(authed, tools)
+    other = other_scan("acme.com", "completed")       # its row is finished: only the live task can make the root busy
+    task = client.loop.create_task(asyncio.sleep(60))  # the client's own loop; it only runs during a request
+    monkeypatch.setitem(runner.TASKS, other, task)
+    try:
+        r = start(client, h, sid)
+        assert not task.done()
+        assert r.status_code == 409 and r.json()["error"] == BUSY_MSG and starts == []
+    finally:
+        task.cancel()
+        client.loop.run_until_complete(asyncio.gather(task, return_exceptions=True))
+
+
+def test_done_task_does_not_block(authed, tools, starts, monkeypatch):  # noqa: F811
+    from asm import runner
+    client, h, sid = startable(authed, tools)
+    other = other_scan("acme.com", "completed")
+    task = client.loop.create_task(asyncio.sleep(0))
+    client.loop.run_until_complete(task)
+    assert task.done()
+    monkeypatch.setitem(runner.TASKS, other, task)
+    assert start(client, h, sid).status_code == 202 and starts == [sid]
+
+
+@pytest.mark.parametrize("status", ["interrupted", "cancelled"])
+def test_start_not_blocked_by_interrupted_or_cancelled(authed, tools, starts, status):  # noqa: F811
+    client, h, sid = startable(authed, tools)
+    other_scan("acme.com", status)
+    assert start(client, h, sid).status_code == 202 and starts == [sid]
+
+
+def test_root_busy_excludes_own_id(authed, tools):  # noqa: F811
+    from asm import runner
+    from asm.scheduler import _root_busy
+    client, h, sid = finished_scan(authed, tools)
+    run_a = other_scan("acme.com", "running")
+    done_b = other_scan("acme.com", "completed")             # only its live task makes it busy
+    task = client.loop.create_task(asyncio.sleep(60))
+    runner.TASKS[done_b] = task
+    db = _db()
+    try:
+        assert _root_busy(db, "acme.com") is True
+        # excluding the running scan leaves the live task busy, and vice versa: one id never hides the other
+        assert _root_busy(db, "acme.com", exclude=run_a) is True
+        assert _root_busy(db, "acme.com", exclude=done_b) is True
+        # a running scan's row, excluded, no longer counts
+        _run("UPDATE scans SET status = 'completed' WHERE id = ?", run_a)
+        assert _root_busy(db, "acme.com") is True               # the live task alone
+        assert _root_busy(db, "acme.com", exclude=done_b) is False   # task excluded: nothing else busy
+        _run("UPDATE scans SET status = 'running' WHERE id = ?", run_a)
+        assert _root_busy(db, "acme.com", exclude=run_a) is True     # running excluded, live task still busy
+        runner.TASKS.pop(done_b)
+        assert _root_busy(db, "acme.com", exclude=run_a) is False    # running excluded, no task: free
+        assert _root_busy(db, "acme.com", exclude="someone-else") is True
+    finally:
+        runner.TASKS.pop(done_b, None)
+        task.cancel()
+        client.loop.run_until_complete(asyncio.gather(task, return_exceptions=True))
+        db.close()
+
+
+def test_live_task_of_other_root_does_not_block(authed, tools, starts, monkeypatch):  # noqa: F811
+    from asm import runner
+    client, h, sid = startable(authed, tools)
+    elsewhere = other_scan("example.org", "completed")       # a different root, row finished
+    task = client.loop.create_task(asyncio.sleep(60))
+    monkeypatch.setitem(runner.TASKS, elsewhere, task)
+    try:
+        assert start(client, h, sid).status_code == 202 and starts == [sid]
+        assert not task.done()
+    finally:
+        task.cancel()
+        client.loop.run_until_complete(asyncio.gather(task, return_exceptions=True))
+
+
+def test_tick_skips_when_discovering(authed, tools, launched):  # noqa: F811
+    client, h, sid = finished_scan(authed, tools)
+    make_schedule(client, h, sid)
+    other_scan("acme.com", "discovering")
+    before = _scan_count()
+    tick(client)
+    assert launched == [] and _scan_count() == before
+
+
+def test_run_now_blocked_when_discovering(authed, tools, launched):  # noqa: F811
+    client, h, sid = finished_scan(authed, tools)
+    schid = make_schedule(client, h, sid)
+    other_scan("acme.com", "discovering")
+    before = _scan_count()
+    r = client.post(f"/api/schedules/{schid}/run", headers=h)
+    assert r.status_code == 409 and r.json()["error"] == BUSY_MSG
+    assert _scan_count() == before and launched == []
+
+
+def test_other_root_not_blocked(authed, tools, starts):  # noqa: F811
+    client, h, sid = startable(authed, tools)
+    other_scan("example.org", "running")
+    assert start(client, h, sid).status_code == 202 and starts == [sid]
