@@ -9,6 +9,9 @@ them and never parsed back out of the title:
   confidence  for version-matched CVE findings: did we confirm the running version is in the affected
               range ("confirmed"), fingerprint a version ("probable"), or have none ("unconfirmed")
   hosts       every host the finding affects (finding_hosts table); `host` keeps the first, for display
+
+Status is triage, set by people (or by a linked ticket closing): observation, verified, false_positive or
+resolved. The last two are "closed": still listed, but out of counts, RAG, risk worklists and new tickets.
 """
 from __future__ import annotations
 
@@ -16,11 +19,14 @@ import json
 import re
 from typing import Iterable
 
-from .db import DB
+from .db import DB, now
 
 CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}", re.I)
 CONFIDENCES = ("confirmed", "probable", "unconfirmed")
 EPSS_LIKELY = 0.10            # 10%+ chance of exploitation in the next 30 days: worth a person's time
+STATUSES = ("observation", "verified", "false_positive", "resolved")
+CLOSED_STATUSES = ("false_positive", "resolved")
+OPEN_SQL = "status NOT IN ('false_positive', 'resolved')"   # the SQL twin of `status not in CLOSED_STATUSES`
 
 
 def record(db: DB, scan_id: str, area: str, severity: str, title: str, hosts: str | Iterable[str] | None,
@@ -66,9 +72,9 @@ def as_dict(row, hosts: dict[int, list[str]] | None = None) -> dict:
     return d
 
 
-def load(db: DB, scan_id: str, *, include_false_positives: bool = True) -> list[dict]:
+def load(db: DB, scan_id: str, *, include_closed: bool = True) -> list[dict]:
     """Every finding of a scan with its facts and hosts decoded."""
-    sql = "SELECT * FROM findings WHERE scan_id = ?" + ("" if include_false_positives else " AND status != 'false_positive'")
+    sql = "SELECT * FROM findings WHERE scan_id = ?" + ("" if include_closed else f" AND {OPEN_SQL}")
     hosts = hosts_by_finding(db, scan_id)
     return [as_dict(r, hosts) for r in db.all(sql, scan_id)]
 
@@ -123,3 +129,28 @@ def legacy_facts(title: str, area: str, host: str | None, evidence: str | None) 
         "hosts": [h.strip() for h in (host or "").split(",") if h.strip()],
         "title": _FACT_SUFFIX.sub("", title or ""),
     }
+
+
+def apply_ticket_state(db: DB, scan_id: str, host: str, state: str) -> dict:
+    """Mirror a host's linked ticket onto its findings (#31), on a change from the last state seen.
+
+    closed: the host's open findings become resolved (resolved_by 'ticket', earlier status kept).
+    open after closed: only those ticket-resolved findings go back; a manual resolve stays. 'unknown' and
+    'none' change nothing. Findings are the ones the ticket listed: this scan's, with `host` as their host.
+    """
+    out = {"resolved": 0, "reopened": 0}
+    if state not in ("open", "closed"):
+        return out
+    with db.tx():                          # read and act in one transaction, so two polls can't both act on a change
+        row = db.one("SELECT ticket_state FROM triage WHERE scan_id = ? AND host = ?", scan_id, host)
+        if not row or row["ticket_state"] == state:
+            return out
+        db.run("UPDATE triage SET ticket_state = ? WHERE scan_id = ? AND host = ?", state, scan_id, host)
+        if state == "closed":
+            out["resolved"] = db.run(f"UPDATE findings SET resolved_from = status, status = 'resolved', resolved_by = 'ticket', "
+                                     f"status_at = ? WHERE scan_id = ? AND host = ? AND {OPEN_SQL}", now(), scan_id, host).rowcount
+        elif row["ticket_state"] == "closed":
+            out["reopened"] = db.run("UPDATE findings SET status = COALESCE(resolved_from, 'observation'), resolved_from = NULL, "
+                                     "resolved_by = NULL, status_at = ? WHERE scan_id = ? AND host = ? AND status = 'resolved' "
+                                     "AND resolved_by = 'ticket'", now(), scan_id, host).rowcount
+    return out

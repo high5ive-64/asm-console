@@ -174,11 +174,11 @@ def issue_key(f: dict) -> str:
 
 
 def build_issues(findings: list[dict]) -> list[dict]:
-    """Group findings (false positives excluded) into issues: one per (area, group), at its worst severity,
+    """Group findings (closed ones excluded: false positives and resolved) into issues: one per (area, group), at its worst severity,
     with the count of distinct hosts, a per-severity breakdown and a representative finding for the detail pane."""
     groups: dict[str, dict] = {}
     for f in findings:
-        if f.get("status") == "false_positive":
+        if f.get("status") in fmod.CLOSED_STATUSES:
             continue
         k = issue_key(f)
         g = groups.setdefault(k, {"key": k, "title": group_title(f["title"]), "area": f["area"], "severity": f["severity"],
@@ -206,12 +206,12 @@ class ScanView:
                  in_scope: set, dns: set):
         self.scan = scan
         self.stages = stages                  # stage_key -> {status, summary}
-        self.findings = findings              # every finding, false positives included, facts decoded
+        self.findings = findings              # every finding, closed ones included, facts decoded
         for f in findings:
             f["tags"] = tags_for(f)
             f["issue"] = issue_key(f)
             f["group"] = group_title(f["title"])
-        self.open = [f for f in findings if f["status"] != "false_positive"]
+        self.open = [f for f in findings if f["status"] not in fmod.CLOSED_STATUSES]
         self.assets = assets
         self.triage = triage
         self.in_scope = in_scope

@@ -149,7 +149,7 @@ def test_ticket_endpoints_github(authed, tools, http):  # noqa: F811
     assert r.status_code == 201 and r.json() == {"ticket": "https://github.com/acme/infra/issues/7", "ref": "7", "provider": "github"}
     replies.append({"state": "closed"})
     s = client.get(f"/api/scans/{sid}/triage/ticket-status?host=acme.com", headers=h).json()
-    assert s == {"state": "closed", "ticket": "https://github.com/acme/infra/issues/7"}
+    assert (s["state"], s["ticket"]) == ("closed", "https://github.com/acme/infra/issues/7")
     assert client.get(f"/api/scans/{sid}/triage/ticket-status?host=www.acme.com", headers=h).json()["state"] == "none"
 
 

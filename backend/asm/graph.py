@@ -128,7 +128,7 @@ def build_graph(db: DB, sid: str) -> Graph:
     # findings attached to every host they affect (finding_hosts), not just the first
     hosts_of = hosts_by_finding(db, sid)
     for r in db.all("SELECT id, area, severity, title, host, source_tool FROM findings WHERE scan_id = ? "
-                    "AND status != 'false_positive'", sid):
+                    "AND status NOT IN ('false_positive', 'resolved')", sid):
         fid = node("finding", str(r["id"]), r["title"][:120], severity=r["severity"], area=r["area"], tool=r["source_tool"])
         for h in hosts_of.get(r["id"]) or ([r["host"]] if r["host"] else []):
             if f"host:{h}" in nodes:

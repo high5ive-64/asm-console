@@ -537,7 +537,9 @@ export interface Finding {
   hosts?: string[];
   source_tool: string;
   evidence_ref: string | null;
-  status: "observation" | "verified" | "false_positive";
+  status: "observation" | "verified" | "false_positive" | "resolved";
+  /** Who resolved it: "ticket" (the host's linked ticket closed) or "manual". */
+  resolved_by?: "ticket" | "manual" | null;
   note: string | null;
   status_at: string | null;
   first_seen?: string | null;
@@ -661,6 +663,8 @@ export interface TriageHost {
   owner?: string | null;
   team?: string | null;
   ticket?: string | null;
+  /** The linked ticket's last state seen ("open" / "closed"); a change resolves or reopens findings (#31). */
+  ticket_state?: string | null;
   criticality?: string | null;
   suggestion?: { decision: string; confidence: "high" | "medium" | "low"; reasons: string[] };
   detail?: {

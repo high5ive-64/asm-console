@@ -21,7 +21,9 @@ from .surface import AGENT_TAGS, classify_host, dedup_tech, is_agent_surface
 from .graph import build_graph, graph_summary, to_payload
 from .attackpaths import simulate
 from . import report_refs as refs
-from .findings import exploit_tag
+from . import findings as fmod
+from .findings import CLOSED_STATUSES, exploit_tag
+from .findings import STATUSES as FINDING_STATUSES
 from . import risk
 from .evidence import build_evidence
 from . import eol as eolmod
@@ -30,7 +32,6 @@ from .scan_view import (  # noqa: F401  (compute_* , group_title, scan_row, _pre
     load_with_previous, member_facts, scan_row,
 )
 
-FINDING_STATUSES = ("observation", "verified", "false_positive")
 TRIAGE_DECISIONS = {
     "ours_unrecorded": "Ours, not in the CMDB",
     "third_party_ours": "Ours, run by a vendor",
@@ -372,7 +373,7 @@ def sla_status(severity: str, first_seen: str | None, status: str | None, sla: d
     findings, false positives or a finding with no first-seen date. Derived at read time: no stored state."""
     age = _age_days(first_seen)
     target = sla.get(severity)
-    overdue = age is not None and target is not None and status != "false_positive" and age > target
+    overdue = age is not None and target is not None and status not in CLOSED_STATUSES and age > target
     return {"age_days": age, "sla_days": target, "overdue": overdue}
 
 
@@ -584,7 +585,7 @@ def routes(state) -> list[Route]:
         techd = _tech_detail(run)
         abh = {a["host"]: a for a in rows}
         worst: dict[str, int] = {}
-        for r in view.findings:
+        for r in view.open:                    # a false positive or resolved finding no longer raises its host's score
             ep, er = _exposure(abh, risky, takeover, r["host"], weights)
             sc = risk.score_finding(severity=r["severity"], exploit=exploit_tag(r), exposure_pts=ep, exposure_reasons=er,
                                     criticality=crit.get(r["host"]), age_days=_age_days(r["first_seen"]), w=weights)["score"]
@@ -628,7 +629,7 @@ def routes(state) -> list[Route]:
         finally:
             db.close()
         keep = ("id", "area", "severity", "title", "group", "issue", "tags", "host", "hosts", "source_tool",
-                "evidence_ref", "status", "note", "status_at", "kev", "epss", "cves", "cvss", "first_seen")
+                "evidence_ref", "status", "resolved_by", "note", "status_at", "kev", "epss", "cves", "cvss", "first_seen")
         abh = {a["host"]: a for a in view.assets}
         risky = view.risky_ports_by_host()
         takeover = view.hosts_tagged("takeover")
@@ -667,7 +668,7 @@ def routes(state) -> list[Route]:
             "source_tool": r["source_tool"], "status": r["status"], "cves": r["cves"],
             "kev": bool(r["kev"]), "epss": r["epss"], "cvss": r["cvss"], "exploit": exploit_tag(r),
             "first_seen": r["first_seen"], **sla_status(r["severity"], r["first_seen"], r["status"], sla),
-        } for r in view.findings if r["status"] != "false_positive"]
+        } for r in view.findings if r["status"] not in CLOSED_STATUSES]
         assets = []
         for a in view.assets:
             tls = json.loads(a["tls"] or "{}")
@@ -710,7 +711,9 @@ def routes(state) -> list[Route]:
             marks = ",".join("?" * len(ids))
             with db.tx():
                 if status is not None:
-                    db.run(f"UPDATE findings SET status = ?, status_at = ? WHERE scan_id = ? AND id IN ({marks})", status, now(), sid, *ids)
+                    # a manual status clears any ticket link, so a reopened ticket never overrides a person's call
+                    db.run(f"UPDATE findings SET status = ?, status_at = ?, resolved_by = ?, resolved_from = NULL "
+                           f"WHERE scan_id = ? AND id IN ({marks})", status, now(), "manual" if status == "resolved" else None, sid, *ids)
                 if note is not None:
                     db.run(f"UPDATE findings SET note = ? WHERE scan_id = ? AND id IN ({marks})", note.strip() or None, sid, *ids)
             n = db.one(f"SELECT COUNT(*) AS n FROM findings WHERE scan_id = ? AND id IN ({marks})", sid, *ids)["n"]
@@ -741,7 +744,7 @@ def routes(state) -> list[Route]:
             for r in db.all("SELECT host, title FROM findings WHERE scan_id = ? AND source_tool = 'asn'", sid):
                 asn_t.setdefault(r["host"], []).append(r["title"])
             ftitles: dict[str, list[dict]] = {}
-            for r in db.all("SELECT host, severity, title FROM findings WHERE scan_id = ? AND status != 'false_positive' "
+            for r in db.all("SELECT host, severity, title FROM findings WHERE scan_id = ? AND status NOT IN ('false_positive', 'resolved') "
                             "AND severity IN ('critical','high','medium') "
                             "ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, title", sid):
                 ftitles.setdefault(r["host"], []).append({"severity": r["severity"], "title": r["title"]})
@@ -761,7 +764,7 @@ def routes(state) -> list[Route]:
                 "ips": json.loads(a["ips"])[:6] if a else [], "third_party": bool(a and a["third_party"]),
                 "cdn": bool(a and a["cdn"]), "issues": fcount.get(h, 0),
                 "decision": d["decision"] if d else None, "note": d["note"] if d else None, "decided_at": d["decided_at"] if d else None,
-                "owner": d["owner"] if d else None, "team": d["team"] if d else None, "ticket": d["ticket"] if d else None,
+                "owner": d["owner"] if d else None, "team": d["team"] if d else None, "ticket": d["ticket"] if d else None, "ticket_state": d["ticket_state"] if d else None,
                 "criticality": d["criticality"] if d else None,
                 "suggestion": suggest_triage(a, h in takeover),
                 "detail": _triage_detail(dict(a) if a else {}, cname.get(h, []), ptr.get(h, []), asn_t.get(h, []), ftitles.get(h, [])),
@@ -816,6 +819,7 @@ def routes(state) -> list[Route]:
                     db.run("INSERT INTO triage (scan_id, host, decision, note, owner, team, ticket, criticality, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
                            "ON CONFLICT(scan_id, host) DO UPDATE SET decision = excluded.decision, note = excluded.note, "
                            "owner = excluded.owner, team = excluded.team, ticket = excluded.ticket, "
+                           "ticket_state = CASE WHEN triage.ticket IS excluded.ticket THEN triage.ticket_state END, "
                            "criticality = excluded.criticality, decided_at = excluded.decided_at", sid, h, dec, nt, ow, tm, tk, cv, now())
         finally:
             db.close()
@@ -872,7 +876,7 @@ def routes(state) -> list[Route]:
             provider = tickets.get_provider(creds)
             if not provider:
                 return err(409, "Add a GitHub or Jira connection in Settings \u2192 Ticketing first")
-            fs = db.all("SELECT severity, title FROM findings WHERE scan_id = ? AND host = ? AND status != 'false_positive' "
+            fs = db.all("SELECT severity, title FROM findings WHERE scan_id = ? AND host = ? AND status NOT IN ('false_positive', 'resolved') "
                         "ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 "
                         "WHEN 'low' THEN 3 ELSE 4 END, title", sid, host)
         finally:
@@ -889,14 +893,15 @@ def routes(state) -> list[Route]:
         db = state.db()
         try:
             db.run("INSERT INTO triage (scan_id, host, ticket, decided_at) VALUES (?, ?, ?, ?) "
-                   "ON CONFLICT(scan_id, host) DO UPDATE SET ticket = excluded.ticket",
+                   "ON CONFLICT(scan_id, host) DO UPDATE SET ticket = excluded.ticket, ticket_state = NULL",
                    sid, host, res["url"], now())
         finally:
             db.close()
         return JSONResponse({"ticket": res["url"], "ref": res["ref"], "provider": res["provider"]}, status_code=201)
 
     async def ticket_status(request: Request) -> Response:
-        """Poll the linked ticket's open/closed state for a host (display only; no triage change)."""
+        """Poll the linked ticket's open/closed state for a host. A change from the last state seen resolves the
+        host's open findings (closed) or puts the ticket-resolved ones back (reopened): findings.apply_ticket_state."""
         from . import tickets
         from .secrets_store import SecretStore
         sid = request.path_params["id"]
@@ -913,7 +918,13 @@ def routes(state) -> list[Route]:
         if not url:
             return JSONResponse({"state": "none", "ticket": None})
         provider = tickets.get_provider(url=url)
-        return JSONResponse({"state": provider.issue_status(creds, url) if provider else "unknown", "ticket": url})
+        st = provider.issue_status(creds, url) if provider else "unknown"
+        db = state.db()
+        try:
+            moved = fmod.apply_ticket_state(db, sid, host, st)
+        finally:
+            db.close()
+        return JSONResponse({"state": st, "ticket": url, **moved})
 
     def _safe_path(scan, rel: str) -> Path:
         root = _run_dir(scan)
@@ -1043,7 +1054,7 @@ def routes(state) -> list[Route]:
             if not scan_row(db, sid):
                 return err(404, "scan not found")
             rows = db.all("SELECT area, severity, title, source_tool FROM findings "
-                          "WHERE scan_id = ? AND status != 'false_positive'", sid)
+                          "WHERE scan_id = ? AND status NOT IN ('false_positive', 'resolved')", sid)
             cov = refs.attack_coverage([dict(r) for r in rows])
         finally:
             db.close()
@@ -1092,7 +1103,7 @@ def routes(state) -> list[Route]:
             ips = sorted(ipset.values(), key=lambda e: (-len(e["hosts"]), e["ip"]))
             fseen, findings = set(), []
             for r in db.all("SELECT area, severity, title, host, source_tool FROM findings "
-                            "WHERE scan_id = ? AND status != 'false_positive'", sid):
+                            "WHERE scan_id = ? AND status NOT IN ('false_positive', 'resolved')", sid):
                 g = group_title(r["title"])
                 if q in g.lower() or q in (r["host"] or "").lower():
                     key = (r["severity"], g)

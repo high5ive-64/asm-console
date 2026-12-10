@@ -43,7 +43,9 @@ const AREA_LABEL: Record<string, string> = {
   surface: "Unknown assets",
   intel: "Threat intel",
 };
-const STATUS_LABEL: Record<string, string> = { observation: "Observation", verified: "Verified", false_positive: "False positive" };
+const STATUS_LABEL: Record<string, string> = { observation: "Observation", verified: "Verified", false_positive: "False positive", resolved: "Resolved" };
+/** False positives and resolved findings: still listed, but out of counts, charts and the open filter. */
+const isClosed = (f: Finding) => f.status === "false_positive" || f.status === "resolved";
 // shared scan resources (scanData.ts): one cached request each, read by every tab and drawer
 const NONE: never[] = [];
 const pickAssets = (r: { assets: Asset[] }) => r.assets;
@@ -755,7 +757,7 @@ function RadarCard({ scanId, go }: { scanId: string; go: (l: NavLink) => void })
 function ExposureClassCard({ assets, findings }: { assets: Asset[] | null; findings: Finding[] | null }) {
   const rows = useMemo(() => {
     const A = assets ?? [];
-    const tot = Math.max(1, (findings ?? []).filter((f) => f.status !== "false_positive").length);
+    const tot = Math.max(1, (findings ?? []).filter((f) => !isClosed(f)).length);
     const bucket = (test: (a: Asset) => boolean) => {
       const arr = A.filter(test);
       const iss = arr.reduce((n, a) => n + Object.values(a.findings || {}).reduce((m, x) => m + (x || 0), 0), 0);
@@ -811,7 +813,7 @@ function HeatmapCard({ findings, go }: { findings: Finding[] | null; go: (l: Nav
   const data = useMemo(() => {
     const m: Record<string, Record<string, number>> = {};
     for (const f of findings || []) {
-      if (f.status === "false_positive") continue;
+      if (isClosed(f)) continue;
       (m[f.area] ||= {})[f.severity] = ((m[f.area] || {})[f.severity] || 0) + 1;
     }
     return m;
@@ -1790,7 +1792,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
         (!tool || f.source_tool === tool) &&
         (!tag || (f.tags ?? []).includes(tag)) &&
         (!issueKey || f.issue === issueKey) &&
-        (status === "all" || (status === "open" ? f.status !== "false_positive" : f.status === status)) &&
+        (status === "all" || (status === "open" ? !isClosed(f) : f.status === status)) &&
         (!conf || f.version_confidence === conf) &&
         (!attack || (f.attack ?? []).includes(attack)) &&
         (!ql || f.title.toLowerCase().includes(ql) || hostsOf(f).some((h) => h.toLowerCase().includes(ql)))
@@ -1855,7 +1857,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                 setSev(n);
               }}
             >
-              {s} <span className="chip-n">{all.filter((f) => f.severity === s && f.status !== "false_positive").length}</span>
+              {s} <span className="chip-n">{all.filter((f) => f.severity === s && !isClosed(f)).length}</span>
             </button>
           ))}
         </span>
@@ -1879,10 +1881,11 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
           ))}
         </select>
         <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
-          <option value="open">Open (not false positive)</option>
+          <option value="open">Open (not false positive or resolved)</option>
           <option value="observation">Observation</option>
           <option value="verified">Verified</option>
           <option value="false_positive">False positive</option>
+          <option value="resolved">Resolved</option>
           <option value="all">All statuses</option>
         </select>
         {(q || area || sev.size || tool || tag || issueKey || status !== "open") && (
@@ -1904,7 +1907,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
       </div>
       <p className="muted small">
         {groups.length} issue{groups.length === 1 ? "" : "s"} ({total} finding{total === 1 ? "" : "s"}). Set a status on a whole issue or on single hosts; false
-        positives drop out of the RAG and the counts.
+        positives and resolved findings drop out of the RAG and the counts.
       </p>
       <div className={wide && sel != null ? "triage-split" : undefined}>
       <div className="fgroups">
@@ -1940,7 +1943,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                 <div className="fgroup-body">
                   <div className="inline wrap">
                     <span className="small muted">Mark all {g.items.length}:</span>
-                    {(["verified", "observation", "false_positive"] as const).map((s) => (
+                    {(["verified", "observation", "resolved", "false_positive"] as const).map((s) => (
                       <Button key={s} small kind={s === "false_positive" ? "ghost" : "secondary"} onClick={() => patch(ids, { status: s })}>
                         {STATUS_LABEL[s]}
                       </Button>
@@ -1985,6 +1988,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                                 </option>
                               ))}
                             </select>
+                            {f.status === "resolved" && f.resolved_by === "ticket" && <span className="small muted" title="Resolved when the host's linked ticket closed; reopening the ticket puts it back"> by ticket</span>}
                           </td>
                           <td>
                             <NoteBox initial={f.note ?? ""} placeholder="Add a note" onSave={(n) => patch([f.id], { note: n })} compact />
@@ -2129,12 +2133,20 @@ function WfInput(props: { label: string; value: string; placeholder: string; onS
 
 function TriageWorkflow({ h, save, createTicket, scanId }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => void; createTicket: (host: string) => void; scanId: string }) {
   const isUrl = !!h.ticket && h.ticket.startsWith("http");
+  const toast = useToast();
   const [tstate, setTstate] = useState<string | null>(null);
   const loadStatus = useCallback(() => {
     if (!isUrl) { setTstate(null); return; }
-    api<{ state: string }>(`/api/scans/${scanId}/triage/ticket-status?host=${encodeURIComponent(h.host)}`)
-      .then((r) => setTstate(r.state)).catch(() => setTstate(null));
-  }, [isUrl, scanId, h.host]);
+    api<{ state: string; resolved?: number; reopened?: number }>(`/api/scans/${scanId}/triage/ticket-status?host=${encodeURIComponent(h.host)}`)
+      .then((r) => {
+        setTstate(r.state);
+        const n = (k: number) => `${k} finding${k === 1 ? "" : "s"}`;
+        if (r.resolved) toast(`Ticket closed: ${n(r.resolved)} on ${h.host} marked resolved`, "good");
+        if (r.reopened) toast(`Ticket reopened: ${n(r.reopened)} on ${h.host} back to their earlier status`);
+      }).catch(() => setTstate(null));
+  }, [isUrl, scanId, h.host, toast]);
+  // the live state; when the provider can't say (unreachable, no credentials, the demo), the last one seen
+  const shown = tstate && tstate !== "unknown" ? tstate : h.ticket_state ?? tstate;
   useEffect(() => { loadStatus(); }, [loadStatus, h.ticket]);
   const label = h.ticket && h.ticket.includes("/browse/")
     ? h.ticket.split("/browse/")[1]
@@ -2156,9 +2168,9 @@ function TriageWorkflow({ h, save, createTicket, scanId }: { h: TriageHost; save
           <span className="wf-label">Ticket</span>
           <span className="wf-ticket-val">
             <a className="linklike mono" href={h.ticket!} target="_blank" rel="noreferrer">{label}</a>
-            {tstate === "open" && <Badge tone="warn">open</Badge>}
-            {tstate === "closed" && <Badge tone="good">closed</Badge>}
-            {tstate && tstate !== "open" && tstate !== "closed" && tstate !== "none" && <Badge tone="muted">{tstate}</Badge>}
+            {shown === "open" && <Badge tone="warn">open</Badge>}
+            {shown === "closed" && <Badge tone="good">closed</Badge>}
+            {shown && shown !== "open" && shown !== "closed" && shown !== "none" && <Badge tone="muted">{shown}</Badge>}
             <button type="button" className="linklike small" onClick={loadStatus} title="Refresh ticket status">↻</button>
           </span>
         </div>
@@ -3036,7 +3048,7 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
   const onIp = !a && isIp ? assets.filter((x) => (x.ips ?? []).includes(props.id)) : [];
   const ipHosts = onIp.map((x) => x.host);
   const hf = findings
-    .filter((f) => f.host && f.status !== "false_positive" && (f.host === props.id || ipHosts.includes(f.host)))
+    .filter((f) => f.host && !isClosed(f) && (f.host === props.id || ipHosts.includes(f.host)))
     .sort((x, y) => SEVS.indexOf(x.severity) - SEVS.indexOf(y.severity));
   return (
     <div>
@@ -3355,7 +3367,7 @@ function TechView(props: { scanId: string; tech: string; go: (l: NavLink) => voi
     if ((d.name.toLowerCase() === tl || d.name.toLowerCase().startsWith(tl)) && d.version && d.cve_url) verUrl[d.version] = d.cve_url;
   }
   // vulnerabilities (CVE/KEV) on the hosts running this tech — the real "is it out of date / exploitable" signal
-  const onHosts = findings.filter((f) => hostsOf(f).some((h) => hostSet.has(h)) && f.status !== "false_positive");
+  const onHosts = findings.filter((f) => hostsOf(f).some((h) => hostSet.has(h)) && !isClosed(f));
   const cves = onHosts.filter((f) => cveOf(f)).sort((a, b) => Number(!!b.kev) - Number(!!a.kev) || SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity));
   const seen = new Set<string>();
   const other = onHosts.filter((f) => !cveOf(f)).sort((a, b) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity)).filter((f) => (seen.has(f.group) ? false : (seen.add(f.group), true)));
