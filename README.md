@@ -322,11 +322,12 @@ A **gate** fails the build and blocks merge; **advisory** steps run and report b
 |---|---|---|---|
 | **backend** · Python 3.12 | Tests | `python -m pytest -q` — full suite | ✅ gate |
 | | Dependency audit | `pip-audit -r backend/requirements.txt` | ✅ gate |
-| **frontend** · Node 20 | Typecheck | `npx tsc --noEmit` | ✅ gate |
+| **frontend** · Node 20 | Typecheck | `npm run typecheck` — the app and the e2e specs | ✅ gate |
 | | Unit tests | `npm test` — Vitest (demo adapter, scan cache, transforms) | ✅ gate |
 | | Build | `node build.mjs` — esbuild production bundle | ✅ gate |
 | | Dependency audit, shipped deps | `npm audit --omit=dev` (React only ships to the browser) | ✅ gate |
 | | Dependency audit, dev tooling | `npm audit` — known: vitest/tinypool and esbuild advisories, fixed only in major versions | advisory |
+| **e2e** · Python 3.12 + Node 20 | Browser tests | `npm run e2e` — Playwright in Chromium against the built app and a seeded synthetic database (login, results, findings detail, Settings, Run page, export tokens), plus desktop and phone screenshots uploaded as an artifact | ✅ gate |
 | **secrets** | Secret scan | `gitleaks-action@v2` over full history, config `.gitleaks.toml` | ✅ gate |
 
 A local **gitleaks pre-commit hook** (`.githooks/pre-commit`, config in `.gitleaks.toml`) catches secrets before they're committed. See `DEV.md` for the dev loop.
@@ -368,7 +369,7 @@ Downstream stages loop back to pick up hosts found after the initial sweep; host
 
 ## Tests
 
-`make test` runs the backend suite (225 tests) inside the image, and `cd frontend && npm test` runs the frontend unit tests (Vitest); both gate every push in CI. Bare/stubbed runs and the dev loop are in [DEV.md](DEV.md).
+`make test` runs the backend suite (225 tests) inside the image, and `cd frontend && npm test` runs the frontend unit tests (Vitest); both gate every push in CI. `cd frontend && npm run e2e` runs the browser tests (Playwright): it builds the frontend, seeds a throwaway synthetic database under `frontend/e2e/.tmp`, serves the app on `127.0.0.1:8490` and drives it in Chromium (one-time setup: `npx playwright install chromium`; set `ASM_E2E_PYTHON` to a Python with the backend requirements, such as `backend/.venv/bin/python`). Screenshots of the main screens at desktop and phone widths land in `frontend/e2e/screenshots/`. Bare/stubbed runs and the dev loop are in [DEV.md](DEV.md).
 
 
 ## Roadmap

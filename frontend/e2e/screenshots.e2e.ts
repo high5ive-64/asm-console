@@ -1,0 +1,37 @@
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { LATEST, OLDEST } from "./helpers";
+
+// Full-page screenshots of the main screens at a desktop and a phone width, for a human (or reviewer) to look at.
+// They land in e2e/screenshots/ (git-ignored) and CI uploads them as an artifact. They assert only that each
+// screen rendered without an error box, so they never fail on pixels.
+const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
+  { name: "home", open: async (p) => { await p.goto("/"); } },
+  { name: "overview", open: async (p) => { await p.goto(`/scans/${LATEST}`); await expect(p.getByText("Security posture")).toBeVisible(); } },
+  { name: "findings", open: async (p) => {
+    await p.goto(`/scans/${LATEST}`);
+    await p.locator("nav button.section", { hasText: "Risk" }).click();
+    await p.locator("button.fgroup-head", { hasText: /pan-os/i }).click();
+  } },
+  { name: "assets", open: async (p) => { await p.goto(`/scans/${LATEST}`); await p.locator("nav button.section", { hasText: "Inventory" }).click(); } },
+  { name: "run-blocked", open: async (p) => {
+    await p.goto(`/scans/${OLDEST}`);
+    await p.getByRole("button", { name: /Scan setup/ }).click();
+    await p.locator("button.step-btn", { hasText: "Run" }).click();
+  } },
+  { name: "settings-defaults", open: async (p) => { await p.goto("/settings"); await p.getByRole("tab", { name: "Defaults" }).click(); } },
+];
+
+for (const [width, label] of [[1280, "desktop"], [390, "phone"]] as const) {
+  test.describe(label, () => {
+    test.use({ viewport: { width, height: 900 } });
+    for (const s of SCREENS) {
+      test(`screenshot: ${s.name}`, async ({ page }) => {
+        await s.open(page);
+        await page.waitForLoadState("networkidle");
+        await expect(page.locator(".errbox")).toHaveCount(0);
+        await page.screenshot({ path: `e2e/screenshots/${label}-${s.name}.png`, fullPage: true });
+      });
+    }
+  });
+}

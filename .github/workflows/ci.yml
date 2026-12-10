@@ -38,8 +38,8 @@ jobs:
           node-version: "20"
       - name: Install frontend deps
         run: cd frontend && npm ci --no-audit --no-fund
-      - name: Typecheck (gate)
-        run: cd frontend && npx tsc --noEmit
+      - name: Typecheck, app and e2e specs (gate)
+        run: cd frontend && npm run typecheck
       - name: Build (gate)
         run: cd frontend && node build.mjs
       - name: Unit tests (gate)
@@ -48,6 +48,45 @@ jobs:
         run: cd frontend && npm audit --omit=dev
       - name: npm audit, dev tooling (advisory)
         run: cd frontend && npm audit || true
+
+  # Browser tests: the real app (built frontend + uvicorn) against a seeded synthetic database, in Chromium.
+  # frontend/e2e/server.mjs starts it on 127.0.0.1; nothing is scanned and no network stage runs.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install backend deps
+        run: pip install -r backend/requirements.txt
+      - name: Install frontend deps
+        run: cd frontend && npm ci --no-audit --no-fund
+      - name: Install Chromium
+        run: cd frontend && npx playwright install --with-deps chromium
+      - name: Browser tests (gate)
+        run: cd frontend && npm run e2e
+        env:
+          ASM_E2E_PYTHON: python
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: frontend/e2e/screenshots/
+          if-no-files-found: ignore
+      - name: Upload report and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            frontend/e2e/.tmp/report/
+            frontend/e2e/.tmp/results/
+          if-no-files-found: ignore
 
   secrets:
     runs-on: ubuntu-latest
