@@ -284,12 +284,20 @@ When a scan finishes, its **Results** step opens with ten tabs:
 - **Files** — read-only browser of the run folder (HTML downloads rather than opens, since tool output can be hostile).
 - **Reports** — a full board-to-engineering document, plus a **redacted share-zip** (hosts/IPs → `asset-01`/`ip-07`, IPv6 and emails included, root domain hidden throughout) safe to send outside the team.
 
+**Pulling the JSON export from a script.** Create a read-only token in Settings → Defaults → Export API tokens. It is shown once. The token can call exactly two endpoints, `GET /api/scans` and `GET /api/scans/{id}/export.json`, and nothing else: no other data, no changes and no scans. Revoke it in the same card.
+
+```bash
+TOKEN=asmx_...   # from Settings, shown once
+curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8443/api/scans | jq '.scans[] | {id, root_domain, status}'
+curl -s -H "Authorization: Bearer $TOKEN" -o acme.json http://localhost:8443/api/scans/<scan-id>/export.json
+```
+
 ## Security
 
 ### Inbuilt protections
 
 - **Loopback only.** Published to `127.0.0.1`; requests are rejected unless the `Host` header is `localhost`/`127.0.0.1` (blocks DNS rebinding), and cross-site `Origin`s are rejected.
-- **Auth.** One-time access token → `HttpOnly`, `SameSite=Strict` session cookie; every state-changing request needs a CSRF token.
+- **Auth.** One-time access token → `HttpOnly`, `SameSite=Strict` session cookie; every state-changing request needs a CSRF token. Optional read-only export tokens (stored only as SHA-256 hashes, revocable) work for `GET` on the scan list and a scan's `export.json` only, and never create a session.
 - **Strict CSP**, no inline script or style; React escapes all scan-derived text; reports download rather than render.
 - **Secrets** are AES-256-GCM encrypted at rest (key name bound as associated data), never returned by the API, and masked out of every log line. The master key is generated on first run and kept in `secrets/master.key` with `0600` (owner-only) permissions; `secrets/` is git-ignored, so the key never enters the repo.
 - **Command execution** is allowlist-gated: every argv is validated (binary, flags, numeric ranges, file paths confined to the run folder) and run without a shell. Credential brute-forcers and raw port scanners are blocked *and absent from the image*.

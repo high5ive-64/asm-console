@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
@@ -18,6 +19,9 @@ CSRF_COOKIE = "asm_csrf"
 CSRF_HEADER = "x-csrf-token"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 PUBLIC_PATHS = {"/api/health", "/api/auth/login", "/api/auth/status"}
+# the only requests an export token may make (#29): list scans, and one scan's export. Exact match, GET only.
+EXPORT_TOKEN_PATH = re.compile(r"^/api/scans(?:/[A-Za-z0-9_-]{1,64}/export\.json)?$")
+EXPORT_TOKEN_PREFIX = "asmx_"
 
 
 def _h(value: str) -> str:
@@ -45,6 +49,47 @@ def reset_access_token(db: DB) -> str:
 def check_access_token(db: DB, token: str) -> bool:
     row = db.one("SELECT token_hash FROM auth_token WHERE id = 1")
     return bool(row) and hmac.compare_digest(row["token_hash"], _h(token))
+
+
+# ---- export tokens (read-only, #29) ---------------------------------------
+
+def create_export_token(db: DB, name: str) -> dict:
+    token = EXPORT_TOKEN_PREFIX + secrets.token_urlsafe(32)
+    tid = secrets.token_hex(8)
+    db.run("INSERT INTO api_tokens (id, name, token_hash, created_at) VALUES (?, ?, ?, ?)", tid, name, _h(token), now())
+    return {"id": tid, "name": name, "token": token}
+
+
+def list_export_tokens(db: DB) -> list[dict]:
+    return [dict(r) for r in db.all("SELECT id, name, created_at, last_used_at, revoked_at FROM api_tokens "
+                                    "ORDER BY created_at DESC")]
+
+
+def revoke_export_token(db: DB, tid: str) -> bool:
+    """Revoke a live token. False if there is no such token or it was already revoked."""
+    if not db.one("SELECT 1 FROM api_tokens WHERE id = ? AND revoked_at IS NULL", tid):
+        return False
+    db.run("UPDATE api_tokens SET revoked_at = ? WHERE id = ?", now(), tid)
+    return True
+
+
+def check_export_token(db: DB, token: str) -> bool:
+    """True for a live (not revoked) export token; stamps last_used_at."""
+    if not token.startswith(EXPORT_TOKEN_PREFIX):
+        return False
+    row = db.one("SELECT id, token_hash FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL", _h(token))
+    if not row or not hmac.compare_digest(row["token_hash"], _h(token)):
+        return False
+    db.run("UPDATE api_tokens SET last_used_at = ? WHERE id = ?", now(), row["id"])
+    return True
+
+
+def _export_token_ok(db: DB, scope_type: str, method: str, path: str, authorization: str) -> bool:
+    """A request with no session may pass only as a GET to an export path with a valid bearer token."""
+    if scope_type != "http" or method != "GET" or not EXPORT_TOKEN_PATH.fullmatch(path):
+        return False
+    scheme, _, token = authorization.partition(" ")
+    return scheme.lower() == "bearer" and bool(token.strip()) and check_export_token(db, token.strip())
 
 
 # ---- sessions ------------------------------------------------------------
@@ -89,7 +134,8 @@ class GuardMiddleware:
 
     1. Host header must be an allowed loopback name (defeats DNS rebinding).
     2. Origin, when present, must also be allowed (defeats cross-site requests).
-    3. /api/* (except public paths) requires a valid session cookie.
+    3. /api/* (except public paths) requires a valid session cookie, or, for GET on the export paths only,
+       a valid export token as `Authorization: Bearer` (#29).
     4. State-changing methods require the CSRF header to match the session's token.
     5. Security headers on every response.
     """
@@ -120,11 +166,12 @@ class GuardMiddleware:
             db = self.db_factory()
             try:
                 sess = get_session(db, cookies.get(SESSION_COOKIE))
+                by_token = not sess and _export_token_ok(db, scope["type"], method, path, headers.get("authorization", ""))
             finally:
                 db.close()
-            if not sess:
+            if not sess and not by_token:
                 return await self._deny(scope, receive, send, 401, "login required")
-            if scope["type"] == "http" and method not in SAFE_METHODS:
+            if sess and scope["type"] == "http" and method not in SAFE_METHODS:
                 if not hmac.compare_digest(headers.get(CSRF_HEADER, ""), sess["csrf"]):
                     return await self._deny(scope, receive, send, 403, "CSRF token missing or invalid")
             if scope["type"] == "websocket" and not origin:
