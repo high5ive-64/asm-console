@@ -385,22 +385,6 @@ def _exposure(abh: dict, risky: dict, takeover: set, host: str, w: dict):
                                 is_agent=is_agent_surface(host), takeover=host in takeover, no_tls=no_tls, w=w)
 
 
-def _ticket_creds(store) -> dict:
-    keys = ("github_token", "github_repo", "jira_base_url", "jira_email", "jira_token", "jira_project", "jira_issue_type", "ticket_provider")
-    return {k: store.get(k) for k in keys}
-
-
-def _pick_provider(creds: dict) -> str | None:
-    pref = (creds.get("ticket_provider") or "").strip().lower()
-    if pref in ("github", "jira"):
-        return pref
-    if creds.get("github_token") and creds.get("github_repo"):
-        return "github"
-    if creds.get("jira_base_url") and creds.get("jira_email") and creds.get("jira_token") and creds.get("jira_project"):
-        return "jira"
-    return None
-
-
 def routes(state) -> list[Route]:
     from .app import err
 
@@ -865,7 +849,7 @@ def routes(state) -> list[Route]:
 
     async def create_ticket(request: Request) -> Response:
         """Mobilize: open a ticket (GitHub or Jira) summarising a host's findings; link it on triage.ticket."""
-        from . import connectors
+        from . import tickets
         from .secrets_store import SecretStore
         sid = request.path_params["id"]
         try:
@@ -884,8 +868,8 @@ def routes(state) -> list[Route]:
             allowed.add(scan["root_domain"])
             if host not in allowed:
                 return err(422, "not in this scan's scope")
-            creds = _ticket_creds(SecretStore(db, state.master_key))
-            provider = _pick_provider(creds)
+            creds = tickets.load_creds(SecretStore(db, state.master_key))
+            provider = tickets.get_provider(creds)
             if not provider:
                 return err(409, "Add a GitHub or Jira connection in Settings \u2192 Ticketing first")
             fs = db.all("SELECT severity, title FROM findings WHERE scan_id = ? AND host = ? AND status != 'false_positive' "
@@ -899,8 +883,8 @@ def routes(state) -> list[Route]:
         title = f"[Outsider ASM] {host} \u2014 {summary}"
         findings = [{"severity": f["severity"], "title": f["title"]} for f in fs]
         try:
-            res = connectors.create_issue(provider, creds, title=title, host=host, summary=summary, findings=findings, scan_id=sid)
-        except connectors.ConnectorError as e:
+            res = provider.create_issue(creds, title=title, host=host, summary=summary, findings=findings, scan_id=sid)
+        except tickets.ConnectorError as e:
             return err(e.status, e.message)
         db = state.db()
         try:
@@ -913,7 +897,7 @@ def routes(state) -> list[Route]:
 
     async def ticket_status(request: Request) -> Response:
         """Poll the linked ticket's open/closed state for a host (display only; no triage change)."""
-        from . import connectors
+        from . import tickets
         from .secrets_store import SecretStore
         sid = request.path_params["id"]
         host = request.query_params.get("host")
@@ -923,12 +907,13 @@ def routes(state) -> list[Route]:
         try:
             row = db.one("SELECT ticket FROM triage WHERE scan_id = ? AND host = ?", sid, host)
             url = row["ticket"] if row else None
-            creds = _ticket_creds(SecretStore(db, state.master_key))
+            creds = tickets.load_creds(SecretStore(db, state.master_key))
         finally:
             db.close()
         if not url:
             return JSONResponse({"state": "none", "ticket": None})
-        return JSONResponse({"state": connectors.issue_status(creds, url), "ticket": url})
+        provider = tickets.get_provider(url=url)
+        return JSONResponse({"state": provider.issue_status(creds, url) if provider else "unknown", "ticket": url})
 
     def _safe_path(scan, rel: str) -> Path:
         root = _run_dir(scan)
