@@ -313,7 +313,7 @@ def routes(state) -> list[Route]:
 
     async def patch_auth(request: Request) -> Response:
         """Set, change or clear only valid_until; audited in the scan's event log."""
-        from .scheduler import is_template, schedule_block_reason
+        from .scheduler import BUSY_REASON, CLONE_FAILED_REASON, is_template, schedule_block_reason
         sid = request.path_params["id"]
         try:
             v = await body(request, ValidUntilIn)
@@ -341,8 +341,10 @@ def routes(state) -> list[Route]:
                     db.run("INSERT INTO events (scan_id, stage_key, ts, level, message) VALUES (?, NULL, ?, 'info', ?)", sid, now(),
                            f"Authorisation end date changed: {a['valid_until'] or 'none'} → {new or 'none'}")
                 # a schedule's stored block is stale once its template's authorisation covers a launch again
+                # only authorisation reasons: a busy wait clears itself and a clone failure stays until a run succeeds (#73)
                 if schedule_block_reason(db, sid) is None:
-                    db.run("UPDATE schedules SET last_blocked_at = NULL, last_block_reason = NULL WHERE template_scan_id = ?", sid)
+                    db.run("UPDATE schedules SET last_blocked_at = NULL, last_block_reason = NULL WHERE template_scan_id = ? "
+                           "AND last_block_reason NOT IN (?, ?)", sid, BUSY_REASON, CLONE_FAILED_REASON)
         finally:
             db.close()
         return JSONResponse({"valid_until": new})
@@ -439,6 +441,11 @@ def routes(state) -> list[Route]:
         TASKS[sid] = asyncio.create_task(run_scan(state, sid, only=only, providers=getattr(state, "providers", None),
                                                       use_bbot=getattr(state, "use_bbot", True), reuse_output=reuse_output))
 
+    def _busy_409(db, scan) -> Response | None:
+        """409 if another scan of this target is in progress (#73): a stage re-run must not overlap it either."""
+        from .scheduler import _root_busy
+        return err(409, "a scan for this target is already running") if _root_busy(db, scan["root_domain"], exclude=scan["id"]) else None
+
     def _auth_409(db, sid: str) -> Response | None:
         """409 if the scan's authorisation doesn't cover a launch right now (the stage re-run endpoints), else None."""
         from .scheduler import auth_block_reason
@@ -516,7 +523,7 @@ def routes(state) -> list[Route]:
         if key != "consolidate":       # consolidate only reads the DB and writes metrics: no traffic, no approval needed
             db = state.db()
             try:
-                blocked = _auth_409(db, sid)
+                blocked = _busy_409(db, scan) or _auth_409(db, sid)
             finally:
                 db.close()
             if blocked:
@@ -556,7 +563,7 @@ def routes(state) -> list[Route]:
             return err(409, f"can't run stages while the scan is {scan['status']}")
         db = state.db()
         try:
-            blocked = _auth_409(db, sid)
+            blocked = _busy_409(db, scan) or _auth_409(db, sid)
         finally:
             db.close()
         if blocked:
@@ -596,7 +603,7 @@ def routes(state) -> list[Route]:
                 return err(404, "scan not found")
             if scan["status"] not in FINISHED:
                 return err(409, f"can't re-run while the scan is {scan['status']}")
-            if blocked := _auth_409(db, sid):
+            if blocked := _busy_409(db, scan) or _auth_409(db, sid):
                 return blocked
             enabled = set(json.loads(scan["options"]).get("stages") or []) | {"consolidate"}
             keys = [k for k in STAGE_KEYS if k in enabled]
@@ -670,7 +677,13 @@ def routes(state) -> list[Route]:
             if reason:
                 sched.record_block(db, dict(schd), reason)
                 return err(409, f"authorisation {reason}")
-            new_sid = sched.clone_scan(state, db, schd["template_scan_id"], origin="schedule")
+            try:
+                new_sid = sched.clone_scan(state, db, schd["template_scan_id"], origin="schedule")
+            except Exception:
+                sched.log.exception("schedule %s (%s): Run now clone of %s failed", schd["id"], schd["root_domain"],
+                                    schd["template_scan_id"])
+                sched.record_block(db, dict(schd), sched.CLONE_FAILED_REASON)   # next_run_at untouched, as for any Run now block
+                return err(500, sched.CLONE_FAILED_REASON)
             db.run("UPDATE schedules SET last_run_at = ?, last_scan_id = ?, next_run_at = ?, last_blocked_at = NULL, "
                    "last_block_reason = NULL WHERE id = ?", now(), new_sid, sched.next_run(schd["interval_hours"]), schd["id"])
         finally:
