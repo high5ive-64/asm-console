@@ -2,12 +2,11 @@ from pathlib import Path
 """Milestone 4: authorisation gate, options, the full pipeline with fake tool binaries, cancel/resume/retry."""
 import json
 import os
-import stat
-import textwrap
 
 import pytest
 
 from asgi_client import pump
+from fake_tool import write_tool
 from test_discovery import DNS, FakeProviders, by_value
 
 FAKE_TOOLS = {
@@ -138,9 +137,7 @@ class PipelineProviders(FakeProviders):
 
 def _add_fake_dnsreaper(tools):
     """takeover's dnsReaper binary, faked the same way tests/test_extras.py fakes it (acme fixture data)."""
-    import sys
-    p = tools / "bin" / "dnsreaper"
-    p.write_text(f"#!{sys.executable}\n" + textwrap.dedent(r'''
+    write_tool(tools / "bin" / "dnsreaper", r'''
         import json, os, sys
         a = sys.argv[1:]
         open(os.path.join(os.environ["HOME"], "dnsreaper_calls.log"), "a").write(" ".join(a) + "\n")
@@ -153,8 +150,7 @@ def _add_fake_dnsreaper(tools):
             rows = [{"domain": "zoneonly.acme.com", "signature": "Heroku", "confidence": "POTENTIAL"},
                     {"domain": "notmine.org", "signature": "Heroku", "confidence": "CONFIRMED"}]
         json.dump(rows, open(out, "w"))
-    '''))
-    p.chmod(p.stat().st_mode | stat.S_IEXEC)
+    ''')
 
 
 def run_scan_now(client, sid):
@@ -178,11 +174,8 @@ def run_scan_now(client, sid):
 @pytest.fixture
 def tools(tmp_path, monkeypatch):
     bindir = tmp_path / "bin"; bindir.mkdir()
-    import sys
     for name, src in FAKE_TOOLS.items():
-        p = bindir / name
-        p.write_text(f"#!{sys.executable}\n" + textwrap.dedent(src))
-        p.chmod(p.stat().st_mode | stat.S_IEXEC)
+        write_tool(bindir / name, src)
     monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
     (tmp_path / "home").mkdir()
     monkeypatch.setenv("HOME", str(tmp_path / "home"))

@@ -2,9 +2,6 @@
 urlscan, SpiderFoot, plus scan-to-scan changes and the non-invasive defaults."""
 import json
 import os
-import stat
-import sys
-import textwrap
 
 import pytest
 
@@ -15,6 +12,7 @@ from asm.scan_run.stages.email import email_findings
 from asm.scan_run.stages.squat import parse_opensquat
 from asm.scan_run.stages.takeover import parse_dnsreaper
 from asm.scan_run.stages.tls_deep import parse_testssl
+from fake_tool import write_tool
 from test_pipeline import AUTH, PipelineProviders, ready_scan, tools, wait_done  # noqa: F401 (tools is a fixture)
 
 EXTRA_TOOLS = {
@@ -203,9 +201,7 @@ def xtools(tools, monkeypatch):
     monkeypatch.setattr(asm.scan_run.stages.tech, "WAPPALYZER_DIRS", [tools / "wappalyzer"])
     bindir = tools / "bin"
     for name, src in EXTRA_TOOLS.items():
-        p = bindir / name
-        p.write_text(f"#!{sys.executable}\n" + textwrap.dedent(src))
-        p.chmod(p.stat().st_mode | stat.S_IEXEC)
+        write_tool(bindir / name, src)
     return tools
 
 

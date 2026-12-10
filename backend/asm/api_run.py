@@ -25,6 +25,13 @@ EDITABLE = ("scope_confirmed", "interrupted", "completed", "completed_with_error
 STARTABLE = ("scope_confirmed", "interrupted", "cancelled", "failed")
 
 
+def not_in_past(v: date | None) -> date | None:
+    """Shared end-date rule (wizard PUT and PATCH): today is the last valid day, inclusive, in UTC."""
+    if v and v < datetime.now(timezone.utc).date():
+        raise ValueError("can't be in the past: choose a new end date")
+    return v
+
+
 class AuthIn(BaseModel):
     approved_by: str = Field(min_length=2, max_length=120)
     role: str = Field(min_length=2, max_length=120)
@@ -43,7 +50,7 @@ class AuthIn(BaseModel):
         approved = info.data.get("approved_on")
         if v and approved and v < approved:
             raise ValueError("can't be earlier than the approval date")
-        return v
+        return not_in_past(v)
 
     @field_validator("soc_notified", "attested")
     @classmethod
@@ -68,9 +75,7 @@ class ValidUntilIn(BaseModel):
     @field_validator("valid_until")
     @classmethod
     def not_past(cls, v: date | None) -> date | None:
-        if v and v < datetime.now(timezone.utc).date():
-            raise ValueError("can't be in the past")
-        return v
+        return not_in_past(v)
 
 
 class ZapHostsIn(BaseModel):

@@ -53,6 +53,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
 
 ### Fixed
 - **Confirming ZAP's hosts re-checks the authorisation (#61).** If the approval expired (or was withdrawn) while a run waited at ZAP's host choice, confirming now returns a 409 with the reason and ZAP stays waiting, instead of starting active traffic. Stages already running are not stopped.
+- **Authorisation wizard refuses an end date in the past (#64).** The wizard's "Valid until" now follows the same rule as the end-date edit: today (UTC) is the last valid day, earlier dates are rejected with a 422, and the date picker won't offer them. Re-saving an authorisation whose stored end date has already passed needs a new date (or none).
 - **Fresh-folder demo exporter.** The snapshot exporter now works in a single run against a freshly seeded data folder.
 - **Frontend typecheck is now a CI gate.** `frontend/package-lock.json` is committed and both workflows install with `npm ci`, so builds resolve the same React and TypeScript versions everywhere. The 14 existing `tsc` errors are fixed (missing `Asset.tech_detail` type, missing `AiConfig` import, unused imports, and effect/ref callbacks returning values), and `tsc --noEmit` no longer ignores failures.
 - **Risk-score readability.** TLS cipher-suite observations now group into one “Weak or legacy TLS
