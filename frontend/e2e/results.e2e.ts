@@ -14,7 +14,7 @@ test("the scan list opens the latest scan's results", async ({ page }) => {
   await page.goto("/");
   await page.locator(`a[href="/scans/${LATEST}"]`).first().click();
   await expect(page).toHaveURL(new RegExp(`/scans/${LATEST}`));
-  await expect(page.getByText("Security posture")).toBeVisible();
+  await expect(page.getByText("Security posture", { exact: true })).toBeVisible();
 });
 
 test("each results section renders without an error", async ({ page }) => {
