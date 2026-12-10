@@ -451,7 +451,9 @@ def routes(state) -> list[Route]:
             if scan["status"] not in STARTABLE:
                 return err(409, "confirm scope before starting" if scan["status"] in ("draft", "awaiting_scope")
                            else f"can't start a scan that is {scan['status']}")
-            from .scheduler import auth_block_reason
+            from .scheduler import _root_busy, auth_block_reason
+            if _root_busy(db, scan["root_domain"], exclude=sid):
+                return err(409, "a scan for this target is already running")
             reason = auth_block_reason(db, sid)
             if reason == "no authorisation":
                 return err(409, "complete the authorisation step before starting")

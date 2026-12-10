@@ -10,6 +10,7 @@ import secrets as pysecrets
 from datetime import datetime, timedelta, timezone
 
 from .db import DB, now
+from .runner import TASKS
 from .scan_run.run import run_scan
 from .scope import snapshot_scope
 from .stages import STAGE_KEYS
@@ -34,8 +35,18 @@ def due(db: DB, as_of: str) -> list[dict]:
         "SELECT * FROM schedules WHERE enabled = 1 AND (next_run_at IS NULL OR next_run_at <= ?)", as_of)]
 
 
-def _root_busy(db: DB, root: str) -> bool:
-    return db.one("SELECT COUNT(*) AS n FROM scans WHERE root_domain = ? AND status = 'running'", root)["n"] > 0
+def _root_busy(db: DB, root: str, exclude: str | None = None) -> bool:
+    """True if another scan on `root` is running or discovering, or has a live (not done) task in runner.TASKS.
+    `exclude` is a scan id that doesn't count (a scan being started must not block itself).
+    runner.ACTIVE is deliberately not counted: run_scan registers there before its try/finally, so a crash
+    in between would leak an entry and block the target until restart."""
+    ids = {r["id"] for r in db.all("SELECT id FROM scans WHERE root_domain = ? AND status IN ('running', 'discovering')", root)}
+    live = [sid for sid, task in list(TASKS.items()) if not task.done()]
+    if live:
+        marks = ",".join("?" * len(live))
+        ids |= {r["id"] for r in db.all(f"SELECT id FROM scans WHERE root_domain = ? AND id IN ({marks})", root, *live)}
+    ids.discard(exclude)
+    return bool(ids)
 
 
 def auth_block_reason(db: DB, scan_id: str) -> str | None:
