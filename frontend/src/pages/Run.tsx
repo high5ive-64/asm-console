@@ -5,7 +5,7 @@ import { Badge, Button, Card, elapsed, Empty, Field, fmtDate, fmtDur, useNow, us
 import { EventLog } from "../components/EventLog";
 import { Ticker } from "../components/Ticker";
 import { ZapTargets } from "../components/ZapTargets";
-import { ValidUntilEdit } from "../components/ValidUntilEdit";
+import { utcToday, ValidUntilEdit } from "../components/ValidUntilEdit";
 
 // statuses where the end date can still be changed on a scan that has run (the backend's EDITABLE, minus scope_confirmed)
 const FINISHED: string[] = ["completed", "completed_with_errors", "cancelled", "failed", "interrupted"];
@@ -112,7 +112,7 @@ function AuthStep(props: { scanId: string; onDone: () => void; onBack: () => voi
           </Field>
           <Field label="Valid until" error={errors.valid_until}
             hint="Last day the approval covers. Leave empty only if it has no end date: scheduled re-runs will never stop on their own.">
-            <input type="date" value={a.valid_until ?? ""} min={a.approved_on} onChange={(e) => set("valid_until", e.target.value || null)} />
+            <input type="date" value={a.valid_until ?? ""} min={a.approved_on > utcToday() ? a.approved_on : utcToday()} onChange={(e) => set("valid_until", e.target.value || null)} />
           </Field>
           {text("scope_reference", "Scope reference", "Ticket, email or document recording the approval.")}
           {text("soc_contact", "SOC / MDR contact")}
