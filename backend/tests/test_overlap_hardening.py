@@ -116,3 +116,10 @@ def test_renewal_still_clears_auth_reason(authed, tools, reason):  # noqa: F811
     assert _patch(client, h, sid, TOMORROW).status_code == 200
     row = _one("SELECT last_blocked_at, last_block_reason FROM schedules WHERE id = ?", schid)
     assert row["last_block_reason"] is None and row["last_blocked_at"] is None
+
+
+# ---- item 6: the intermittent test was a real race: openSquat read dnstwist's findings before they existed -------
+
+def test_squat_waits_for_lookalikes():
+    from asm.stages import STAGE_DEPS
+    assert "lookalikes" in STAGE_DEPS["squat"]

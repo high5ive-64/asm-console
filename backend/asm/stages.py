@@ -125,6 +125,8 @@ STAGES: list[StageDef] = [
              "Today's newly registered domains (openSquat's free community feed) that contain your brand name. Nothing "
              "is sent to the suspect domains unless you turn on the port check.",
              service="Free community feed · premium feed is paid",
+             # reads dnstwist's findings to drop duplicates, so it must wait for lookalikes (#73: was a race)
+             deps=("lookalikes",),
              switches=("opensquat_premium", "opensquat_portcheck", "opensquat_confidence"), tools={"opensquat": "openSquat"}, folder="squat"),
     StageDef("urlscan", "Seen in the wild (urlscan.io)", "none",
              "Searches urlscan.io for pages already scanned on your domains and on the lookalikes found above (a live "
