@@ -66,7 +66,7 @@ def _tech_display(name: str) -> str:
 KNOWN_DECISIONS = {"ours_unrecorded", "third_party_ours", "not_ours", "should_not_exist"}
 
 from .stages import SOURCE_DEFS  # noqa: E402  (the coverage card's sources come from the stage registry)
-SEV_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+SEV_ORDER = fmod.SEV_ORDER
 VCONF_ORDER = ("confirmed", "probable", "unconfirmed")
 VCONF_RANK = {"confirmed": 0, "probable": 1, "unconfirmed": 2}
 

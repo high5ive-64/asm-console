@@ -22,6 +22,8 @@ from typing import Iterable
 from .db import DB, now
 
 CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}", re.I)
+SEVERITIES = ("critical", "high", "medium", "low", "info")   # worst first; every severity rank derives from this
+SEV_ORDER = {s: i for i, s in enumerate(SEVERITIES)}          # critical=0: sort key, lower is worse
 CONFIDENCES = ("confirmed", "probable", "unconfirmed")
 EPSS_LIKELY = 0.10            # 10%+ chance of exploitation in the next 30 days: worth a person's time
 STATUSES = ("observation", "verified", "false_positive", "resolved")
@@ -40,6 +42,8 @@ def record(db: DB, scan_id: str, area: str, severity: str, title: str, hosts: st
     if cves is None:
         cves = CVE_RE.findall(f"{title} {evidence or ''}")
     cl = sorted({c.upper() for c in cves})
+    if severity not in SEVERITIES:
+        raise ValueError(f"unknown severity {severity!r}")
     if confidence is not None and confidence not in CONFIDENCES:
         raise ValueError(f"unknown confidence {confidence!r}")
     cur = db.run("INSERT INTO findings (scan_id, area, severity, title, host, source_tool, evidence_ref, evidence_file, "

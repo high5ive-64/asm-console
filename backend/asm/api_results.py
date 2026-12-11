@@ -46,7 +46,7 @@ MAX_PREVIEW = 2 * 1024 * 1024
 
 
 
-SEV_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
+SEV_RANK = {s: len(fmod.SEVERITIES) - 1 - i for i, s in enumerate(fmod.SEVERITIES)}   # critical=4 … info=0
 
 
 def _norm(s: str) -> str:
@@ -935,12 +935,11 @@ def routes(state) -> list[Route]:
             provider = tickets.get_provider(creds)
             if not provider:
                 return err(409, "Add a GitHub, Jira or ServiceNow connection in Settings \u2192 Ticketing first")
-            fs = db.all("SELECT severity, title FROM findings WHERE scan_id = ? AND host = ? AND status NOT IN ('false_positive', 'resolved') "
-                        "ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 "
-                        "WHEN 'low' THEN 3 ELSE 4 END, title", sid, host)
+            fs = db.all(f"SELECT severity, title FROM findings WHERE scan_id = ? AND host = ? AND {fmod.OPEN_SQL}", sid, host)
         finally:
             db.close()
-        order = ("critical", "high", "medium", "low", "info")
+        fs.sort(key=lambda f: (SEV_ORDER.get(f["severity"], 9), f["title"]))
+        order = fmod.SEVERITIES
         counts = {sev: sum(1 for f in fs if f["severity"] == sev) for sev in order}
         summary = ", ".join(f"{counts[sev]} {sev}" for sev in order if counts[sev]) or "no open findings"
         title = f"[Outsider ASM] {host} \u2014 {summary}"
@@ -1113,7 +1112,7 @@ def routes(state) -> list[Route]:
             if not scan_row(db, sid):
                 return err(404, "scan not found")
             rows = db.all("SELECT area, severity, title, source_tool FROM findings "
-                          "WHERE scan_id = ? AND status NOT IN ('false_positive', 'resolved')", sid)
+                          f"WHERE scan_id = ? AND {fmod.OPEN_SQL}", sid)
             cov = refs.attack_coverage([dict(r) for r in rows])
         finally:
             db.close()
@@ -1162,7 +1161,7 @@ def routes(state) -> list[Route]:
             ips = sorted(ipset.values(), key=lambda e: (-len(e["hosts"]), e["ip"]))
             fseen, findings = set(), []
             for r in db.all("SELECT area, severity, title, host, source_tool FROM findings "
-                            "WHERE scan_id = ? AND status NOT IN ('false_positive', 'resolved')", sid):
+                            f"WHERE scan_id = ? AND {fmod.OPEN_SQL}", sid):
                 g = group_title(r["title"])
                 if q in g.lower() or q in (r["host"] or "").lower():
                     key = (r["severity"], g)
