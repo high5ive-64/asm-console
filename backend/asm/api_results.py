@@ -754,19 +754,20 @@ def routes(state) -> list[Route]:
         out = []
         for h in hosts:
             a = assets.get(h)
-            if a and a["in_cmdb"]:
-                continue
+            # CMDB hosts are listed too, marked, so their tickets and notes can be seen (#94); being known,
+            # they never count as undecided and get no category suggestion
+            cmdb = bool(a and a["in_cmdb"])
             it = items.get(h)
             d = decisions.get(h)
             out.append({
                 "host": h, "group": it["grp"] if it else "root", "reasons": json.loads(it["reasons"]) if it else [],
                 "is_live": bool(a and a["is_live"]), "http_status": a["http_status"] if a else None,
                 "ips": json.loads(a["ips"])[:6] if a else [], "third_party": bool(a and a["third_party"]),
-                "cdn": bool(a and a["cdn"]), "issues": fcount.get(h, 0),
+                "cdn": bool(a and a["cdn"]), "in_cmdb": cmdb, "issues": fcount.get(h, 0),
                 "decision": d["decision"] if d else None, "note": d["note"] if d else None, "decided_at": d["decided_at"] if d else None,
                 "owner": d["owner"] if d else None, "team": d["team"] if d else None, "ticket": d["ticket"] if d else None, "ticket_state": d["ticket_state"] if d else None,
                 "criticality": d["criticality"] if d else None,
-                "suggestion": suggest_triage(a, h in takeover),
+                "suggestion": None if cmdb else suggest_triage(a, h in takeover),
                 "detail": _triage_detail(dict(a) if a else {}, cname.get(h, []), ptr.get(h, []), asn_t.get(h, []), ftitles.get(h, [])),
             })
         return JSONResponse({"hosts": out, "decisions": TRIAGE_DECISIONS})

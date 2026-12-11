@@ -44,6 +44,14 @@ test("Triage filters hosts by ticket status, and shows a ticket whatever the hos
 
   // #94: legacy.acme.com is "shouldn't exist", not investigating; its ticket used to be hidden
   await expect(hostRow("legacy.acme.com").getByText("ACME-471")).toBeVisible();
+  // #94: CMDB hosts are listed, marked, with their ticket; being known, they aren't "Undecided"
+  await expect(hostRow("billing.acme.com").getByText("in CMDB", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Decision for billing.acme.com")).toHaveValue("");   // shown as "Known (in CMDB)"
+  await expect(hostRow("billing.acme.com").getByText("ACME-482")).toBeVisible();
+  await hostRow("billing.acme.com").screenshot({ path: "e2e/screenshots/triage-cmdb-host.png" });
+  await page.locator("button.chip", { hasText: "Undecided" }).click();
+  await expect(hostRow("billing.acme.com")).toHaveCount(0);
+  await page.locator("button.chip", { hasText: /^All/ }).click();
 
   const filter = page.getByLabel("Ticket status");
   await filter.selectOption("closed");
