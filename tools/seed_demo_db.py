@@ -65,7 +65,8 @@ HOSTS = [
     H("billing.acme.com", ["203.0.113.30"], True, "https://billing.acme.com",
       ["Spring Framework 5.3.17", "Apache Tomcat 9.0.30", "Nginx 1.24.0"], [443, 5432], True, 1,
       tls=tls("billing.acme.com", "2027-02-01T00:00:00Z")),
-    H("api.acme.com", ["203.0.113.40"], True, "https://api.acme.com", ["Nginx 1.18.0", "Swagger UI"], [443], True, 1,
+    # not in the CMDB, so it shows in Triage with its closed demo ticket (Triage hides CMDB hosts)
+    H("api.acme.com", ["203.0.113.40"], True, "https://api.acme.com", ["Nginx 1.18.0", "Swagger UI"], [443], False, 1,
       tls=tls("api.acme.com", "2027-02-18T00:00:00Z")),
     H("crm.acme.com", ["203.0.113.110"], True, "https://crm.acme.com", ["Microsoft IIS 10.0"], [443], False, 1, 2,
       tls=tls("crm.acme.com", "2026-11-02T00:00:00Z", ver="tls12", expired=True)),
@@ -152,7 +153,7 @@ TRIAGE = [  # last scan only: (host, decision, criticality, owner, team, ticket,
      "New MCP gateway: confirm authentication and rate limits."),
     ("staging.acme.com", "ours_unrecorded", None, "Dev Patel", "Platform Engineering", "ACME-490",
      "Remove the .git and .env files and restrict SSH."),
-    ("api.acme.com", None, None, "Ana Costa", "API Platform", TICKET_CLOSED,
+    ("api.acme.com", "investigating", None, "Ana Costa", "API Platform", TICKET_CLOSED,
      "Upgrade nginx on the API gateway."),
 ]
 
