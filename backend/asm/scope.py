@@ -85,6 +85,23 @@ def is_public_ip(value: str) -> bool:
     return ip.is_global
 
 
+_INTERNAL_NETS = [ipaddress.ip_network(n) for n in
+                  ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7")]
+
+
+def is_inventory_ip(value: str) -> bool:
+    """An address that belongs in the IP inventory: not internal (RFC 1918, CGNAT, ULA), loopback, link-local,
+    multicast or unspecified. Unlike `is_global`, documentation ranges count, since Python 3.11.4 calls them
+    private and the synthetic data uses them (#150)."""
+    try:
+        a = ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    if a.is_loopback or a.is_link_local or a.is_multicast or a.is_unspecified:
+        return False
+    return not any(a in n for n in _INTERNAL_NETS if n.version == a.version)
+
+
 # ---- the snapshot a scan freezes at start ------------------------------------------------
 
 def snapshot_scope(db: DB, scan_id: str, run_dir: Path) -> dict:

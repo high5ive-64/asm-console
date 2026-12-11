@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from .db import DB
 from .findings import OPEN_SQL, hosts_by_finding
 from .surface import classify_host, dedup_tech, is_agent_surface
+from .scope import is_inventory_ip as is_pub
 
 NODE_KINDS = ("host", "ip", "netblock", "cert", "tech", "finding", "lookalike")
 
@@ -84,13 +85,6 @@ def build_graph(db: DB, sid: str) -> Graph:
         label = r["title"].split("(", 1)[-1].rstrip(")") if "(" in r["title"] else str(net)
         nid = node("netblock", str(net), label, net_kind=kind)
         netblocks.append((net, nid))
-
-    def is_pub(ip: str) -> bool:
-        try:
-            a = ipaddress.ip_address(ip)
-            return not (a.is_private or a.is_loopback or a.is_link_local or a.is_multicast)
-        except ValueError:
-            return False
 
     assets = db.all("SELECT host, ips, tech, tls, cdn, third_party, is_live, http_status, ports, ports_confirmed "
                     "FROM assets WHERE scan_id = ?", sid)
