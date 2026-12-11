@@ -1,6 +1,6 @@
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { api, ApiError, AiConfig, AiProvider, AiProvidersResponse, CloudlistImport, ExportToken, SecretStatus, Settings } from "../api";
-import { Badge, Button, Card, Empty, Field, fmtDate, useToast } from "../components/ui";
+import { Badge, Button, Card, ConfirmButton, Empty, Field, fmtDate, useToast } from "../components/ui";
 import { DEFAULT_RISK_WEIGHTS, RISK_WEIGHT_ROWS, weightOf, withWeight } from "../riskWeights";
 
 const TABS = [
@@ -152,9 +152,9 @@ function CloudlistCard() {
             {st.assets} assets · {st.public_ips} public IPs · {st.hosts} names{st.providers?.length ? ` · ${st.providers.join(", ")}` : ""} · {fmtDate(st.updated_at ?? null)}
           </span>
           <span className="spacer" />
-          <Button small kind="ghost" onClick={clear}>
+          <ConfirmButton small kind="ghost" onConfirm={clear} armedLabel="Click again: remove the uploaded export">
             Remove
-          </Button>
+          </ConfirmButton>
         </div>
       ) : (
         <p className="muted small">Nothing uploaded.</p>
@@ -261,9 +261,9 @@ function IntegrationCard(props: { provider: string; title: string; fields: Secre
           </Button>
           <span className="spacer" />
           {fields.some((f) => f.set) && (
-            <Button small kind="ghost" onClick={remove} disabled={busy}>
+            <ConfirmButton small kind="ghost" onConfirm={remove} disabled={busy} armedLabel={`Click again: remove the ${title} settings`}>
               Remove
-            </Button>
+            </ConfirmButton>
           )}
         </div>
       </form>
@@ -378,9 +378,9 @@ function KeyCard(props: { s: SecretStatus; onChange: () => void }) {
           <Button small kind="ghost" onClick={test} disabled={busy}>
             Test
           </Button>
-          <Button small kind="ghost" onClick={remove} disabled={busy}>
+          <ConfirmButton small kind="ghost" onConfirm={remove} disabled={busy} armedLabel={`Click again: remove the ${s.label} key`}>
             Remove
-          </Button>
+          </ConfirmButton>
         </div>
       )}
     </Card>
@@ -533,7 +533,6 @@ function ExportTokensCard() {
     }
   };
   const revoke = async (t: ExportToken) => {
-    if (!window.confirm(`Revoke "${t.name}"? Scripts using it will stop working.`)) return;
     try {
       await api(`/api/export-tokens/${t.id}`, { method: "DELETE" });
       toast("Token revoked", "info");
@@ -570,7 +569,7 @@ function ExportTokensCard() {
                 <td>{t.name}</td>
                 <td>{fmtDate(t.created_at)}</td>
                 <td>{t.last_used_at ? fmtDate(t.last_used_at) : <span className="muted">never</span>}</td>
-                <td>{t.revoked_at ? <Badge tone="muted">revoked</Badge> : <Button small kind="ghost" onClick={() => revoke(t)}>Revoke</Button>}</td>
+                <td>{t.revoked_at ? <Badge tone="muted">revoked</Badge> : <ConfirmButton small kind="ghost" onConfirm={() => revoke(t)} armedLabel="Click again: scripts using it stop working">Revoke</ConfirmButton>}</td>
               </tr>
             ))}
           </tbody>
@@ -605,7 +604,6 @@ function CmdbTab() {
     e.target.value = "";
   };
   const clear = async () => {
-    if (!window.confirm("Remove all known assets?")) return;
     await api("/api/cmdb", { method: "DELETE" });
     load();
   };
@@ -624,7 +622,7 @@ function CmdbTab() {
           </Button>
         </div>
       </Card>
-      <Card title={`Known assets (${entries?.length ?? 0})`} actions={entries?.length ? <Button kind="ghost" small onClick={clear}>Clear all</Button> : undefined}>
+      <Card title={`Known assets (${entries?.length ?? 0})`} actions={entries?.length ? <ConfirmButton kind="ghost" small onConfirm={clear} armedLabel="Click again: remove all known assets">Clear all</ConfirmButton> : undefined}>
         {!entries ? (
           <Empty>Loading…</Empty>
         ) : entries.length === 0 ? (
@@ -886,7 +884,7 @@ function AiProviderRow(props: { p: AiProvider; onChange: () => void }) {
           <strong>{p.label}</strong> <Badge tone="muted">{AI_KIND_LABEL[p.kind] ?? p.kind}</Badge>
           {p.secret_name && <Badge tone="info">key</Badge>}
         </span>
-        <Button small kind="ghost" onClick={remove} disabled={busy}>Remove</Button>
+        <ConfirmButton small kind="ghost" onConfirm={remove} disabled={busy} armedLabel="Click again: remove this provider">Remove</ConfirmButton>
       </div>
       <div className="muted small mono">{p.base_url}</div>
       <div className="ai-row">

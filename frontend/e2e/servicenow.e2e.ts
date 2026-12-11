@@ -51,5 +51,6 @@ test("a ServiceNow incident is opened from Triage, and closing it resolves the h
   // tidy up: other specs don't expect ServiceNow credentials
   await page.goto("/settings");
   await card(page, "ServiceNow").getByRole("button", { name: "Remove" }).click();
+  await card(page, "ServiceNow").getByRole("button", { name: /Click again: remove the/ }).click();   // two clicks (#110)
   await expect(card(page, "ServiceNow").getByText("not set", { exact: true })).toBeVisible();
 });

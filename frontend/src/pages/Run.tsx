@@ -1,7 +1,7 @@
 import { stageInfo, useStages } from "../stages";
 import { FormEvent, Fragment, useCallback, useEffect, useState } from "react";
 import { api, ApiError, Authorisation, Estimate, Metrics, Readiness, RunOptions, Scan, Schedule, StageDef, StageState } from "../api";
-import { Badge, Button, Card, elapsed, Empty, Field, fmtDate, fmtDur, useNow, useToast } from "../components/ui";
+import { Badge, Button, Card, ConfirmButton, elapsed, Empty, Field, fmtDate, fmtDur, useNow, useToast } from "../components/ui";
 import { EventLog } from "../components/EventLog";
 import { Ticker } from "../components/Ticker";
 import { ZapTargets } from "../components/ZapTargets";
@@ -750,7 +750,6 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
   const [est, setEst] = useState<Estimate | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [armed, setArmed] = useState<string | null>(null); // active stage awaiting its confirming second click
-  const [confirmAll, setConfirmAll] = useState(false);
   const [authBlock, setAuthBlock] = useState<string | null>(null);
   const toast = useToast();
   const id = props.scan.id;
@@ -901,22 +900,10 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
                   Run {notRun.length} new stage{notRun.length > 1 ? "s" : ""}
                 </Button>
               )}
-              <Button
-                small
-                kind={confirmAll ? "danger" : "secondary"}
-                disabled={blockedByAuth(authBlock)}
-                onClick={() => {
-                  if (!confirmAll) {
-                    setConfirmAll(true);
-                    setTimeout(() => setConfirmAll(false), 4000);
-                    return;
-                  }
-                  setConfirmAll(false);
-                  act(`/api/scans/${id}/rerun`, "Re-running all stages…");
-                }}
-              >
-                {confirmAll ? "Click again: re-run every stage" : "Retry all"}
-              </Button>
+              <ConfirmButton small disabled={blockedByAuth(authBlock)} onConfirm={() => act(`/api/scans/${id}/rerun`, "Re-running all stages…")}
+                armedLabel="Click again: re-run every stage">
+                Retry all
+              </ConfirmButton>
             </span>
           )
         }

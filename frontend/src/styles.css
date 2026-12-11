@@ -76,7 +76,7 @@ a:hover { text-decoration: underline; }
 .main { min-width: 0; }
 .page { padding: 28px 36px 64px; width: 100%; }
 .page.narrow { max-width: 820px; }
-.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .page-head h1 { margin: 0; }
 
 /* cards */
@@ -114,6 +114,9 @@ input:focus, textarea:focus, select:focus, button:focus-visible { outline: 2px s
 
 /* buttons */
 .btn { font: inherit; font-weight: 600; border-radius: var(--radius); padding: 8px 14px; cursor: pointer; border: 1px solid transparent; white-space: nowrap; transition: background .12s, border-color .12s, filter .12s; }
+/* an armed two-click button says what it will do, which can be long: only that label may wrap (#110) */
+.btn:has(.armed-label) { max-width: 100%; text-align: left; }
+.armed-label { white-space: normal; }
 .btn-sm { padding: 4px 10px; font-size: 12.5px; }
 .btn-primary { background: var(--accent); color: var(--accent-ink); }
 .btn-primary:hover:not(:disabled) { filter: brightness(1.08); }

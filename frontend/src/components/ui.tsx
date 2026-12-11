@@ -18,6 +18,36 @@ export function Button(props: {
   );
 }
 
+/** Two-step actions (#110): the first press arms, the second runs; it disarms on its own after a few seconds.
+ *  `press(run, needs)` runs straight away when `needs` is false (e.g. a change that needs no confirming). */
+export function useTwoClick(ms = 5000) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(false), ms);
+    return () => clearTimeout(t);
+  }, [armed, ms]);
+  const press = useCallback((run: () => void, needs = true) => {
+    if (!needs || armed) {
+      setArmed(false);
+      run();
+    } else setArmed(true);
+  }, [armed]);
+  return { armed, press, disarm: useCallback(() => setArmed(false), []) };
+}
+
+/** The one confirmation style for destructive actions (#110): click once to arm (it turns red and says what will
+ *  happen), click again to do it. No browser dialog. */
+export function ConfirmButton(props: { onConfirm: () => void; armedLabel: ReactNode; children: ReactNode; small?: boolean;
+  kind?: "primary" | "secondary" | "danger" | "ghost"; disabled?: boolean }) {
+  const { armed, press } = useTwoClick();
+  return (
+    <Button small={props.small} kind={armed ? "danger" : props.kind} disabled={props.disabled} onClick={() => press(props.onConfirm)}>
+      {armed ? <span className="armed-label">{props.armedLabel}</span> : props.children}
+    </Button>
+  );
+}
+
 export function Link(props: { to: string; children: ReactNode; className?: string }) {
   return (
     <a

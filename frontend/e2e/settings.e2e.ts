@@ -63,9 +63,13 @@ test("an export token is shown once, works for scripts, and stops working when r
   expect((await script.get("/api/scans")).status()).toBe(200);
   expect((await script.get("/api/settings")).status()).toBe(401);
 
-  page.once("dialog", (d) => d.accept());
-  await tokens.locator("tr", { hasText: "e2e pull" }).getByRole("button", { name: "Revoke" }).click();
-  await expect(tokens.locator("tr", { hasText: "e2e pull" })).toContainText("revoked");
+  // #110: revoking takes two clicks; the first only arms the button
+  const row = tokens.locator("tr", { hasText: "e2e pull" });
+  await row.getByRole("button", { name: "Revoke" }).click();
+  await expect(row.getByRole("button", { name: /Click again: scripts using it stop working/ })).toBeVisible();
+  expect((await script.get("/api/scans")).status()).toBe(200);           // not revoked yet
+  await row.getByRole("button", { name: /Click again/ }).click();
+  await expect(row).toContainText("revoked");
   expect((await script.get("/api/scans")).status()).toBe(401);
   await script.dispose();
 });
@@ -104,6 +108,7 @@ test.describe("integration settings (#93)", () => {
     // leave nothing configured for later specs
     await provider.selectOption("");
     await sn.getByRole("button", { name: "Remove" }).click();
+    await sn.getByRole("button", { name: /Click again: remove the/ }).click();   // two clicks (#110)
     await expect(sn.getByText("not set", { exact: true })).toBeVisible();
   });
 
@@ -122,6 +127,7 @@ test.describe("integration settings (#93)", () => {
     await expect(sn.getByLabel("ServiceNow password")).toHaveValue("s3cret");
     await page.unroute("**/api/secrets/servicenow_user");
     await sn.getByRole("button", { name: "Remove" }).click();
+    await sn.getByRole("button", { name: /Click again: remove the/ }).click();   // two clicks (#110)
     await expect(sn.getByText("not set", { exact: true })).toBeVisible();
   });
 });
