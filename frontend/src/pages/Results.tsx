@@ -1250,6 +1250,27 @@ function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) {
 
 // ---- assets -------------------------------------------------------------------------------
 
+/** An asset's status, shown the same way in Inventory as it is set in Triage: in the CMDB, a triage
+ *  status, or needing review (with the evidence-based suggestion, if there is one). */
+function AssetStatus({ inCmdb, status, suggestion, labels }: {
+  inCmdb: boolean; status: string | null | undefined; labels: Record<string, string>;
+  suggestion?: { decision: string; confidence: string; reasons: string[] } | null;
+}) {
+  if (status) return <span className={`cat cat-${status}`}>{labels[status] ?? status}{inCmdb && <span className="cat-note"> · in CMDB</span>}</span>;
+  if (inCmdb) return <span className="cat cat-cmdb">In CMDB</span>;
+  return (
+    <span className="cat-stack">
+      <span className="cat cat-review">Needs review</span>
+      {suggestion && (
+        <span className="cat-suggest" title={suggestion.reasons.join(" · ")}>
+          <span className={`sg-dot sg-${suggestion.confidence}`} aria-hidden="true" />
+          suggested: {labels[suggestion.decision] ?? suggestion.decision}
+        </span>
+      )}
+    </span>
+  );
+}
+
 const ASSET_FILTERS: { key: string; label: string; test: (a: Asset) => boolean }[] = [
   { key: "live", label: "Live web", test: (a) => a.is_live },
   { key: "unknown", label: "Not in CMDB", test: (a) => !a.in_cmdb },
@@ -1334,7 +1355,7 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
               <th>Technology</th>
               <th>TLS expiry</th>
               <th>Ports</th>
-              <th>Category</th>
+              <th>Asset status</th>
               <th>Flags</th>
               <th>Issues</th>
             </tr>
@@ -1358,20 +1379,10 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
                     {a.risky_ports.length ? <span className="bad-text">{a.risky_ports.join(", ")}</span> : a.ports.slice(0, 4).join(", ")}
                   </td>
                   <td className="small nowrap cat-cell">
-                    {a.triage ? (
-                      <span className={`cat cat-${a.triage}`}>{decisions[a.triage] ?? a.triage}</span>
-                    ) : a.suggestion ? (
-                      <span className="cat-suggest" title={a.suggestion.reasons.join(" · ")}>
-                        <span className={`sg-dot sg-${a.suggestion.confidence}`} aria-hidden="true" />
-                        {decisions[a.suggestion.decision] ?? a.suggestion.decision}
-                        <span className="muted"> · {a.suggestion.confidence}</span>
-                      </span>
-                    ) : (
-                      <span className="muted">—</span>
-                    )}
+                    <AssetStatus inCmdb={a.in_cmdb} status={a.triage} suggestion={a.suggestion} labels={decisions} />
                   </td>
                   <td className="small nowrap">
-                    {!a.in_cmdb && <Badge tone="warn">not in CMDB</Badge>} {a.third_party && <Badge tone="muted">3rd party</Badge>}{" "}
+                    {a.third_party && <Badge tone="muted">3rd party</Badge>}{" "}
                     {a.cdn && <Badge tone="muted">{a.edge?.waf ? `WAF: ${a.edge.waf}` : a.edge?.cdn ? `CDN: ${a.edge.cdn}` : "CDN"}</Badge>}{" "}
                     {!a.cdn && a.edge?.cloud && <Badge tone="muted">{a.edge.cloud}</Badge>}{" "}
                     {a.found_by?.length > 0 && <Badge tone="info">via {a.found_by.join(", ")}</Badge>}
@@ -1389,7 +1400,7 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
                 {open === a.host && (
                   <tr className="detail-row">
                     <td colSpan={10}>
-                      <AssetDetail scanId={props.scanId} a={a} go={props.go} onEntity={props.onEntity} />
+                      <AssetDetail scanId={props.scanId} a={a} go={props.go} onEntity={props.onEntity} labels={decisions} />
                     </td>
                   </tr>
                 )}
@@ -1407,7 +1418,7 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
   );
 }
 
-function AssetDetail(props: { scanId: string; a: Asset; go: (l: NavLink) => void; onEntity: OpenEntity }) {
+function AssetDetail(props: { scanId: string; a: Asset; go: (l: NavLink) => void; onEntity: OpenEntity; labels: Record<string, string> }) {
   const { a } = props;
   return (
     <div className="asset-detail">
@@ -1441,18 +1452,16 @@ function AssetDetail(props: { scanId: string; a: Asset; go: (l: NavLink) => void
           {[a.edge?.cdn && `CDN ${a.edge.cdn}`, a.edge?.waf && `WAF ${a.edge.waf}`, a.edge?.cloud && `cloud ${a.edge.cloud}`].filter(Boolean).join(" · ") ||
             "no CDN, WAF or cloud provider matched"}
         </dd>
-        <dt>Triage</dt>
-        <dd>{a.in_cmdb ? "in CMDB" : a.triage ? a.triage.replace(/_/g, " ") : "not triaged"}</dd>
+        <dt>Asset status</dt>
+        <dd><AssetStatus inCmdb={a.in_cmdb} status={a.triage} suggestion={a.suggestion} labels={props.labels} /></dd>
       </dl>
       <div className="inline">
         <Button small onClick={() => props.go({ tab: "findings", filter: { q: a.host } })}>
           Findings for this host
         </Button>
-        {!a.in_cmdb && (
-          <Button small kind="ghost" onClick={() => props.go({ tab: "triage", filter: { q: a.host } })}>
-            Triage
-          </Button>
-        )}
+        <Button small kind="ghost" onClick={() => props.go({ tab: "triage", filter: { q: a.host } })}>
+          Set asset status
+        </Button>
       </div>
     </div>
   );
@@ -2220,6 +2229,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
   const [show, setShow] = useState<string>(typeof props.initial.decision === "string" ? props.initial.decision : "all");
   const [q, setQ] = useState(typeof props.initial.q === "string" ? props.initial.q : "");
   const [liveOnly, setLiveOnly] = useState(false);
+  const [hideCmdb, setHideCmdb] = useState(false);
   const [ticketF, setTicketF] = useState("");   // "" any, or a ticket state: open / closed
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [bulk, setBulk] = useState("");
@@ -2269,10 +2279,11 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
     return hosts
       .filter((h) => (show === "all" ? true : show === "undecided" ? isUndecided(h) : h.decision === show))
       .filter((h) => !liveOnly || h.is_live)
+      .filter((h) => !hideCmdb || !h.in_cmdb)
       .filter((h) => !ticketF || h.ticket_state === ticketF)
       .filter((h) => !ql || h.host.includes(ql))
       .sort((a, b) => b.issues - a.issues || Number(b.is_live) - Number(a.is_live) || a.host.localeCompare(b.host));
-  }, [hosts, show, q, liveOnly, ticketF]);
+  }, [hosts, show, q, liveOnly, hideCmdb, ticketF]);
   if (!hosts) return <Empty>Loading…</Empty>;
 
   const save = async (hs: string[], body: { decision?: string | null; note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => {
@@ -2310,8 +2321,9 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
       toast(e instanceof ApiError ? e.message : "Couldn't add", "bad");
     }
   };
-  const counts = { all: hosts.length, undecided: hosts.filter(isUndecided).length } as Record<string, number>;
-  for (const k of Object.keys(decisions)) counts[k] = hosts.filter((h) => h.decision === k).length;
+  const shown = hideCmdb ? hosts.filter((h) => !h.in_cmdb) : hosts;   // chip counts follow the CMDB toggle
+  const counts = { all: shown.length, undecided: shown.filter(isUndecided).length } as Record<string, number>;
+  for (const k of Object.keys(decisions)) counts[k] = shown.filter((h) => h.decision === k).length;
   const highSug = hosts.filter((h) => !h.decision && h.suggestion && h.suggestion.confidence === "high");
   const acceptAllHigh = async () => {
     const byDec: Record<string, string[]> = {};
@@ -2322,14 +2334,15 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
   return (
     <div className="stack">
       <p className="muted small">
-        Hosts in scope. For each one not in your CMDB, decide what it is: anything left undecided counts as an unknown asset (amber). "Add to CMDB"
-        records a host as known for future scans. Each undecided host carries an auto-suggested category from the scan evidence — confirm or override it.
-        Hosts already in your CMDB are marked "in CMDB" and listed so their tickets and notes stay in view.
+        Every host in scope, with its asset status. Hosts not in your CMDB need a status: until they get one they count as unknown assets (amber),
+        and each carries a suggestion from the scan evidence to confirm or override. "Add to CMDB" records a host as known for future scans.
+        Hosts already in your CMDB are marked "in CMDB" so their tickets and notes stay in view; hide them to focus on what needs review.
+        The status you set here is what Inventory shows.
       </p>
       <AiTriageHints hint={aiHint} busy={aiBusy} decisions={decisions} onGenerate={genAi} onAccept={(host, dec) => save([host], { decision: dec })} />
       {highSug.length > 0 && (
         <div className="suggest-bar">
-          <span><strong>{highSug.length}</strong> undecided host{highSug.length === 1 ? "" : "s"} have a high-confidence suggestion.</span>
+          <span><strong>{highSug.length}</strong> host{highSug.length === 1 ? "" : "s"} needing review have a high-confidence suggestion.</span>
           <Button small kind="primary" onClick={acceptAllHigh}>Accept all high-confidence</Button>
           <span className="muted small">You can still change any of them afterwards.</span>
         </div>
@@ -2339,12 +2352,16 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
         <span className="chips">
           {["undecided", ...Object.keys(decisions), "all"].map((k) => (
             <button key={k} className={`chip ${show === k ? "on" : ""}`} onClick={() => setShow(k)}>
-              {k === "all" ? "All" : k === "undecided" ? "Undecided" : decisions[k]} <span className="chip-n">{counts[k] ?? 0}</span>
+              {k === "all" ? "All" : k === "undecided" ? "Needs review" : decisions[k]} <span className="chip-n">{counts[k] ?? 0}</span>
             </button>
           ))}
         </span>
         <label className="check small">
           <input type="checkbox" checked={liveOnly} onChange={(e) => setLiveOnly(e.target.checked)} /> Live only
+        </label>
+        <label className="check small">
+          <input type="checkbox" checked={hideCmdb} onChange={(e) => setHideCmdb(e.target.checked)} /> Hide hosts already in CMDB
+          <span className="chip-n">{hosts.filter((h) => h.in_cmdb).length}</span>
         </label>
         <select value={ticketF} onChange={(e) => setTicketF(e.target.value)} aria-label="Ticket status">
           <option value="">Any ticket status</option>
@@ -2356,8 +2373,8 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
       {sel.size > 0 && (
         <div className="bulkbar">
           <strong>{sel.size} selected</strong>
-          <select value={bulk} onChange={(e) => setBulk(e.target.value)} aria-label="Decision for selected">
-            <option value="">Choose a decision…</option>
+          <select value={bulk} onChange={(e) => setBulk(e.target.value)} aria-label="Asset status for selected">
+            <option value="">Set asset status…</option>
             {Object.entries(decisions).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
@@ -2390,7 +2407,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
               <th>Host</th>
               <th>Seen as</th>
               <th>Issues</th>
-              <th>Decision</th>
+              <th>Asset status</th>
               <th>Note</th>
             </tr>
           </thead>
@@ -2427,8 +2444,8 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
                 </td>
                 <td>{h.issues ? <Badge tone="warn">{h.issues}</Badge> : ""}</td>
                 <td>
-                  <select value={h.decision ?? ""} onChange={(e) => save([h.host], { decision: e.target.value || null })} aria-label={`Decision for ${h.host}`}>
-                    <option value="">{h.in_cmdb ? "Known (in CMDB)" : "Undecided"}</option>
+                  <select value={h.decision ?? ""} onChange={(e) => save([h.host], { decision: e.target.value || null })} aria-label={`Asset status for ${h.host}`}>
+                    <option value="">{h.in_cmdb ? "In CMDB" : "Needs review"}</option>
                     {Object.entries(decisions).map(([k, v]) => (
                       <option key={k} value={k}>
                         {v}

@@ -9,6 +9,14 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **One "Asset status", in Triage and Inventory.** Triage's "Decision" is now **Asset status**, and Inventory's "Category" column shows the same status in the same chip:
+  - **In CMDB** for a known host.
+  - The status set in Triage, for example "Investigating", plus "· in CMDB" when the host is also known.
+  - A dashed **Needs review** with the evidence-based suggestion under it. The *Undecided* filter is renamed to match.
+  - Setting a status in Triage changes what Inventory shows.
+  - Inventory no longer suggests a category for a CMDB host. Before, five demo hosts in the CMDB read "Ours, not in the CMDB" or "Investigating" there while Triage said they were known. The redundant "not in CMDB" flag is gone too.
+  - Triage has a **Hide hosts already in CMDB** toggle (with a count), so the list can focus on what needs review. The status chip counts follow it.
+  - The asset detail's "Triage" line is now "Asset status", and its "Set asset status" button opens the host in Triage for every host.
 - **CMDB hosts are listed in Triage (#94).** Hosts already in the CMDB now appear in Work → Triage with an "in CMDB" marker, so their linked tickets, owners and notes can be seen and filtered, for example ACME-482 on `billing.acme.com`. Being known, they never count as *Undecided* (their decision reads "Known (in CMDB)"), get no category or AI suggestion, and still don't count as unknown assets. "Add to CMDB" now marks a host instead of removing it from the list. The triage API gains `in_cmdb` on each host.
 - **Ticket status filter in Triage (part of #94).** Work → Triage has a "Ticket status" filter (any, ticket open or ticket closed, each with a count), read from the last state seen for each host's linked ticket. A host's ticket is now shown whatever its decision: hosts not under investigation show it read-only, with its last state, where before only "investigating" hosts showed a ticket at all.
 - **Ticket badges refresh by themselves (#87, interim).** While a scan's Triage tab is open and the browser tab is visible, each linked ticket's state is re-polled every minute, and once more when the browser tab comes back into view. A ticket closed or reopened in GitHub, Jira or ServiceNow now updates its badge, resolves or reopens the host's findings, and refreshes the counts without a page reload or a click on ↻. Nothing polls while Triage is closed; a server-side poller is still #87.
