@@ -19,6 +19,7 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
     await p.getByRole("button", { name: /Scan setup/ }).click();
     await p.locator("button.step-btn", { hasText: "Run" }).click();
   } },
+  { name: "settings-keys", open: async (p) => { await p.goto("/settings"); await expect(p.getByRole("heading", { name: "ServiceNow", exact: true })).toBeVisible(); } },
   { name: "settings-defaults", open: async (p) => { await p.goto("/settings"); await p.getByRole("tab", { name: "Defaults" }).click(); } },
 ];
 

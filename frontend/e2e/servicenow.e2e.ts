@@ -1,44 +1,20 @@
-import { spawn } from "node:child_process";
-import type { ChildProcess } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
-import { card } from "./helpers";
+import { card, configureServiceNow, startFakeServiceNow } from "./helpers";
 
 // #32: open a ServiceNow incident from the Triage tab, against the local fake Table API
 // (backend/tests/fake_servicenow.py on 127.0.0.1). Never a real instance. Uses scan 3 so the
 // seeded tickets on the latest scan, which tickets.e2e.ts reads, are left alone.
 const SCAN = "acme000000000003";
 const HOST = "agent.acme.com";
-const FAKE = fileURLToPath(new URL("../../backend/tests/fake_servicenow.py", import.meta.url));
-
-let fake: ChildProcess;
 let fakeUrl = "";
+let stop = () => {};
 
-test.beforeAll(async () => {
-  fake = spawn(process.env.ASM_E2E_PYTHON || "python3", [FAKE, "0"], { stdio: ["ignore", "pipe", "inherit"] });
-  const port = await new Promise<string>((resolve, reject) => {
-    fake.stdout!.on("data", (b: Buffer) => { const m = /ready (\d+)/.exec(b.toString()); if (m) resolve(m[1]); });
-    fake.on("exit", (code) => reject(new Error(`fake ServiceNow exited (${code})`)));
-  });
-  fakeUrl = `http://127.0.0.1:${port}`;
-});
-
-test.afterAll(() => { fake?.kill(); });
-
-async function setKey(page: Page, label: string, value: string) {
-  const c = card(page, label);
-  await c.getByLabel(`${label} key`).fill(value);
-  await c.getByRole("button", { name: "Save" }).click();
-  await expect(c.getByText("set", { exact: true })).toBeVisible();
-}
+test.beforeAll(async () => { ({ url: fakeUrl, stop } = await startFakeServiceNow()); });
+test.afterAll(() => stop());
 
 test("a ServiceNow incident is opened from Triage, and closing it resolves the host's findings", async ({ page }) => {
   await page.clock.install();   // real time keeps flowing; lets the test jump to the next ticket poll
-  await page.goto("/settings");
-  await setKey(page, "ServiceNow instance URL", fakeUrl);
-  await setKey(page, "ServiceNow user", "asm-integration");
-  await setKey(page, "ServiceNow password", "s3cret");
+  await configureServiceNow(page, fakeUrl, "s3cret");
 
   await page.goto(`/scans/${SCAN}`);
   await page.locator("nav button.section", { hasText: "Work" }).click();
@@ -74,8 +50,6 @@ test("a ServiceNow incident is opened from Triage, and closing it resolves the h
 
   // tidy up: other specs don't expect ServiceNow credentials
   await page.goto("/settings");
-  for (const label of ["ServiceNow instance URL", "ServiceNow user", "ServiceNow password"]) {
-    await card(page, label).getByRole("button", { name: "Remove" }).click();
-    await expect(card(page, label).getByText("not set")).toBeVisible();
-  }
+  await card(page, "ServiceNow").getByRole("button", { name: "Remove" }).click();
+  await expect(card(page, "ServiceNow").getByText("not set", { exact: true })).toBeVisible();
 });

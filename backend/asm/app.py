@@ -19,6 +19,7 @@ from starlette.staticfiles import StaticFiles
 
 from . import __version__
 from . import config as config_mod
+from . import tickets
 from .db import DB, migrate
 from .secrets_store import SecretError, SecretStore, load_or_create_master_key, valid_name
 from .security import (
@@ -211,7 +212,10 @@ async def delete_export_token(request: Request) -> Response:
 async def list_secrets(request: Request) -> Response:
     db = state.db()
     try:
-        return JSONResponse({"secrets": store(db).status()})
+        st = store(db)
+        creds = tickets.load_creds(st)
+        # which ticket providers have every required field, for the preferred-provider select (#93)
+        return JSONResponse({"secrets": st.status(), "ticketing": {p.key: p.configured(creds) for p in tickets.PROVIDERS}})
     finally:
         db.close()
 
@@ -246,6 +250,8 @@ async def delete_secret(request: Request) -> Response:
     return JSONResponse({"name": name, "set": False, "removed": removed})
 
 
+WEBHOOK_TEST = json.dumps({"type": "test", "text": "Outsider ASM: test message from Settings. No action needed."}).encode()
+
 # Fixed test endpoints per service. Keys travel only in request headers/query to the vendor.
 SECRET_TESTS = {
     "shodan": lambda k: urllib.request.Request(f"https://api.shodan.io/api-info?key={k}"),
@@ -262,6 +268,9 @@ SECRET_TESTS = {
                                                headers={"X-API-Key": k, "User-Agent": "outsider-asm"}),
     "leakix": lambda k: urllib.request.Request("https://leakix.net/api/subdomains/leakix.net",
                                                headers={"api-key": k, "Accept": "application/json", "User-Agent": "outsider-asm"}),
+    # webhooks: one clearly labelled test POST to the operator's own endpoint (#93)
+    "notify_webhook": lambda k: urllib.request.Request(k, data=WEBHOOK_TEST, headers={"Content-Type": "application/json", "User-Agent": "outsider-asm"}),
+    "notify_events_webhook": lambda k: urllib.request.Request(k, data=WEBHOOK_TEST, headers={"Content-Type": "application/json", "User-Agent": "outsider-asm"}),
 }
 
 
@@ -286,8 +295,30 @@ async def test_secret(request: Request) -> Response:
         db.close()
     if not key:
         return err(404, "key not set")
-    ok, msg = await asyncio.to_thread(_probe, SECRET_TESTS[name](key))
+    try:
+        req = SECRET_TESTS[name](key)
+    except ValueError:            # never let the stored value reach a traceback or the response
+        return JSONResponse({"name": name, "testable": True, "ok": False, "message": "the saved address isn't a valid URL"})
+    ok, msg = await asyncio.to_thread(_probe, req)
     return JSONResponse({"name": name, "testable": True, "ok": ok, "message": msg})
+
+
+async def test_ticketing(request: Request) -> Response:
+    """Read-only connection test for one ticket provider, with its saved settings (#93)."""
+    p = next((p for p in tickets.PROVIDERS if p.key == request.path_params["provider"]), None)
+    if p is None:
+        return err(404, "unknown ticket provider")
+    db = state.db()
+    try:
+        creds = tickets.load_creds(store(db))
+    finally:
+        db.close()
+    if not p.configured(creds):
+        return JSONResponse({"ok": False, "message": "Fill in the required fields and save first."})
+    try:
+        return JSONResponse({"ok": True, "message": await asyncio.to_thread(p.check, creds)})
+    except tickets.ConnectorError as e:
+        return JSONResponse({"ok": False, "message": e.message})
 
 
 # ---- frontend ------------------------------------------------------------
@@ -356,6 +387,7 @@ def create_app(cfg: config_mod.Config | None = None, check_tools: bool = True) -
         Route("/api/secrets/{name:str}", put_secret, methods=["PUT"]),
         Route("/api/secrets/{name:str}", delete_secret, methods=["DELETE"]),
         Route("/api/secrets/{name:str}/test", test_secret, methods=["POST"]),
+        Route("/api/tickets/test/{provider:str}", test_ticketing, methods=["POST"]),
     ]
     from .api_scans import routes as scan_routes  # noqa: E402  (keeps this file small)
     from .api_run import routes as run_routes  # noqa: E402

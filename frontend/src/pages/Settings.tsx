@@ -1,4 +1,4 @@
-import { ChangeEvent, useEffect, useState } from "react";
+import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { api, ApiError, AiConfig, AiProvider, AiProvidersResponse, CloudlistImport, ExportToken, SecretStatus, Settings } from "../api";
 import { Badge, Button, Card, Empty, Field, fmtDate, useToast } from "../components/ui";
 import { DEFAULT_RISK_WEIGHTS, RISK_WEIGHT_ROWS, weightOf, withWeight } from "../riskWeights";
@@ -55,7 +55,12 @@ export function SettingsPage() {
 
 function KeysTab() {
   const [secrets, setSecrets] = useState<SecretStatus[] | null>(null);
-  const load = () => api<{ secrets: SecretStatus[] }>("/api/secrets").then((r) => setSecrets(r.secrets.filter((s) => !s.name.startsWith("ai:"))));
+  const [ticketing, setTicketing] = useState<Record<string, boolean>>({});
+  const load = () =>
+    api<{ secrets: SecretStatus[]; ticketing: Record<string, boolean> }>("/api/secrets").then((r) => {
+      setSecrets(r.secrets.filter((s) => !s.name.startsWith("ai:")));
+      setTicketing(r.ticketing ?? {});
+    });
   useEffect(() => {
     load();
   }, []);
@@ -69,13 +74,24 @@ function KeysTab() {
             <p className="muted small">{g.intro}</p>
           </div>
           {g.key === "cloud" && <CloudlistCard />}
-          <div className="grid-2">
-            {secrets
-              .filter((s) => (s.group ?? "discovery") === g.key)
-              .map((s) => (
-                <KeyCard key={s.name} s={s} onChange={load} />
+          {g.key === "ticketing" ? (
+            <div className="grid-2">
+              {INTEGRATIONS.map((i) => (
+                <IntegrationCard key={i.key} provider={i.key} title={i.title} fields={secrets.filter((s) => s.name.startsWith(i.key + "_"))} configured={!!ticketing[i.key]} onChange={load} />
               ))}
-          </div>
+              {secrets.filter((s) => s.name === "ticket_provider").map((s) => (
+                <ProviderCard key={s.name} s={s} configured={ticketing} onChange={load} />
+              ))}
+            </div>
+          ) : (
+            <div className="grid-2">
+              {secrets
+                .filter((s) => (s.group ?? "discovery") === g.key)
+                .map((s) => (
+                  <KeyCard key={s.name} s={s} onChange={load} />
+                ))}
+            </div>
+          )}
         </section>
       ))}
       <Card title="SpiderFoot (self-hosted sidecar)">
@@ -143,6 +159,144 @@ function CloudlistCard() {
       ) : (
         <p className="muted small">Nothing uploaded.</p>
       )}
+    </Card>
+  );
+}
+
+// Ticketing: one card per provider with all its fields, one Save and a connection Test (#93). Fields are matched by
+// name prefix (github_token, github_repo …); the discovery "github" token has no underscore and stays a KeyCard.
+const INTEGRATIONS = [
+  { key: "github", title: "GitHub Issues" },
+  { key: "jira", title: "Jira" },
+  { key: "servicenow", title: "ServiceNow" },
+] as const;
+const PROVIDER_NAME: Record<string, string> = Object.fromEntries(INTEGRATIONS.map((i) => [i.key, i.title]));
+
+function IntegrationCard(props: { provider: string; title: string; fields: SecretStatus[]; configured: boolean; onChange: () => void }) {
+  const { provider, title, fields, configured } = props;
+  // secrets start empty (never echoed); plain fields start at their saved value
+  const initial = () => Object.fromEntries(fields.map((f) => [f.name, f.kind === "secret" ? "" : f.value ?? ""]));
+  const [draft, setDraft] = useState<Record<string, string>>(initial);
+  const saved = fields.map((f) => `${f.name}=${f.set}:${f.value ?? ""}:${f.updated_at}`).join("|");
+  // fields a failed save didn't reach keep what was typed when the card reloads
+  const unsaved = useRef<Set<string>>(new Set());
+  useEffect(() => {   // reset only when what's saved changes, not on every parent render
+    setDraft((d) => {
+      const next = initial();
+      for (const n of unsaved.current) next[n] = d[n] ?? next[n];
+      unsaved.current = new Set();
+      return next;
+    });
+  }, [saved]);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const changed = fields.filter((f) => (f.kind === "secret" ? draft[f.name]?.trim() : (draft[f.name] ?? "").trim() !== (f.value ?? "")));
+
+  const run = async (what: string, fn: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : `${what} failed`, "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = () =>
+    run("Save", async () => {
+      const pending = new Set(changed.map((f) => f.name));
+      try {
+        for (const f of changed) {
+          const v = draft[f.name].trim();
+          // an emptied plain field is removed; an empty secret means "keep the saved one"
+          await api(`/api/secrets/${f.name}`, v ? { method: "PUT", json: { value: v } } : { method: "DELETE" });
+          pending.delete(f.name);
+        }
+        toast(`${title} settings saved`, "good");
+      } finally {
+        unsaved.current = pending;
+        props.onChange();
+      }
+    });
+  const test = () =>
+    run("Test", async () => {
+      const r = await api<{ ok: boolean; message: string }>(`/api/tickets/test/${provider}`, { method: "POST" });
+      toast(`${title}: ${r.message}`, r.ok ? "good" : "bad");
+    });
+  const remove = () =>
+    run("Remove", async () => {
+      for (const f of fields.filter((f) => f.set)) await api(`/api/secrets/${f.name}`, { method: "DELETE" });
+      toast(`${title} settings removed`, "info");
+      props.onChange();
+    });
+
+  return (
+    <Card
+      title={title}
+      actions={configured ? <Badge tone="good">configured</Badge> : fields.some((f) => f.set) ? <Badge tone="warn">incomplete</Badge> : <Badge>not set</Badge>}
+    >
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        {fields.map((f) => (
+          <Field
+            key={f.name}
+            label={f.label}
+            hint={<>{f.note}{f.signup && <> <a href={f.signup} target="_blank" rel="noreferrer">Get a token</a></>}</>}
+          >
+            <input
+              type={f.kind === "secret" ? "password" : f.kind === "url" ? "url" : "text"}
+              autoComplete="off"
+              aria-label={f.label}
+              placeholder={f.kind === "secret" ? (f.set ? "Saved · type to replace" : "Not set") : ""}
+              value={draft[f.name] ?? ""}
+              onChange={(e) => setDraft({ ...draft, [f.name]: e.target.value })}
+            />
+          </Field>
+        ))}
+        <div className="inline">
+          <Button kind="primary" small type="submit" disabled={busy || !changed.length}>
+            Save
+          </Button>
+          <Button small kind="ghost" onClick={test} disabled={busy || !configured}>
+            Test connection
+          </Button>
+          <span className="spacer" />
+          {fields.some((f) => f.set) && (
+            <Button small kind="ghost" onClick={remove} disabled={busy}>
+              Remove
+            </Button>
+          )}
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+function ProviderCard(props: { s: SecretStatus; configured: Record<string, boolean>; onChange: () => void }) {
+  const { s, configured } = props;
+  const toast = useToast();
+  const ready = (s.choices ?? []).filter((c) => configured[c]);
+  const pick = async (v: string) => {
+    try {
+      await api(`/api/secrets/${s.name}`, v ? { method: "PUT", json: { value: v } } : { method: "DELETE" });
+      toast(v ? `Tickets will open in ${PROVIDER_NAME[v]}` : "Tickets will open in the first configured provider", "good");
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Save failed", "bad");
+    }
+    props.onChange();
+  };
+  return (
+    <Card title="Preferred provider">
+      <Field label="Create tickets in" hint="Only providers with every required field saved are listed. Automatic uses the first configured one.">
+        <select aria-label="Preferred ticket provider" value={s.value ?? ""} onChange={(e) => pick(e.target.value)}>
+          <option value="">Automatic</option>
+          {ready.map((c) => (
+            <option key={c} value={c}>
+              {PROVIDER_NAME[c]}
+            </option>
+          ))}
+          {s.value && !ready.includes(s.value) && <option value={s.value}>{PROVIDER_NAME[s.value] ?? s.value} (not configured)</option>}
+        </select>
+      </Field>
     </Card>
   );
 }

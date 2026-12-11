@@ -198,3 +198,26 @@ def test_ticket_endpoint_surfaces_provider_errors(authed, tools, http):  # noqa:
     http[1].append(tickets.ConnectorError(502, "404: Not Found"))
     r = client.post(f"/api/scans/{sid}/triage/ticket", json={"host": "acme.com"}, headers=h)
     assert r.status_code == 502 and "repo not found" in r.text
+
+
+# ---- connection test (#93) -------------------------------------------------------------------------------------------
+
+def test_github_and_jira_checks_are_one_read_only_get(http):
+    calls, replies = http
+    replies += [{"full_name": "acme/infra"}, {"key": "SEC"}]
+    assert github.check(GH) == "Connected: acme/infra is reachable"
+    assert jira.check(JIRA) == "Connected: project SEC is reachable"
+    assert [(c["method"], c["url"].split("//", 1)[1]) for c in calls] == [
+        ("GET", "api.github.com/repos/acme/infra"), ("GET", "acme.atlassian.net/rest/api/2/project/SEC")]
+
+
+@pytest.mark.parametrize("mod,creds,upstream,msg", [
+    (github, GH, "401: Bad credentials", "GitHub rejected the token"),
+    (jira, JIRA, "401: ", "Jira rejected the email or API token"),
+    (jira, JIRA, "404: ", "Jira project not found or no access: SEC"),
+])
+def test_checks_explain_failures(http, mod, creds, upstream, msg):
+    http[1].append(tickets.ConnectorError(502, upstream))
+    with pytest.raises(tickets.ConnectorError) as e:
+        mod.check(creds)
+    assert e.value.message.startswith(msg)

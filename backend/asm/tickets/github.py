@@ -48,6 +48,16 @@ def create_issue(creds: dict, *, title: str, host: str, summary: str, findings: 
     return {"url": out.get("html_url"), "ref": str(out.get("number")), "provider": key}
 
 
+def check(creds: dict) -> str:
+    """Read-only connection test (#93): the token can see the repo."""
+    repo = creds.get("github_repo") or ""
+    try:
+        out = common.request(f"{GITHUB_API}/repos/{repo}", method="GET", headers=_headers(creds.get("github_token") or ""))
+    except ConnectorError as e:
+        raise ConnectorError(502, _friendly(e.message, repo))
+    return f"Connected: {out.get('full_name') or repo} is reachable"
+
+
 def issue_status(creds: dict, url: str) -> str:
     token = creds.get("github_token")
     # url: https://github.com/<owner>/<repo>/issues/<n>

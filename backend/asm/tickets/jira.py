@@ -43,6 +43,21 @@ def create_issue(creds: dict, *, title: str, host: str, summary: str, findings: 
     return {"url": f"{base}/browse/{issue_key}", "ref": issue_key, "provider": key}
 
 
+def check(creds: dict) -> str:
+    """Read-only connection test (#93): the account can see the project."""
+    base, project = (creds.get("jira_base_url") or "").rstrip("/"), creds.get("jira_project") or ""
+    try:
+        out = common.request(f"{base}/rest/api/2/project/{project}", method="GET",
+                             headers=_headers(creds.get("jira_email") or "", creds.get("jira_token") or ""))
+    except ConnectorError as e:
+        if e.message.startswith(("401", "403")):
+            raise ConnectorError(502, "Jira rejected the email or API token")
+        if e.message.startswith("404"):
+            raise ConnectorError(502, f"Jira project not found or no access: {project}")
+        raise ConnectorError(502, f"Jira error {e.message}")
+    return f"Connected: project {out.get('key') or project} is reachable"
+
+
 def issue_status(creds: dict, url: str) -> str:
     base = (creds.get("jira_base_url") or "").rstrip("/")
     email, token = creds.get("jira_email"), creds.get("jira_token")

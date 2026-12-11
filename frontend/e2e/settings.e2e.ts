@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { card } from "./helpers";
+import { card, configureServiceNow, startFakeServiceNow } from "./helpers";
 
 async function openDefaults(page: Page) {
   await page.goto("/settings");
@@ -68,4 +68,60 @@ test("an export token is shown once, works for scripts, and stops working when r
   await expect(tokens.locator("tr", { hasText: "e2e pull" })).toContainText("revoked");
   expect((await script.get("/api/scans")).status()).toBe(401);
   await script.dispose();
+});
+
+// #93: ticketing is one card per provider. Plain fields read back, the password never does, the connection test
+// runs against the local fake ServiceNow, and the preferred provider is a select of configured providers only.
+test.describe("integration settings (#93)", () => {
+  let fake = { url: "", stop: () => {} };
+  test.beforeAll(async () => { fake = await startFakeServiceNow(); });
+  test.afterAll(() => fake.stop());
+
+  test("ServiceNow: typed fields, one save, a connection test, and a provider choice", async ({ page }) => {
+    const sn = await configureServiceNow(page, fake.url, "s3cret");
+    await page.reload();
+    await expect(sn.getByLabel("ServiceNow instance URL")).toHaveValue(fake.url);       // plain fields read back
+    await expect(sn.getByLabel("ServiceNow user")).toHaveValue("asm-integration");
+    await expect(sn.getByLabel("ServiceNow password")).toHaveValue("");                 // the secret never does
+    await expect(sn.getByLabel("ServiceNow password")).toHaveAttribute("type", "password");
+    await expect(sn.getByLabel("ServiceNow user")).toHaveAttribute("type", "text");
+
+    await sn.getByRole("button", { name: "Test connection" }).click();
+    await expect(page.getByText("ServiceNow: Connected: signed in and incidents are readable")).toBeVisible();
+
+    const provider = card(page, "Preferred provider").getByLabel("Preferred ticket provider");
+    await expect(provider.locator("option")).toHaveText(["Automatic", "ServiceNow"]);  // only configured providers
+    await provider.selectOption("servicenow");
+    await expect(page.getByText("Tickets will open in ServiceNow")).toBeVisible();
+    await page.screenshot({ path: "e2e/screenshots/settings-ticketing.png", fullPage: true });
+
+    await sn.getByLabel("ServiceNow password").fill("wrong");
+    await sn.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("ServiceNow settings saved")).toBeVisible();
+    await sn.getByRole("button", { name: "Test connection" }).click();
+    await expect(page.getByText(/ServiceNow: ServiceNow rejected the user or password/)).toBeVisible();
+
+    // leave nothing configured for later specs
+    await provider.selectOption("");
+    await sn.getByRole("button", { name: "Remove" }).click();
+    await expect(sn.getByText("not set", { exact: true })).toBeVisible();
+  });
+
+  test("a save that fails part-way keeps what was typed in the fields it didn't reach", async ({ page }) => {
+    await page.goto("/settings");
+    const sn = card(page, "ServiceNow");
+    await page.route("**/api/secrets/servicenow_user", (r) => r.fulfill({ status: 503, contentType: "application/json", body: '{"error":"try later"}' }));
+    await sn.getByLabel("ServiceNow instance URL").fill(fake.url);
+    await sn.getByLabel("ServiceNow user").fill("asm-integration");
+    await sn.getByLabel("ServiceNow password").fill("s3cret");
+    await sn.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("try later")).toBeVisible();
+    await expect(sn.getByText("incomplete", { exact: true })).toBeVisible();              // the URL did save
+    await expect(sn.getByLabel("ServiceNow instance URL")).toHaveValue(fake.url);
+    await expect(sn.getByLabel("ServiceNow user")).toHaveValue("asm-integration");         // kept, not wiped
+    await expect(sn.getByLabel("ServiceNow password")).toHaveValue("s3cret");
+    await page.unroute("**/api/secrets/servicenow_user");
+    await sn.getByRole("button", { name: "Remove" }).click();
+    await expect(sn.getByText("not set", { exact: true })).toBeVisible();
+  });
 });

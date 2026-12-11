@@ -70,6 +70,16 @@ def create_issue(creds: dict, *, title: str, host: str, summary: str, findings: 
     return {"url": f"{base}{URL_MARK}{quote(number)}", "ref": number, "provider": key}
 
 
+def check(creds: dict) -> str:
+    """Read-only connection test (#93): the user can sign in and read incidents."""
+    base = _base(creds)
+    try:
+        common.request(f"{base}/api/now/table/incident?sysparm_limit=1&sysparm_fields=number", method="GET", headers=_headers(creds))
+    except ConnectorError as e:
+        raise ConnectorError(502, _friendly(e.message))
+    return "Connected: signed in and incidents are readable"
+
+
 def issue_status(creds: dict, url: str) -> str:
     if not configured(creds) or not owns(url):
         return "unknown"

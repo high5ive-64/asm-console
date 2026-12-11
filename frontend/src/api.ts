@@ -146,9 +146,13 @@ export interface SecretStatus {
   set: boolean;
   updated_at: string | null;
   tier?: "free" | "freemium" | "paid";
-  group?: "intel" | "discovery" | "cloud";
+  group?: "intel" | "discovery" | "cloud" | "notify" | "ticketing";
   note?: string;
   signup?: string | null;
+  /** "secret" is masked and write-only; the others are plain settings whose saved `value` comes back (#93). */
+  kind?: "secret" | "url" | "text" | "choice";
+  value?: string;
+  choices?: string[] | null;
 }
 
 export interface CloudlistImport {
