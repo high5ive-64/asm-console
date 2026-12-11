@@ -90,6 +90,10 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **Faster reads and no silent gaps in history (#119, #120).**
+  - **Indexes:** migration 021 indexes `findings(scan_id)` and `scans(root_domain)`. Almost every results read filters on these. The findings index deliberately leaves out `status`, so findings keep coming back in the order they were recorded.
+  - **Trend series:** now limits to the newest 12 scans in SQL, instead of loading them all and keeping 12.
+  - **Logged failures:** when one scan's overview can't be built, Home and the trend chart still skip it, but the error is now logged instead of vanishing.
 - **One ticket per host, and ticket calls no longer stall the server (#115, #116).**
   - **One ticket per host:** creating a ticket for a host that already has one now returns 409 with the existing link, so a retry or double click can't open a duplicate external ticket. While a ticket is linked, Triage hides "+ Create ticket"; the button disables itself while a create is in flight, and a new × unlinks a ticket.
   - **Ticket calls off the event loop:** GitHub, Jira and ServiceNow calls now run in a worker thread, so a slow provider no longer blocks every other request.

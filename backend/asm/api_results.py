@@ -7,6 +7,7 @@ triage decision changes the RAG and the counts straight away.
 from __future__ import annotations
 
 import json
+import logging
 import mimetypes
 import re
 from datetime import datetime, timedelta, timezone
@@ -47,6 +48,7 @@ MAX_PREVIEW = 2 * 1024 * 1024
 
 
 
+log = logging.getLogger("asm.results")
 SEV_RANK = {s: len(fmod.SEVERITIES) - 1 - i for i, s in enumerate(fmod.SEVERITIES)}   # critical=4 … info=0
 
 
@@ -1074,7 +1076,8 @@ def routes(state) -> list[Route]:
             for sid in ids:
                 try:
                     o = compute_overview(db, sid)
-                except Exception:
+                except Exception:   # one broken scan mustn't blank the Home page, but it must be visible in the log
+                    log.exception("history: couldn't build the overview of scan %s", sid)
                     continue
                 out[sid] = {"rag": o["rag"], "values": o["values"], "severity": o["severity"]}
         finally:
@@ -1091,15 +1094,15 @@ def routes(state) -> list[Route]:
             scan = scan_row(db, sid)
             if not scan:
                 return err(404, "scan not found")
-            rows = db.all(
+            rows = db.all(   # the newest 12, then oldest-first for the chart
                 "SELECT s.id, s.finished_at FROM scans s JOIN metrics m ON m.scan_id = s.id "
-                "WHERE s.root_domain = ? ORDER BY s.rowid ASC", scan["root_domain"])
-            rows = rows[-12:]
+                "WHERE s.root_domain = ? ORDER BY s.rowid DESC LIMIT 12", scan["root_domain"])[::-1]
             out = []
             for r in rows:
                 try:
                     o = compute_overview(db, r["id"])
                 except Exception:
+                    log.exception("series: couldn't build the overview of scan %s", r["id"])
                     continue
                 sev = o["severity"] or {}
                 out.append({
