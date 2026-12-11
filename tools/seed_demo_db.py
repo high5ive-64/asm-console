@@ -65,7 +65,8 @@ HOSTS = [
     H("billing.acme.com", ["203.0.113.30"], True, "https://billing.acme.com",
       ["Spring Framework 5.3.17", "Apache Tomcat 9.0.30", "Nginx 1.24.0"], [443, 5432], True, 1,
       tls=tls("billing.acme.com", "2027-02-01T00:00:00Z")),
-    H("api.acme.com", ["203.0.113.40"], True, "https://api.acme.com", ["Nginx 1.18.0", "Swagger UI"], [443], True, 1,
+    # not in the CMDB, so it shows in Triage with its closed demo ticket (Triage hides CMDB hosts)
+    H("api.acme.com", ["203.0.113.40"], True, "https://api.acme.com", ["Nginx 1.18.0", "Swagger UI"], [443], False, 1,
       tls=tls("api.acme.com", "2027-02-18T00:00:00Z")),
     H("crm.acme.com", ["203.0.113.110"], True, "https://crm.acme.com", ["Microsoft IIS 10.0"], [443], False, 1, 2,
       tls=tls("crm.acme.com", "2026-11-02T00:00:00Z", ver="tls12", expired=True)),
@@ -137,15 +138,23 @@ FINDINGS = [
     F("surface", "info", "Historical subdomain, no longer resolves (historical/unresolved)", ["dev-old.acme.com"], "reenrich", 1),
 ]
 
+# Linked tickets and the state a stubbed "connector" reports for them (#31). The seeder applies each state
+# through the real auto-resolve path, so the demo shows an open ticket badge and findings resolved by a
+# closed ticket, without any ticketing system.
+TICKET_OPEN = "https://tickets.acme.example/browse/ACME-497"
+TICKET_CLOSED = "https://tickets.acme.example/browse/ACME-502"
+TICKET_STATES = {TICKET_OPEN: "open", TICKET_CLOSED: "closed"}
 TRIAGE = [  # last scan only: (host, decision, criticality, owner, team, ticket, note)
     ("billing.acme.com", None, "crown_jewel", "Priya Shah", "Payments Platform", "ACME-482",
      "Patch Spring and take the database port off the internet."),
     ("legacy.acme.com", "should_not_exist", "low", "Marcus Webb", "Web Engineering", "ACME-471",
      "Decommission the Heroku app and remove the CNAME."),
-    ("agent.acme.com", "investigating", None, "Lena Fischer", "AI Platform", None,
+    ("agent.acme.com", "investigating", None, "Lena Fischer", "AI Platform", TICKET_OPEN,
      "New MCP gateway: confirm authentication and rate limits."),
     ("staging.acme.com", "ours_unrecorded", None, "Dev Patel", "Platform Engineering", "ACME-490",
      "Remove the .git and .env files and restrict SSH."),
+    ("api.acme.com", "investigating", None, "Ana Costa", "API Platform", TICKET_CLOSED,
+     "Upgrade nginx on the API gateway."),
 ]
 
 
@@ -183,7 +192,7 @@ def write_run_files(run_dir: Path, n: int, active: list[dict]) -> None:
 
 
 def build_metrics(db, sid: str, finished: str, stage_status: dict) -> dict:
-    rows = db.all("SELECT area, severity FROM findings WHERE scan_id = ? AND status != 'false_positive'", sid)
+    rows = db.all("SELECT area, severity FROM findings WHERE scan_id = ? AND status NOT IN ('false_positive', 'resolved')", sid)
     by_area: dict = {}
     total = {s: 0 for s in ("critical", "high", "medium", "low", "info")}
     for r in rows:
@@ -264,6 +273,8 @@ def seed_scan(db, fmod, stamp, out: Path, n: int) -> str:
         for host, decision, crit, owner, team, ticket, note in TRIAGE:
             db.run("INSERT INTO triage (scan_id, host, decision, note, decided_at, owner, team, ticket, criticality) "
                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", sid, host, decision, note, finished, owner, team, ticket, crit)
+            if ticket in TICKET_STATES:
+                fmod.apply_ticket_state(db, sid, host, TICKET_STATES[ticket])
     counts = {"n": n, "hosts": len(active), "live": sum(1 for h in active if h["live"]), "ips": len({i for h in active for i in h["ips"]}),
               "uncmdb": sum(1 for h in active if not h["cmdb"]), "techs": sum(len(h["tech"]) for h in active),
               "web": sum(1 for f in FINDINGS if f["area"] == "web" and f["since"] <= n <= f["until"]),

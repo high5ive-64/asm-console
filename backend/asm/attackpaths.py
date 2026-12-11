@@ -41,7 +41,7 @@ def _path(pid: str, title: str, category: str, severity: str, likelihood: str, s
 
 
 def _findings(db: DB, sid: str) -> list[dict]:
-    return findings.load(db, sid, include_false_positives=False)
+    return findings.load(db, sid, include_closed=False)
 
 
 # ---- scenario evaluators ----------------------------------------------------------------
