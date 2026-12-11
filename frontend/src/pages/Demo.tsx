@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { enableDemo, disableDemo, demoScan } from "../api";
+import { ageless } from "../demoAdapter";
 import { Results } from "./Results";
 
 type Snapshot = { scanId: string; meta: Record<string, unknown>; endpoints: Record<string, unknown> };
@@ -17,7 +18,9 @@ function DemoBanner() {
 }
 
 /** Mounts the real Results UI against an in-memory sample snapshot. */
-export function DemoView({ snap, standalone }: { snap: Snapshot; standalone?: boolean }) {
+export function DemoView({ snap: frozen, standalone }: { snap: Snapshot; standalone?: boolean }) {
+  // dates move with the viewer's clock, so the demo story doesn't age (#103)
+  const snap = useMemo(() => ageless(frozen), [frozen]);
   // enable synchronously so Results' first data fetches resolve from the snapshot
   enableDemo(snap, standalone);
   // when the in-app Demo tab unmounts, turn demo mode back off so real scans aren't
