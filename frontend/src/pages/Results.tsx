@@ -1887,16 +1887,21 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
   const paneEntity = (kind: EntityKind, id: string | number) => (kind === "finding" ? setSel(Number(id)) : props.onEntity(kind, id));
   const init = props.initial;
   const [q, setQ] = useUrlFilter("q", typeof init.q === "string" ? init.q : "");
-  const [area, setArea] = useState(typeof init.area === "string" ? init.area : "");
-  // a link's severity filter may name several, comma-separated ("critical,high")
-  const [sev, setSev] = useState<Set<string>>(new Set(typeof init.severity === "string" ? init.severity.split(",") : []));
-  const [tool, setTool] = useState(typeof init.tool === "string" ? init.tool : "");
+  const [area, setArea] = useUrlFilter("area", typeof init.area === "string" ? init.area : "");
+  // the severity chips, in the URL as "critical,high" (the form a dashboard link already uses)
+  const [sevParam, setSevParam] = useUrlFilter("severity", typeof init.severity === "string" ? init.severity : "");
+  const sev = useMemo(() => new Set(sevParam ? sevParam.split(",") : []), [sevParam]);
+  const setSev = (n: Set<string>) => setSevParam(SEVS.filter((s) => n.has(s)).join(","));
+  const [tool, setTool] = useUrlFilter("tool", typeof init.tool === "string" ? init.tool : "");
   // what a tag or issue means is decided by the server; this tab only matches it
   const [tag, setTag] = useState(typeof init.tag === "string" ? init.tag : "");
   const [issueKey, setIssueKey] = useState(typeof init.issue === "string" ? init.issue : "");
   const [conf] = useState(typeof init.confidence === "string" ? init.confidence : "");
   const [attack, setAttack] = useState(typeof init.attack === "string" ? init.attack : "");
-  const [status, setStatus] = useState<string>("open");
+  // "open" is the default, so it stays out of the URL
+  const [statusParam, setStatusParam] = useUrlFilter("status", typeof init.status === "string" ? init.status : "");
+  const status = statusParam || "open";
+  const setStatus = (v: string) => setStatusParam(v === "open" ? "" : v);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toast = useToast();
   const load = useCallback(
@@ -1981,6 +1986,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
             <button
               key={s}
               className={`chip sev-${s} ${sev.has(s) ? "on" : ""}`}
+              aria-pressed={sev.has(s)}
               onClick={() => {
                 const n = new Set(sev);
                 if (n.has(s)) n.delete(s);
