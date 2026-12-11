@@ -9,6 +9,16 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **Regressions: a resolved finding that comes back is flagged (#88).** When a scan completes, each finding takes the verdict it had in the previous scan of the target, matched the same way as its first-seen date (area, title and host). Migration 023 adds `findings.regression`.
+  - **Resolved before, found again:** the finding opens with a red *Regression* flag. The flag stays while the finding stays open in later scans.
+  - **False positives carry over,** with their note, so they no longer have to be marked again after every scan.
+  - **Where regressions show:**
+    - an amber overview reason, "N regressions: resolved before, found again"
+    - a `regression` tag and filter chip on Findings
+    - their own section in Changes, apart from new findings
+    - a headline line that reports and notifications include
+  - Regressions still count as new findings, so a high one still triggers the scan-complete notification.
+  - The demo's latest scan shows one.
 - **Sortable column headers (#109).** Click a header to sort, and click again to reverse.
   - **Where:** Triage (Host, Issues, Asset status) and the host table inside each finding (Host, Risk). Risk and Issues sort highest first on the first click.
   - **Accessibility:** each header is a button and carries `aria-sort`, so screen readers announce the order. The keyboard works too.

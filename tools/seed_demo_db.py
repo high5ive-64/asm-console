@@ -293,6 +293,9 @@ def seed_scan(db, fmod, stamp, out: Path, n: int) -> str:
                sid, k, status[k], iso(date, t0), finished, json.dumps(stage_summary(k, counts) if status[k] == "done" else {}))
     db.run("INSERT INTO metrics (scan_id, metrics) VALUES (?, ?)", sid, json.dumps(build_metrics(db, sid, finished, status)))
     stamp(db, sid)
+    if n == LAST - 1:   # fixed here, back in the next scan: the latest scan shows a regression (#88)
+        db.run("UPDATE findings SET status = 'resolved', resolved_by = 'manual', status_at = ?, note = ? "
+               "WHERE scan_id = ? AND title LIKE 'Missing Anti-clickjacking%'", finished, "Header added in the portal release.", sid)
     if n == 1:        # a few findings and hosts predate the first retained scan: the age logic carries them forward
         for f in FINDINGS:
             if f["seen"]:

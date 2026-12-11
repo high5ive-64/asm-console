@@ -605,7 +605,7 @@ def routes(state) -> list[Route]:
             "evidence_ref": row["evidence_ref"], "status": row["status"],
             "hosts": hosts, "cves": cves, "kev": kev, "epss": epss, "cvss": facts["cvss"],
             "exploit": facts["exploit"],
-            "first_seen": row["first_seen"],
+            "first_seen": row["first_seen"], "regression": bool(row["regression"]),
             **sla_status(_severity, _first_seen, row["status"], sla),
             "risk": _rk["score"], "risk_band": _rk["band"], "risk_reasons": _rk["reasons"],
             "guidance": {"what": guide.get("what", ""), "why": guide.get("why", ""), "fix": guide.get("fix", "")},
@@ -723,7 +723,7 @@ def routes(state) -> list[Route]:
         finally:
             db.close()
         keep = ("id", "area", "severity", "title", "group", "issue", "tags", "host", "hosts", "source_tool",
-                "evidence_ref", "status", "resolved_by", "note", "status_at", "kev", "epss", "cves", "cvss", "first_seen")
+                "evidence_ref", "status", "resolved_by", "note", "status_at", "kev", "epss", "cves", "cvss", "first_seen", "regression")
         abh = {a["host"]: a for a in view.assets}
         risky = view.risky_ports_by_host()
         takeover = view.hosts_tagged("takeover")
