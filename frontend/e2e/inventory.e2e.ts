@@ -52,6 +52,12 @@ test("the asset detail shows the same evidence and findings as Triage", async ({
   await expect(page.getByText(/spring_framework|PostgreSQL/).first()).toBeVisible();
 });
 
+test("a finding naming several hosts is in each host's evidence, not only its first (#101)", async ({ page }) => {
+  await openInventory(page);
+  await assetRow(page, "api.acme.com").click();   // CSP names www, portal, api and billing; www is its first host
+  await expect(page.locator("tr.detail-row .td-findings li", { hasText: "Content Security Policy" })).toBeVisible();
+});
+
 test("the list stays inside the page at phone width and in the dark theme", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await openInventory(page);
