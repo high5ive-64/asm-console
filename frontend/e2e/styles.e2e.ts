@@ -105,3 +105,18 @@ test("the error box and evidence instances have no side stripe", async ({ page }
   await expectNoSideStripe(page.locator("#e2e-fixtures .ev-inst").first());
   await shot(page.locator("#e2e-fixtures .ev-insts"), "ev-insts");
 });
+
+for (const width of [1280, 390]) {
+  test(`Triage workflow labels fit their column at ${width}px (#91)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/scans/${LATEST}`);
+    await page.locator("nav button.section", { hasText: "Work" }).click();
+    await page.getByRole("tab", { name: "Triage" }).click();
+    const wf = page.locator("tr", { has: page.getByText("agent.acme.com", { exact: true }) }).first().locator(".triage-wf");
+    await expect(wf.locator(".wf-label").first()).toHaveText(/criticality/i);
+    const clipped = await wf.locator(".wf-label").evaluateAll((els) =>
+      els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+    expect(clipped).toEqual([]);
+    await shot(wf, `triage-wf-${width}`);
+  });
+}
