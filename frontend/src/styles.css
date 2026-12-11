@@ -82,15 +82,17 @@ a:hover { text-decoration: underline; }
 /* cards */
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow); }
 .card + .card { margin-top: 16px; }
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
-.card-actions { display: flex; gap: 8px; align-items: center; }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.card-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .card-body { padding: 16px 18px; }
-.stack { display: grid; gap: 16px; }
+/* a wide table scrolls inside its card instead of widening the page (#81) */
+.card-body:has(> table) { overflow-x: auto; }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }   /* minmax: a wide child scrolls instead of widening the page (#81) */
 .stack > .card + .card { margin-top: 0; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .grid-2 > .card + .card { margin-top: 0; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
-@media (max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } .shell { grid-template-columns: 1fr; background: var(--bg); } .sidebar { position: static; height: auto; background: var(--panel); border-bottom: 1px solid var(--border); } }
+@media (max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); } .shell { grid-template-columns: minmax(0, 1fr); background: var(--bg); } .sidebar { position: static; height: auto; background: var(--panel); border-bottom: 1px solid var(--border); } }
 
 /* forms */
 .field { display: grid; gap: 4px; margin-bottom: 12px; align-content: start; }
@@ -1108,3 +1110,20 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .chip.risk-high { background: var(--bad-bg); color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, var(--border)); }
 .chip.risk-medium { background: var(--warn-bg); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, var(--border)); }
 .chip.risk-low { background: var(--panel-2); color: var(--muted); }
+
+/* #81: phones. A table marked stack-sm turns each row into a block with a label over every value, and the issue-group
+   header keeps badge, title and chevron on one line with its meta wrapping underneath. */
+@media (max-width: 640px) {
+  .stack-sm thead { display: none; }
+  .stack-sm, .stack-sm tbody, .stack-sm tr, .stack-sm td { display: block; width: auto; }
+  .stack-sm tr { border-top: 1px solid var(--border); padding: 8px 0; }
+  .table.stack-sm td { border: 0; padding: 3px 12px; max-width: none; text-align: left; }
+  .stack-sm tr.sel { background: var(--info-bg); }
+  .stack-sm .sevtag { white-space: nowrap; }
+  .stack-sm td:empty, .stack-sm .thumb-cell { display: none; }
+  .stack-sm tr.detail-row > td, .stack-sm tr.triage-detail-row > td { padding: 4px 0 10px; }
+  .stack-sm td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .fgroup-head { grid-template-columns: auto minmax(0, 1fr) 14px; gap: 4px 10px; }
+  .fgroup-head > .chev { grid-row: 1; grid-column: 3; }
+  .fgroup-head > .nowrap { grid-column: 2; white-space: normal; }
+}

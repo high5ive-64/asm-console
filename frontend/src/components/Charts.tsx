@@ -88,8 +88,17 @@ export function Radar({ axes, size = 260 }: { axes: { label: string; value: numb
   };
   const poly = axes.map((a, i) => pt(i, (a.value / hi) * R).map((v) => v.toFixed(1)).join(",")).join(" ");
   const rings = [0.25, 0.5, 0.75, 1].map((f) => axes.map((_, i) => pt(i, R * f).map((v) => v.toFixed(1)).join(",")).join(" "));
+  // Side labels like "Resource Development" ran past the edge and were clipped: long ones break onto two lines at
+  // the middle space, and the drawing gets a little room each side.
+  const pad = 56;
+  const lines = (label: string): string[] => {
+    if (label.length <= 12 || !label.includes(" ")) return [label];
+    const mid = label.length / 2;
+    const cut = [...label].reduce((best, c, i) => (c === " " && Math.abs(i - mid) < Math.abs(best - mid) ? i : best), -1);
+    return [label.slice(0, cut), label.slice(cut + 1)];
+  };
   return (
-    <svg className="radar" viewBox={`0 0 ${size} ${size}`} style={{ width: "100%", height: "auto", maxWidth: size, display: "block", margin: "0 auto" }} role="img" aria-label="radar chart">
+    <svg className="radar" viewBox={`${-pad} 0 ${size + 2 * pad} ${size}`} style={{ width: "100%", height: "auto", maxWidth: size + 2 * pad, display: "block", margin: "0 auto" }} role="img" aria-label="radar chart">
       {rings.map((pts, i) => <polygon key={i} points={pts} className="radar-ring" />)}
       {axes.map((_, i) => { const [x, y] = pt(i, R); return <line key={i} x1={cx} y1={cy} x2={x} y2={y} className="radar-spoke" />; })}
       <polygon points={poly} className="radar-area" />
@@ -97,7 +106,12 @@ export function Radar({ axes, size = 260 }: { axes: { label: string; value: numb
       {axes.map((a, i) => {
         const [x, y] = pt(i, R + 14);
         const anchor = x < cx - 2 ? "end" : x > cx + 2 ? "start" : "middle";
-        return <text key={i} x={x} y={y} textAnchor={anchor} dominantBaseline="middle" className="radar-label">{a.label}</text>;
+        const ls = anchor === "middle" ? [a.label] : lines(a.label);   // top and bottom labels have the width they need
+        return (
+          <text key={i} x={x} y={y} textAnchor={anchor} dominantBaseline="middle" className="radar-label">
+            {ls.map((l, j) => <tspan key={j} x={x} dy={j === 0 ? `${-(ls.length - 1) * 0.6}em` : "1.2em"}>{l}</tspan>)}
+          </text>
+        );
       })}
     </svg>
   );
