@@ -89,7 +89,7 @@ def port_severity(ports: list, findings: list[dict]) -> dict[str, str]:
 
 def _evidence_inputs(db: DB, sid: str) -> tuple[dict, dict, dict, dict]:
     """Per host, what host evidence is built from: CNAMEs, PTRs, ASN lines, and open critical/high/medium findings
-    (worst first; a finding counts on its primary host)."""
+    (worst first; a finding counts on every host it names, #101)."""
     cname: dict[str, list[str]] = {}
     ptr: dict[str, list[str]] = {}
     for r in db.all("SELECT host, rtype, value FROM dns_records WHERE scan_id = ? AND rtype IN ('CNAME','PTR')", sid):
@@ -98,8 +98,9 @@ def _evidence_inputs(db: DB, sid: str) -> tuple[dict, dict, dict, dict]:
     for r in db.all("SELECT host, title FROM findings WHERE scan_id = ? AND source_tool = 'asn'", sid):
         asn_t.setdefault(r["host"], []).append(r["title"])
     found: dict[str, list[dict]] = {}
-    for r in db.all(f"SELECT id, host, severity, title, evidence_ref FROM findings WHERE scan_id = ? AND {fmod.OPEN_SQL} "
-                    "AND severity IN ('critical','high','medium') "
+    for r in db.all(f"SELECT f.id, fh.host, f.severity, f.title, f.evidence_ref FROM findings f "
+                    f"JOIN finding_hosts fh ON fh.finding_id = f.id WHERE f.scan_id = ? AND {fmod.OPEN_SQL} "
+                    "AND f.severity IN ('critical','high','medium') "
                     "ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, title", sid):
         found.setdefault(r["host"], []).append(dict(r))
     return cname, ptr, asn_t, found
@@ -455,6 +456,23 @@ def _exposure(abh: dict, risky: dict, takeover: set, host: str, w: dict):
                                 is_agent=is_agent_surface(host), takeover=host in takeover, no_tls=no_tls, w=w)
 
 
+_CRIT_ORDER = {"low": 0, "standard": 1, "crown_jewel": 2}
+
+
+def _issue_risk(members: list[dict], crit: dict, abh: dict, risky: dict, takeover: set, w: dict) -> dict:
+    """Risk of an issue (its open findings): the worst severity, the most exposed and most critical host any of
+    them names, and the earliest first-seen. The Findings list and the finding drawer both score through here, so
+    a row's risk chip matches the drawer it opens (#114)."""
+    facts = member_facts(members)
+    hosts = facts["hosts"]
+    ep, er = max((_exposure(abh, risky, takeover, h, w) for h in hosts), key=lambda e: e[0], default=(0, []))
+    severity = min((m["severity"] for m in members), key=lambda s: SEV_ORDER.get(s, 9))
+    criticality = max((crit.get(h) or "standard" for h in hosts), key=lambda v: _CRIT_ORDER.get(v, 1), default="standard")
+    first_seen = min((m["first_seen"] for m in members if m.get("first_seen") is not None), default=None)
+    return risk.score_finding(severity=severity, exploit=facts["exploit"], exposure_pts=ep, exposure_reasons=er,
+                              criticality=criticality, age_days=_age_days(first_seen), w=w)
+
+
 def routes(state) -> list[Route]:
     from .app import err
 
@@ -538,20 +556,10 @@ def routes(state) -> list[Route]:
         hosts, cves, kev, epss = facts["hosts"], facts["cves"], facts["kev"], facts["epss"]
         guide = refs.guidance_for(group, row["area"], row["source_tool"])
         references = refs.finding_references(guide, cves=cves, kev=kev, epss=epss)
-        _abh = {a["host"]: a for a in view.assets}
-        _risky = view.risky_ports_by_host()
-        _takeover = view.hosts_tagged("takeover")
-        _ep, _er = max((_exposure(_abh, _risky, _takeover, host, weights) for host in hosts),
-                       key=lambda exposure: exposure[0], default=(0, []))
-        _severity = min((m["severity"] for m in members),
-                        key=lambda severity: SEV_ORDER.get(severity, 9), default=row["severity"])
-        _criticality_order = {"low": 0, "standard": 1, "crown_jewel": 2}
-        _criticality = max((criticality_by_host.get(host) or "standard" for host in hosts),
-                           key=lambda value: _criticality_order.get(value, 1), default="standard")
-        _first_seen = min((m.get("first_seen") for m in members if m.get("first_seen") is not None), default=None)
-        _rk = risk.score_finding(severity=_severity, exploit=facts["exploit"], exposure_pts=_ep,
-                                 exposure_reasons=_er, criticality=_criticality, age_days=_age_days(_first_seen),
-                                 w=weights)
+        _severity = min((m["severity"] for m in members), key=lambda s: SEV_ORDER.get(s, 9), default=row["severity"])
+        _first_seen = min((m["first_seen"] for m in members if m.get("first_seen") is not None), default=None)
+        _rk = _issue_risk(members, criticality_by_host, {a["host"]: a for a in view.assets},
+                          view.risky_ports_by_host(), view.hosts_tagged("takeover"), weights)
         # raw-output pointer: prefer the exact artifact file the pipeline recorded for this finding
         # (verified to exist); else the tool's run-folder subdir; else the run-folder root.
         run_dir = None
@@ -656,11 +664,12 @@ def routes(state) -> list[Route]:
         abh = {a["host"]: a for a in rows}
         worst: dict[str, int] = {}
         for r in view.open:                    # a false positive or resolved finding no longer raises its host's score
-            ep, er = _exposure(abh, risky, takeover, r["host"], weights)
-            sc = risk.score_finding(severity=r["severity"], exploit=exploit_tag(r), exposure_pts=ep, exposure_reasons=er,
-                                    criticality=crit.get(r["host"]), age_days=_age_days(r["first_seen"]), w=weights)["score"]
-            if sc > worst.get(r["host"], 0):
-                worst[r["host"]] = sc
+            for host in r["hosts"] or [r["host"]]:     # every host the finding names, not only its first (#101)
+                ep, er = _exposure(abh, risky, takeover, host, weights)
+                sc = risk.score_finding(severity=r["severity"], exploit=exploit_tag(r), exposure_pts=ep, exposure_reasons=er,
+                                        criticality=crit.get(host), age_days=_age_days(r["first_seen"]), w=weights)["score"]
+                if sc > worst.get(host, 0):
+                    worst[host] = sc
         out = []
         for a in rows:
             tls = json.loads(a["tls"] or "{}")
@@ -705,12 +714,20 @@ def routes(state) -> list[Route]:
         abh = {a["host"]: a for a in view.assets}
         risky = view.risky_ports_by_host()
         takeover = view.hosts_tagged("takeover")
+        open_by_issue: dict[str, list[dict]] = {}
+        for f in view.open:
+            open_by_issue.setdefault(f["issue"], []).append(f)
+        issue_rk: dict[str, dict] = {}
         out = []
         for r in view.findings:
             ex = exploit_tag(r)
-            ep, er = _exposure(abh, risky, takeover, r["host"], weights)
-            rk = risk.score_finding(severity=r["severity"], exploit=ex, exposure_pts=ep, exposure_reasons=er,
-                                    criticality=crit.get(r["host"]), age_days=_age_days(r["first_seen"]), w=weights)
+            members = open_by_issue.get(r["issue"])      # the same members ScanView.issue_of gives the drawer
+            if members:
+                if r["issue"] not in issue_rk:
+                    issue_rk[r["issue"]] = _issue_risk(members, crit, abh, risky, takeover, weights)
+                rk = issue_rk[r["issue"]]
+            else:
+                rk = _issue_risk([r], crit, abh, risky, takeover, weights)
             out.append({**{k: r[k] for k in keep}, "version_confidence": r["confidence"], "exploit": ex,
                         "attack": refs.attack_for(r["group"], r["area"], r["source_tool"]),
                         "risk": rk["score"], "risk_band": rk["band"], "risk_reasons": rk["reasons"],
@@ -945,7 +962,8 @@ def routes(state) -> list[Route]:
                 return err(409, f"{host} already has a ticket: {linked['ticket']}", ticket=linked["ticket"])
             if (sid, host) in creating:
                 return err(409, f"A ticket for {host} is already being created")
-            fs = db.all(f"SELECT severity, title FROM findings WHERE scan_id = ? AND host = ? AND {fmod.OPEN_SQL}", sid, host)
+            fs = db.all(f"SELECT severity, title FROM findings WHERE scan_id = ? AND {fmod.OPEN_SQL} "   # every finding naming the host
+                        "AND id IN (SELECT finding_id FROM finding_hosts WHERE host = ?)", sid, host)
         finally:
             db.close()
         fs.sort(key=lambda f: (SEV_ORDER.get(f["severity"], 9), f["title"]))

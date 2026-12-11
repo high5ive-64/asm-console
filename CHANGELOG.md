@@ -90,6 +90,10 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **A finding counts on every host it names (#101), and a finding's risk matches its drawer (#114).**
+  - **Every named host:** a finding that names several hosts used to count only on its first host in some places. It now appears in every named host's evidence (Triage *Evidence* and the Inventory detail), raises every named host's asset risk, and is listed on every named host's ticket.
+  - **Auto-resolve:** closing a host's ticket resolves a shared finding only once the tickets of all its hosts are closed. Reopening any of them puts it back.
+  - **Matching risk:** each row in the Findings list now shows the same risk as the drawer it opens, scored on the whole issue: worst severity, most exposed and most critical host, earliest first-seen. Before, rows were scored on their first host only.
 - **Faster reads and no silent gaps in history (#119, #120).**
   - **Indexes:** migration 021 indexes `findings(scan_id)` and `scans(root_domain)`. Almost every results read filters on these. The findings index deliberately leaves out `status`, so findings keep coming back in the order they were recorded.
   - **Trend series:** now limits to the newest 12 scans in SQL, instead of loading them all and keeping 12.

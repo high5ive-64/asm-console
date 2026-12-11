@@ -138,10 +138,12 @@ def legacy_facts(title: str, area: str, host: str | None, evidence: str | None) 
 def apply_ticket_state(db: DB, scan_id: str, host: str, state: str) -> dict:
     """Mirror a host's linked ticket onto its findings (#31), on a change from the last state seen.
 
-    closed: the host's open findings become resolved (resolved_by 'ticket', earlier status kept).
-    open after closed: only those ticket-resolved findings go back; a manual resolve stays. 'unknown' and
-    'none' change nothing. Findings are the ones the ticket listed: this scan's, with `host` as their host.
+    closed: the open findings naming the host become resolved (resolved_by 'ticket', earlier status kept),
+    but a finding that names several hosts only once every one of their tickets is closed (#101).
+    open after closed: the ticket-resolved findings naming the host go back; a manual resolve stays. 'unknown'
+    and 'none' change nothing. Findings are the ones the ticket listed: this scan's, naming `host`.
     """
+    names_host = "id IN (SELECT finding_id FROM finding_hosts WHERE host = ?)"
     out = {"resolved": 0, "reopened": 0}
     if state not in ("open", "closed"):
         return out
@@ -151,10 +153,14 @@ def apply_ticket_state(db: DB, scan_id: str, host: str, state: str) -> dict:
             return out
         db.run("UPDATE triage SET ticket_state = ? WHERE scan_id = ? AND host = ?", state, scan_id, host)
         if state == "closed":
+            every_ticket_closed = ("NOT EXISTS (SELECT 1 FROM finding_hosts fh LEFT JOIN triage t ON t.scan_id = findings.scan_id "
+                                   "AND t.host = fh.host WHERE fh.finding_id = findings.id "
+                                   "AND COALESCE(t.ticket_state, '') != 'closed')")
             out["resolved"] = db.run(f"UPDATE findings SET resolved_from = status, status = 'resolved', resolved_by = 'ticket', "
-                                     f"status_at = ? WHERE scan_id = ? AND host = ? AND {OPEN_SQL}", now(), scan_id, host).rowcount
+                                     f"status_at = ? WHERE scan_id = ? AND {names_host} AND {OPEN_SQL} AND {every_ticket_closed}",
+                                     now(), scan_id, host).rowcount
         elif row["ticket_state"] == "closed":
-            out["reopened"] = db.run("UPDATE findings SET status = COALESCE(resolved_from, 'observation'), resolved_from = NULL, "
-                                     "resolved_by = NULL, status_at = ? WHERE scan_id = ? AND host = ? AND status = 'resolved' "
+            out["reopened"] = db.run(f"UPDATE findings SET status = COALESCE(resolved_from, 'observation'), resolved_from = NULL, "
+                                     f"resolved_by = NULL, status_at = ? WHERE scan_id = ? AND {names_host} AND status = 'resolved' "
                                      "AND resolved_by = 'ticket'", now(), scan_id, host).rowcount
     return out
