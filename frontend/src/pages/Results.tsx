@@ -1932,19 +1932,15 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
   const setStatus = (v: string) => setStatusParam(v === "open" ? "" : v);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toast = useToast();
-  const load = useCallback(
-    () =>
-      api<FindingsResponse>(`/api/scans/${props.scanId}/findings`).then((r) => {
-        setErr(null);
-        setAll(r.findings);
-        setIssues(new Map((r.issues ?? []).map((i) => [i.key, i])));
-      }).catch(setErr),
-    [props.scanId],
-  );
-  const [err, setErr] = useState<unknown>(null);
+  // the shared scan cache, so a change made elsewhere (a host resolved in the drawer, #139) refreshes this list too
+  const shared = useScan<FindingsResponse>(props.scanId, "/findings");
+  const err = shared.error;
   useEffect(() => {
-    load();
-  }, [load]);
+    if (!shared.data) return;
+    setAll(shared.data.findings);
+    setIssues(new Map((shared.data.issues ?? []).map((i) => [i.key, i])));
+  }, [shared.data]);
+  const load = useCallback(async () => invalidateScan(props.scanId, ["/findings"]), [props.scanId]);
 
   const groups = useMemo(() => {
     if (!all) return [];
@@ -3850,6 +3846,7 @@ function AffectedHosts(props: { d: FindingDetail; scanId: string; onEntity: Open
         status = r.status;
       }
       setDone(resolved ? [...done, h] : done.filter((x) => x !== h));
+      invalidateScan(props.scanId); // the list's "n of m hosts resolved", host risk and counts all move
       if (resolved && status === "resolved") toast("Every host is resolved: the finding is resolved", "good");
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn't update the host", "bad");

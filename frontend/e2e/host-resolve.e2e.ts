@@ -38,6 +38,26 @@ test("a host is resolved by hand from the finding's detail (#139)", async ({ pag
   await page.locator(".dsec", { has: hosts }).screenshot({ path: "e2e/screenshots/host-resolve.png" });
 });
 
+test("the Findings list updates as soon as a host is resolved in the detail (#139)", async ({ page }) => {
+  let patched = false;
+  await page.route(/\/api\/scans\/[^/]+\/findings\/\d+\/hosts$/, (route) => {
+    patched = true;
+    return route.fulfill({ json: { status: "observation", hosts_resolved: [] } });
+  });
+  // after the PATCH, answer the list as the server would: portal resolved too
+  await page.route(/\/api\/scans\/[^/]+\/findings$/, async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    if (patched) for (const f of body.findings) if (f.title.startsWith("TLS (HSTS)")) f.hosts_resolved = [...(f.hosts_resolved ?? []), "portal.acme.com"];
+    return route.fulfill({ response: res, json: body });
+  });
+  const row = await openHsts(page);
+  await expect(row.locator(".host-progress")).toHaveText("1 of 4 hosts resolved");
+  await row.getByRole("button", { name: /Details, references/ }).click();
+  await page.locator(".host-states li", { hasText: "portal.acme.com" }).getByRole("button", { name: "Mark resolved" }).click();
+  await expect(row.locator(".host-progress")).toHaveText("2 of 4 hosts resolved");   // no reload
+});
+
 test("the per-host list fits a phone (#139)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const row = await openHsts(page);
