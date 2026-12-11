@@ -231,6 +231,45 @@ def test_a_duplicate_open_row_beats_a_closed_one_when_carrying_forward(authed, t
     assert not again["regression"]
 
 
+def test_triage_and_linked_tickets_carry_to_the_next_scan(authed, tools):
+    """#135: the next scan of a target starts with the previous triage for hosts it still found, tickets
+    included. A ticket already closed doesn't re-resolve what the new scan found; one closing later does."""
+    from asm import findings as fmod
+    from asm.app import state
+    client, h, sid1 = finished_scan(authed, tools)
+    assert client.put(f"/api/scans/{sid1}/triage", json={"hosts": ["www.acme.com"], "decision": "investigating",
+                      "note": "web team checking", "owner": "Ana", "criticality": "crown_jewel"}, headers=h).status_code == 200
+    db = state.db()
+    try:
+        db.run("UPDATE triage SET ticket = 'https://t.example/1', ticket_state = 'closed' WHERE scan_id = ? AND host = 'www.acme.com'", sid1)
+        db.run("INSERT INTO triage (scan_id, host, ticket, ticket_state) VALUES (?, 'acme.com', 'https://t.example/2', 'open')", sid1)
+        db.run("INSERT INTO triage (scan_id, host, decision) VALUES (?, 'gone.acme.com', 'not_ours')", sid1)
+        # a scan cancelled after consolidate (it has metrics) was never stamped: the carry skips it
+        db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) "
+               "SELECT 'cancelled0001', root_domain, 'cancelled', created_at, run_dir FROM scans WHERE id = ?", sid1)
+        db.run("INSERT INTO metrics (scan_id, metrics) VALUES ('cancelled0001', '{}')")
+    finally:
+        db.close()
+
+    _, _, sid2 = finished_scan(authed, tools)
+    t = {x["host"]: x for x in client.get(f"/api/scans/{sid2}/triage").json()["hosts"]}
+    www = t["www.acme.com"]
+    assert (www["decision"], www["note"], www["owner"], www["criticality"]) == ("investigating", "web team checking", "Ana", "crown_jewel")
+    assert (www["ticket"], www["ticket_state"]) == ("https://t.example/1", "closed")
+    db = state.db()
+    try:
+        assert db.one("SELECT 1 FROM triage WHERE scan_id = ? AND host = 'gone.acme.com'", sid2) is None   # not found again
+        open_on = lambda host: db.one("SELECT COUNT(*) AS c FROM findings WHERE scan_id = ? AND status NOT IN ('false_positive', 'resolved') "
+                                      "AND id IN (SELECT finding_id FROM finding_hosts WHERE host = ?)", sid2, host)["c"]
+        n_www, n_root = open_on("www.acme.com"), open_on("acme.com")
+        assert n_www and n_root
+        assert fmod.apply_ticket_state(db, sid2, "www.acme.com", "closed")["resolved"] == 0   # already closed: no change
+        assert open_on("www.acme.com") == n_www
+        assert fmod.apply_ticket_state(db, sid2, "acme.com", "closed")["resolved"] > 0         # closes now: resolves
+    finally:
+        db.close()
+
+
 def test_migration_triage_options():
     from asm.api_results import TRIAGE_DECISIONS
     assert {"not_ours", "investigating"} <= set(TRIAGE_DECISIONS)
