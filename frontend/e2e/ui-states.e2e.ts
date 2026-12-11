@@ -1,0 +1,65 @@
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { LATEST, OLDEST } from "./helpers";
+
+// #107: a failed fetch says so (with a retry) instead of "Loading…" for ever.
+// #108: long Changes lists grow with "Show more" instead of stopping silently.
+// #110: a bulk asset-status change to several hosts is said back before it happens.
+
+const openWork = async (page: Page, scan: string, tab: "Changes" | "Triage") => {
+  await page.goto(`/scans/${scan}`);
+  await page.locator("nav button.section", { hasText: "Work" }).click();
+  await page.getByRole("tab", { name: tab }).click();
+};
+
+test("a failed load shows an error with a retry that recovers (#107)", async ({ page }) => {
+  let fail = true;
+  await page.route("**/api/scans/*/changes*", (route) => (fail ? route.fulfill({ status: 500, json: { error: "boom" } }) : route.fallback()));
+  await openWork(page, LATEST, "Changes");
+  const alert = page.getByRole("alert").filter({ hasText: "Couldn't load the changes" });
+  await expect(alert).toContainText("boom");
+  await expect(page.getByText("Loading…")).toHaveCount(0);
+  await alert.screenshot({ path: "e2e/screenshots/load-error.png" });
+  fail = false;
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByText(/New findings|No earlier finished scan/).first()).toBeVisible();
+});
+
+test("a long Changes list grows with Show more (#108)", async ({ page }) => {
+  await page.route("**/api/scans/*/changes*", async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    const one = body.findings.new[0] ?? { severity: "low", title: "x", host: "a.acme.com", tool: "zap" };
+    body.findings.new = Array.from({ length: 350 }, (_, i) => ({ ...one, title: `Synthetic change ${i}` }));
+    await route.fulfill({ response: res, json: body });
+  });
+  await openWork(page, LATEST, "Changes");
+  const more = page.getByRole("button", { name: "Show more (50 left)" });
+  await expect(more).toBeVisible();
+  await expect(page.getByText("Synthetic change 349")).toHaveCount(0);
+  await more.click();
+  await expect(page.getByText("Synthetic change 349")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Show more/ })).toHaveCount(0);
+});
+
+test("a bulk status change to several hosts asks first, and Cancel changes nothing (#110)", async ({ page }) => {
+  await openWork(page, OLDEST, "Triage");
+  const boxes = page.locator("table.triage tbody input[type=checkbox]");
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  const status = (i: number) => page.locator("table.triage tbody select[aria-label^='Asset status for ']").nth(i);
+  const before = [await status(0).inputValue(), await status(1).inputValue()];
+  await page.getByLabel("Asset status for selected").selectOption("not_ours");
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  const confirm = page.locator(".bulk-confirm");
+  await expect(confirm).toContainText("Set 2 hosts to “Not ours (wrong match)”?");
+  await page.locator(".bulkbar").screenshot({ path: "e2e/screenshots/bulk-confirm.png" });
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  expect([await status(0).inputValue(), await status(1).inputValue()]).toEqual(before);
+
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await confirm.getByRole("button", { name: "Confirm" }).click();
+  await expect(status(0)).toHaveValue("not_ours");
+  await expect(status(1)).toHaveValue("not_ours");
+});

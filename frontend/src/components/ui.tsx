@@ -98,6 +98,17 @@ export function Empty(props: { children: ReactNode }) {
   return <div className="empty">{props.children}</div>;
 }
 
+/** A fetch that failed, said plainly with a retry: never left showing "Loading…" for ever (#107). */
+export function LoadError(props: { what: string; error: unknown; onRetry: () => void }) {
+  const msg = props.error instanceof Error ? props.error.message : String(props.error);
+  return (
+    <div className="empty" role="alert">
+      Couldn't load {props.what}: {msg}.{" "}
+      <button type="button" className="linklike small" onClick={props.onRetry}>Try again</button>
+    </div>
+  );
+}
+
 // ---- toasts --------------------------------------------------------------
 
 type Toast = { id: number; text: string; tone: "good" | "bad" | "info" };
