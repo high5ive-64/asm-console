@@ -423,11 +423,13 @@ def test_stages_added_after_a_scan_can_be_run(authed, xtools):
     _run(client, h, sid, stages=["bbot_light", "tls"])
     db = state.db()
     try:   # simulate an older scan: drop the records of stages it never knew about
-        db.run("DELETE FROM stages WHERE scan_id = ? AND stage_key IN ('cdn', 'takeover', 'email')", sid)
+        db.run("DELETE FROM stages WHERE scan_id = ? AND stage_key IN ('cdn', 'takeover', 'email', 'agent_probe')", sid)
     finally:
         db.close()
     by = {s["key"]: s for s in client.get(f"/api/scans/{sid}/stages").json()["stages"]}
     assert by["cdn"]["status"] == "not_run" and by["cdn"]["summary"]["reason"] == "added after this scan ran"
+    # an off-by-default (active) stage added later was never chosen: it isn't offered as a new stage to run
+    assert by["agent_probe"]["status"] == "skipped" and by["agent_probe"]["summary"]["reason"] == "turned off in options"
     assert client.post(f"/api/scans/{sid}/stages/takeover/retry", headers=h).status_code == 202
     st = wait_done(client, sid)
     assert {s["key"]: s for s in st["stages"]}["takeover"]["status"] == "done"

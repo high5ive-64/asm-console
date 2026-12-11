@@ -17,7 +17,7 @@ from .db import now
 from .scan_run.run import estimate_minutes, estimate_total, run_scan
 from .scan_run.stages.zap import zap_candidates
 from .stages import STAGE_DEPS, STAGE_KEYS, STAGES
-from .runner import GATES, ZAP_PROGRESS, ACTIVE, TASKS, waiting_stages
+from .runner import DECLINED, GATES, ZAP_PROGRESS, ACTIVE, TASKS, waiting_stages
 from .scope import is_public_ip, snapshot_scope
 from .settings_model import Settings
 
@@ -191,6 +191,7 @@ def readiness(state) -> dict[str, dict]:
     if not _find_tech_dir():
         note("tech", False, "Wappalyzer fingerprints aren't installed in this image (rebuild the container)")
     note("port_check", True, "Active: TCP connects to your own IPs. Only with authorisation for port scanning")
+    note("agent_probe", True, "Active: unauthenticated requests to your AI-agent / MCP endpoints. Asks you to confirm first")
     for k, tool in (("dns", "dnsx"), ("port_check", "naabu"), ("cdn", "cdncheck"), ("takeover", "dnsreaper"), ("tls_deep", "testssl.sh"), ("squat", "opensquat"),
                     ("cloudlist", "cloudlist")):
         if not shutil.which(tool) and not (k == "cloudlist" and imp and not clouds):
@@ -762,12 +763,15 @@ def routes(state) -> list[Route]:
         missing = "not_run" if scan["status"] in FINISHED else "pending"
         for s in STAGES:
             r = by.get(s.key)
+            # an off-by-default stage added later wasn't chosen for this scan: "turned off", not offered as new
+            miss = missing if s.default or missing == "pending" else "skipped"
             out.append({"key": s.key, "title": s.title, "traffic": s.traffic, "description": s.description,
                         "active_now": _active_now(s.key, run_opts),
-                        "status": r["status"] if r else missing, "started_at": r["started_at"] if r else None,
+                        "status": r["status"] if r else miss, "started_at": r["started_at"] if r else None,
                         "finished_at": r["finished_at"] if r else None,
                         "summary": json.loads(r["summary"]) if r else
-                        ({"reason": "added after this scan ran"} if missing == "not_run" else {}), "activity": activity.get(s.key),
+                        ({"reason": "added after this scan ran"} if miss == "not_run" else
+                         {"reason": "turned off in options"} if miss == "skipped" else {}), "activity": activity.get(s.key),
                         "depends_on": sorted(STAGE_DEPS.get(s.key, set()) - {"consolidate"}) if s.key != "consolidate" else []})
         r = ACTIVE.get(sid)
         return JSONResponse({"status": scan["status"], "started_at": scan["started_at"], "finished_at": scan["finished_at"],
@@ -914,6 +918,16 @@ def routes(state) -> list[Route]:
         gate.set()
         return JSONResponse({"confirmed": stage})
 
+    async def stage_decline(request: Request) -> Response:
+        """Skip a stage held at its checkpoint without cancelling the scan. Sends nothing, so no authorisation check."""
+        sid, stage = request.path_params["id"], request.path_params["stage"]
+        gate = GATES.get((sid, stage))
+        if not gate:
+            return err(409, f"{stage} isn't waiting for confirmation")
+        DECLINED.add((sid, stage))
+        gate.set()
+        return JSONResponse({"skipped": stage})
+
     async def stage_registry(request: Request) -> Response:
         """Every stage and tool fact the UI needs (labels, switches, active switch, folders, coverage)."""
         from .stages import registry
@@ -927,6 +941,7 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/zap/targets", zap_put, methods=["PUT"]),
         Route("/api/scans/{id:str}/zap/confirm", zap_confirm, methods=["POST"]),   # same as stages/zap/confirm
         Route("/api/scans/{id:str}/stages/{stage:str}/confirm", stage_confirm, methods=["POST"]),
+        Route("/api/scans/{id:str}/stages/{stage:str}/skip", stage_decline, methods=["POST"]),
         Route("/api/scans/{id:str}/authorisation", get_auth, methods=["GET"]),
         Route("/api/scans/{id:str}/authorisation", put_auth, methods=["PUT"]),
         Route("/api/scans/{id:str}/authorisation", patch_auth, methods=["PATCH"]),

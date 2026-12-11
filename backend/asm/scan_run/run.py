@@ -231,7 +231,7 @@ def estimate_minutes(options: dict, snap: dict) -> dict[str, float]:
         "cdn": 0.3, "cloudlist": 1, "feeds": 0.5 * n_roots + 0.5,
         "takeover": 1 + (n_light + n_dns) / 400 + (n_light / 60 if options.get("takeover_deep", True) else 0),
         "intel": 1 + n_light / 200, "squat": 2, "urlscan": 1 + 0.3 * n_roots, "spiderfoot": 45 * n_roots,
-        "tech": 1 + n_light / 60, "port_check": 2 + n_light / 40,
+        "tech": 1 + n_light / 60, "port_check": 2 + n_light / 40, "agent_probe": 1,
         "dns": 1 + (n_light + n_dns) / 300 + (n_roots * 1.5 if options.get("dns_bruteforce") else 0),
         "tls_deep": int(options.get("testssl_max_hosts", 5)) * (9 if options.get("testssl_vuln_checks") else 4),
     }

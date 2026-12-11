@@ -91,6 +91,13 @@ STAGES: list[StageDef] = [
              "lists that has since closed. This is port scanning: only turn it on if your authorisation covers it.",
              default=False, service="Free, open source",
              deps=("ports", "cloud"), tools={"naabu": "naabu (active port check)"}, folder="services", coverage=("Active port probe (naabu)", "Probe", "Active, opt-in port probe (naabu) — sends traffic to confirm open ports. Off by default (passive mode).")),
+    StageDef("agent_probe", "Agent / MCP endpoint probe (active)", "active",
+             "OFF BY DEFAULT, and asks you to confirm before it sends anything. For each live AI-agent or MCP host "
+             "(up to 25): one unauthenticated GET, then the standard MCP handshake (initialize, tools/list) on /mcp. "
+             "Reports servers that open a session or list their tools without authentication. No credentials, no tool "
+             "calls, redirects not followed; every request is logged in the run folder (agent/probe-log.jsonl).",
+             default=False, service="Built in",
+             deps=("bbot_light", "reenrich"), tools={"agent-probe": "Agent / MCP probe"}, folder="agent"),
     StageDef("cloudlist", "Cloud inventory (cloudlist)", "none",
              "Assets listed straight from your cloud accounts: public IPs and DNS names that discovery can't see. Uses an "
              "uploaded cloudlist export or read-only keys from Settings; skipped if neither is there.",
