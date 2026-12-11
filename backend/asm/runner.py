@@ -212,6 +212,30 @@ class Runner:
         except ProcessLookupError:
             pass
 
+    async def await_confirmation(self, stage: str, prompt: str, timeout: float | None = None) -> None:
+        """Hold `stage` at a checkpoint until the operator confirms it. Other stages carry on meanwhile.
+        Cancelling the scan cancels the wait; no answer within `timeout` seconds (default CONFIRM_TIMEOUT_S) skips the stage.
+        The timeout is wall-clock: time spent paused counts towards it."""
+        from .scan_run.context import StageSkip       # scan_run imports this module
+        gate = GATES[(self.scan_id, stage)] = asyncio.Event()
+        self.set_stage(stage, "waiting")
+        self.event(stage, prompt, "warn")
+        deadline = time.monotonic() + (CONFIRM_TIMEOUT_S if timeout is None else timeout)
+        try:
+            while not gate.is_set():
+                if self.cancelled:
+                    raise StageCancelled()
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise StageSkip(CONFIRM_TIMED_OUT)
+                try:
+                    await asyncio.wait_for(gate.wait(), timeout=min(2, left))
+                except asyncio.TimeoutError:
+                    pass
+        finally:
+            GATES.pop((self.scan_id, stage), None)
+        self.set_stage(stage, "running", keep_started=True)
+
     async def wait_while_paused(self) -> None:
         while self.paused and not self.cancelled:
             await asyncio.sleep(1)
@@ -220,7 +244,14 @@ class Runner:
 # Live runners by scan id (single process, so a dict is enough)
 ACTIVE: dict[str, Runner] = {}
 TASKS: dict[str, asyncio.Task] = {}
-# ZAP checkpoint: scan id -> event set when the operator confirms which hosts ZAP should scan
-ZAP_GATES: dict[str, asyncio.Event] = {}
+# Confirmation checkpoints before a stage sends active traffic (#121): (scan id, stage key) -> event the operator
+# sets through POST /api/scans/{id}/stages/{stage}/confirm (ZAP's host choice goes through /zap/confirm).
+GATES: dict[tuple[str, str], asyncio.Event] = {}
+CONFIRM_TIMEOUT_S = 24 * 3600     # an unanswered checkpoint gives the scan slot back after a day
+CONFIRM_TIMED_OUT = "confirmation timed out"
+
+
+def waiting_stages(scan_id: str) -> list[str]:
+    return sorted(stage for sid, stage in GATES if sid == scan_id)
 # ZAP progress: scan id -> {"hosts": [...], "current": n, "job": str}
 ZAP_PROGRESS: dict[str, dict] = {}

@@ -85,6 +85,11 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
 - **Synthetic demo dataset.** The public demo and the in-app Demo tab now run against a generated fictional company (`acme.com`: four scans, documentation-range IPs, reserved `.example` lookalikes) instead of a redacted real scan. `tools/seed_demo_db.py` builds it through the app's own migrations and write paths, so risk scores, first-seen ages, scan-to-scan changes and attack paths are computed, not hand-written; edit its host and finding lists to showcase a new feature. `tools/export_demo_snapshot.py` now exports only allowlisted synthetic targets and refuses any other scan unless `--allow-real` is passed (which redacts as before), so a real scan can't reach the public demo by accident.
 
 ### Changed
+- **One confirmation checkpoint for any stage (#121).**
+  - **Generic gate:** any stage can now pause for the operator with `Runner.await_confirmation`. Gates are keyed by scan and stage, and released with `POST /api/scans/{id}/stages/{stage}/confirm`, which re-checks authorisation. ZAP uses it, and its existing routes and responses are unchanged.
+  - **Status:** the stages status lists every stage that is `waiting`; `zap_waiting` stays.
+  - **Timeout:** an unanswered checkpoint now skips its stage after 24 hours, with the reason "confirmation timed out". It used to wait forever and hold the scan slot. Time spent paused counts towards the 24 hours.
+  - **Late confirm:** a ZAP confirm that arrives after the checkpoint timed out or was cancelled gets a 409, and does not save the host choice.
 - **One set of theme colours (#111, #112).**
   - **Declared once:** each theme colour is declared once with `light-dark()`, instead of three times (light, the OS dark setting, and the manual override).
   - **The saved theme now sets `color-scheme`:** native controls such as selects and scrollbars follow a manual Dark or Light choice. They used to stay in the OS theme.

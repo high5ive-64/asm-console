@@ -17,7 +17,7 @@ from .db import now
 from .scan_run.run import estimate_minutes, estimate_total, run_scan
 from .scan_run.stages.zap import zap_candidates
 from .stages import STAGE_DEPS, STAGE_KEYS, STAGES
-from .runner import ZAP_GATES, ZAP_PROGRESS, ACTIVE, TASKS
+from .runner import GATES, ZAP_PROGRESS, ACTIVE, TASKS, waiting_stages
 from .scope import is_public_ip, snapshot_scope
 from .settings_model import Settings
 
@@ -771,7 +771,7 @@ def routes(state) -> list[Route]:
                         "depends_on": sorted(STAGE_DEPS.get(s.key, set()) - {"consolidate"}) if s.key != "consolidate" else []})
         r = ACTIVE.get(sid)
         return JSONResponse({"status": scan["status"], "started_at": scan["started_at"], "finished_at": scan["finished_at"],
-                             "paused": bool(r and r.paused), "zap_waiting": sid in ZAP_GATES, "stages": out})
+                             "paused": bool(r and r.paused), "zap_waiting": (sid, "zap") in GATES, "waiting": waiting_stages(sid), "stages": out})
 
     async def metrics(request: Request) -> Response:
         db = state.db()
@@ -803,7 +803,7 @@ def routes(state) -> list[Route]:
                               opts.get("zap_selected"))
         spider = int(run.get("zap_spider_minutes", 3)); ajax = int(run.get("zap_ajax_minutes", 3))
         prog = ZAP_PROGRESS.get(sid)
-        info.update(per_host_minutes=spider + ajax + 0.5, waiting=sid in ZAP_GATES,
+        info.update(per_host_minutes=spider + ajax + 0.5, waiting=(sid, "zap") in GATES,
                     confirm_before=bool(run.get("zap_confirm_targets", True)), custom=opts.get("zap_selected") is not None,
                     progress={"hosts": prog["hosts"], "current": prog["host"], "job": prog["job"]} if prog else None)
         return info
@@ -850,7 +850,7 @@ def routes(state) -> list[Route]:
 
     async def zap_put(request: Request) -> Response:
         sid = request.path_params["id"]
-        if sid in ZAP_PROGRESS and ZAP_PROGRESS[sid].get("job") not in ("done",) and sid in ACTIVE and sid not in ZAP_GATES:
+        if sid in ZAP_PROGRESS and ZAP_PROGRESS[sid].get("job") not in ("done",) and sid in ACTIVE and (sid, "zap") not in GATES:
             # ZAP already running: its plan is fixed
             db = state.db()
             try:
@@ -866,7 +866,7 @@ def routes(state) -> list[Route]:
 
     async def zap_confirm(request: Request) -> Response:
         sid = request.path_params["id"]
-        gate = ZAP_GATES.get(sid)
+        gate = GATES.get((sid, "zap"))
         if not gate:
             return err(409, "ZAP isn't waiting for a host choice")
         db = state.db()
@@ -885,6 +885,8 @@ def routes(state) -> list[Route]:
             info = _zap_info(db, sid, scan)
             if not info["selected"]:
                 return err(422, "choose at least one host, or cancel the scan")
+            if GATES.get((sid, "zap")) is not gate:           # timed out or cancelled while we read the body
+                return err(409, "confirmation window closed")
             opts = json.loads(scan["options"])
             opts["zap_selected"] = info["selected"]           # what ZAP will scan, exactly
             db.run("UPDATE scans SET options = ? WHERE id = ?", json.dumps(opts), sid)
@@ -892,6 +894,25 @@ def routes(state) -> list[Route]:
             db.close()
         gate.set()
         return JSONResponse({"confirmed": len(info["selected"])})
+
+    async def stage_confirm(request: Request) -> Response:
+        """Release a stage held at its confirmation checkpoint (#121). ZAP's checkpoint also takes the host choice,
+        so it goes through zap_confirm."""
+        sid, stage = request.path_params["id"], request.path_params["stage"]
+        if stage == "zap":
+            return await zap_confirm(request)
+        gate = GATES.get((sid, stage))
+        if not gate:
+            return err(409, f"{stage} isn't waiting for confirmation")
+        db = state.db()
+        try:
+            blocked = _auth_409(db, sid)    # the approval may have expired since the run started
+        finally:
+            db.close()
+        if blocked is not None:
+            return blocked
+        gate.set()
+        return JSONResponse({"confirmed": stage})
 
     async def stage_registry(request: Request) -> Response:
         """Every stage and tool fact the UI needs (labels, switches, active switch, folders, coverage)."""
@@ -904,7 +925,8 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/resume", resume, methods=["POST"]),
         Route("/api/scans/{id:str}/zap/targets", zap_get, methods=["GET"]),
         Route("/api/scans/{id:str}/zap/targets", zap_put, methods=["PUT"]),
-        Route("/api/scans/{id:str}/zap/confirm", zap_confirm, methods=["POST"]),
+        Route("/api/scans/{id:str}/zap/confirm", zap_confirm, methods=["POST"]),   # same as stages/zap/confirm
+        Route("/api/scans/{id:str}/stages/{stage:str}/confirm", stage_confirm, methods=["POST"]),
         Route("/api/scans/{id:str}/authorisation", get_auth, methods=["GET"]),
         Route("/api/scans/{id:str}/authorisation", put_auth, methods=["PUT"]),
         Route("/api/scans/{id:str}/authorisation", patch_auth, methods=["PATCH"]),

@@ -23,8 +23,8 @@ def confirm(client, h, sid):
 
 
 def gate_is_set(sid):
-    from asm.runner import ZAP_GATES
-    return ZAP_GATES[sid].is_set()
+    from asm.runner import GATES
+    return GATES[(sid, "zap")].is_set()
 
 
 def finish(client, h, sid):
