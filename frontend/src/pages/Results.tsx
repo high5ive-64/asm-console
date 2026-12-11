@@ -5,7 +5,7 @@ import { api, apiBlob, capabilities, scanFileUrl, ApiError, AiOutput, AttackPath
 import { toolLabel, useStages } from "../stages";
 import { invalidateScan, useScan } from "../scanData";
 import { Tile, cveOf, fmtHosts, hostsOf, overdueText, rankIssues, tilesOf } from "../transforms";
-import { AiMark, Badge, Button, Card, Empty, ErrorBoundary, fmtDate, useToast } from "../components/ui";
+import { AiMark, Badge, Button, Card, Empty, ErrorBoundary, fmtDate, LoadError, useToast } from "../components/ui";
 import { ValidUntilEdit } from "../components/ValidUntilEdit";
 import { SCHEDULE_END_DATE_RULE, scheduleBlockText } from "../scheduleText";
 
@@ -1115,13 +1115,30 @@ function ChangeStat(props: { n: number; label: string; bad?: boolean }) {
   );
 }
 
+/** A long list rendered `step` rows at a time, with "Show more (N left)" instead of a silent cut-off (#108). */
+function Capped<T>({ items, step, children }: { items: T[]; step: number; children: (shown: T[]) => React.ReactNode }) {
+  const [n, setN] = useState(step);
+  return (
+    <>
+      {children(items.slice(0, n))}
+      {items.length > n && (
+        <Button small kind="ghost" onClick={() => setN(n + step)}>Show more ({items.length - n} left)</Button>
+      )}
+    </>
+  );
+}
+
 function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) {
   const [against, setAgainst] = useState<string>("");
   const [c, setC] = useState<Changes | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     setC(null);
-    api<Changes>(`/api/scans/${props.scanId}/changes${against ? `?against=${encodeURIComponent(against)}` : ""}`).then(setC);
-  }, [props.scanId, against]);
+    setErr(null);
+    api<Changes>(`/api/scans/${props.scanId}/changes${against ? `?against=${encodeURIComponent(against)}` : ""}`).then(setC).catch(setErr);
+  }, [props.scanId, against, tries]);
+  if (err) return <LoadError what="the changes" error={err} onRetry={() => setTries((n) => n + 1)} />;
   if (!c) return <Empty>Loading…</Empty>;
   if (!c.against) return <Empty>No earlier finished scan of this domain to compare with. Run another scan later to see what changed.</Empty>;
   const list = (title: string, items: ChangeFinding[], tone: "new" | "gone" | "moved") => (
@@ -1129,8 +1146,9 @@ function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) {
       {items.length === 0 ? (
         <p className="muted small">None.</p>
       ) : (
+        <Capped items={items} step={300}>{(shown) => (
         <ul className="risk-list">
-          {items.slice(0, 300).map((f, i) => (
+          {shown.map((f, i) => (
             <li key={i}>
               <button className="risk" onClick={() => props.go({ tab: "findings", filter: { q: f.host ?? f.title } })} disabled={tone === "gone"}>
                 <Badge tone={SEV_TONE[f.severity]}>{f.was ? `${f.was} → ${f.severity}` : f.severity}</Badge>
@@ -1141,8 +1159,8 @@ function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) {
               </button>
             </li>
           ))}
-          {items.length > 300 && <li className="muted small">…and {items.length - 300} more</li>}
         </ul>
+        )}</Capped>
       )}
     </Card>
   );
@@ -1151,14 +1169,15 @@ function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) {
       {items.length === 0 ? (
         <p className="muted small">None.</p>
       ) : (
+        <Capped items={items} step={200}>{(shown) => (
         <ul className="chips">
-          {items.slice(0, 200).map((h) => (
+          {shown.map((h) => (
             <li key={h} className="chip mono">
               {h}
             </li>
           ))}
-          {items.length > 200 && <li className="muted small">…and {items.length - 200} more</li>}
         </ul>
+        )}</Capped>
       )}
     </Card>
   );
@@ -1214,6 +1233,7 @@ function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) {
       {(c.findings?.changed.length ?? 0) > 0 && list("Severity changed", c.findings!.changed, "moved")}
       {c.dns && c.dns.length > 0 && (
         <Card title={`DNS changes on existing hosts (${c.dns.length})`}>
+          <Capped items={c.dns} step={400}>{(shown) => (
           <table className="table compact">
             <thead>
               <tr>
@@ -1224,7 +1244,7 @@ function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) {
               </tr>
             </thead>
             <tbody>
-              {c.dns.slice(0, 400).map((d, i) => (
+              {shown.map((d, i) => (
                 <tr key={i}>
                   <td className="mono">{d.host}</td>
                   <td>{d.type}</td>
@@ -1234,6 +1254,7 @@ function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) {
               ))}
             </tbody>
           </table>
+          )}</Capped>
         </Card>
       )}
       <div className="grid-2">
@@ -1321,12 +1342,15 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
   const [open, setOpen] = useState<string | null>(null);
   const [limit, setLimit] = useState(100);
   const [decisions, setDecisions] = useState<Record<string, string>>({});
+  const [err, setErr] = useState<unknown>(null);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
+    setErr(null);
     api<{ assets: Asset[]; decisions?: Record<string, string> }>(`/api/scans/${props.scanId}/assets`).then((r) => {
       setAssets(r.assets);
       if (r.decisions) setDecisions(r.decisions);
-    });
-  }, [props.scanId]);
+    }).catch(setErr);
+  }, [props.scanId, tries]);
   const rows = useMemo(() => {
     if (!assets) return [];
     const ql = q.trim().toLowerCase();
@@ -1339,6 +1363,7 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
         sort === "host" ? a.host.localeCompare(b.host) : sort === "expiry" ? (a.tls_expiry ?? "9999").localeCompare(b.tls_expiry ?? "9999") : sevScore(b) - sevScore(a) || a.host.localeCompare(b.host)
       );
   }, [assets, on, q, sort, status]);
+  if (err) return <LoadError what="the assets" error={err} onRetry={() => setTries((n) => n + 1)} />;
   if (!assets) return <Empty>Loading…</Empty>;
   const toggle = (k: string) => {
     const n = new Set(on);
@@ -1520,9 +1545,13 @@ function IpsTab(props: { scanId: string; go: (l: NavLink) => void; initial?: Rec
   const [q, setQ] = useState(initialQ);
   const [onlyOwn, setOnlyOwn] = useState(!initialQ);
   const [open, setOpen] = useState<string | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
-    api<IpsResponse>(`/api/scans/${props.scanId}/ips`).then(setData);
-  }, [props.scanId]);
+    setErr(null);
+    api<IpsResponse>(`/api/scans/${props.scanId}/ips`).then(setData).catch(setErr);
+  }, [props.scanId, tries]);
+  if (err) return <LoadError what="the IPs" error={err} onRetry={() => setTries((n) => n + 1)} />;
   if (!data) return <Empty>Loading…</Empty>;
   const ql = q.trim().toLowerCase();
   const rows = data.ips.filter(
@@ -1827,11 +1856,13 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
   const load = useCallback(
     () =>
       api<FindingsResponse>(`/api/scans/${props.scanId}/findings`).then((r) => {
+        setErr(null);
         setAll(r.findings);
         setIssues(new Map((r.issues ?? []).map((i) => [i.key, i])));
-      }),
+      }).catch(setErr),
     [props.scanId],
   );
+  const [err, setErr] = useState<unknown>(null);
   useEffect(() => {
     load();
   }, [load]);
@@ -1877,7 +1908,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
     return () => window.removeEventListener("keydown", onKey);
   }, [wide, sel, flatIds]);
 
-  if (!all) return <Empty>Loading…</Empty>;
+  if (!all) return err ? <LoadError what="the findings" error={err} onRetry={load} /> : <Empty>Loading…</Empty>;
   const areas = [...new Set(all.map((f) => f.area))];
   const tools = [...new Set(all.map((f) => f.source_tool))];
   const total = groups.reduce((n, g) => n + g.items.length, 0);
@@ -2316,16 +2347,21 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
   const [ticketF, setTicketF] = useState("");   // "" any, or a ticket state: open / closed
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [bulk, setBulk] = useState("");
+  const [pending, setPending] = useState<{ text: string; run: () => void } | null>(null);
+  // one host needs no confirmation; several get "Set N hosts to …?" first
+  const ask = (text: string, run: () => void) => (sel.size > 1 ? setPending({ text, run }) : run());
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toast = useToast();
   const load = useCallback(
     () =>
       api<{ hosts: TriageHost[]; decisions: Record<string, string> }>(`/api/scans/${props.scanId}/triage`).then((r) => {
+        setErr(null);
         setHosts(r.hosts);
         setDecisions(r.decisions);
-      }),
+      }).catch(setErr),
     [props.scanId]
   );
+  const [err, setErr] = useState<unknown>(null);
   useEffect(() => {
     load();
   }, [load]);
@@ -2367,7 +2403,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
       .filter((h) => !ql || h.host.includes(ql))
       .sort((a, b) => b.issues - a.issues || Number(b.is_live) - Number(a.is_live) || a.host.localeCompare(b.host));
   }, [hosts, show, q, liveOnly, hideCmdb, ticketF]);
-  if (!hosts) return <Empty>Loading…</Empty>;
+  if (!hosts) return err ? <LoadError what="the hosts to triage" error={err} onRetry={load} /> : <Empty>Loading…</Empty>;
 
   const save = async (hs: string[], body: { decision?: string | null; note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => {
     try {
@@ -2464,15 +2500,26 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
               </option>
             ))}
           </select>
-          <Button small kind="primary" disabled={!bulk} onClick={() => save([...sel], { decision: bulk })}>
-            Apply
-          </Button>
-          <Button small onClick={() => toCmdb([...sel])}>
-            Add to CMDB
-          </Button>
-          <button className="linklike small" onClick={() => setSel(new Set())}>
-            Clear selection
-          </button>
+          {pending ? (
+            // a change to several hosts at once has no undo, so it's said back before it happens (#110)
+            <span className="bulk-confirm" role="alert">
+              {pending.text}
+              <Button small kind="primary" onClick={() => { pending.run(); setPending(null); }}>Confirm</Button>
+              <button className="linklike small" onClick={() => setPending(null)}>Cancel</button>
+            </span>
+          ) : (
+            <>
+              <Button small kind="primary" disabled={!bulk} onClick={() => ask(`Set ${sel.size} hosts to “${decisions[bulk]}”?`, () => save([...sel], { decision: bulk }))}>
+                Apply
+              </Button>
+              <Button small onClick={() => ask(`Add ${sel.size} hosts to the CMDB?`, () => toCmdb([...sel]))}>
+                Add to CMDB
+              </Button>
+              <button className="linklike small" onClick={() => setSel(new Set())}>
+                Clear selection
+              </button>
+            </>
+          )}
         </div>
       )}
       <div className="table-wrap">
@@ -3143,9 +3190,13 @@ function DnsTab(props: { scanId: string }) {
   const [data, setData] = useState<DnsResponse | null>(null);
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
+  const [err, setErr] = useState<unknown>(null);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
-    api<DnsResponse>(`/api/scans/${props.scanId}/dns`).then(setData).catch(() => setData({ records: [], types: {}, total: 0, hosts: [] }));
-  }, [props.scanId]);
+    setErr(null);
+    api<DnsResponse>(`/api/scans/${props.scanId}/dns`).then(setData).catch(setErr);   // a failure is not "no records"
+  }, [props.scanId, tries]);
+  if (err) return <LoadError what="the DNS records" error={err} onRetry={() => setTries((n) => n + 1)} />;
   if (!data) return <Empty>Loading…</Empty>;
   const ql = q.trim().toLowerCase();
   const rows = data.records.filter((d) => (!type || d.rtype === type) && (!ql || d.host.toLowerCase().includes(ql) || d.value.toLowerCase().includes(ql)));

@@ -472,6 +472,7 @@ fieldset.plain[disabled] .cand input { cursor: not-allowed; }
 .preview { background: #0b0d12; color: #d6dae3; font-family: var(--mono); font-size: 12px; border-radius: 8px; padding: 10px 12px; max-height: 620px; overflow: auto; margin: 0; white-space: pre-wrap; word-break: break-word; }
 .toolbar select { width: auto; max-width: 260px; }
 .bulkbar select { width: auto; }
+.bulk-confirm { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; font-weight: 600; }
 .table.triage select, .fgroup-body select { width: auto; min-width: 150px; }
 .detail-cell { max-width: 420px; word-break: break-word; }
 .risk-cell { white-space: nowrap; vertical-align: top; }

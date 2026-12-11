@@ -91,6 +91,10 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **Failed loads, long lists and bulk changes say what's happening (#107, #108, #110).**
+  - **Failed loads:** when a tab can't load (Changes, IPs, Assets, Findings, Triage, DNS), it now shows "Couldn't load …" with the reason and a *Try again*. Before, it showed "Loading…" for ever. A DNS failure no longer looks like an empty record list.
+  - **Long lists:** Changes lists over their cap (findings 300, hosts 200, DNS changes 400) get a *Show more (N left)* button. Before, the finding and host lists only said "…and N more", and the DNS changes stopped without saying so.
+  - **Bulk changes:** setting an asset status for several hosts, or adding several to the CMDB, now asks "Set N hosts to …?" first.
 - **"Criticality" is no longer clipped (#91).** The Investigating workflow's label column now fits its longest label; it used to read "CRITICALI".
 - **A finding counts on every host it names (#101), and a finding's risk matches its drawer (#114).**
   - **Every named host:** a finding that names several hosts used to count only on its first host in some places. It now appears in every named host's evidence (Triage *Evidence* and the Inventory detail), raises every named host's asset risk, and is listed on every named host's ticket.
