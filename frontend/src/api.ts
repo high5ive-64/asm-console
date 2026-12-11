@@ -554,6 +554,8 @@ export interface Finding {
   first_seen?: string | null;
   /** 1 when resolved in an earlier scan and found again (#88) */
   regression?: number;
+  /** the hosts of this finding already resolved, by ticket or by hand (#139) */
+  hosts_resolved?: string[];
   age_days?: number | null;
   sla_days?: number | null;
   overdue?: boolean;
@@ -638,6 +640,9 @@ export interface FindingDetail {
   evidence_ref: string | null;
   status: string;
   hosts: string[];
+  /** hosts already resolved (#139) and, per host, the findings of this issue that name it */
+  hosts_resolved?: string[];
+  host_findings?: Record<string, number[]>;
   cves: string[];
   kev: boolean;
   epss: boolean;

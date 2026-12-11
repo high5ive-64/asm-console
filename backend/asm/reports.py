@@ -440,8 +440,12 @@ def _sec_scope(d: dict, R: Redactor) -> str:
 
 def _sec_findings(d: dict, R: Redactor) -> str:
     by_id = {x["id"]: x for x in d["findings"]}
+    def resolved_in(i: dict) -> set[str]:   # hosts already resolved in every open finding of the issue naming them (#139)
+        fs = [f for f in d["findings"] if f.get("issue") == i["key"]]
+        return {h for h in i["hosts"] if all(h in f.get("hosts_resolved", []) for f in fs if h in f["hosts"])
+                and any(h in f["hosts"] for f in fs)}
     order = [{"severity": i["severity"], "area": i["area"], "group": i["title"], "tool": i["tool"],
-              "hosts": set(i["hosts"]), "ev": (by_id.get(i["fid"]) or {}).get("evidence_ref")}
+              "hosts": set(i["hosts"]), "done": resolved_in(i), "ev": (by_id.get(i["fid"]) or {}).get("evidence_ref")}
              for i in d["issues"] if i["severity"] in ("critical", "high", "medium")]
     out = ["= Detailed findings\n",
            f'{len(order)} distinct issue(s) across {sum(len(g["hosts"]) for g in order)} host-instance(s), '
@@ -456,7 +460,9 @@ def _sec_findings(d: dict, R: Redactor) -> str:
         n += 1
         gd = kb.guidance_for(g["group"], g["area"], g["tool"])
         hosts = sorted(R.hosts(g["hosts"]))
-        shown = ", ".join(hosts[:30]) + (f" … (+{len(hosts) - 30})" if len(hosts) > 30 else "")
+        still = sorted(R.hosts(g["hosts"] - g["done"]))
+        shown = ", ".join(still[:30]) + (f" … (+{len(still) - 30})" if len(still) > 30 else "")
+        done = sorted(R.hosts(g["done"]))
         tooln = tool_label(g["tool"])
         out.append(f'=== {_em(R.text(g["group"]))}\n')
         out.append(f'#sev_badge({_s(g["severity"])}, {_s(SEV_RGB.get(g["severity"], "#566573"))}) '
@@ -466,7 +472,9 @@ def _sec_findings(d: dict, R: Redactor) -> str:
             out.append(f'*What it is.* {_t(gd["what"])}\n\n')
         if gd.get("why"):
             out.append(f'*Why it matters.* {_t(gd["why"])}\n\n')
-        out.append(f'*Affected.* #text(size: 8.5pt)[{_t(shown or "—")}]\n\n')
+        out.append(f'*Affected{" (still open)" if done else ""}.* #text(size: 8.5pt)[{_t(shown or "—")}]\n\n')
+        if done:
+            out.append(f'*Already resolved on* {len(done)} of {len(hosts)} host(s): #text(size: 8.5pt)[{_t(", ".join(done[:30]))}]\n\n')
         ev = _evidence_lines(g, d, R)
         if ev:
             out.append("*Evidence.*\n")
