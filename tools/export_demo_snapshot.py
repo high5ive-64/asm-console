@@ -92,7 +92,10 @@ def main() -> int:
     sess, _ = create_session(db, 12)
     db.close()
 
-    snap = {"scanId": sid_row, "root": root if synthetic else "asset-01", "endpoints": {}}
+    # exported_at: the demo shifts every date by the time since, so the story doesn't age (#103)
+    from datetime import datetime, timezone
+    snap = {"scanId": sid_row, "root": root if synthetic else "asset-01", "endpoints": {},
+            "exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     c = Client(app)
     try:
         c.cookies[SESSION_COOKIE] = sess

@@ -101,6 +101,9 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **The demo no longer ages (#103).**
+  - **The problem:** the demo snapshot has fixed dates, but the UI compares them with today. vpn.acme.com's certificate would have read "expired" from 22 December, while its finding still said "expires within 30 days".
+  - **The fix:** the exporter now stamps `exported_at`. The demo moves every date in the snapshot forward by the whole days since then, so "today" is always the export day: the certificate stays 9 days from expiry and SLAs stay exactly as overdue. This applies to the public demo and the in-app Demo tab. CVE ids are never mistaken for dates.
 - **Failed loads, long lists and bulk changes say what's happening (#107, #108, #110).**
   - **Failed loads:** when a tab can't load (Changes, IPs, Assets, Findings, Triage, DNS), it now shows "Couldn't load …" with the reason and a *Try again*. Before, it showed "Loading…" for ever. A DNS failure no longer looks like an empty record list.
   - **Long lists:** Changes lists over their cap (findings 300, hosts 200, DNS changes 400) get a *Show more (N left)* button. Before, the finding and host lists only said "…and N more", and the DNS changes stopped without saying so.

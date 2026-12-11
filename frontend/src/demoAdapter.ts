@@ -13,6 +13,30 @@ export interface DemoSnapshot {
   meta: Record<string, unknown>;
   endpoints: Record<string, unknown>;
   stages?: unknown;
+  /** When the snapshot was exported (ISO). The demo moves every date by the time since, see `ageless`. */
+  exported_at?: string;
+}
+
+// YYYY-MM-DD with a real month and day. CVE ids (CVE-2024-21762) never match: no two-digit month follows the year.
+const ISO_DATE = /(?<!\d)\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?!\d)/g;
+const DAY = 86_400_000;
+
+/**
+ * The snapshot with every date moved forward by whole days, so "today" is the day it was exported (#103).
+ * The demo then tells the same story whenever it is viewed: a certificate 17 days from expiry stays 17 days
+ * from expiry, and an overdue SLA stays exactly as overdue. Times of day are left alone.
+ */
+export function ageless<T extends DemoSnapshot>(snap: T, now = new Date()): T {
+  if (!snap.exported_at) return snap;
+  const days = Math.round((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - Date.parse(snap.exported_at.slice(0, 10))) / DAY);
+  if (!days) return snap;
+  const move = (s: string) => s.replace(ISO_DATE, (d) => new Date(Date.parse(d) + days * DAY).toISOString().slice(0, 10));
+  const walk = (o: unknown): unknown =>
+    typeof o === "string" ? move(o)
+      : Array.isArray(o) ? o.map(walk)
+      : o && typeof o === "object" ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, walk(v)]))
+      : o;
+  return walk(snap) as T;
 }
 
 /** What this data source can do beyond reading results. A live server can do all of it. */
