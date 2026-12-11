@@ -34,6 +34,7 @@ async function setKey(page: Page, label: string, value: string) {
 }
 
 test("a ServiceNow incident is opened from Triage, and closing it resolves the host's findings", async ({ page }) => {
+  await page.clock.install();   // real time keeps flowing; lets the test jump to the next ticket poll
   await page.goto("/settings");
   await setKey(page, "ServiceNow instance URL", fakeUrl);
   await setKey(page, "ServiceNow user", "asm-integration");
@@ -61,6 +62,13 @@ test("a ServiceNow incident is opened from Triage, and closing it resolves the h
   await expect(page.getByText(new RegExp(`Ticket closed: \\d+ findings? on ${HOST.replace(/\./g, "\\.")} marked resolved`))).toBeVisible();
   await expect(issues).toHaveCount(0);                    // the row's count refreshes without a reload
   await row.screenshot({ path: "e2e/screenshots/servicenow-ticket-closed.png" });
+
+  // reopened in ServiceNow, no click: an open Triage tab re-polls linked tickets every minute (#87, interim)
+  await page.request.post(`${fakeUrl}/_fake/state`, { data: { number: "INC0010001", state: "2" } });
+  await page.clock.fastForward(60_000);
+  await expect(ticket).toContainText("open");
+  await expect(page.getByText(new RegExp(`Ticket reopened: \\d+ findings? on ${HOST.replace(/\./g, "\\.")}`))).toBeVisible();
+  await expect(issues).toHaveText(/^\d+$/);
 
   // tidy up: other specs don't expect ServiceNow credentials
   await page.goto("/settings");
