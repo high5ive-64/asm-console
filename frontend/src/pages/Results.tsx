@@ -2131,6 +2131,9 @@ function WfInput(props: { label: string; value: string; placeholder: string; onS
   );
 }
 
+/** How often an open Triage tab re-asks the provider for each linked ticket's state. */
+const TICKET_POLL_MS = 60_000;
+
 function TriageWorkflow({ h, save, createTicket, scanId, onFindingsMoved }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => void; createTicket: (host: string) => void; scanId: string; onFindingsMoved: () => void }) {
   const isUrl = !!h.ticket && h.ticket.startsWith("http");
   const toast = useToast();
@@ -2149,6 +2152,14 @@ function TriageWorkflow({ h, save, createTicket, scanId, onFindingsMoved }: { h:
   // the live state; when the provider can't say (unreachable, no credentials, the demo), the last one seen
   const shown = tstate && tstate !== "unknown" ? tstate : h.ticket_state ?? tstate;
   useEffect(() => { loadStatus(); }, [loadStatus, h.ticket]);
+  // shortcut: re-polls only while this row is on screen and the browser tab is visible; a server-side poller is #87
+  useEffect(() => {
+    if (!isUrl) return;
+    const poll = () => { if (!document.hidden) loadStatus(); };
+    const id = window.setInterval(poll, TICKET_POLL_MS);
+    document.addEventListener("visibilitychange", poll);
+    return () => { window.clearInterval(id); document.removeEventListener("visibilitychange", poll); };
+  }, [isUrl, loadStatus]);
   // Jira KEY-1 / ServiceNow INC0010001 from the URL; GitHub shows owner/repo/issues/N
   const label = (h.ticket ?? "").match(/(?:\/browse\/|sysparm_query=number=)([^/&]+)$/)?.[1]
     ?? (h.ticket ?? "").replace("https://github.com/", "").replace("https://www.github.com/", "");
