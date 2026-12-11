@@ -1042,7 +1042,7 @@ button.chip.chip-btn { font: inherit; color: inherit; cursor: pointer; backgroun
 /* Phase 5 — triage investigating workflow fields */
 .triage-wf { display: flex; flex-direction: column; gap: 5px; min-width: 180px; }
 .wf-field { display: flex; align-items: center; gap: 6px; }
-.wf-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); width: 46px; flex: none; }
+.wf-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); width: 7.6em; flex: none; white-space: nowrap; }   /* fits "Criticality" (#91) */
 .wf-input { flex: 1; min-width: 0; padding: 4px 7px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); }
 .wf-input:focus { outline: none; border-color: var(--accent); }
 
