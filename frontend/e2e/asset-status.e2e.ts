@@ -40,3 +40,29 @@ test("a status set in Triage shows in Inventory, and CMDB hosts read 'In CMDB' i
   await section(page, "Inventory");
   await expect(assetRow(page, "crm.acme.com").locator(".cat").first()).toHaveText("Needs review");
 });
+
+test("Inventory's asset-status filter gives the same hosts as the matching Triage chip (#104)", async ({ page }) => {
+  const triageHosts = async (chip: RegExp) => {
+    await page.locator(".chips .chip", { hasText: chip }).click();
+    const labels = await page.locator("select[aria-label^='Asset status for ']").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!));
+    return labels.map((l) => l.replace("Asset status for ", "")).sort();
+  };
+  await page.goto(`/scans/${SCAN}`);
+  await section(page, "Work");
+  await page.getByRole("tab", { name: "Triage" }).click();
+  await expect(page.getByRole("columnheader", { name: "Asset status" })).toBeVisible();
+  const review = await triageHosts(/^Needs review/);
+  expect(review.length).toBeGreaterThan(0);
+
+  await section(page, "Inventory");
+  const status = page.getByLabel("Asset status", { exact: true });
+  await expect(status.locator("option", { hasText: "Needs review" })).toHaveText(`Needs review (${review.length})`);
+  await status.selectOption("undecided");
+  const inventory = (await page.locator("table.assets tbody tr td:nth-child(2) > span.mono").allInnerTexts()).sort();
+  expect(inventory).toEqual(review);
+  await page.screenshot({ path: "e2e/screenshots/inventory-status-filter.png" });
+
+  await status.selectOption("cmdb");
+  await expect(page.locator("table.assets tbody tr", { hasText: "acme.com" }).first()).toBeVisible();
+  for (const host of review) await expect(page.locator("table.assets tbody tr td:nth-child(2) > span.mono", { hasText: new RegExp(`^${host.replace(/\./g, "\\.")}$`) })).toHaveCount(0);
+});
