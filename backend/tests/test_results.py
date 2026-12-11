@@ -60,9 +60,14 @@ def test_assets_and_triage_and_cmdb(authed, tools):
     client.put(f"/api/scans/{sid}/triage", json={"hosts": ["www.acme.com"], "note": "owned by marketing"}, headers=h)
     row = next(x for x in client.get(f"/api/scans/{sid}/triage").json()["hosts"] if x["host"] == "www.acme.com")
     assert row["decision"] == "ours_unrecorded" and row["note"] == "owned by marketing"
-    # add to CMDB: drops out of triage
+    # add to CMDB: stays listed, marked as known, with no suggestion, and no longer an unknown host (#94)
+    dev = next(x for x in client.get(f"/api/scans/{sid}/triage").json()["hosts"] if x["host"] == "dev.acme.com")
+    assert dev["in_cmdb"] is False and dev["suggestion"]
+    n_unknown = client.get(f"/api/scans/{sid}/overview").json()["values"]["unknown_hosts"]
     assert client.post(f"/api/scans/{sid}/triage/cmdb", json={"hosts": ["dev.acme.com"]}, headers=h).json()["added"] == 1
-    assert "dev.acme.com" not in [x["host"] for x in client.get(f"/api/scans/{sid}/triage").json()["hosts"]]
+    dev = next(x for x in client.get(f"/api/scans/{sid}/triage").json()["hosts"] if x["host"] == "dev.acme.com")
+    assert dev["in_cmdb"] is True and dev["suggestion"] is None
+    assert client.get(f"/api/scans/{sid}/overview").json()["values"]["unknown_hosts"] == n_unknown - 1
 
 
 def test_files_browser_is_confined_and_safe(authed, tools):

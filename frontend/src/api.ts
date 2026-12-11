@@ -656,6 +656,8 @@ export interface TriageHost {
   ips: string[];
   third_party: boolean;
   cdn: boolean;
+  /** Already in the CMDB: listed so its ticket and notes show, but never undecided and never suggested (#94). */
+  in_cmdb?: boolean;
   issues: number;
   decision: string | null;
   note: string | null;

@@ -2131,6 +2131,8 @@ function WfInput(props: { label: string; value: string; placeholder: string; onS
   );
 }
 
+/** Needs a decision: not decided yet, and not already known from the CMDB. */
+const isUndecided = (h: TriageHost) => !h.decision && !h.in_cmdb;
 /** How often an open Triage tab re-asks the provider for each linked ticket's state. */
 const TICKET_POLL_MS = 60_000;
 /** Jira KEY-1 / ServiceNow INC0010001 from a ticket URL; GitHub shows owner/repo/issues/N; plain text as is. */
@@ -2265,7 +2267,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
     if (!hosts) return [];
     const ql = q.trim().toLowerCase();
     return hosts
-      .filter((h) => (show === "all" ? true : show === "undecided" ? !h.decision : h.decision === show))
+      .filter((h) => (show === "all" ? true : show === "undecided" ? isUndecided(h) : h.decision === show))
       .filter((h) => !liveOnly || h.is_live)
       .filter((h) => !ticketF || h.ticket_state === ticketF)
       .filter((h) => !ql || h.host.includes(ql))
@@ -2308,7 +2310,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
       toast(e instanceof ApiError ? e.message : "Couldn't add", "bad");
     }
   };
-  const counts = { all: hosts.length, undecided: hosts.filter((h) => !h.decision).length } as Record<string, number>;
+  const counts = { all: hosts.length, undecided: hosts.filter(isUndecided).length } as Record<string, number>;
   for (const k of Object.keys(decisions)) counts[k] = hosts.filter((h) => h.decision === k).length;
   const highSug = hosts.filter((h) => !h.decision && h.suggestion && h.suggestion.confidence === "high");
   const acceptAllHigh = async () => {
@@ -2320,8 +2322,9 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
   return (
     <div className="stack">
       <p className="muted small">
-        Hosts in scope that aren't in your CMDB. Decide what each one is: anything left undecided counts as an unknown asset (amber). "Add to CMDB"
+        Hosts in scope. For each one not in your CMDB, decide what it is: anything left undecided counts as an unknown asset (amber). "Add to CMDB"
         records a host as known for future scans. Each undecided host carries an auto-suggested category from the scan evidence — confirm or override it.
+        Hosts already in your CMDB are marked "in CMDB" and listed so their tickets and notes stay in view.
       </p>
       <AiTriageHints hint={aiHint} busy={aiBusy} decisions={decisions} onGenerate={genAi} onAccept={(host, dec) => save([host], { decision: dec })} />
       {highSug.length > 0 && (
@@ -2409,7 +2412,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
                   />
                 </td>
                 <td>
-                  <span className="mono">{h.host}</span>
+                  <span className="mono">{h.host}</span>{h.in_cmdb && <> <Badge tone="good">in CMDB</Badge></>}
                   <div className="muted small">{h.reasons.slice(0, 2).join(" · ")}</div>
                   {h.detail && (
                     <button className="linklike small triage-toggle" onClick={() => setOpen((cur) => { const n = new Set(cur); if (n.has(h.host)) n.delete(h.host); else n.add(h.host); return n; })}>
@@ -2425,7 +2428,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
                 <td>{h.issues ? <Badge tone="warn">{h.issues}</Badge> : ""}</td>
                 <td>
                   <select value={h.decision ?? ""} onChange={(e) => save([h.host], { decision: e.target.value || null })} aria-label={`Decision for ${h.host}`}>
-                    <option value="">Undecided</option>
+                    <option value="">{h.in_cmdb ? "Known (in CMDB)" : "Undecided"}</option>
                     {Object.entries(decisions).map(([k, v]) => (
                       <option key={k} value={k}>
                         {v}
@@ -2442,7 +2445,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
                       {h.suggestion.reasons[0] && <span className="sg-why muted">{h.suggestion.reasons[0]}</span>}
                     </div>
                   )}
-                  {!h.decision && aiMap[h.host] && (
+                  {isUndecided(h) && aiMap[h.host] && (
                     <div className="suggest">
                       <span className="sg-line">
                         <span className="sg-dot sg-ai" aria-hidden="true" />
