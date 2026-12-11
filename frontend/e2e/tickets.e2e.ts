@@ -35,3 +35,28 @@ test("a linked ticket shows its last known state when the provider can't be aske
   await expect(closed.getByRole("link", { name: "ACME-502" })).toBeVisible();
   await expect(closed.locator(".wf-ticket-val")).toContainText("closed");
 });
+
+test("Triage filters hosts by ticket status, and shows a ticket whatever the host's decision", async ({ page }) => {
+  await page.goto(`/scans/${LATEST}`);
+  await page.locator("nav button.section", { hasText: "Work" }).click();
+  await page.getByRole("tab", { name: "Triage" }).click();
+  const hostRow = (h: string) => page.locator("tr", { has: page.getByText(h, { exact: true }) });
+
+  // #94: legacy.acme.com is "shouldn't exist", not investigating; its ticket used to be hidden
+  await expect(hostRow("legacy.acme.com").getByText("ACME-471")).toBeVisible();
+
+  const filter = page.getByLabel("Ticket status");
+  await filter.selectOption("closed");
+  await expect(hostRow("api.acme.com").getByRole("link", { name: "ACME-502" })).toBeVisible();
+  await expect(hostRow("agent.acme.com")).toHaveCount(0);
+  await expect(hostRow("legacy.acme.com")).toHaveCount(0);
+  await page.screenshot({ path: "e2e/screenshots/triage-ticket-filter.png", fullPage: true });
+
+  await filter.selectOption("open");
+  await expect(hostRow("agent.acme.com").getByRole("link", { name: "ACME-497" })).toBeVisible();
+  await expect(hostRow("api.acme.com")).toHaveCount(0);
+
+  await filter.selectOption("");
+  await expect(hostRow("legacy.acme.com")).toHaveCount(1);
+  await hostRow("legacy.acme.com").screenshot({ path: "e2e/screenshots/triage-ticket-readonly.png" });
+});

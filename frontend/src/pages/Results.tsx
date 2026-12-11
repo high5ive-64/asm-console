@@ -2133,8 +2133,30 @@ function WfInput(props: { label: string; value: string; placeholder: string; onS
 
 /** How often an open Triage tab re-asks the provider for each linked ticket's state. */
 const TICKET_POLL_MS = 60_000;
+/** Jira KEY-1 / ServiceNow INC0010001 from a ticket URL; GitHub shows owner/repo/issues/N; plain text as is. */
+const ticketLabel = (t: string) => t.match(/(?:\/browse\/|sysparm_query=number=)([^/&]+)$/)?.[1]
+  ?? t.replace("https://github.com/", "").replace("https://www.github.com/", "");
+function TicketState({ state }: { state: string | null | undefined }) {
+  if (state === "open") return <Badge tone="warn">open</Badge>;
+  if (state === "closed") return <Badge tone="good">closed</Badge>;
+  return state && state !== "none" ? <Badge tone="muted">{state}</Badge> : null;
+}
+/** A linked ticket on a host that isn't under investigation: read-only, with the last state seen (#94). */
+function TicketField({ ticket, state }: { ticket: string; state: string | null | undefined }) {
+  return (
+    <div className="wf-field">
+      <span className="wf-label">Ticket</span>
+      <span className="wf-ticket-val">
+        {ticket.startsWith("http")
+          ? <a className="linklike mono" href={ticket} target="_blank" rel="noreferrer">{ticketLabel(ticket)}</a>
+          : <span className="mono">{ticket}</span>}
+        <TicketState state={state} />
+      </span>
+    </div>
+  );
+}
 
-function TriageWorkflow({ h, save, createTicket, scanId, onFindingsMoved }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => void; createTicket: (host: string) => void; scanId: string; onFindingsMoved: () => void }) {
+function TriageWorkflow({ h, save, createTicket, scanId, onTicketChange }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => void; createTicket: (host: string) => void; scanId: string; onTicketChange: () => void }) {
   const isUrl = !!h.ticket && h.ticket.startsWith("http");
   const toast = useToast();
   const [tstate, setTstate] = useState<string | null>(null);
@@ -2146,9 +2168,10 @@ function TriageWorkflow({ h, save, createTicket, scanId, onFindingsMoved }: { h:
         const n = (k: number) => `${k} finding${k === 1 ? "" : "s"}`;
         if (r.resolved) toast(`Ticket closed: ${n(r.resolved)} on ${h.host} marked resolved`, "good");
         if (r.reopened) toast(`Ticket reopened: ${n(r.reopened)} on ${h.host} back to their earlier status`);
-        if (r.resolved || r.reopened) onFindingsMoved();
+        // reload the list when findings moved, or when the state the ticket filter reads (h.ticket_state) is stale
+        if (r.resolved || r.reopened || ((r.state === "open" || r.state === "closed") && r.state !== h.ticket_state)) onTicketChange();
       }).catch(() => setTstate(null));
-  }, [isUrl, scanId, h.host, toast, onFindingsMoved]);
+  }, [isUrl, scanId, h.host, h.ticket_state, toast, onTicketChange]);
   // the live state; when the provider can't say (unreachable, no credentials, the demo), the last one seen
   const shown = tstate && tstate !== "unknown" ? tstate : h.ticket_state ?? tstate;
   useEffect(() => { loadStatus(); }, [loadStatus, h.ticket]);
@@ -2160,9 +2183,6 @@ function TriageWorkflow({ h, save, createTicket, scanId, onFindingsMoved }: { h:
     document.addEventListener("visibilitychange", poll);
     return () => { window.clearInterval(id); document.removeEventListener("visibilitychange", poll); };
   }, [isUrl, loadStatus]);
-  // Jira KEY-1 / ServiceNow INC0010001 from the URL; GitHub shows owner/repo/issues/N
-  const label = (h.ticket ?? "").match(/(?:\/browse\/|sysparm_query=number=)([^/&]+)$/)?.[1]
-    ?? (h.ticket ?? "").replace("https://github.com/", "").replace("https://www.github.com/", "");
   return (
     <div className="triage-wf">
       <label className="wf-field">
@@ -2179,10 +2199,8 @@ function TriageWorkflow({ h, save, createTicket, scanId, onFindingsMoved }: { h:
         <div className="wf-field">
           <span className="wf-label">Ticket</span>
           <span className="wf-ticket-val">
-            <a className="linklike mono" href={h.ticket!} target="_blank" rel="noreferrer">{label}</a>
-            {shown === "open" && <Badge tone="warn">open</Badge>}
-            {shown === "closed" && <Badge tone="good">closed</Badge>}
-            {shown && shown !== "open" && shown !== "closed" && shown !== "none" && <Badge tone="muted">{shown}</Badge>}
+            <a className="linklike mono" href={h.ticket!} target="_blank" rel="noreferrer">{ticketLabel(h.ticket!)}</a>
+            <TicketState state={shown} />
             <button type="button" className="linklike small" onClick={loadStatus} title="Refresh ticket status">↻</button>
           </span>
         </div>
@@ -2200,6 +2218,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
   const [show, setShow] = useState<string>(typeof props.initial.decision === "string" ? props.initial.decision : "all");
   const [q, setQ] = useState(typeof props.initial.q === "string" ? props.initial.q : "");
   const [liveOnly, setLiveOnly] = useState(false);
+  const [ticketF, setTicketF] = useState("");   // "" any, or a ticket state: open / closed
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [bulk, setBulk] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -2215,8 +2234,8 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
   useEffect(() => {
     load();
   }, [load]);
-  // a ticket poll that resolved or reopened findings moves counts on every tab, and this list's issue counts
-  const onFindingsMoved = useCallback(() => { invalidateScan(props.scanId); load(); }, [props.scanId, load]);
+  // a ticket poll that resolved or reopened findings moves counts on every tab, and this list's issue counts and ticket states
+  const onTicketChange = useCallback(() => { invalidateScan(props.scanId); load(); }, [props.scanId, load]);
   const [aiHint, setAiHint] = useState<AiOutput | null | undefined>(undefined);
   const [aiBusy, setAiBusy] = useState(false);
   const loadAi = useCallback(() => {
@@ -2248,9 +2267,10 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
     return hosts
       .filter((h) => (show === "all" ? true : show === "undecided" ? !h.decision : h.decision === show))
       .filter((h) => !liveOnly || h.is_live)
+      .filter((h) => !ticketF || h.ticket_state === ticketF)
       .filter((h) => !ql || h.host.includes(ql))
       .sort((a, b) => b.issues - a.issues || Number(b.is_live) - Number(a.is_live) || a.host.localeCompare(b.host));
-  }, [hosts, show, q, liveOnly]);
+  }, [hosts, show, q, liveOnly, ticketF]);
   if (!hosts) return <Empty>Loading…</Empty>;
 
   const save = async (hs: string[], body: { decision?: string | null; note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => {
@@ -2323,6 +2343,12 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
         <label className="check small">
           <input type="checkbox" checked={liveOnly} onChange={(e) => setLiveOnly(e.target.checked)} /> Live only
         </label>
+        <select value={ticketF} onChange={(e) => setTicketF(e.target.value)} aria-label="Ticket status">
+          <option value="">Any ticket status</option>
+          {["open", "closed"].map((s) => (
+            <option key={s} value={s}>Ticket {s} ({hosts.filter((h) => h.ticket_state === s).length})</option>
+          ))}
+        </select>
       </div>
       {sel.size > 0 && (
         <div className="bulkbar">
@@ -2431,8 +2457,13 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
                 </td>
                 <td>
                   {h.decision === "investigating"
-                    ? <TriageWorkflow h={h} save={save} createTicket={createTicket} scanId={props.scanId} onFindingsMoved={onFindingsMoved} />
-                    : <NoteBox initial={h.note ?? ""} placeholder="Owner, ticket…" onSave={(n) => save([h.host], { note: n })} compact />}
+                    ? <TriageWorkflow h={h} save={save} createTicket={createTicket} scanId={props.scanId} onTicketChange={onTicketChange} />
+                    : (
+                      <div className="triage-wf">
+                        {h.ticket && <TicketField ticket={h.ticket} state={h.ticket_state} />}
+                        <NoteBox initial={h.note ?? ""} placeholder="Owner, ticket…" onSave={(n) => save([h.host], { note: n })} compact />
+                      </div>
+                    )}
                 </td>
               </tr>
               {open.has(h.host) && h.detail && (
