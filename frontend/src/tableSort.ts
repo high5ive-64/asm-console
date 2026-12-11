@@ -11,3 +11,8 @@ export function sortRows<T, K extends string>(rows: T[], sort: Sort<K> | null, b
     return m * (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y)));
   });
 }
+
+/** An IP as a sort key that orders IPv4 by number (9 before 10); other addresses sort as text. */
+export function ipKey(ip: string): string {
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(ip) ? ip.split(".").map((n) => n.padStart(3, "0")).join(".") : ip;
+}
