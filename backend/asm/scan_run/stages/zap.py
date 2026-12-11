@@ -11,7 +11,7 @@ import yaml
 
 from ..context import Ctx, StageSkip
 from ...db import DB
-from ...runner import ACTIVE, StageCancelled, StageFailed, ZAP_GATES, ZAP_PROGRESS
+from ...runner import ACTIVE, StageFailed, ZAP_PROGRESS
 from ...scope import host_of
 from ..intake import _clear, _finding, _sev, status_rank
 
@@ -176,21 +176,8 @@ async def st_zap(c: Ctx) -> dict:
         # Checkpoint: wait for the operator to choose hosts. Other stages carry on meanwhile.
         n = len(zap_targets(c))
         if n:
-            gate = ZAP_GATES[c.scan_id] = asyncio.Event()
-            c.runner.set_stage("zap", "waiting")
-            c.runner.event("zap", f"Waiting for you to choose which hosts ZAP should scan ({n} recommended). "
-                                  "Other stages carry on meanwhile.", "warn")
-            try:
-                while not gate.is_set():
-                    if c.runner.cancelled:
-                        raise StageCancelled()
-                    try:
-                        await asyncio.wait_for(gate.wait(), timeout=2)
-                    except asyncio.TimeoutError:
-                        pass
-            finally:
-                ZAP_GATES.pop(c.scan_id, None)
-            c.runner.set_stage("zap", "running", keep_started=True)
+            await c.runner.await_confirmation("zap", f"Waiting for you to choose which hosts ZAP should scan ({n} recommended). "
+                                                     "Other stages carry on meanwhile.")
             _reload_options(c)
             c.runner.event("zap", f"Hosts confirmed: {len(c.options.get('zap_selected') or [])} selected.")
     targets = zap_targets(c)
