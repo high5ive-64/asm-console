@@ -65,6 +65,20 @@ test("a host already resolved within a shared finding drops it from its evidence
   await expect(page.locator("tr.detail-row", { hasText: "Content Security Policy" })).toHaveCount(0);
 });
 
+test("a CVE colours the technology its CPE names, even when the product names differ (#102)", async ({ page }) => {
+  await openInventory(page);
+  // the PAN-OS CVE's CPE vendor (paloaltonetworks) is GlobalProtect's; its title never says "GlobalProtect"
+  const gp = assetRow(page, "vpn.acme.com").locator(".chip", { hasText: "Palo Alto GlobalProtect" });
+  await expect(gp).toHaveClass(/tone-bad/);
+  await expect(gp).toHaveAttribute("title", "Worst open finding about it: critical (vendor match)");
+  await assetRow(page, "vpn.acme.com").click();
+  const chip = page.locator("tr.detail-row .chip", { hasText: "Palo Alto GlobalProtect" });
+  await expect(chip).toHaveClass(/tone-bad/);
+  await page.locator("tr.detail-row").screenshot({ path: "e2e/screenshots/cpe-vpn-1280.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("tr.detail-row").screenshot({ path: "e2e/screenshots/cpe-vpn-390.png" });
+});
+
 test("the list stays inside the page at phone width and in the dark theme", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await openInventory(page);

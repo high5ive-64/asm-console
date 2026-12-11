@@ -822,7 +822,7 @@ tr.triage-detail-row > td { background: rgba(127,127,127,.05); border-top: 0; }
 .triage-detail .td-v { word-break: break-word; }
 .triage-detail .td-warn { color: var(--warn); }
 .triage-detail .td-findings { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
-.sevtag { display: inline-block; min-width: 54px; text-align: center; text-transform: uppercase; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-right: 4px; }
+.sevtag { display: inline-block; flex: none; white-space: nowrap; min-width: 54px; text-align: center; text-transform: uppercase; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-right: 4px; }
 .sevtag.tone-bad { color: var(--bad); background: var(--bad-bg); }
 .sevtag.tone-warn { color: var(--warn); background: var(--warn-bg); }
 .sevtag.tone-info { color: var(--info); background: var(--info-bg); }

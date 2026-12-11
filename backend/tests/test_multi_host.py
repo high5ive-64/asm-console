@@ -146,8 +146,14 @@ def test_migration_024_backfills_without_resolving_a_reopened_finding(tmp_path, 
     d = dbmod.DB(path)
     try:
         d.run("INSERT INTO scans (id, root_domain, created_at, run_dir) VALUES ('s1', 'acme.com', 'now', '/tmp/x')")
-        reopened = findings.record(d, "s1", "web", "medium", "Reopened by a person", [A, B], "zap")
-        partial = findings.record(d, "s1", "web", "medium", "Shared, one ticket closed", [A, "c.acme.com"], "zap")
+        def old_record(title, hosts):   # raw SQL: today's findings.record writes columns this schema lacks
+            fid = d.run("INSERT INTO findings (scan_id, area, severity, title, host, source_tool) "
+                        "VALUES ('s1', 'web', 'medium', ?, ?, 'zap')", title, hosts[0]).lastrowid
+            for h in hosts:
+                d.run("INSERT INTO finding_hosts (finding_id, host) VALUES (?, ?)", fid, h)
+            return fid
+        reopened = old_record("Reopened by a person", [A, B])
+        partial = old_record("Shared, one ticket closed", [A, "c.acme.com"])
         for host in (A, B):
             d.run("INSERT INTO triage (scan_id, host, ticket, ticket_state) VALUES ('s1', ?, 'https://t/1', 'closed')", host)
     finally:

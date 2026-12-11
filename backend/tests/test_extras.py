@@ -465,6 +465,7 @@ def test_tech_dns_and_port_check(authed, xtools, monkeypatch):
     # CVEDB: fingerprinted nginx version -> KEV + EPSS findings, labelled as fingerprint matches
     kev_nginx = [x for x in f if x["source_tool"] == "intel-cve" and x["kev"] and "nginx 1.18.0" in x["title"]]
     assert kev_nginx and all(x["confidence"] == "probable" and json.loads(x["cves"]) for x in kev_nginx)
+    assert all(x["cpe"].startswith("cpe:2.3:") and ":nginx:" in x["cpe"] for x in kev_nginx)   # #102: the CPE it came from
     assert not any("CISA KEV" in x["title"] or "EPSS" in x["title"] for x in f)    # facts are fields, not title text
     # dnsx: snapshot stored, private address flagged
     assert recs > 0 and by["dns"]["summary"]["private_addresses"] >= 1

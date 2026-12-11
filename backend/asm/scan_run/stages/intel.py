@@ -350,19 +350,19 @@ async def st_intel(c: Ctx) -> dict:
                             _finding(db, c.scan_id, "vulns", "high",
                                      f"Known-exploited vulnerability for {product}: {v}",
                                      h, "intel-cve", (f"{kev[v].get('vulnerabilityName', '')}{_cvss_tail(v, nvd)}{vtag}")[:300] or None, efile="intel/cves.json",
-                                     kev=True, epss=epss.get(v), cves=[v], cvss=(nvd.get(v) or {}).get("cvss"), confidence=conf)
+                                     kev=True, epss=epss.get(v), cves=[v], cvss=(nvd.get(v) or {}).get("cvss"), confidence=conf, cpe=cp)
                         elif epss.get(v, 0) >= EPSS_LIKELY:
                             _finding(db, c.scan_id, "vulns", "medium",
                                      f"Likely-exploited vulnerability for {product}: {v}",
                                      h, "intel-cve", f"{cp}{_cvss_tail(v, nvd)}{vtag}", efile="intel/cves.json",
-                                     epss=epss[v], cves=[v], cvss=(nvd.get(v) or {}).get("cvss"), confidence="probable")
+                                     epss=epss[v], cves=[v], cvss=(nvd.get(v) or {}).get("cvss"), confidence="probable", cpe=cp)
                         else:
                             rest.append(v)
                     if rest:
                         _finding(db, c.scan_id, "vulns", "info",
                                  f"{len(rest)} CVE{'s' if len(rest) != 1 else ''} listed for {product} (low exploit likelihood)",
                                  h, "intel-cve", ", ".join(rest[:20]), efile="intel/cves.json",
-                                 cves=rest, confidence="probable")
+                                 cves=rest, confidence="probable", cpe=cp)
                 report.setdefault("by_host", {})[h] = {cp: sorted(v) for cp, v in by.items()}
     finally:
         db.close()

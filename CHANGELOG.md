@@ -9,6 +9,9 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **Technology chips follow the CVE's CPE (#102).** CVE findings from the intel stage now store the CPE they came from (migration 025 adds `findings.cpe`). Inventory and Triage colour a technology by it, so the demo's PAN-OS CVE now colours "Palo Alto GlobalProtect".
+  - A CPE whose product isn't in any technology's name falls back to its vendor. The chip's tooltip then says "(vendor match)".
+  - Findings without a CPE keep the old name match.
 - **Each host of a shared finding resolves on its own (#139).** A finding that covers several hosts now tracks which of them are resolved. Migration 024 adds `finding_hosts.resolved_at` and `resolved_by`, and backfills them from resolved findings and closed tickets.
   - **How a host resolves:** when its ticket closes, or by hand with *Mark resolved* in the finding's detail. The finding resolves when its last host does, and reopens when any host reopens.
   - **Where it shows:**
