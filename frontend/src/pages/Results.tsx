@@ -2228,10 +2228,11 @@ function TicketField({ ticket, state }: { ticket: string; state: string | null |
   );
 }
 
-function TriageWorkflow({ h, save, createTicket, scanId, onTicketChange }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => void; createTicket: (host: string) => void; scanId: string; onTicketChange: () => void }) {
+function TriageWorkflow({ h, save, createTicket, scanId, onTicketChange }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => void; createTicket: (host: string) => Promise<void>; scanId: string; onTicketChange: () => void }) {
   const isUrl = !!h.ticket && h.ticket.startsWith("http");
   const toast = useToast();
   const [tstate, setTstate] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const loadStatus = useCallback(() => {
     if (!isUrl) { setTstate(null); return; }
     api<{ state: string; resolved?: number; reopened?: number }>(`/api/scans/${scanId}/triage/ticket-status?host=${encodeURIComponent(h.host)}`)
@@ -2274,12 +2275,18 @@ function TriageWorkflow({ h, save, createTicket, scanId, onTicketChange }: { h: 
             <a className="linklike mono" href={h.ticket!} target="_blank" rel="noreferrer">{ticketLabel(h.ticket!)}</a>
             <TicketState state={shown} />
             <button type="button" className="linklike small" onClick={loadStatus} title="Refresh ticket status">↻</button>
+            <button type="button" className="linklike small" onClick={() => save([h.host], { ticket: "" })} aria-label="Unlink ticket" title="Unlink this ticket (it stays open in the provider)">×</button>
           </span>
         </div>
       ) : (
         <WfInput label="Ticket" value={h.ticket ?? ""} placeholder="JIRA-123" onSave={(v) => save([h.host], { ticket: v })} />
       )}
-      <button type="button" className="linklike small wf-ticket-btn" onClick={() => createTicket(h.host)} title="Open a ticket (GitHub, Jira or ServiceNow) summarising this host's findings">+ Create ticket</button>
+      {/* one ticket per host (#116): create only while none is linked, and never twice from a double click */}
+      {!h.ticket && (
+        <button type="button" className="linklike small wf-ticket-btn" disabled={creating}
+          onClick={async () => { setCreating(true); try { await createTicket(h.host); } finally { setCreating(false); } }}
+          title="Open a ticket (GitHub, Jira or ServiceNow) summarising this host's findings">{creating ? "Creating…" : "+ Create ticket"}</button>
+      )}
       <NoteBox initial={h.note ?? ""} placeholder="Message / context…" onSave={(n) => save([h.host], { note: n })} compact />
     </div>
   );

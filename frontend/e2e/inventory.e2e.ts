@@ -8,6 +8,7 @@ import { LATEST } from "./helpers";
 const openInventory = async (page: Page) => {
   await page.goto(`/scans/${LATEST}`);
   await page.locator("nav button.section", { hasText: "Inventory" }).click();
+  await expect(page.locator("table.assets tbody tr").first()).toBeVisible();   // allInnerTexts() below doesn't wait
 };
 const assetRow = (page: Page, h: string) =>
   page.locator("table.assets tbody tr", { has: page.getByText(h, { exact: true }) }).first();

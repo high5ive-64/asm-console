@@ -163,6 +163,35 @@ def test_ticket_endpoints_jira_by_preference(authed, tools, http):  # noqa: F811
     assert calls[0]["url"].endswith("/rest/api/3/issue")
 
 
+def test_second_create_is_refused_and_provider_calls_run_off_the_event_loop(authed, tools, http, monkeypatch):  # noqa: F811
+    """#116: a retry or double click must not open a duplicate external ticket.
+    #115: the blocking provider HTTP runs in a worker thread, not on the event loop."""
+    import asyncio
+    client, h, sid = ready_scan(authed, tools)
+    calls, replies = http
+    on_loop = []
+    real = common.request
+
+    def spy(*a, **kw):
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(True)
+        except RuntimeError:
+            on_loop.append(False)
+        return real(*a, **kw)
+
+    monkeypatch.setattr(common, "request", spy)
+    _set(client, h, GH)
+    replies.append({"html_url": "https://github.com/acme/infra/issues/7", "number": 7})
+    assert client.post(f"/api/scans/{sid}/triage/ticket", json={"host": "acme.com"}, headers=h).status_code == 201
+    again = client.post(f"/api/scans/{sid}/triage/ticket", json={"host": "acme.com"}, headers=h)
+    assert again.status_code == 409 and again.json()["ticket"] == "https://github.com/acme/infra/issues/7"
+    assert len(calls) == 1                                  # the provider was asked once
+    replies.append({"state": "open"})
+    assert client.get(f"/api/scans/{sid}/triage/ticket-status?host=acme.com", headers=h).json()["state"] == "open"
+    assert on_loop == [False, False]                        # create and status both ran in a worker thread
+
+
 def test_ticket_endpoint_surfaces_provider_errors(authed, tools, http):  # noqa: F811
     client, h, sid = ready_scan(authed, tools)
     _set(client, h, GH)

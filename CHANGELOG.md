@@ -90,6 +90,9 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **One ticket per host, and ticket calls no longer stall the server (#115, #116).**
+  - **One ticket per host:** creating a ticket for a host that already has one now returns 409 with the existing link, so a retry or double click can't open a duplicate external ticket. While a ticket is linked, Triage hides "+ Create ticket"; the button disables itself while a create is in flight, and a new × unlinks a ticket.
+  - **Ticket calls off the event loop:** GitHub, Jira and ServiceNow calls now run in a worker thread, so a slow provider no longer blocks every other request.
 - **One severity order (#117, #118).**
   - **Unknown severities are refused:** a finding with a severity outside critical, high, medium, low and info is now rejected when it's recorded. Before, it was stored and then made the overview, changes, notifier and reports fail for the whole scan.
   - **One definition:** every severity rank (sort order, risk rank, attack-path weight) now derives from `findings.SEVERITIES`.

@@ -45,10 +45,12 @@ test("a ServiceNow incident is opened from Triage, and closing it resolves the h
   await page.getByRole("tab", { name: "Triage" }).click();
   await page.getByLabel(`Asset status for ${HOST}`).selectOption("investigating");
   const row = page.locator("tr", { has: page.getByLabel(`Asset status for ${HOST}`) });
-  await row.getByRole("button", { name: "+ Create ticket" }).click();
+  await row.getByRole("button", { name: "+ Create ticket" }).dblclick();   // #116: a double click opens one incident
 
   const ticket = row.locator(".wf-ticket-val");
   await expect(ticket.getByRole("link", { name: "INC0010001" })).toBeVisible();
+  await expect(row.getByRole("button", { name: /Create ticket|Creating/ })).toHaveCount(0);   // linked: no second create
+  await expect(page.getByText(/already (has a ticket|being created)/)).toHaveCount(0);
   await expect(ticket).toContainText("open");
   await row.screenshot({ path: "e2e/screenshots/servicenow-ticket-open.png" });
 

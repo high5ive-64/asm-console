@@ -12,6 +12,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
@@ -910,6 +911,8 @@ def routes(state) -> list[Route]:
             db.close()
         return JSONResponse({"added": len(hosts)})
 
+    creating: set[tuple[str, str]] = set()   # (scan, host) with a create in flight; shortcut: one process only
+
     async def create_ticket(request: Request) -> Response:
         """Mobilize: open a ticket (GitHub, Jira or ServiceNow) summarising a host's findings; link it on triage.ticket."""
         from . import tickets
@@ -935,6 +938,11 @@ def routes(state) -> list[Route]:
             provider = tickets.get_provider(creds)
             if not provider:
                 return err(409, "Add a GitHub, Jira or ServiceNow connection in Settings \u2192 Ticketing first")
+            linked = db.one("SELECT ticket FROM triage WHERE scan_id = ? AND host = ?", sid, host)
+            if linked and linked["ticket"]:      # a retry or double click must not open a second external ticket
+                return err(409, f"{host} already has a ticket: {linked['ticket']}", ticket=linked["ticket"])
+            if (sid, host) in creating:
+                return err(409, f"A ticket for {host} is already being created")
             fs = db.all(f"SELECT severity, title FROM findings WHERE scan_id = ? AND host = ? AND {fmod.OPEN_SQL}", sid, host)
         finally:
             db.close()
@@ -944,10 +952,15 @@ def routes(state) -> list[Route]:
         summary = ", ".join(f"{counts[sev]} {sev}" for sev in order if counts[sev]) or "no open findings"
         title = f"[Outsider ASM] {host} \u2014 {summary}"
         findings = [{"severity": f["severity"], "title": f["title"]} for f in fs]
+        creating.add((sid, host))
         try:
-            res = provider.create_issue(creds, title=title, host=host, summary=summary, findings=findings, scan_id=sid)
+            # blocking HTTP (up to the provider timeout): off the event loop so other requests keep flowing
+            res = await run_in_threadpool(provider.create_issue, creds, title=title, host=host, summary=summary,
+                                          findings=findings, scan_id=sid)
         except tickets.ConnectorError as e:
             return err(e.status, e.message)
+        finally:
+            creating.discard((sid, host))
         db = state.db()
         try:
             db.run("INSERT INTO triage (scan_id, host, ticket, decided_at) VALUES (?, ?, ?, ?) "
@@ -976,7 +989,7 @@ def routes(state) -> list[Route]:
         if not url:
             return JSONResponse({"state": "none", "ticket": None})
         provider = tickets.get_provider(url=url)
-        st = provider.issue_status(creds, url) if provider else "unknown"
+        st = await run_in_threadpool(provider.issue_status, creds, url) if provider else "unknown"
         db = state.db()
         try:
             moved = fmod.apply_ticket_state(db, sid, host, st)
@@ -1218,7 +1231,6 @@ def routes(state) -> list[Route]:
                             content_disposition_type=disposition)
 
     async def tech_eol(request: Request) -> Response:
-        from starlette.concurrency import run_in_threadpool
         name = request.query_params.get("name", "")
         version = request.query_params.get("version") or None
         if not name:
@@ -1240,7 +1252,6 @@ def routes(state) -> list[Route]:
         return JSONResponse({"emails": emails, "count": len(emails), "flagged": bool(flagged)})
 
     async def emails_check(request: Request) -> Response:
-        from starlette.concurrency import run_in_threadpool
         sid = request.path_params["id"]
         db = state.db()
         try:
