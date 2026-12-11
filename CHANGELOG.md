@@ -91,7 +91,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
 
 ### Fixed
 - **Faster reads and no silent gaps in history (#119, #120).**
-  - **Indexes:** migration 021 indexes `findings(scan_id, status)` and `scans(root_domain)`. Almost every results read filters on these.
+  - **Indexes:** migration 021 indexes `findings(scan_id)` and `scans(root_domain)`. Almost every results read filters on these. The findings index deliberately leaves out `status`, so findings keep coming back in the order they were recorded.
   - **Trend series:** now limits to the newest 12 scans in SQL, instead of loading them all and keeping 12.
   - **Logged failures:** when one scan's overview can't be built, Home and the trend chart still skip it, but the error is now logged instead of vanishing.
 - **One ticket per host, and ticket calls no longer stall the server (#115, #116).**
