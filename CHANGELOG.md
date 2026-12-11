@@ -121,6 +121,15 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
 - **The demo no longer ages (#103).**
   - **The problem:** the demo snapshot has fixed dates, but the UI compares them with today. vpn.acme.com's certificate would have read "expired" from 22 December, while its finding still said "expires within 30 days".
   - **The fix:** the exporter now stamps `exported_at`. The demo moves every date in the snapshot forward by the whole days since then, so "today" is always the export day: the certificate stays 9 days from expiry and SLAs stay exactly as overdue. This applies to the public demo and the in-app Demo tab. CVE ids are never mistaken for dates.
+- **Phones: no more sideways scrolling (#81).**
+  - **The problem:** at 390 px wide, Home, Overview, Findings, Triage and Settings were up to 976 px wide, so the whole page scrolled sideways.
+  - **Every screen now fits:**
+    - Grid columns can shrink (`minmax(0, 1fr)`).
+    - A wide table scrolls inside its card.
+    - Card headers wrap.
+  - **Stacked tables on phones:** the Findings issue-group table, Inventory's asset table and the Triage table turn each row into a block, with a small label above every value. This replaces the Detail column squeezed to one letter per line, and the expanded rows as wide as the whole table. An issue group's header keeps the badge, title and chevron on one line and wraps its details underneath.
+  - **ATT&CK radar:** long side labels such as "Resource Development" were clipped at every width. They now break onto two lines and fit.
+  - **Regression test:** the screenshot spec now fails if any screen is wider than its viewport.
 - **Failed loads, long lists and bulk changes say what's happening (#107, #108, #110).**
   - **Failed loads:** when a tab can't load (Changes, IPs, Assets, Findings, Triage, DNS), it now shows "Couldn't load …" with the reason and a *Try again*. Before, it showed "Loading…" for ever. A DNS failure no longer looks like an empty record list.
   - **Long lists:** Changes lists over their cap (findings 300, hosts 200, DNS changes 400) get a *Show more (N left)* button. Before, the finding and host lists only said "…and N more", and the DNS changes stopped without saying so.

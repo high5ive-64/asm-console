@@ -132,3 +132,18 @@ for (const [os, pick, bg] of [["light", "dark", "rgb(14, 16, 22)"], ["dark", "li
     expect(got).toEqual({ bg, scheme: pick });
   });
 }
+
+// #81: the ATT&CK radar's side labels ("Resource Development") ran past the chart and were clipped at every width.
+for (const width of [1280, 390]) {
+  test(`radar labels stay inside the chart at ${width}px (#81)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/scans/${LATEST}`);
+    const radar = page.locator("svg.radar");
+    await radar.scrollIntoViewIfNeeded();
+    const outside = await radar.evaluate((svg) => {
+      const s = svg.getBoundingClientRect();
+      return [...svg.querySelectorAll(".radar-label")].filter((t) => { const b = t.getBoundingClientRect(); return b.left < s.left - 1 || b.right > s.right + 1; }).map((t) => t.textContent);
+    });
+    expect(outside).toEqual([]);
+  });
+}

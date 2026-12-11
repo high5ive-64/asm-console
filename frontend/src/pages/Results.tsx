@@ -1451,7 +1451,7 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
         {rows.length} of {assets.length} assets
       </p>
       <div className="table-wrap">
-        <table className="table assets">
+        <table className="table assets stack-sm">
           <thead>
             <tr>
               <th />
@@ -1471,13 +1471,13 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
                   <td className="thumb-cell">
                     {a.screenshot && fileUrl(props.scanId, a.screenshot) ? <img className="thumb" src={fileUrl(props.scanId, a.screenshot)} alt="" loading="lazy" /> : <span className="thumb none" />}
                   </td>
-                  <td>
+                  <td data-label="Host">
                     <span className="mono">{a.host}</span>
                     <div className="muted small mono nowrap">
                       {[a.ips.length ? a.ips[0] + (a.ips.length > 1 ? ` +${a.ips.length - 1}` : "") : null, a.http_status ?? (a.is_live ? "live" : null)].filter((x) => x != null).join(" · ")}
                     </div>
                   </td>
-                  <td>
+                  <td data-label="Risk">
                     <div className="cell-stack">
                       <RiskChip score={a.risk} band={a.risk_band} reasons={a.risk_reasons} />
                       <span className="chips-wrap">
@@ -1485,13 +1485,13 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
                       </span>
                     </div>
                   </td>
-                  <td>
+                  <td data-label="Technology">
                     <span className="chips-wrap">
                       {a.tech.slice(0, 3).map((t) => <EntityChip key={t} kind="tech" value={t} sev={a.evidence?.tech_severity?.[t]} />)}
                       {a.tech.length > 3 && <span className="muted small">+{a.tech.length - 3}</span>}
                     </span>
                   </td>
-                  <td>
+                  <td data-label="Ports">
                     <span className="chips-wrap">
                       {a.ports.slice(0, 4).map((p) => (
                         <EntityChip key={p} kind="port" value={p} mono sev={a.evidence?.port_severity?.[String(p)] ?? (a.risky_ports.includes(p) ? "high" : undefined)} />
@@ -1499,11 +1499,11 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
                       {a.ports.length > 4 && <span className="muted small">+{a.ports.length - 4}</span>}
                     </span>
                   </td>
-                  <td><TlsChip expiry={a.tls_expiry} flags={a.tls_flags} /></td>
-                  <td className="small cat-cell">
+                  <td data-label="TLS"><TlsChip expiry={a.tls_expiry} flags={a.tls_flags} /></td>
+                  <td data-label="Asset status" className="small cat-cell">
                     <AssetStatus inCmdb={a.in_cmdb} status={a.triage} suggestion={a.suggestion} labels={decisions} />
                   </td>
-                  <td>
+                  <td data-label="Hosting">
                     <span className="chips-wrap"><HostingChips a={a} /></span>
                   </td>
                 </tr>
@@ -2079,7 +2079,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                     ))}
                     <NoteBox initial={g.items.every((f) => f.note === g.items[0].note) ? g.items[0].note ?? "" : ""} placeholder="Note for all hosts in this issue" onSave={(n) => patch(ids, { note: n })} />
                   </div>
-                  <table className="table compact">
+                  <table className="table compact stack-sm">
                     <thead>
                       <tr>
                         <th>Host</th>
@@ -2094,10 +2094,10 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                     <tbody>
                       {g.items.map((f) => (
                         <tr key={f.id} className={sel === f.id ? "frow-sel" : undefined}>
-                          <td className="mono small" title={hostsOf(f).join("\n")}>{fmtHosts(hostsOf(f)) || "-"}</td>
-                          <td className="risk-cell"><RiskChip score={f.risk} band={f.risk_band} reasons={f.risk_reasons} /></td>
-                          <td className="why-cell">{f.risk_reasons?.length ? f.risk_reasons.join(" · ") : <span className="muted">—</span>}</td>
-                          <td className="small detail-cell">
+                          <td data-label="Host" className="mono small" title={hostsOf(f).join("\n")}>{fmtHosts(hostsOf(f)) || "-"}</td>
+                          <td data-label="Risk" className="risk-cell"><RiskChip score={f.risk} band={f.risk_band} reasons={f.risk_reasons} /></td>
+                          <td data-label="Why" className="why-cell">{f.risk_reasons?.length ? f.risk_reasons.join(" · ") : <span className="muted">—</span>}</td>
+                          <td data-label="Detail" className="small detail-cell">
                             {detailOf(f.title, g.title)}
                             <FactChips f={f} />
                             {f.first_seen && <div className="muted small" title="When this finding was first seen for the target">First seen {fmtDate(f.first_seen)} ({agePhrase(f.first_seen)})</div>}
@@ -2106,10 +2106,10 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                               Details, references &amp; raw ›
                             </button>
                           </td>
-                          <td className="small mono">
+                          <td data-label="Evidence" className="small mono">
                             <Evidence scanId={props.scanId} f={f} />
                           </td>
-                          <td>
+                          <td data-label="Status">
                             <select value={f.status} onChange={(e) => patch([f.id], { status: e.target.value })} aria-label={`Status for ${f.host}`}>
                               {Object.entries(STATUS_LABEL).map(([k, v]) => (
                                 <option key={k} value={k}>
@@ -2119,7 +2119,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                             </select>
                             {f.status === "resolved" && f.resolved_by === "ticket" && <span className="small muted" title="Resolved when the host's linked ticket closed; reopening the ticket puts it back"> by ticket</span>}
                           </td>
-                          <td>
+                          <td data-label="Note">
                             <NoteBox initial={f.note ?? ""} placeholder="Add a note" onSave={(n) => patch([f.id], { note: n })} compact />
                           </td>
                         </tr>
@@ -2567,7 +2567,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
         </div>
       )}
       <div className="table-wrap">
-        <table className="table triage">
+        <table className="table triage stack-sm">
           <thead>
             <tr>
               <th>
@@ -2602,7 +2602,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
                     aria-label={`Select ${h.host}`}
                   />
                 </td>
-                <td>
+                <td data-label="Host">
                   <span className="mono">{h.host}</span>{h.in_cmdb && <> <Badge tone="good">in CMDB</Badge></>}
                   <div className="muted small">{h.reasons.slice(0, 2).join(" · ")}</div>
                   {h.detail && (
@@ -2611,13 +2611,13 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
                     </button>
                   )}
                 </td>
-                <td className="small">
+                <td data-label="Seen as" className="small">
                   {h.is_live ? `live${h.http_status ? ` (${h.http_status})` : ""}` : h.group.replace(/_/g, " ")}
                   {h.third_party ? " · third-party hosted" : ""}
                   {h.cdn ? " · CDN" : ""}
                 </td>
-                <td>{h.issues ? <Badge tone="warn">{h.issues}</Badge> : ""}</td>
-                <td>
+                <td data-label="Issues">{h.issues ? <Badge tone="warn">{h.issues}</Badge> : ""}</td>
+                <td data-label="Asset status">
                   <select value={h.decision ?? ""} onChange={(e) => save([h.host], { decision: e.target.value || null })} aria-label={`Asset status for ${h.host}`}>
                     <option value="">{h.in_cmdb ? "In CMDB" : "Needs review"}</option>
                     {Object.entries(decisions).map(([k, v]) => (
@@ -2649,7 +2649,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
                     </div>
                   )}
                 </td>
-                <td>
+                <td data-label="Note">
                   {h.decision === "investigating"
                     ? <TriageWorkflow h={h} save={save} createTicket={createTicket} scanId={props.scanId} onTicketChange={onTicketChange} />
                     : (
