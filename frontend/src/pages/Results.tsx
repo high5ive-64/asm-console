@@ -100,16 +100,60 @@ const TAG_LABEL: Record<string, string> = {
 
 /** The CVE a single-CVE finding is about (KEV / EPSS hits); null for findings listing several or none. */
 
+// #106: the Results tab and its filters live in the query string (?tab=triage&decision=undecided), so a reload,
+// Back/Forward or a copied link keeps the view. "true" stands for a boolean filter (an on chip).
+type View = { tab: ResultsTab; filter: Record<string, string | boolean> };
+function readView(): View {
+  const p = new URLSearchParams(window.location.search);
+  const t = p.get("tab");
+  const filter: Record<string, string | boolean> = {};
+  p.forEach((v, k) => { if (k !== "tab") filter[k] = v === "true" ? true : v; });
+  return { tab: TABS.some((x) => x.key === t) ? (t as ResultsTab) : "overview", filter };
+}
+function viewUrl(v: View): string {
+  const p = new URLSearchParams();
+  if (v.tab !== "overview") p.set("tab", v.tab);
+  for (const [k, val] of Object.entries(v.filter)) if (val !== false && val !== "") p.set(k, String(val));
+  const s = p.toString();
+  return window.location.pathname + (s ? `?${s}` : "");
+}
+
+/** A tab's own filter, kept in the URL (replaceState: typing doesn't add history entries) so a reload keeps it. */
+function useUrlFilter(key: string, init: string): [string, (v: string) => void] {
+  const [v, setV] = useState(init);
+  const set = useCallback((nv: string) => {
+    setV(nv);
+    const u = new URL(window.location.href);
+    if (nv) u.searchParams.set(key, nv);
+    else u.searchParams.delete(key);
+    window.history.replaceState(window.history.state, "", u);
+  }, [key]);
+  return [v, set];
+}
+
 export function Results(props: { scan: Scan }) {
   useStages(); // tool labels come from the stage registry; re-render once it has loaded
-  const [tab, setTab] = useState<ResultsTab>("overview");
-  const [filter, setFilter] = useState<Record<string, string | boolean>>({});
+  const [view0] = useState(readView);
+  const [tab, setTab] = useState<ResultsTab>(view0.tab);
+  const [filter, setFilter] = useState<Record<string, string | boolean>>(view0.filter);
   const [nav, setNav] = useState(0); // remounts the tab so a new link or tab click starts from its own filters
   const go = useCallback((l: NavLink) => {
     setFilter(l.filter ?? {});
     setTab(l.tab);
     setNav((n) => n + 1);
+    const url = viewUrl({ tab: l.tab, filter: l.filter ?? {} });
+    if (url !== window.location.pathname + window.location.search) window.history.pushState({}, "", url);
     window.scrollTo({ top: 0 });
+  }, []);
+  useEffect(() => {   // Back / Forward between views of this scan
+    const onPop = () => {
+      const v = readView();
+      setTab(v.tab);
+      setFilter(v.filter);
+      setNav((n) => n + 1);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, []);
   // detail pane: a back-stack of entities (finding / host / path), so every drill-in pops out here and
   // keeps a breadcrumb trail back to the overview
@@ -1336,8 +1380,8 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
       ...(props.initial.tag === "agent" ? ["agent"] : []),
     ])
   );
-  const [q, setQ] = useState(typeof props.initial.q === "string" ? props.initial.q : "");
-  const [status, setStatus] = useState(typeof props.initial.status === "string" ? props.initial.status : "");
+  const [q, setQ] = useUrlFilter("q", typeof props.initial.q === "string" ? props.initial.q : "");
+  const [status, setStatus] = useUrlFilter("status", typeof props.initial.status === "string" ? props.initial.status : "");
   const [sort, setSort] = useState<"host" | "issues" | "expiry">("issues");
   const [open, setOpen] = useState<string | null>(null);
   const [limit, setLimit] = useState(100);
@@ -1840,7 +1884,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
   // inside the split-pane: a sibling finding stays in the pane; a host/path pops out in the overlay drawer
   const paneEntity = (kind: EntityKind, id: string | number) => (kind === "finding" ? setSel(Number(id)) : props.onEntity(kind, id));
   const init = props.initial;
-  const [q, setQ] = useState(typeof init.q === "string" ? init.q : "");
+  const [q, setQ] = useUrlFilter("q", typeof init.q === "string" ? init.q : "");
   const [area, setArea] = useState(typeof init.area === "string" ? init.area : "");
   // a link's severity filter may name several, comma-separated ("critical,high")
   const [sev, setSev] = useState<Set<string>>(new Set(typeof init.severity === "string" ? init.severity.split(",") : []));
@@ -2340,11 +2384,11 @@ function TriageWorkflow({ h, save, createTicket, scanId, onTicketChange }: { h: 
 function TriageTab(props: { scanId: string; initial: Record<string, string | boolean> }) {
   const [hosts, setHosts] = useState<TriageHost[] | null>(null);
   const [decisions, setDecisions] = useState<Record<string, string>>({});
-  const [show, setShow] = useState<string>(typeof props.initial.decision === "string" ? props.initial.decision : "all");
-  const [q, setQ] = useState(typeof props.initial.q === "string" ? props.initial.q : "");
+  const [show, setShow] = useUrlFilter("decision", typeof props.initial.decision === "string" ? props.initial.decision : "all");
+  const [q, setQ] = useUrlFilter("q", typeof props.initial.q === "string" ? props.initial.q : "");
   const [liveOnly, setLiveOnly] = useState(false);
   const [hideCmdb, setHideCmdb] = useState(false);
-  const [ticketF, setTicketF] = useState("");   // "" any, or a ticket state: open / closed
+  const [ticketF, setTicketF] = useUrlFilter("ticket", typeof props.initial.ticket === "string" ? props.initial.ticket : "");   // "" any, or open / closed
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [bulk, setBulk] = useState("");
   const [pending, setPending] = useState<{ text: string; run: () => void } | null>(null);
