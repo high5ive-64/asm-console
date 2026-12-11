@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -91,6 +92,19 @@ SECRET_INFO: dict[str, dict] = {
     "ticket_provider": {"label": "Preferred ticket provider (github / jira / servicenow)", "tier": "free", "group": "ticketing",
                         "note": "Which provider 'Create ticket' uses. Leave blank to auto-pick the one you've configured."},
 }
+# Integration settings that aren't secrets (#93): the UI shows them as plain fields and /api/secrets returns
+# their saved value. Everything else is a secret: masked, write-only, never echoed. All are stored encrypted.
+FIELD_KIND: dict[str, str] = {
+    "github_repo": "text", "jira_base_url": "url", "jira_email": "text", "jira_project": "text", "jira_issue_type": "text",
+    "servicenow_instance": "url", "servicenow_user": "text", "servicenow_assignment_group": "text", "ticket_provider": "choice",
+}
+CHOICES: dict[str, tuple[str, ...]] = {"ticket_provider": ("github", "jira", "servicenow")}
+# Shape checks for settings that end up in a request URL, so a typo fails on save, not as a 500 later (#93).
+URL_NAMES = {n for n, k in FIELD_KIND.items() if k == "url"} | {"notify_webhook", "notify_events_webhook"}
+FORMATS: dict[str, tuple[re.Pattern, str]] = {
+    "github_repo": (re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"), "owner/repo, e.g. your-org/security-findings"),
+    "jira_project": (re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,49}$"), "a project key, e.g. SEC"),
+}
 TOOL_SECRETS: dict[str, str] = {k: v["label"] for k, v in SECRET_INFO.items()}
 NAME_RE = re.compile(r"^(?:[a-z0-9_]{2,32}|ai:[a-z0-9_-]{2,40})$")
 MAX_SECRET_LEN = 4096
@@ -129,6 +143,18 @@ class SecretStore:
         value = value.strip()
         if not value or len(value) > MAX_SECRET_LEN or any(c in value for c in "\r\n\x00"):
             raise SecretError("invalid secret value")
+        if name in CHOICES and value not in CHOICES[name]:
+            raise SecretError(f"{name} must be one of: {', '.join(CHOICES[name])}")
+        if name in URL_NAMES:
+            try:
+                parts = urlsplit(value)
+                ok = parts.scheme in ("http", "https") and bool(parts.hostname)
+            except ValueError:   # e.g. an unclosed [ipv6 bracket
+                ok = False
+            if not ok:
+                raise SecretError(f"{TOOL_SECRETS[name]} must be a full http(s):// address")   # the value itself is never echoed
+        if name in FORMATS and (not FORMATS[name][0].match(value) or ".." in value):   # ".." would walk to another API path
+            raise SecretError(f"{TOOL_SECRETS[name]} must be {FORMATS[name][1]}")
         nonce = os.urandom(12)
         ct = self.aes.encrypt(nonce, value.encode(), name.encode())  # name bound as associated data
         self.db.run(
@@ -152,9 +178,13 @@ class SecretStore:
         rows = {r["name"]: r["updated_at"] for r in self.db.all("SELECT name, updated_at FROM secrets")}
         out = [
             {"name": n, "label": i["label"], "tier": i["tier"], "group": i["group"], "note": i["note"],
-             "signup": i.get("signup"), "set": n in rows, "updated_at": rows.get(n)}
+             "signup": i.get("signup"), "set": n in rows, "updated_at": rows.get(n),
+             "kind": FIELD_KIND.get(n, "secret"), "choices": CHOICES.get(n)}
             for n, i in SECRET_INFO.items()
         ]
+        for s in out:
+            if s["set"] and s["kind"] != "secret":
+                s["value"] = self.get(s["name"])   # not a secret: shown back so it can be read and edited
         out += [{"name": n, "label": n, "set": True, "updated_at": u} for n, u in rows.items() if n.startswith("ai:")]
         return out
 

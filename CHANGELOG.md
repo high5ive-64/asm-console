@@ -9,6 +9,23 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **Ticketing settings you can read and test (#93).**
+  - **One card per provider:** GitHub Issues, Jira and ServiceNow each get a single card that holds all of that provider's fields, with one **Save**, one **Test connection** and one **Remove**.
+  - **Secrets stay masked; other fields don't:** URLs, users, repo names and project keys are now plain fields that show their saved value. Tokens and passwords stay masked and are never sent back.
+  - **The preferred provider is a choice:** a select that lists only providers with every required field saved. Any other value is refused.
+  - **Test connection:** makes one read-only request.
+    - GitHub: reads the repo.
+    - Jira: reads the project.
+    - ServiceNow: reads one incident.
+    - The result is either success or a clear reason, such as "ServiceNow rejected the user or password".
+  - **Webhook tests:** both notification webhooks get a **Test** button that sends one clearly labelled test message.
+  - **API:**
+    - New `POST /api/tickets/test/{provider}`.
+    - `/api/secrets` now gives each field's `kind`, the saved `value` for non-secret fields, and a `ticketing` map of which providers are fully configured.
+  - **Safer saving:**
+    - URLs and webhooks must be full `http(s)://` addresses, and repo names and project keys must have the right shape.
+    - Ticket requests follow redirects only within the same host, so credentials never go anywhere else.
+    - If a save fails partway, what you typed in the remaining fields is kept.
 - **A clearer Inventory (#99).**
   - **The asset list has one format per column:**
     - *Host*, with its IP and HTTP status underneath.

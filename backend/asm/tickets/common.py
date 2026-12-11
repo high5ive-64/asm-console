@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 
 
 class ConnectorError(Exception):
@@ -15,11 +16,28 @@ class ConnectorError(Exception):
         self.message = message
 
 
+class _SameHostRedirects(urllib.request.HTTPRedirectHandler):
+    """Follow redirects only within the same host, so credentials in the headers never go somewhere else."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urlsplit(newurl).netloc != urlsplit(req.full_url).netloc:
+            return None   # urllib then raises HTTPError with the 3xx code
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_opener = urllib.request.build_opener(_SameHostRedirects)
+
+
 def request(url: str, *, method: str, headers: dict, body: dict | None = None) -> dict:
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
+        req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    except ValueError:
+        raise ConnectorError(422, "the configured address isn't a valid URL")
+    if urlsplit(url).scheme not in ("http", "https"):
+        raise ConnectorError(422, "the configured address must start with http:// or https://")
+    try:
+        with _opener.open(req, timeout=15) as resp:
             raw = resp.read().decode()
             return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as e:
