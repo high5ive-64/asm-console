@@ -852,7 +852,7 @@ def routes(state) -> list[Route]:
         return JSONResponse({"added": len(hosts)})
 
     async def create_ticket(request: Request) -> Response:
-        """Mobilize: open a ticket (GitHub or Jira) summarising a host's findings; link it on triage.ticket."""
+        """Mobilize: open a ticket (GitHub, Jira or ServiceNow) summarising a host's findings; link it on triage.ticket."""
         from . import tickets
         from .secrets_store import SecretStore
         sid = request.path_params["id"]
@@ -875,7 +875,7 @@ def routes(state) -> list[Route]:
             creds = tickets.load_creds(SecretStore(db, state.master_key))
             provider = tickets.get_provider(creds)
             if not provider:
-                return err(409, "Add a GitHub or Jira connection in Settings \u2192 Ticketing first")
+                return err(409, "Add a GitHub, Jira or ServiceNow connection in Settings \u2192 Ticketing first")
             fs = db.all("SELECT severity, title FROM findings WHERE scan_id = ? AND host = ? AND status NOT IN ('false_positive', 'resolved') "
                         "ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 "
                         "WHEN 'low' THEN 3 ELSE 4 END, title", sid, host)
