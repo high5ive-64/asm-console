@@ -2,6 +2,7 @@ import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { api, ApiError, AiConfig, AiProvider, AiProvidersResponse, CloudlistImport, ExportToken, SecretStatus, Settings } from "../api";
 import { Badge, Button, Card, ConfirmButton, Empty, Field, fmtDate, useToast } from "../components/ui";
 import { DEFAULT_RISK_WEIGHTS, RISK_WEIGHT_ROWS, weightOf, withWeight } from "../riskWeights";
+import { KEY_PARTS, keyValue } from "../keyValue";
 
 const TABS = [
   { key: "keys", label: "Sources & keys" },
@@ -303,16 +304,22 @@ function ProviderCard(props: { s: SecretStatus; configured: Record<string, boole
 
 function KeyCard(props: { s: SecretStatus; onChange: () => void }) {
   const { s } = props;
-  const [value, setValue] = useState("");
+  const partNames = KEY_PARTS[s.name] ?? [""];
+  const blank = () => partNames.map(() => "");
+  const [parts, setParts] = useState<string[]>(blank);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
+  const isUrl = s.group === "notify";   // a webhook URL carries its token, so it stays masked like a key
+  const noun = isUrl ? "URL" : "key";
 
   const save = async () => {
+    const v = keyValue(s.name, parts);
+    if ("error" in v) return toast(v.error, "bad");
     setBusy(true);
     try {
-      await api(`/api/secrets/${s.name}`, { method: "PUT", json: { value } });
-      setValue("");
-      toast(`${s.label} key saved`, "good");
+      await api(`/api/secrets/${s.name}`, { method: "PUT", json: { value: v.value } });
+      setParts(blank());
+      toast(`${s.label} ${noun} saved`, "good");
       props.onChange();
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Save failed", "bad");
@@ -322,14 +329,15 @@ function KeyCard(props: { s: SecretStatus; onChange: () => void }) {
   };
   const remove = async () => {
     await api(`/api/secrets/${s.name}`, { method: "DELETE" });
-    toast(`${s.label} key removed`, "info");
+    toast(`${s.label} ${noun} removed`, "info");
     props.onChange();
   };
   const test = async () => {
     setBusy(true);
     try {
       const r = await api<{ testable: boolean; ok?: boolean; message: string }>(`/api/secrets/${s.name}/test`, { method: "POST" });
-      toast(r.testable ? `${s.label}: ${r.ok ? "key works" : "key rejected"} (${r.message})` : r.message, r.testable && !r.ok ? "bad" : "good");
+      const verdict = isUrl ? (r.ok ? "test message delivered" : "test message failed") : r.ok ? "key works" : "key rejected";
+      toast(r.testable ? `${s.label}: ${verdict} (${r.message})` : r.message, r.testable && !r.ok ? "bad" : "good");
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Test failed", "bad");
     } finally {
@@ -358,27 +366,38 @@ function KeyCard(props: { s: SecretStatus; onChange: () => void }) {
           </>
         )}
       </p>
-      <div className="inline">
-        <input
-          type="password"
-          autoComplete="off"
-          aria-label={`${s.label} key`}
-          placeholder={s.set ? "Replace key…" : "Paste key…"}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-        />
-        <Button kind="primary" small onClick={save} disabled={busy || !value.trim()}>
-          Save
-        </Button>
-      </div>
+      <form className={partNames.length > 1 ? "stack" : "inline"} onSubmit={(e) => { e.preventDefault(); save(); }}>
+        {partNames.map((p, i) => {
+          const input = (
+            <input
+              key={p}
+              type={p.endsWith(" ID") ? "text" : "password"}
+              autoComplete="off"
+              aria-label={p ? `${s.label} ${p}` : `${s.label} ${noun}`}
+              placeholder={p ? "" : s.set ? `Replace ${noun}…` : isUrl ? "Paste the webhook URL…" : "Paste key…"}
+              value={parts[i]}
+              onChange={(e) => setParts(parts.map((x, j) => (j === i ? e.target.value : x)))}
+            />
+          );
+          return p ? <Field key={p} label={p}>{input}</Field> : input;
+        })}
+        {partNames.length > 1 && s.set && <span className="muted small">Saving replaces every part of the saved key.</span>}
+        <span>
+          <Button kind="primary" small type="submit" disabled={busy || parts.some((x) => !x.trim())}>
+            Save
+          </Button>
+        </span>
+      </form>
       {s.set && (
         <div className="inline gap-top">
           <span className="muted small">Updated {fmtDate(s.updated_at)}</span>
           <span className="spacer" />
-          <Button small kind="ghost" onClick={test} disabled={busy}>
-            Test
-          </Button>
-          <ConfirmButton small kind="ghost" onConfirm={remove} disabled={busy} armedLabel={`Click again: remove the ${s.label} key`}>
+          {s.testable && (
+            <Button small kind="ghost" onClick={test} disabled={busy}>
+              {isUrl ? "Send test message" : "Test"}
+            </Button>
+          )}
+          <ConfirmButton small kind="ghost" onConfirm={remove} disabled={busy} armedLabel={`Click again: remove the ${s.label} ${noun}`}>
             Remove
           </ConfirmButton>
         </div>

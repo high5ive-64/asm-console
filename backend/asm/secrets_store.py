@@ -39,8 +39,9 @@ SECRET_INFO: dict[str, dict] = {
     "opensquat": {"label": "openSquat premium", "tier": "paid", "group": "intel",
                   "note": "Optional premium feed/API key. The free community feed is used without it.",
                   "signup": "https://opensquat.com"},
-    "censys": {"label": "Censys (API_ID:SECRET)", "tier": "freemium", "group": "discovery",
-               "note": "Certificate and host search for discovery. Format API_ID:SECRET."},
+    # censys, cloud_aws and cloud_azure are stored as their parts joined with ':' (the Settings page has a field per part)
+    "censys": {"label": "Censys", "tier": "freemium", "group": "discovery",
+               "note": "Certificate and host search for discovery."},
     "securitytrails": {"label": "SecurityTrails", "tier": "freemium", "group": "discovery",
                        "note": "Historical DNS for subdomain discovery."},
     "virustotal": {"label": "VirusTotal", "tier": "free", "group": "discovery", "note": "Passive DNS for subdomain discovery."},
@@ -52,11 +53,11 @@ SECRET_INFO: dict[str, dict] = {
                  "note": "Reverse WHOIS for the related-domains source."},
     # Read-only cloud credentials for cloudlist (and dnsReaper's Cloudflare zone check). Optional: you can upload
     # cloudlist output instead and store nothing here.
-    "cloud_aws": {"label": "AWS (ACCESS_KEY_ID:SECRET)", "tier": "free", "group": "cloud",
-                  "note": "Read-only IAM user (e.g. ViewOnlyAccess / SecurityAudit). Format ACCESS_KEY_ID:SECRET_KEY."},
+    "cloud_aws": {"label": "AWS", "tier": "free", "group": "cloud",
+                  "note": "Read-only IAM user (e.g. ViewOnlyAccess / SecurityAudit)."},
     "cloud_gcp": {"label": "Google Cloud (service account JSON)", "tier": "free", "group": "cloud",
-                  "note": "Minified service-account JSON with Cloud Asset Viewer. Paste on one line."},
-    "cloud_azure": {"label": "Azure (TENANT:CLIENT:SECRET:SUBSCRIPTION)", "tier": "free", "group": "cloud",
+                  "note": "Service-account JSON with Cloud Asset Viewer: paste the whole file."},
+    "cloud_azure": {"label": "Azure", "tier": "free", "group": "cloud",
                     "note": "App registration with the Reader role on the subscription."},
     "cloud_cloudflare": {"label": "Cloudflare (API token)", "tier": "free", "group": "cloud",
                          "note": "Token with Zone:Read and DNS:Read. Also lets dnsReaper check every record in your zones."},
