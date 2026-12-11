@@ -30,4 +30,8 @@ test("a linked ticket shows its last known state when the provider can't be aske
   await expect(row.getByRole("link", { name: "ACME-497" })).toBeVisible();
   await expect(row.locator(".wf-ticket-val")).toContainText("open");
   await row.screenshot({ path: "e2e/screenshots/triage-ticket.png" });
+  // the closed ticket must be listed too (it went missing when the seed put api.acme.com in the CMDB)
+  const closed = page.locator("tr", { has: page.getByText("api.acme.com", { exact: true }) }).first();
+  await expect(closed.getByRole("link", { name: "ACME-502" })).toBeVisible();
+  await expect(closed.locator(".wf-ticket-val")).toContainText("closed");
 });
