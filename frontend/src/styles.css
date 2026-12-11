@@ -691,6 +691,10 @@ fieldset.plain[disabled] .cand input { cursor: not-allowed; }
 .cat-not_ours { color: var(--muted); background: var(--panel-2); }
 .cat-investigating { color: var(--warn); background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn) 30%, var(--border)); }
 .cat-suggest { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted); }
+.cat-cmdb { color: var(--good); background: var(--good-bg); border-color: color-mix(in srgb, var(--good) 30%, var(--border)); }
+.cat-review { color: var(--muted); background: transparent; border-style: dashed; }
+.cat-note { font-weight: 500; opacity: .8; }
+.cat-stack { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 
 /* clickable technology bars */
 .techbar-btn { width: 100%; background: none; border: none; cursor: pointer; padding: 4px 4px; border-radius: 6px; }

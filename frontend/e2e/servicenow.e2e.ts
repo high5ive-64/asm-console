@@ -43,8 +43,8 @@ test("a ServiceNow incident is opened from Triage, and closing it resolves the h
   await page.goto(`/scans/${SCAN}`);
   await page.locator("nav button.section", { hasText: "Work" }).click();
   await page.getByRole("tab", { name: "Triage" }).click();
-  await page.getByLabel(`Decision for ${HOST}`).selectOption("investigating");
-  const row = page.locator("tr", { has: page.getByLabel(`Decision for ${HOST}`) });
+  await page.getByLabel(`Asset status for ${HOST}`).selectOption("investigating");
+  const row = page.locator("tr", { has: page.getByLabel(`Asset status for ${HOST}`) });
   await row.getByRole("button", { name: "+ Create ticket" }).click();
 
   const ticket = row.locator(".wf-ticket-val");

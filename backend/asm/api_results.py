@@ -607,7 +607,8 @@ def routes(state) -> list[Route]:
                 "findings": fcount.get(a["host"], {}), "triage": triage.get(a["host"]), "screenshot": shots.get(a["host"]),
                 "edge": json.loads(a["edge"] or "{}"), "found_by": json.loads(a["found_by"] or "[]"),
                 "ports_confirmed": json.loads(a["ports_confirmed"]) if a["ports_confirmed"] is not None else None,
-                "suggestion": suggest_triage(a, a["host"] in takeover),
+                # a CMDB host is known: no category to suggest (Triage does the same)
+                "suggestion": None if a["in_cmdb"] else suggest_triage(a, a["host"] in takeover),
                 "tech_detail": techd.get(a["host"], []),
                 "security_txt": a["security_txt"],
                 "first_seen": a["first_seen"],

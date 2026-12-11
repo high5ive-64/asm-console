@@ -68,6 +68,9 @@ def test_assets_and_triage_and_cmdb(authed, tools):
     dev = next(x for x in client.get(f"/api/scans/{sid}/triage").json()["hosts"] if x["host"] == "dev.acme.com")
     assert dev["in_cmdb"] is True and dev["suggestion"] is None
     assert client.get(f"/api/scans/{sid}/overview").json()["values"]["unknown_hosts"] == n_unknown - 1
+    # Inventory agrees: a CMDB host gets no category suggestion there either (it used to say "Ours, not in the CMDB")
+    for a in client.get(f"/api/scans/{sid}/assets").json()["assets"]:
+        assert (a["suggestion"] is None) == a["in_cmdb"], a["host"]
 
 
 def test_files_browser_is_confined_and_safe(authed, tools):
