@@ -103,6 +103,38 @@ def test_trend_against_previous_scan(authed, tools):
     assert sid1 in hist and hist[sid1]["rag"] in ("red", "amber", "green")
 
 
+def test_series_is_the_newest_12_oldest_first_and_broken_scans_are_logged(authed, monkeypatch, caplog):
+    """#119: indexes exist. #120: series limits in SQL (newest 12, shown oldest first); a scan whose overview
+    can't be built is skipped in series and history, but logged instead of vanishing silently."""
+    import logging
+    from asm import api_results
+    from asm.app import state
+    client, h, _ = authed
+    db = state.db()
+    try:
+        idx = {r["name"] for r in db.all("SELECT name FROM sqlite_master WHERE type = 'index'")}
+        assert {"findings_scan", "scans_root"} <= idx
+        for i in range(14):
+            db.run("INSERT INTO scans (id, root_domain, status, created_at, finished_at, run_dir) "
+                   "VALUES (?, 'trend.test', 'completed', 'now', ?, '/tmp/x')", f"t{i:02d}", f"2026-01-{i + 1:02d}")
+            db.run("INSERT INTO metrics (scan_id, metrics) VALUES (?, '{}')", f"t{i:02d}")
+    finally:
+        db.close()
+
+    def overview(db, sid):
+        if sid == "t09":
+            raise RuntimeError("corrupt scan")
+        return {"rag": "green", "values": {"hosts_in_scope": 1}, "severity": {"high": 1}}
+
+    monkeypatch.setattr(api_results, "compute_overview", overview)
+    with caplog.at_level(logging.ERROR, logger="asm.results"):
+        ids = [p["id"] for p in client.get("/api/scans/t13/series").json()["series"]]
+        hist = client.get("/api/history").json()["scans"]
+    assert ids == [f"t{i:02d}" for i in range(2, 14) if i != 9]       # t00, t01 dropped by the limit; t09 broken
+    assert "t09" not in hist and "t00" in hist
+    assert sum("t09" in r.getMessage() for r in caplog.records) == 2   # once from series, once from history
+
+
 def test_migration_triage_options():
     from asm.api_results import TRIAGE_DECISIONS
     assert {"not_ours", "investigating"} <= set(TRIAGE_DECISIONS)
