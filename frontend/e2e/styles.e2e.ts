@@ -120,3 +120,15 @@ for (const width of [1280, 390]) {
     await shot(wf, `triage-wf-${width}`);
   });
 }
+
+// #111: the theme tokens are declared once with light-dark(); the saved theme choice pins color-scheme, so it must
+// still win over the OS setting both ways, and native controls must follow it too.
+for (const [os, pick, bg] of [["light", "dark", "rgb(14, 16, 22)"], ["dark", "light", "rgb(238, 241, 246)"]] as const) {
+  test(`a saved ${pick} theme overrides an OS ${os} theme (#111)`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: os });
+    await page.addInitScript((t) => localStorage.setItem("asm-theme", t), pick);
+    await page.goto("/");
+    const got = await page.evaluate(() => ({ bg: getComputedStyle(document.body).backgroundColor, scheme: getComputedStyle(document.documentElement).colorScheme }));
+    expect(got).toEqual({ bg, scheme: pick });
+  });
+}
