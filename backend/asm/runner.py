@@ -232,8 +232,11 @@ class Runner:
                     await asyncio.wait_for(gate.wait(), timeout=min(2, left))
                 except asyncio.TimeoutError:
                     pass
+            if (self.scan_id, stage) in DECLINED:
+                raise StageSkip(DECLINED_REASON)
         finally:
             GATES.pop((self.scan_id, stage), None)
+            DECLINED.discard((self.scan_id, stage))
         self.set_stage(stage, "running", keep_started=True)
 
     async def wait_while_paused(self) -> None:
@@ -249,6 +252,8 @@ TASKS: dict[str, asyncio.Task] = {}
 GATES: dict[tuple[str, str], asyncio.Event] = {}
 CONFIRM_TIMEOUT_S = 24 * 3600     # an unanswered checkpoint gives the scan slot back after a day
 CONFIRM_TIMED_OUT = "confirmation timed out"
+DECLINED: set[tuple[str, str]] = set()     # checkpoints the operator answered "skip this stage"
+DECLINED_REASON = "skipped by the operator at the confirmation step"
 
 
 def waiting_stages(scan_id: str) -> list[str]:

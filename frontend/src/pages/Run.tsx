@@ -243,6 +243,8 @@ function OptionsStep(props: { scanId: string; onDone: () => void; onBack: () => 
                     <Invasive>
                       {s.key === "port_check"
                         ? "This stage sends packets that probe your servers directly (port scanning). Only tick it if your authorisation covers active scanning."
+                        : s.key === "agent_probe"
+                        ? "This stage sends unauthenticated requests to your AI-agent and MCP endpoints. It asks you to confirm before it starts. Only tick it if your authorisation covers active testing."
                         : "This stage is set to ACTIVE mode: it sends scan/attack traffic to your hosts. Only with authorisation for active testing. The switch is in this stage's options below."}
                     </Invasive>
                   )}
@@ -738,6 +740,7 @@ type StagesResp = {
   finished_at: string | null;
   paused: boolean;
   zap_waiting: boolean;
+  waiting?: string[]; // every stage held at its confirmation checkpoint (#121)
   stages: StageState[];
 };
 
@@ -832,6 +835,33 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
           <ZapTargets scanId={id} mode="pick" onDone={() => [300, 1500].forEach((ms) => setTimeout(load, ms))} />
         </Card>
       )}
+      {(data.waiting ?? [])
+        .filter((k) => k !== "zap")
+        .map((k) => (
+          <Card
+            key={k}
+            title={
+              <span className="inline">
+                <span className="pulse warn" aria-hidden="true" /> {title(k)} is waiting for you to confirm
+              </span>
+            }
+            actions={
+              <span className="inline">
+                <Button small kind="danger" onClick={() => act(`/api/scans/${id}/stages/${k}/confirm`, `Starting ${title(k)}…`)}>
+                  Confirm and start
+                </Button>
+                <Button small kind="ghost" onClick={() => act(`/api/scans/${id}/stages/${k}/skip`, `Skipping ${title(k)}`)}>
+                  Skip this stage
+                </Button>
+              </span>
+            }
+          >
+            <p className="muted small">
+              This stage sends active traffic to your hosts, so it waits for you. Everything else in the scan carries on while you decide. With
+              no answer it is skipped after 24 hours.
+            </p>
+          </Card>
+        ))}
       <Card
         title={
           <span className="inline">
@@ -940,7 +970,9 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
                     <strong>{s.title}</strong>
                     <span className="muted small stage-sub">
                       {s.status === "waiting" ? (
-                        <span className="activity warn-text">Waiting for you to choose hosts (see above)</span>
+                        <span className="activity warn-text">
+                          {s.key === "zap" ? "Waiting for you to choose hosts (see above)" : "Waiting for you to confirm (see above)"}
+                        </span>
                       ) : s.status === "running" && s.activity ? (
                         <span className="activity">
                           <span className="pulse" aria-hidden="true" />

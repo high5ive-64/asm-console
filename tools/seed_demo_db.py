@@ -29,7 +29,7 @@ DOMAIN = "acme.com"
 SCANS = [("2026-11-16", "09:00:00", "09:41:12"), ("2026-11-23", "10:05:00", "10:48:31"),
          ("2026-11-30", "09:30:00", "10:12:05"), ("2026-12-04", "14:20:00", "15:03:47")]
 LAST = len(SCANS)
-STAGES = ["discovery", "bbot_light", "cdn", "cloud", "cloudlist", "consolidate", "dns", "email", "feeds", "gau",
+STAGES = ["discovery", "agent_probe", "bbot_light", "cdn", "cloud", "cloudlist", "consolidate", "dns", "email", "feeds", "gau",
           "hibp", "intel", "lookalikes", "port_check", "ports", "reenrich", "screenshots", "spiderfoot", "squat",
           "takeover", "tech", "tls", "tls_deep", "urlscan", "webfiles", "zap"]
 SKIPPED = {"cloud", "cloudlist", "feeds", "port_check", "spiderfoot"}
@@ -131,6 +131,10 @@ FINDINGS = [
     F("web", "high", "Server-Side Request Forgery (OOB Interaction) Type: [GETPARAM] Parameter Name: [url] Probe: [http://] Interaction: [dns]",
       ["agent.acme.com"], "bbot:lightfuzz", 3, evidence="https://agent.acme.com/tools/fetch?url="),
     F("web", "medium", "Application Error Disclosure (2 instances)", ["agent.acme.com"], "zap", 3),
+    # the opt-in agent probe (#33), stubbed: nothing is ever sent from the demo
+    F("exposure", "high", "MCP server lists its tools without authentication (4 tools)", ["agent.acme.com"], "agent-probe", 3,
+      evidence="An unauthenticated MCP initialize and tools/list on /mcp succeeded (acme-agent). "
+               "Tools: read_ticket, search_docs, fetch_url, run_report. No tool was called."),
     # brand and surface
     F("brand", "medium", "Registered lookalike with mail servers (look-alike characters): acrne-corp.example",
       ["acrne-corp.example"], "dnstwist", 2),
@@ -210,6 +214,8 @@ def build_metrics(db, sid: str, finished: str, stage_status: dict) -> dict:
 
 def stage_summary(key: str, c: dict) -> dict:
     return {"discovery": {"subdomain": c["hosts"] - 1, "related": 0},
+            "agent_probe": {"hosts": 1, "open": int(c["n"] >= 3), "auth_required": int(c["n"] < 3), "no_mcp": 0,
+                            "tools_listed": int(c["n"] >= 3)},
             "bbot_light": {"live_hosts": c["live"], "findings": c["web"], "technologies": c["techs"], "netblocks": 0,
                            "own_netblocks": 0, "web_endpoints": c["live"] * 5, "screenshots": 0},
             "cdn": {"ips_checked": c["ips"], "cdn": 1, "waf": 0, "cloud": 0, "hosts_reclassified": 1},

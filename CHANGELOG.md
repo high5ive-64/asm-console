@@ -9,6 +9,13 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **Agent / MCP endpoint probe (#33).** A new active stage, off by default, that checks whether your AI-agent and MCP endpoints answer without authentication.
+  - **What it sends:** for each live AI-agent or MCP host (up to 25), one unauthenticated GET, then the standard MCP handshake on `/mcp`: `initialize`, `notifications/initialized` and `tools/list`. No credentials and no tool calls. Redirects are reported, not followed, and only public addresses are contacted.
+  - **Asks first:** it waits at the stage's confirmation checkpoint before sending anything. The Run page shows **Confirm and start** and **Skip this stage**; skipping doesn't cancel the scan, and nothing is sent.
+  - **Findings:** a server that lists its tools without authentication is high; one that opens a session but doesn't list tools is medium.
+  - **Logged:** every request goes to `agent/probe-log.jsonl` in the run folder, with time, target, request kind and result.
+  - **Demo:** shows a stubbed result. The demo never sends anything.
+  - **Older scans:** they show the probe as turned off, not as a new stage to run.
 - **Closed tickets resolve findings on their own (#87).**
   - **Before:** closing a linked GitHub, Jira or ServiceNow ticket resolved the host's findings only when someone opened Triage and the ticket badge refreshed.
   - **Now:** a background poller re-checks every linked ticket on each target's latest completed scan every 15 minutes. It uses the same rules as the badge: a closed ticket resolves the findings, a reopened one puts them back, and a finding that names several hosts waits for every host's ticket to close.

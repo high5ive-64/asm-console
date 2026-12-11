@@ -149,7 +149,7 @@ flowchart LR
 - **no traffic** — API lookups or fully offline (Shodan InternetDB, KEV/EPSS, breach feeds, cdncheck).
 - **DNS only** — resolver queries (DNS snapshot, takeover checks, email posture, lookalikes).
 - **light-touch** — ordinary web requests, roughly one front-page fetch per host (liveness, tech fingerprint, TLS, ZAP passive).
-- **active** — off by default, authorisation-gated and confirmed per stage (naabu port confirmation, ZAP active, testssl vuln probes).
+- **active** — off by default, authorisation-gated and confirmed per stage (naabu port confirmation, ZAP active, testssl vuln probes, the agent / MCP endpoint probe).
 
 The stages don't run in a fixed line. A dependency DAG (`STAGE_DEPS`) lets **up to five run in parallel**, each starting the moment the stages it depends on have finished. Grouped by what they do:
 
@@ -258,7 +258,7 @@ All open-source, pinned in `docker/versions.env`, and allowlist-gated. Passive /
 
 Breach exposure stays domain-level by default; harvested emails are listed on the Overview, and a per-email breach check unlocks only once a domain is already flagged.
 
-**Active switches** (off by default, warned, authorisation-gated, confirmed per stage): naabu port scan, ZAP active scan, testssl.sh vulnerability probes, openSquat port check, dnstwist lookalike probes, SpiderFoot non-passive use cases, STARTTLS mail test.
+**Active switches** (off by default, warned, authorisation-gated, confirmed per stage): naabu port scan, ZAP active scan, agent / MCP endpoint probe (unauthenticated MCP `initialize` + `tools/list`, no tool calls), testssl.sh vulnerability probes, openSquat port check, dnstwist lookalike probes, SpiderFoot non-passive use cases, STARTTLS mail test.
 
 SpiderFoot: `docker compose --env-file docker/versions.env --profile spiderfoot up -d` — its own UI on `127.0.0.1:5001` has no login and can run active modules, so use it for viewing only.
 

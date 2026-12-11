@@ -32,7 +32,7 @@ DEFAULT_TIMEOUTS = {
     "discovery": 90, "bbot_light": 90, "zap": 240, "tls": 30, "ports": 30,
     "email": 10, "gau": 30, "lookalikes": 30, "hibp": 10, "cloud": 15, "consolidate": 10,
     "cdn": 5, "takeover": 30, "tls_deep": 60, "cloudlist": 15, "intel": 20, "feeds": 10, "squat": 20,
-    "urlscan": 10, "spiderfoot": 120, "tech": 20, "dns": 15, "port_check": 30, "screenshots": 90, "reenrich": 60,
+    "urlscan": 10, "spiderfoot": 120, "tech": 20, "dns": 15, "port_check": 30, "agent_probe": 15, "screenshots": 90, "reenrich": 60,
 }
 
 
