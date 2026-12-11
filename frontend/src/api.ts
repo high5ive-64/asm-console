@@ -519,6 +519,7 @@ export interface Asset {
   risk_band?: string;
   risk_reasons?: string[];
   tech_detail?: { name: string; version: string | null; cpe: string | null; cve_url?: string | null }[];
+  evidence?: HostEvidence;
   edge: { cdn?: string; waf?: string; cloud?: string };
   ports_confirmed: number[] | null;
   found_by: string[];
@@ -669,18 +670,25 @@ export interface TriageHost {
   ticket_state?: string | null;
   criticality?: string | null;
   suggestion?: { decision: string; confidence: "high" | "medium" | "low"; reasons: string[] };
-  detail?: {
-    ips: string[];
-    ports: (number | string)[];
-    tech: string[];
-    web_url: string | null;
-    provider: string | null;
-    cname: string[];
-    ptr: string[];
-    asn: string[];
-    tls: { subject: string | null; issuer: string | null; expires: string | null; san: string[]; flags: string[] } | null;
-    findings: { severity: string; title: string }[];
-  };
+  detail?: HostEvidence;
+}
+
+/** The scan evidence about one host: the same payload in Triage's Evidence and Inventory's asset detail (#99). */
+export interface HostEvidence {
+  ips: string[];
+  ports: (number | string)[];
+  tech: string[];
+  web_url: string | null;
+  provider: string | null;
+  cname: string[];
+  ptr: string[];
+  asn: string[];
+  tls: { subject: string | null; issuer: string | null; expires: string | null; san: string[]; flags: string[] } | null;
+  /** Open critical/high/medium findings on the host, worst first (at most 12). */
+  findings: { id?: number; severity: string; title: string }[];
+  /** Worst open finding that names each technology / port (port keys are strings). */
+  tech_severity?: Record<string, string>;
+  port_severity?: Record<string, string>;
 }
 
 export interface FileEntry {

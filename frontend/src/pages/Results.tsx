@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap } from "../components/Charts";
 import { navigate } from "../router";
-import { api, apiBlob, capabilities, scanFileUrl, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EmailPostureResponse, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpsResponse, FileEntry, Finding, FindingsResponse, Issue as ScanIssue, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, AgentsResponse, Scan, Schedule, SearchResponse, TriageHost } from "../api";
+import { api, apiBlob, capabilities, scanFileUrl, ApiError, AiOutput, AttackPath, AttackPathsResponse, Asset, ChangeFinding, Changes, DnsResponse, EmailsResponse, EmailCheckResult, EmailPostureResponse, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, GraphSummary, IpsResponse, FileEntry, Finding, FindingsResponse, HostEvidence, Issue as ScanIssue, MitreLink, NavLink, Overview, RefLink, ReportPreview, ResultsTab, AgentsResponse, Scan, Schedule, SearchResponse, TriageHost } from "../api";
 import { toolLabel, useStages } from "../stages";
 import { invalidateScan, useScan } from "../scanData";
 import { Tile, cveOf, fmtHosts, hostsOf, overdueText, rankIssues, tilesOf } from "../transforms";
@@ -1271,6 +1271,28 @@ function AssetStatus({ inCmdb, status, suggestion, labels }: {
   );
 }
 
+/** A certificate as one chip: expired is bad, a self-signed or mismatched certificate or under 30 days left is warn. */
+function TlsChip({ expiry, flags }: { expiry: string | null | undefined; flags: string[] }) {
+  if (!expiry && !flags.length) return null;
+  const days = expiry ? Math.floor((new Date(expiry).getTime() - Date.now()) / 86400000) : NaN;
+  const expired = flags.includes("expired") || days < 0;
+  const other = flags.filter((f) => f !== "expired").map((f) => f.replace("_", "-"));
+  const label = expired ? "expired" : other.length ? other[0] : isNaN(days) ? "certificate" : `${days} d left`;
+  const tone = expired ? "bad" : other.length || days < 30 ? "warn" : "muted";
+  return <span className={`chip chip-sm tone-${tone}`} title={[expiry && `Certificate expires ${expiry}`, ...flags].filter(Boolean).join(" · ")}>{label}</span>;
+}
+
+/** Where a host is served from: third-party hosting, CDN / WAF, or the cloud provider. */
+function HostingChips({ a }: { a: Asset }) {
+  const edge = a.cdn ? (a.edge?.waf ? `WAF ${a.edge.waf}` : a.edge?.cdn ? `CDN ${a.edge.cdn}` : "CDN") : a.edge?.cloud ?? null;
+  return (
+    <>
+      {a.third_party && <span className="chip chip-sm tone-muted" title="Hosted by a third party">3rd party</span>}
+      {edge && <span className="chip chip-sm tone-muted">{edge}</span>}
+    </>
+  );
+}
+
 const ASSET_FILTERS: { key: string; label: string; test: (a: Asset) => boolean }[] = [
   { key: "live", label: "Live web", test: (a) => a.is_live },
   { key: "unknown", label: "Not in CMDB", test: (a) => !a.in_cmdb },
@@ -1350,14 +1372,12 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
             <tr>
               <th />
               <th>Host</th>
-              <th>Status</th>
-              <th>IPs</th>
+              <th>Risk</th>
               <th>Technology</th>
-              <th>TLS expiry</th>
               <th>Ports</th>
+              <th>TLS</th>
               <th>Asset status</th>
-              <th>Flags</th>
-              <th>Issues</th>
+              <th>Hosting</th>
             </tr>
           </thead>
           <tbody>
@@ -1367,39 +1387,45 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
                   <td className="thumb-cell">
                     {a.screenshot && fileUrl(props.scanId, a.screenshot) ? <img className="thumb" src={fileUrl(props.scanId, a.screenshot)} alt="" loading="lazy" /> : <span className="thumb none" />}
                   </td>
-                  <td className="mono">{a.host}</td>
-                  <td>{a.http_status ?? (a.is_live ? "live" : "")}</td>
-                  <td className="mono small">
-                    {a.ips.slice(0, 2).join(", ")}
-                    {a.ips.length > 2 ? ` +${a.ips.length - 2}` : ""}
+                  <td>
+                    <span className="mono">{a.host}</span>
+                    <div className="muted small mono nowrap">
+                      {[a.ips.length ? a.ips[0] + (a.ips.length > 1 ? ` +${a.ips.length - 1}` : "") : null, a.http_status ?? (a.is_live ? "live" : null)].filter((x) => x != null).join(" · ")}
+                    </div>
                   </td>
-                  <td className="small">{a.tech.slice(0, 3).join(", ")}</td>
-                  <td className={`small ${a.tls_flags.length ? "warn-text" : ""}`}>{a.tls_expiry ?? ""}</td>
-                  <td className="small">
-                    {a.risky_ports.length ? <span className="bad-text">{a.risky_ports.join(", ")}</span> : a.ports.slice(0, 4).join(", ")}
+                  <td>
+                    <div className="cell-stack">
+                      <RiskChip score={a.risk} band={a.risk_band} reasons={a.risk_reasons} />
+                      <span className="chips-wrap">
+                        {SEVS.slice(0, 3).map((s) => (a.findings[s] ? <Badge key={s} tone={SEV_TONE[s]}>{a.findings[s]} {s}</Badge> : null))}
+                      </span>
+                    </div>
                   </td>
-                  <td className="small nowrap cat-cell">
+                  <td>
+                    <span className="chips-wrap">
+                      {a.tech.slice(0, 3).map((t) => <EntityChip key={t} kind="tech" value={t} sev={a.evidence?.tech_severity?.[t]} />)}
+                      {a.tech.length > 3 && <span className="muted small">+{a.tech.length - 3}</span>}
+                    </span>
+                  </td>
+                  <td>
+                    <span className="chips-wrap">
+                      {a.ports.slice(0, 4).map((p) => (
+                        <EntityChip key={p} kind="port" value={p} mono sev={a.evidence?.port_severity?.[String(p)] ?? (a.risky_ports.includes(p) ? "high" : undefined)} />
+                      ))}
+                      {a.ports.length > 4 && <span className="muted small">+{a.ports.length - 4}</span>}
+                    </span>
+                  </td>
+                  <td><TlsChip expiry={a.tls_expiry} flags={a.tls_flags} /></td>
+                  <td className="small cat-cell">
                     <AssetStatus inCmdb={a.in_cmdb} status={a.triage} suggestion={a.suggestion} labels={decisions} />
                   </td>
-                  <td className="small nowrap">
-                    {a.third_party && <Badge tone="muted">3rd party</Badge>}{" "}
-                    {a.cdn && <Badge tone="muted">{a.edge?.waf ? `WAF: ${a.edge.waf}` : a.edge?.cdn ? `CDN: ${a.edge.cdn}` : "CDN"}</Badge>}{" "}
-                    {!a.cdn && a.edge?.cloud && <Badge tone="muted">{a.edge.cloud}</Badge>}{" "}
-                    {a.found_by?.length > 0 && <Badge tone="info">via {a.found_by.join(", ")}</Badge>}
-                  </td>
-                  <td className="nowrap">
-                    {SEVS.slice(0, 3).map((s) =>
-                      a.findings[s] ? (
-                        <Badge key={s} tone={SEV_TONE[s]}>
-                          {a.findings[s]} {s}
-                        </Badge>
-                      ) : null
-                    )}
+                  <td>
+                    <span className="chips-wrap"><HostingChips a={a} /></span>
                   </td>
                 </tr>
                 {open === a.host && (
                   <tr className="detail-row">
-                    <td colSpan={10}>
+                    <td colSpan={8}>
                       <AssetDetail scanId={props.scanId} a={a} go={props.go} onEntity={props.onEntity} labels={decisions} />
                     </td>
                   </tr>
@@ -1422,39 +1448,42 @@ function AssetDetail(props: { scanId: string; a: Asset; go: (l: NavLink) => void
   const { a } = props;
   return (
     <div className="asset-detail">
-      {a.screenshot && fileUrl(props.scanId, a.screenshot) && (
-        <a href={fileUrl(props.scanId, a.screenshot)} target="_blank" rel="noreferrer">
-          <img className="shot" src={fileUrl(props.scanId, a.screenshot)} alt={`Screenshot of ${a.host}`} />
-        </a>
-      )}
-      <dl className="kv small">
-        <dt>Web</dt>
-        <dd className="mono">{a.web_url ?? "not seen"}</dd>
-        <dt>All IPs</dt>
-        <dd className="mono">{a.ips.join(", ") || "none recorded"}</dd>
-        <dt>Technology</dt>
-        <dd className="xlinks">{a.tech.length ? a.tech.map((t) => <button key={t} className="chip chip-link" onClick={() => props.onEntity("tech", t)} title={`See hosts running ${t}`}>{t}</button>) : "none detected"}</dd>
-        <dt>TLS</dt>
-        <dd>
-          {a.tls_version ? `${a.tls_version}, expires ${a.tls_expiry}` : "not checked"}
-          {a.tls_flags.length ? ` · ${a.tls_flags.join(", ")}` : ""}
-        </dd>
-        <dt>Open ports</dt>
-        <dd className="xlinks">{a.ports.length ? a.ports.map((pt) => <button key={pt} className={"chip mono chip-link" + (a.risky_ports.includes(pt) ? " sev-high" : "")} onClick={() => props.onEntity("port", pt)} title={a.risky_ports.includes(pt) ? "Risky service — open" : "Open port"}>{pt}</button>) : "none seen by Shodan"}</dd>
-        {a.ports_confirmed && (
-          <>
-            <dt>Confirmed open</dt>
-            <dd>{a.ports_confirmed.join(", ") || "nothing answered the port check"}</dd>
-          </>
+      <div className="ad-evidence">
+        {a.evidence ? <HostEvidencePanel d={a.evidence} onEntity={props.onEntity} /> : <div className="muted small">No evidence collected for this host.</div>}
+      </div>
+      <div className="ad-facts">
+        {a.screenshot && fileUrl(props.scanId, a.screenshot) && (
+          <a href={fileUrl(props.scanId, a.screenshot)} target="_blank" rel="noreferrer">
+            <img className="shot" src={fileUrl(props.scanId, a.screenshot)} alt={`Screenshot of ${a.host}`} />
+          </a>
         )}
-        <dt>Network</dt>
-        <dd>
-          {[a.edge?.cdn && `CDN ${a.edge.cdn}`, a.edge?.waf && `WAF ${a.edge.waf}`, a.edge?.cloud && `cloud ${a.edge.cloud}`].filter(Boolean).join(" · ") ||
-            "no CDN, WAF or cloud provider matched"}
-        </dd>
-        <dt>Asset status</dt>
-        <dd><AssetStatus inCmdb={a.in_cmdb} status={a.triage} suggestion={a.suggestion} labels={props.labels} /></dd>
-      </dl>
+        <dl className="kv small">
+          <dt>Asset status</dt>
+          <dd><AssetStatus inCmdb={a.in_cmdb} status={a.triage} suggestion={a.suggestion} labels={props.labels} /></dd>
+          <dt>Risk</dt>
+          <dd>
+            <RiskChip score={a.risk} band={a.risk_band} reasons={a.risk_reasons} />
+            {a.risk_reasons && a.risk_reasons.length > 0 && <div className="muted">why: {a.risk_reasons.join(", ")}</div>}
+          </dd>
+          <dt>TLS</dt>
+          <dd className="xlinks">
+            {a.tls_version ? <span>{a.tls_version}</span> : <span className="muted">not checked</span>} <TlsChip expiry={a.tls_expiry} flags={a.tls_flags} />
+          </dd>
+          {a.ports_confirmed && (
+            <>
+              <dt>Confirmed open</dt>
+              <dd className="mono">{a.ports_confirmed.join(", ") || "nothing answered the port check"}</dd>
+            </>
+          )}
+          <dt>Hosting</dt>
+          <dd className="xlinks"><HostingChips a={a} />{!a.third_party && !a.cdn && !a.edge?.cloud && <span className="muted">no CDN, WAF or cloud provider matched</span>}</dd>
+          {a.found_by?.length > 0 && (
+            <>
+              <dt>Discovered via</dt>
+              <dd>{a.found_by.join(", ")}</dd>
+            </>
+          )}
+        </dl>
       <div className="inline">
         <Button small onClick={() => props.go({ tab: "findings", filter: { q: a.host } })}>
           Findings for this host
@@ -1462,6 +1491,7 @@ function AssetDetail(props: { scanId: string; a: Asset; go: (l: NavLink) => void
         <Button small kind="ghost" onClick={() => props.go({ tab: "triage", filter: { q: a.host } })}>
           Set asset status
         </Button>
+      </div>
       </div>
     </div>
   );
@@ -2083,20 +2113,43 @@ function parseTriageHints(content: string): { host: string; suggestion: string; 
   return [];
 }
 
-function TriageDetail({ d }: { d: NonNullable<TriageHost["detail"]> }) {
+/** A chip's tone from the worst open finding that names it: the same tones as severity badges everywhere. */
+const sevToneClass = (s?: string | null) => (s ? ` tone-${SEV_TONE[s] ?? "muted"}` : "");
+
+/** A technology or port as a chip, toned by its worst open finding; a link to every host sharing it when onEntity is given. */
+function EntityChip({ kind, value, sev, onEntity, mono }: { kind: "tech" | "port"; value: string | number; sev?: string; onEntity?: OpenEntity; mono?: boolean }) {
+  const cls = `chip chip-sm${mono ? " mono" : ""}${sevToneClass(sev)}`;
+  const title = sev ? `Worst open finding naming it: ${sev}` : undefined;
+  return onEntity
+    ? <button type="button" className={cls + " chip-link"} title={title ?? (kind === "tech" ? `See hosts running ${value}` : `See hosts with ${value} open`)} onClick={() => onEntity(kind, value)}>{value}</button>
+    : <span className={cls} title={title}>{value}</span>;
+}
+
+/** The scan evidence about one host. Triage's Evidence and Inventory's asset detail both render this, from the
+ *  same API payload, so the two can't disagree (#99). */
+function HostEvidencePanel({ d, onEntity }: { d: HostEvidence; onEntity?: OpenEntity }) {
   const Row = ({ label, children }: { label: string; children: any }) => (
     <div className="td-row"><span className="td-k">{label}</span><span className="td-v">{children}</span></div>
   );
   const empty = d.ips.length === 0 && d.cname.length === 0 && !d.web_url && d.findings.length === 0 && d.tech.length === 0;
+  const toned = Object.keys(d.tech_severity ?? {}).length + Object.keys(d.port_severity ?? {}).length > 0;
   return (
     <div className="triage-detail">
-      {d.ips.length > 0 && <Row label="Resolves to">{d.ips.join(", ")}</Row>}
+      {d.ips.length > 0 && <Row label="Resolves to"><span className="mono">{d.ips.join(", ")}</span></Row>}
       {d.cname.length > 0 && <Row label="CNAME">{d.cname.join(", ")}</Row>}
       {d.ptr.length > 0 && <Row label="Reverse DNS">{d.ptr.join(", ")}</Row>}
       {d.provider && <Row label="Hosting / edge">{d.provider}</Row>}
       {d.asn.length > 0 && <Row label="Netblock / ASN">{d.asn.join(" · ")}</Row>}
-      {d.ports.length > 0 && <Row label="Open ports">{d.ports.join(", ")}</Row>}
-      {d.tech.length > 0 && <Row label="Technology">{d.tech.join(", ")}</Row>}
+      {d.ports.length > 0 && (
+        <Row label="Open ports">
+          <span className="xlinks">{d.ports.map((p) => <EntityChip key={p} kind="port" value={p} sev={d.port_severity?.[String(p)]} onEntity={onEntity} mono />)}</span>
+        </Row>
+      )}
+      {d.tech.length > 0 && (
+        <Row label="Technology">
+          <span className="xlinks">{d.tech.map((t) => <EntityChip key={t} kind="tech" value={t} sev={d.tech_severity?.[t]} onEntity={onEntity} />)}</span>
+        </Row>
+      )}
       {d.tls && (
         <Row label="TLS certificate">
           <span>
@@ -2112,10 +2165,18 @@ function TriageDetail({ d }: { d: NonNullable<TriageHost["detail"]> }) {
       {d.findings.length > 0 && (
         <Row label="Findings">
           <ul className="td-findings">
-            {d.findings.map((f, i) => <li key={i}><span className={`sev sev-${f.severity}`}>{f.severity}</span> {f.title}</li>)}
+            {d.findings.map((f, i) => (
+              <li key={i}>
+                <span className={`sevtag${sevToneClass(f.severity)}`}>{f.severity}</span>{" "}
+                {onEntity && f.id != null
+                  ? <button type="button" className="linklike td-ftitle" onClick={() => onEntity("finding", f.id!)} title="Open the finding">{f.title}</button>
+                  : f.title}
+              </li>
+            ))}
           </ul>
         </Row>
       )}
+      {toned && <div className="muted small td-key">Chip colour: the worst open finding that names that technology or port.</div>}
       {empty && <div className="muted small">No additional evidence was collected for this host.</div>}
     </div>
   );
@@ -2489,7 +2550,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
               {open.has(h.host) && h.detail && (
                 <tr className="triage-detail-row">
                   <td />
-                  <td colSpan={5}><TriageDetail d={h.detail} /></td>
+                  <td colSpan={5}><HostEvidencePanel d={h.detail} /></td>
                 </tr>
               )}
               </Fragment>

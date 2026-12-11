@@ -1,0 +1,65 @@
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { LATEST } from "./helpers";
+
+// #99: Inventory → Assets reads one way per column, colours technology and ports by their worst open finding,
+// and its expanded detail is the same host evidence Triage shows. Read-only against the latest seeded scan.
+
+const openInventory = async (page: Page) => {
+  await page.goto(`/scans/${LATEST}`);
+  await page.locator("nav button.section", { hasText: "Inventory" }).click();
+};
+const assetRow = (page: Page, h: string) =>
+  page.locator("table.assets tbody tr", { has: page.getByText(h, { exact: true }) }).first();
+const findingsIn = (page: Page, scope: string) => page.locator(`${scope} .td-findings li`).allInnerTexts();
+
+test("asset rows use one chip format, toned by the worst open finding", async ({ page }) => {
+  await openInventory(page);
+  const heads = await page.locator("table.assets thead th").allInnerTexts();
+  expect(heads.map((h) => h.trim()).filter(Boolean)).toEqual(["Host", "Risk", "Technology", "Ports", "TLS", "Asset status", "Hosting"]);
+
+  const billing = assetRow(page, "billing.acme.com");
+  await expect(billing.locator(".chip", { hasText: /^5432$/ })).toHaveClass(/tone-bad/);                 // PostgreSQL exposed (high)
+  await expect(billing.locator(".chip", { hasText: "Spring Framework" })).toHaveClass(/tone-bad/);      // KEV CVE (high)
+  await expect(billing).toContainText("203.0.113.30 · 200");                                         // IP and status under the host
+  // vpn's certificate ends 2026-12-21: under 30 days left (warn), or expired (bad) once that date passes
+  const vpnTls = assetRow(page, "vpn.acme.com").locator(".chip", { hasText: /d left|expired/ });
+  await expect(vpnTls).toHaveClass(/tone-(warn|bad)/);
+  await page.screenshot({ path: "e2e/screenshots/inventory-list.png", fullPage: true });
+});
+
+test("the asset detail shows the same evidence and findings as Triage", async ({ page }) => {
+  await openInventory(page);
+  await assetRow(page, "billing.acme.com").click();
+  const detail = page.locator("tr.detail-row .asset-detail");
+  await expect(detail.locator(".sevtag").first()).toHaveText(/high/i);
+  await expect(detail.getByText("Chip colour: the worst open finding")).toBeVisible();
+  await detail.screenshot({ path: "e2e/screenshots/inventory-detail.png" });
+  const inInventory = await findingsIn(page, "tr.detail-row .asset-detail");
+  expect(inInventory.length).toBeGreaterThan(0);
+
+  await page.locator("nav button.section", { hasText: "Work" }).click();
+  await page.getByRole("tab", { name: "Triage" }).click();
+  const row = page.locator("tr", { has: page.getByLabel("Asset status for billing.acme.com") });
+  await row.getByRole("button", { name: "Evidence ▸" }).click();
+  expect(await findingsIn(page, "tr.triage-detail-row")).toEqual(inInventory);
+
+  // a finding in the asset detail opens the finding itself
+  await page.locator("nav button.section", { hasText: "Inventory" }).click();
+  await assetRow(page, "billing.acme.com").click();
+  await page.locator("tr.detail-row .td-ftitle").first().click();
+  await expect(page.getByText(/spring_framework|PostgreSQL/).first()).toBeVisible();
+});
+
+test("the list stays inside the page at phone width and in the dark theme", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await openInventory(page);
+  await assetRow(page, "billing.acme.com").click();
+  await page.screenshot({ path: "e2e/screenshots/inventory-dark.png", fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "e2e/screenshots/inventory-390.png", fullPage: true });
+  // wide tables scroll inside their wrapper rather than widening the page (#81 covers the rest of the phone layout)
+  const wrap = page.locator(".table-wrap").first();
+  const box = await wrap.boundingBox();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390 + 1);
+});

@@ -9,6 +9,20 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **A clearer Inventory (#99).**
+  - **The asset list has one format per column:**
+    - *Host*, with its IP and HTTP status underneath.
+    - *Risk*: the 0–100 risk chip plus severity counts.
+    - *Technology* and *Ports* as chips.
+    - *TLS*: one chip, "N d left", amber under 30 days and red once expired.
+    - *Asset status*.
+    - *Hosting*: chips for third party, CDN / WAF or cloud, which wrap instead of running off the edge.
+
+    This replaces the old comma lists, raw dates and an overflowing Flags column.
+  - **Severity colour:** technology and port chips are coloured by the worst open finding that names them, for example a KEV CVE on Spring or "PostgreSQL exposed on port 5432".
+  - **Shared evidence:** the expanded asset now shows the same host evidence as Triage's *Evidence*, from the same API payload, so the two can't disagree. It includes the host's findings with severity tags, and each finding opens on click. The asset's own facts sit beside it: status, risk and why, TLS, hosting, and discovered via.
+  - **API:** `/assets` gains `evidence`, the same object as `/triage`'s `detail`, which gains `tech_severity`, `port_severity` and a finding `id`.
+  - **Colours in both themes:** the risk-score chips and Triage's severity tags now use the theme colours. Their fixed pastel text was hard to read in the light theme. A risky-port chip's red, which had no style before, now shows.
 - **One "Asset status", in Triage and Inventory.** Triage's "Decision" is now **Asset status**, and Inventory's "Category" column shows the same status in the same chip:
   - **In CMDB** for a known host.
   - The status set in Triage, for example "Investigating", plus "· in CMDB" when the host is also known.

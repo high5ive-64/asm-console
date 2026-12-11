@@ -46,8 +46,70 @@ MAX_PREVIEW = 2 * 1024 * 1024
 
 
 
+SEV_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[_/\-]+", " ", (s or "").lower())
+
+
+def _tech_product(t: str) -> str:
+    """'Spring Framework 5.3.17' -> 'spring framework': the product a finding names, without its version."""
+    return _norm(re.sub(r"\s+v?\d[\w.\-]*$", "", t)).strip()
+
+
+def _worst(findings: list[dict], match) -> str | None:
+    """The worst severity among `findings` that `match(text)` accepts, text being a finding's title and evidence."""
+    sev = [f["severity"] for f in findings if match(f"{f['title']} {f.get('evidence_ref') or ''}")]
+    return max(sev, key=lambda s: SEV_RANK.get(s, 0)) if sev else None
+
+
+def tech_severity(tech: list[str], findings: list[dict]) -> dict[str, str]:
+    """Each technology's worst open finding that names its product, e.g. an nginx CVE colours 'Nginx 1.18.0'."""
+    out = {}
+    for t in tech:
+        p = _tech_product(t)
+        if len(p) >= 3 and (s := _worst(findings, lambda txt, p=p: p in _norm(txt))):
+            out[t] = s
+    return out
+
+
+def port_severity(ports: list, findings: list[dict]) -> dict[str, str]:
+    """Each port's worst open finding that names it ('port 5432' in a title, ':5432' in evidence)."""
+    out = {}
+    for pt in ports:
+        rx = re.compile(rf"(?::|\bport\s){re.escape(str(pt))}\b")
+        if s := _worst(findings, lambda txt, rx=rx: bool(rx.search(txt))):
+            out[str(pt)] = s
+    return out
+
+
+def _evidence_inputs(db: DB, sid: str) -> tuple[dict, dict, dict, dict]:
+    """Per host, what host evidence is built from: CNAMEs, PTRs, ASN lines, and open critical/high/medium findings
+    (worst first; a finding counts on its primary host)."""
+    cname: dict[str, list[str]] = {}
+    ptr: dict[str, list[str]] = {}
+    for r in db.all("SELECT host, rtype, value FROM dns_records WHERE scan_id = ? AND rtype IN ('CNAME','PTR')", sid):
+        (cname if r["rtype"] == "CNAME" else ptr).setdefault(r["host"], []).append(r["value"])
+    asn_t: dict[str, list[str]] = {}
+    for r in db.all("SELECT host, title FROM findings WHERE scan_id = ? AND source_tool = 'asn'", sid):
+        asn_t.setdefault(r["host"], []).append(r["title"])
+    found: dict[str, list[dict]] = {}
+    for r in db.all(f"SELECT id, host, severity, title, evidence_ref FROM findings WHERE scan_id = ? AND {fmod.OPEN_SQL} "
+                    "AND severity IN ('critical','high','medium') "
+                    "ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, title", sid):
+        found.setdefault(r["host"], []).append(dict(r))
+    return cname, ptr, asn_t, found
+
+
+def _host_evidence(ad: dict, h: str, inputs: tuple[dict, dict, dict, dict]) -> dict:
+    cname, ptr, asn_t, found = inputs
+    return _triage_detail(ad, cname.get(h, []), ptr.get(h, []), asn_t.get(h, []), found.get(h, []))
+
+
 def _triage_detail(ad: dict, cname: list, ptr: list, asn: list, findings: list) -> dict:
-    """The scan evidence an analyst needs to decide what an unknown host is."""
+    """The scan evidence about one host, the same in Triage's Evidence and Inventory's asset detail (#99), with
+    each technology and port coloured by the worst open finding that names it."""
     tls = json.loads(ad.get("tls") or "{}")
     edge = json.loads(ad.get("edge") or "{}")
     provider = edge.get("cdn") or edge.get("cloud") or edge.get("waf")
@@ -61,17 +123,21 @@ def _triage_detail(ad: dict, cname: list, ptr: list, asn: list, findings: list) 
             "san": (tls.get("san") or tls.get("sans") or tls.get("dns_names") or [])[:24],
             "flags": [k for k in ("mismatched", "self_signed", "expired") if tls.get(k)],
         }
+    ports = json.loads(ports) if isinstance(ports, str) else (ports or [])
+    tech = dedup_tech(json.loads(ad.get("tech") or "[]"))
     return {
         "ips": json.loads(ad.get("ips") or "[]"),
-        "ports": json.loads(ports) if isinstance(ports, str) else (ports or []),
-        "tech": json.loads(ad.get("tech") or "[]"),
+        "ports": ports,
+        "tech": tech,
         "web_url": ad.get("web_url"),
         "provider": provider,
         "cname": cname,
         "ptr": ptr,
         "asn": asn,
         "tls": tls_out,
-        "findings": findings[:12],
+        "findings": [{"id": f.get("id"), "severity": f["severity"], "title": f["title"]} for f in findings[:12]],
+        "tech_severity": tech_severity(tech, findings),
+        "port_severity": port_severity(ports, findings),
     }
 
 
@@ -578,6 +644,7 @@ def routes(state) -> list[Route]:
             risky = view.risky_ports_by_host()
             crit = {r["host"]: r["criticality"] for r in db.all("SELECT host, criticality FROM triage WHERE scan_id = ?", sid)}
             weights = _risk_weights(db)
+            evidence = _evidence_inputs(db, sid)
         finally:
             db.close()
         run = _run_dir(scan)
@@ -610,6 +677,7 @@ def routes(state) -> list[Route]:
                 # a CMDB host is known: no category to suggest (Triage does the same)
                 "suggestion": None if a["in_cmdb"] else suggest_triage(a, a["host"] in takeover),
                 "tech_detail": techd.get(a["host"], []),
+                "evidence": _host_evidence(dict(a), a["host"], evidence),   # the same as Triage's Evidence (#99)
                 "security_txt": a["security_txt"],
                 "first_seen": a["first_seen"],
                 "criticality": crit.get(a["host"]),
@@ -737,18 +805,7 @@ def routes(state) -> list[Route]:
             fcount = {h: sum(n for s, n in by.items() if s in ("critical", "high", "medium"))
                       for h, by in view.severity_by_host().items()}
             takeover = view.hosts_tagged("takeover")
-            cname: dict[str, list[str]] = {}
-            ptr: dict[str, list[str]] = {}
-            for r in db.all("SELECT host, rtype, value FROM dns_records WHERE scan_id = ? AND rtype IN ('CNAME','PTR')", sid):
-                (cname if r["rtype"] == "CNAME" else ptr).setdefault(r["host"], []).append(r["value"])
-            asn_t: dict[str, list[str]] = {}
-            for r in db.all("SELECT host, title FROM findings WHERE scan_id = ? AND source_tool = 'asn'", sid):
-                asn_t.setdefault(r["host"], []).append(r["title"])
-            ftitles: dict[str, list[dict]] = {}
-            for r in db.all("SELECT host, severity, title FROM findings WHERE scan_id = ? AND status NOT IN ('false_positive', 'resolved') "
-                            "AND severity IN ('critical','high','medium') "
-                            "ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, title", sid):
-                ftitles.setdefault(r["host"], []).append({"severity": r["severity"], "title": r["title"]})
+            evidence = _evidence_inputs(db, sid)
         finally:
             db.close()
         hosts = sorted(set(items) | {scan["root_domain"]})
@@ -769,7 +826,7 @@ def routes(state) -> list[Route]:
                 "owner": d["owner"] if d else None, "team": d["team"] if d else None, "ticket": d["ticket"] if d else None, "ticket_state": d["ticket_state"] if d else None,
                 "criticality": d["criticality"] if d else None,
                 "suggestion": None if cmdb else suggest_triage(a, h in takeover),
-                "detail": _triage_detail(dict(a) if a else {}, cname.get(h, []), ptr.get(h, []), asn_t.get(h, []), ftitles.get(h, [])),
+                "detail": _host_evidence(dict(a) if a else {}, h, evidence),
             })
         return JSONResponse({"hosts": out, "decisions": TRIAGE_DECISIONS})
 
