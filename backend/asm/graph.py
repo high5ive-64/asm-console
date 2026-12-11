@@ -15,7 +15,7 @@ import json
 from dataclasses import dataclass, field
 
 from .db import DB
-from .findings import hosts_by_finding
+from .findings import OPEN_SQL, hosts_by_finding
 from .surface import classify_host, dedup_tech, is_agent_surface
 
 NODE_KINDS = ("host", "ip", "netblock", "cert", "tech", "finding", "lookalike")
@@ -127,8 +127,7 @@ def build_graph(db: DB, sid: str) -> Graph:
 
     # findings attached to every host they affect (finding_hosts), not just the first
     hosts_of = hosts_by_finding(db, sid)
-    for r in db.all("SELECT id, area, severity, title, host, source_tool FROM findings WHERE scan_id = ? "
-                    "AND status NOT IN ('false_positive', 'resolved')", sid):
+    for r in db.all(f"SELECT id, area, severity, title, host, source_tool FROM findings WHERE scan_id = ? AND {OPEN_SQL}", sid):
         fid = node("finding", str(r["id"]), r["title"][:120], severity=r["severity"], area=r["area"], tool=r["source_tool"])
         for h in hosts_of.get(r["id"]) or ([r["host"]] if r["host"] else []):
             if f"host:{h}" in nodes:

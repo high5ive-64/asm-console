@@ -21,7 +21,7 @@ from .graph import Graph, build_graph, co_hosting, shared_certs
 from .surface import classify_host, is_agent_surface
 
 # impact and likelihood weights for ranking
-_SEV_W = {"critical": 5, "high": 4, "medium": 3, "low": 2, "info": 1}
+_SEV_W = {s: len(findings.SEVERITIES) - i for i, s in enumerate(findings.SEVERITIES)}   # critical=5 … info=1
 _LIK_W = {"observed": 3, "plausible": 2, "theoretical": 1}
 CATEGORIES = ("agent-abuse", "breach", "exfiltration", "lateral", "phishing", "ddos")
 
