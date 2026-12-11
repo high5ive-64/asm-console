@@ -2,14 +2,23 @@
 configured webhook (Slack / Teams / generic JSON). The webhook URL is an operator-set secret
 (notify_webhook); nothing is sent unless it's configured and something material changed: a worse overall
 status, new high/critical findings, new live hosts or newly opened ports. Improvements are silent, and a
-first scan is sent only when its status is worse than GREEN or it has high/critical findings."""
+first scan is sent only when its status is worse than GREEN or it has high/critical findings.
+
+Separately, an events webhook (notify_events_webhook, opt-in) gets one machine-readable event per *new*
+critical finding (#36): `finding.critical.new`, schema version 1, documented in the README. "New" means not
+in the target's previous scan (every open critical, on a first scan). At most MAX_EVENTS per scan."""
 from __future__ import annotations
 
 import json
 import urllib.request
 
-from .db import DB
+from .db import DB, now
+from .findings import exploit_tag
 from .scan_view import ScanView, _previous_scan
+
+EVENT_TYPE = "finding.critical.new"
+EVENT_VERSION = 1
+MAX_EVENTS = 20       # a first scan of a large estate shouldn't flood the receiver; the summary still counts them all
 
 _RANK = {"green": 0, "amber": 1, "red": 2}   # same order scan_view derives the headline status in
 
@@ -78,3 +87,44 @@ def notify_scan_complete(db: DB, sid: str, webhook: str) -> str | None:
         return None
     _post(webhook, {"text": _text(s), "summary": s})
     return f"{s['new_high']} high/critical " + ("(first scan)" if s["first"] else "new")
+
+
+def _event(scan: dict, f: dict) -> dict:
+    return {
+        "type": EVENT_TYPE, "version": EVENT_VERSION, "id": f"{scan['id']}:{f['id']}",
+        "occurred_at": scan.get("finished_at") or now(),
+        "scan": {"id": scan["id"], "root_domain": scan.get("root_domain")},
+        "finding": {"id": f["id"], "title": f["title"], "severity": f["severity"], "area": f["area"], "host": f["host"],
+                    "hosts": f.get("hosts") or ([f["host"]] if f["host"] else []), "source_tool": f["source_tool"],
+                    "cves": f.get("cves") or [], "kev": bool(f.get("kev")), "epss": f.get("epss"), "cvss": f.get("cvss"),
+                    "exploit": exploit_tag(f), "first_seen": f.get("first_seen")},
+    }
+
+
+def critical_events(db: DB, sid: str) -> list[dict]:
+    """One event per open critical finding that the target's previous scan didn't have (all of them, on a first scan)."""
+    cur = ScanView.load(db, sid)
+    if cur is None:
+        return []
+    crit = [f for f in cur.open if f["severity"] == "critical"]
+    prev_id = _previous_scan(db, cur.scan)
+    if prev_id:
+        prev = ScanView.load(db, prev_id)
+        if prev is None:
+            return []
+        new = {(r["area"], r["title"], r["host"]) for r in cur.changes(prev)["findings"]["new"] if r["severity"] == "critical"}
+        crit = [f for f in crit if (f["area"], f["title"], f["host"]) in new]
+    return [_event(cur.scan, f) for f in crit]
+
+
+def notify_critical_events(db: DB, sid: str, webhook: str) -> str | None:
+    """POST each new critical's event (up to MAX_EVENTS). Returns a short status, or None if there were none.
+    Raises on a transport error, so the caller can log it; events after a failure are not sent."""
+    events = critical_events(db, sid)
+    for e in events[:MAX_EVENTS]:
+        f = e["finding"]
+        _post(webhook, {"text": f"*Outsider ASM* — new critical on `{f['host'] or e['scan']['root_domain']}`: {f['title']}", "event": e})
+    if not events:
+        return None
+    more = f" ({len(events) - MAX_EVENTS} more not sent)" if len(events) > MAX_EVENTS else ""
+    return f"{min(len(events), MAX_EVENTS)} new-critical event(s){more}"

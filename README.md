@@ -292,6 +292,29 @@ curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8443/api/scans | jq '
 curl -s -H "Authorization: Bearer $TOKEN" -o acme.json http://localhost:8443/api/scans/<scan-id>/export.json
 ```
 
+**New-critical events (webhook).** Set Settings → Sources & keys → Notifications → *Events webhook* to a URL (a SIEM, SOAR or automation endpoint) and, when a scan finishes, each critical finding the target's previous scan didn't have is POSTed to it as one JSON event (every open critical, on a first scan; false positives and resolved findings never count). At most 20 events per scan; the run log says how many were held back. It is separate from the Slack-style summary webhook, and nothing is sent unless it is set. Schema, version 1:
+
+```json
+{
+  "text": "*Outsider ASM* — new critical on `vpn.acme.com`: Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400",
+  "event": {
+    "type": "finding.critical.new",
+    "version": 1,
+    "id": "<scan-id>:<finding-id>",
+    "occurred_at": "2026-12-04T14:20:00+00:00",
+    "scan": {"id": "<scan-id>", "root_domain": "acme.com"},
+    "finding": {
+      "id": 79, "title": "Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400",
+      "severity": "critical", "area": "vulns", "host": "vpn.acme.com", "hosts": ["vpn.acme.com"],
+      "source_tool": "intel-cve", "cves": ["CVE-2024-3400"], "kev": true, "epss": 0.95, "cvss": 10.0,
+      "exploit": "act_now", "first_seen": "2026-11-30T09:00:00+00:00"
+    }
+  }
+}
+```
+
+`id` is stable for a finding in a scan, so a receiver can de-duplicate. `text` lets a Slack-compatible endpoint show it as-is. `occurred_at` is when the scan finished. A new field may be added within version 1; a removed or renamed one bumps `version`.
+
 ## Security
 
 ### Inbuilt protections

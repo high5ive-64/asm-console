@@ -62,6 +62,8 @@ SECRET_INFO: dict[str, dict] = {
     "cloud_do": {"label": "DigitalOcean (read token)", "tier": "free", "group": "cloud", "note": "Read-only personal access token."},
     "notify_webhook": {"label": "Notification webhook (Slack / Teams / generic)", "tier": "free", "group": "notify",
                        "note": "POST a JSON summary here when a scan finishes with new exposure (new high/critical findings, new live hosts, newly opened ports, or a worse overall status). A first scan is sent only when it finds something (a status worse than GREEN, or high/critical findings); improvements are never sent. Slack/Teams incoming webhooks accept it as-is."},
+    "notify_events_webhook": {"label": "Events webhook (new critical findings, JSON)", "tier": "free", "group": "notify",
+                              "note": "POST one JSON event per new critical finding when a scan finishes (type finding.critical.new, schema in the README), for a SIEM, SOAR or automation. Separate from the summary webhook above; at most 20 events per scan."},
     "github_token": {"label": "GitHub token (Issues)", "tier": "free", "group": "ticketing",
                      "note": "Token with permission to create issues in the target repo. Used by 'Create ticket' on a host to open a GitHub issue summarising its findings.",
                      "signup": "https://github.com/settings/tokens"},
