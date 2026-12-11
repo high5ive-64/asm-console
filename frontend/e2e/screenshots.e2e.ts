@@ -22,9 +22,9 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
   { name: "settings-defaults", open: async (p) => { await p.goto("/settings"); await p.getByRole("tab", { name: "Defaults" }).click(); } },
 ];
 
-for (const [width, label] of [[1280, "desktop"], [390, "phone"]] as const) {
+for (const [width, label, colorScheme] of [[1280, "desktop", "light"], [390, "phone", "light"], [1280, "desktop-dark", "dark"]] as const) {
   test.describe(label, () => {
-    test.use({ viewport: { width, height: 900 } });
+    test.use({ viewport: { width, height: 900 }, colorScheme });
     for (const s of SCREENS) {
       test(`screenshot: ${s.name}`, async ({ page }) => {
         await s.open(page);
