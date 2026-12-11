@@ -1295,7 +1295,6 @@ function HostingChips({ a }: { a: Asset }) {
 
 const ASSET_FILTERS: { key: string; label: string; test: (a: Asset) => boolean }[] = [
   { key: "live", label: "Live web", test: (a) => a.is_live },
-  { key: "unknown", label: "Not in CMDB", test: (a) => !a.in_cmdb },
   { key: "issues", label: "Has issues", test: (a) => (a.findings.critical ?? 0) + (a.findings.high ?? 0) + (a.findings.medium ?? 0) > 0 },
   { key: "ports", label: "Open ports", test: (a) => a.ports.length > 0 },
   { key: "risky", label: "Risky ports", test: (a) => a.risky_ports.length > 0 },
@@ -1304,6 +1303,9 @@ const ASSET_FILTERS: { key: string; label: string; test: (a: Asset) => boolean }
   { key: "shots", label: "Has screenshot", test: (a) => !!a.screenshot },
   { key: "agent", label: "AI-agent / MCP", test: (a) => (a.tags ?? []).some((t) => ["mcp", "agent", "ai", "twin"].includes(t)) },
 ];
+
+/** An asset's status as Triage files it (#104): the status set there, else "cmdb" or "undecided" (Needs review). */
+const assetStatusKey = (a: Asset) => a.triage || (a.in_cmdb ? "cmdb" : "undecided");
 
 function AssetsTab(props: { scanId: string; initial: Record<string, string | boolean>; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const [assets, setAssets] = useState<Asset[] | null>(null);
@@ -1314,6 +1316,7 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
     ])
   );
   const [q, setQ] = useState(typeof props.initial.q === "string" ? props.initial.q : "");
+  const [status, setStatus] = useState(typeof props.initial.status === "string" ? props.initial.status : "");
   const [sort, setSort] = useState<"host" | "issues" | "expiry">("issues");
   const [open, setOpen] = useState<string | null>(null);
   const [limit, setLimit] = useState(100);
@@ -1330,11 +1333,12 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
     const sevScore = (a: Asset) => (a.findings.critical ?? 0) * 1000 + (a.findings.high ?? 0) * 100 + (a.findings.medium ?? 0) * 10 + (a.findings.low ?? 0);
     return assets
       .filter((a) => ASSET_FILTERS.every((f) => !on.has(f.key) || f.test(a)))
+      .filter((a) => !status || assetStatusKey(a) === status)
       .filter((a) => !ql || a.host.includes(ql) || a.ips.some((ip) => ip.includes(ql)) || a.tech.some((t) => t.toLowerCase().includes(ql)))
       .sort((a, b) =>
         sort === "host" ? a.host.localeCompare(b.host) : sort === "expiry" ? (a.tls_expiry ?? "9999").localeCompare(b.tls_expiry ?? "9999") : sevScore(b) - sevScore(a) || a.host.localeCompare(b.host)
       );
-  }, [assets, on, q, sort]);
+  }, [assets, on, q, sort, status]);
   if (!assets) return <Empty>Loading…</Empty>;
   const toggle = (k: string) => {
     const n = new Set(on);
@@ -1353,6 +1357,17 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
             </button>
           ))}
         </span>
+        <label className="small muted">
+          Asset status{" "}
+          <select aria-label="Asset status" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">All ({assets.length})</option>
+            {["undecided", ...Object.keys(decisions), "cmdb"].map((k) => (
+              <option key={k} value={k}>
+                {k === "undecided" ? "Needs review" : k === "cmdb" ? "In CMDB" : decisions[k]} ({assets.filter((a) => assetStatusKey(a) === k).length})
+              </option>
+            ))}
+          </select>
+        </label>
         <span className="spacer" />
         <label className="small muted">
           Sort{" "}
