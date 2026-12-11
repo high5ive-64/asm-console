@@ -34,6 +34,7 @@ services:
       - ./secrets:/secrets              # master.key (generated on first start, mode 600)
     environment:
       ASM_ALLOWED_HOSTS: "localhost,127.0.0.1"
+      # ASM_TICKET_POLL_MINUTES: "15"   # how often linked tickets are re-checked in the background; 0 = off
     extra_hosts:
       - "host.docker.internal:host-gateway"   # reach Ollama / LM Studio on your Mac
     # read_only is off for v1: BBOT and ZAP write caches and state under /home/asm at runtime.

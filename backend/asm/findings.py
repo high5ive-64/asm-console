@@ -135,21 +135,22 @@ def legacy_facts(title: str, area: str, host: str | None, evidence: str | None) 
     }
 
 
-def apply_ticket_state(db: DB, scan_id: str, host: str, state: str) -> dict:
+def apply_ticket_state(db: DB, scan_id: str, host: str, state: str, expect_ticket: str | None = None) -> dict:
     """Mirror a host's linked ticket onto its findings (#31), on a change from the last state seen.
 
     closed: the open findings naming the host become resolved (resolved_by 'ticket', earlier status kept),
     but a finding that names several hosts only once every one of their tickets is closed (#101).
     open after closed: the ticket-resolved findings naming the host go back; a manual resolve stays. 'unknown'
     and 'none' change nothing. Findings are the ones the ticket listed: this scan's, naming `host`.
+    expect_ticket: the ticket `state` was read from; if the host has been re-linked since, nothing changes.
     """
     names_host = "id IN (SELECT finding_id FROM finding_hosts WHERE host = ?)"
     out = {"resolved": 0, "reopened": 0}
     if state not in ("open", "closed"):
         return out
     with db.tx():                          # read and act in one transaction, so two polls can't both act on a change
-        row = db.one("SELECT ticket_state FROM triage WHERE scan_id = ? AND host = ?", scan_id, host)
-        if not row or row["ticket_state"] == state:
+        row = db.one("SELECT ticket, ticket_state FROM triage WHERE scan_id = ? AND host = ?", scan_id, host)
+        if not row or row["ticket_state"] == state or (expect_ticket is not None and row["ticket"] != expect_ticket):
             return out
         db.run("UPDATE triage SET ticket_state = ? WHERE scan_id = ? AND host = ?", state, scan_id, host)
         if state == "closed":

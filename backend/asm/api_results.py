@@ -1012,7 +1012,7 @@ def routes(state) -> list[Route]:
         st = await run_in_threadpool(provider.issue_status, creds, url) if provider else "unknown"
         db = state.db()
         try:
-            moved = fmod.apply_ticket_state(db, sid, host, st)
+            moved = fmod.apply_ticket_state(db, sid, host, st, expect_ticket=url)   # re-linked meanwhile: ignore
         finally:
             db.close()
         return JSONResponse({"state": st, "ticket": url, **moved})

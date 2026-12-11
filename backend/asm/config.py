@@ -19,6 +19,8 @@ class Config:
     allowed_hosts: list[str] = field(default_factory=lambda: _list("ASM_ALLOWED_HOSTS", "localhost,127.0.0.1"))
     session_hours: int = field(default_factory=lambda: int(os.environ.get("ASM_SESSION_HOURS", "12")))
     cookie_secure: bool = field(default_factory=lambda: os.environ.get("ASM_COOKIE_SECURE", "false").lower() == "true")
+    # How often linked tickets are re-checked in the background (#87); 0 turns the poller off.
+    ticket_poll_minutes: float = field(default_factory=lambda: float(os.environ.get("ASM_TICKET_POLL_MINUTES", "15")))
 
     @property
     def db_path(self) -> Path:

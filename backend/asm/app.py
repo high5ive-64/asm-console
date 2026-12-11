@@ -366,11 +366,15 @@ def create_app(cfg: config_mod.Config | None = None, check_tools: bool = True) -
         if check_tools:
             state.tool_versions = await asyncio.to_thread(tool_versions)
         from .scheduler import scheduler_loop
-        sched_task = asyncio.create_task(scheduler_loop(state))
+        from .ticket_poller import ticket_poll_loop
+        tasks = [asyncio.create_task(scheduler_loop(state))]
+        if cfg.ticket_poll_minutes > 0:
+            tasks.append(asyncio.create_task(ticket_poll_loop(state, cfg.ticket_poll_minutes)))
         try:
             yield
         finally:
-            sched_task.cancel()
+            for t in tasks:
+                t.cancel()
 
     api = [
         Route("/api/health", health),

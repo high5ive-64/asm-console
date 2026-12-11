@@ -9,6 +9,15 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **Closed tickets resolve findings on their own (#87).**
+  - **Before:** closing a linked GitHub, Jira or ServiceNow ticket resolved the host's findings only when someone opened Triage and the ticket badge refreshed.
+  - **Now:** a background poller re-checks every linked ticket on each target's latest completed scan every 15 minutes. It uses the same rules as the badge: a closed ticket resolves the findings, a reopened one puts them back, and a finding that names several hosts waits for every host's ticket to close.
+  - **Limits:**
+    - The poller only reads from the provider.
+    - It does nothing for a provider with no credentials saved.
+    - It checks at most 50 tickets per provider in each pass.
+    - Each pass that checks anything is logged.
+  - **Setting:** change how often it runs with `ASM_TICKET_POLL_MINUTES`; `0` turns it off.
 - **Ticketing settings you can read and test (#93).**
   - **One card per provider:** GitHub Issues, Jira and ServiceNow each get a single card that holds all of that provider's fields, with one **Save**, one **Test connection** and one **Remove**.
   - **Secrets stay masked; other fields don't:** URLs, users, repo names and project keys are now plain fields that show their saved value. Tokens and passwords stay masked and are never sent back.
