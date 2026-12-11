@@ -5,7 +5,8 @@ import { api, apiBlob, capabilities, scanFileUrl, ApiError, AiOutput, AttackPath
 import { toolLabel, useStages } from "../stages";
 import { invalidateScan, useScan } from "../scanData";
 import { Tile, cveOf, fmtHosts, hostsOf, overdueText, rankIssues, tilesOf } from "../transforms";
-import { AiMark, Badge, Button, Card, Empty, ErrorBoundary, fmtDate, LoadError, useToast } from "../components/ui";
+import { AiMark, Badge, Button, Card, Empty, ErrorBoundary, fmtDate, LoadError, SortTh, useToast } from "../components/ui";
+import { Sort, sortRows } from "../tableSort";
 import { ValidUntilEdit } from "../components/ValidUntilEdit";
 import { SCHEDULE_END_DATE_RULE, scheduleBlockText } from "../scheduleText";
 
@@ -1880,6 +1881,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
   const [issues, setIssues] = useState<Map<string, ScanIssue>>(new Map());
   const wide = useMediaQuery("(min-width: 1100px)");
   const [sel, setSel] = useState<number | null>(null); // selected finding for the split-pane (wide screens)
+  const [hostSort, setHostSort] = useState<Sort<"host" | "risk"> | null>(null); // the order of hosts inside each issue (#109)
   const openDetail = (id: number) => (wide ? setSel(id) : props.onOpen(id));
   // inside the split-pane: a sibling finding stays in the pane; a host/path pops out in the overlay drawer
   const paneEntity = (kind: EntityKind, id: string | number) => (kind === "finding" ? setSel(Number(id)) : props.onEntity(kind, id));
@@ -2082,8 +2084,8 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                   <table className="table compact stack-sm">
                     <thead>
                       <tr>
-                        <th>Host</th>
-                        <th>Risk</th>
+                        <SortTh k="host" sort={hostSort} onSort={setHostSort}>Host</SortTh>
+                        <SortTh k="risk" sort={hostSort} onSort={setHostSort} first="desc">Risk</SortTh>
                         <th>Why</th>
                         <th>Detail</th>
                         <th>Evidence</th>
@@ -2092,7 +2094,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                       </tr>
                     </thead>
                     <tbody>
-                      {g.items.map((f) => (
+                      {sortRows(g.items, hostSort, { host: (f) => fmtHosts(hostsOf(f)), risk: (f) => f.risk ?? 0 }).map((f) => (
                         <tr key={f.id} className={sel === f.id ? "frow-sel" : undefined}>
                           <td data-label="Host" className="mono small" title={hostsOf(f).join("\n")}>{fmtHosts(hostsOf(f)) || "-"}</td>
                           <td data-label="Risk" className="risk-cell"><RiskChip score={f.risk} band={f.risk_band} reasons={f.risk_reasons} /></td>
@@ -2388,6 +2390,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
   const [q, setQ] = useUrlFilter("q", typeof props.initial.q === "string" ? props.initial.q : "");
   const [liveOnly, setLiveOnly] = useState(false);
   const [hideCmdb, setHideCmdb] = useState(false);
+  const [sort, setSort] = useState<Sort<"host" | "issues" | "status"> | null>(null); // null: most issues first (#109)
   const [ticketF, setTicketF] = useUrlFilter("ticket", typeof props.initial.ticket === "string" ? props.initial.ticket : "");   // "" any, or open / closed
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [bulk, setBulk] = useState("");
@@ -2447,6 +2450,7 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
       .filter((h) => !ql || h.host.includes(ql))
       .sort((a, b) => b.issues - a.issues || Number(b.is_live) - Number(a.is_live) || a.host.localeCompare(b.host));
   }, [hosts, show, q, liveOnly, hideCmdb, ticketF]);
+  const sorted = sortRows(rows, sort, { host: (h) => h.host, issues: (h) => h.issues, status: (h) => h.decision ?? (h.in_cmdb ? "In CMDB" : "Needs review") });
   if (!hosts) return err ? <LoadError what="the hosts to triage" error={err} onRetry={load} /> : <Empty>Loading…</Empty>;
 
   const save = async (hs: string[], body: { decision?: string | null; note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => {
@@ -2578,15 +2582,15 @@ function TriageTab(props: { scanId: string; initial: Record<string, string | boo
                   onChange={(e) => setSel(e.target.checked ? new Set([...sel, ...rows.map((r) => r.host)]) : new Set([...sel].filter((h) => !rows.some((r) => r.host === h))))}
                 />
               </th>
-              <th>Host</th>
+              <SortTh k="host" sort={sort} onSort={setSort}>Host</SortTh>
               <th>Seen as</th>
-              <th>Issues</th>
-              <th>Asset status</th>
+              <SortTh k="issues" sort={sort} onSort={setSort} first="desc">Issues</SortTh>
+              <SortTh k="status" sort={sort} onSort={setSort}>Asset status</SortTh>
               <th>Note</th>
             </tr>
           </thead>
           <tbody>
-            {rows.slice(0, 400).map((h) => (
+            {sorted.slice(0, 400).map((h) => (
               <Fragment key={h.host}>
               <tr>
                 <td>

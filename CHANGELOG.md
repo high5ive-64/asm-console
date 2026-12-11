@@ -9,6 +9,11 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **Sortable column headers (#109).** Click a header to sort, and click again to reverse.
+  - **Where:** Triage (Host, Issues, Asset status) and the host table inside each finding (Host, Risk). Risk and Issues sort highest first on the first click.
+  - **Accessibility:** each header is a button and carries `aria-sort`, so screen readers announce the order. The keyboard works too.
+  - **Phones:** the sortable headers stay as a row of sort buttons above the stacked rows.
+  - **Default:** with no column chosen, the existing order stays.
 - **Agent / MCP endpoint probe (#33).** A new active stage, off by default, that checks whether your AI-agent and MCP endpoints answer without authentication.
   - **What it sends:** for each live AI-agent or MCP host (up to 25), one unauthenticated GET, then the standard MCP handshake on `/mcp`: `initialize`, `notifications/initialized` and `tools/list`. No credentials and no tool calls. Redirects are reported, not followed, and only public addresses are contacted.
   - **Asks first:** it waits at the stage's confirmation checkpoint before sending anything. The Run page shows **Confirm and start** and **Skip this stage**; skipping doesn't cancel the scan, and nothing is sent.

@@ -1,5 +1,6 @@
 import { Component, createContext, ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { navigate } from "../router";
+import type { Sort } from "../tableSort";
 
 export function Button(props: {
   children: ReactNode;
@@ -60,6 +61,19 @@ export function Field(props: { label: string; hint?: ReactNode; error?: string; 
 
 export function Badge(props: { tone?: "good" | "warn" | "bad" | "info" | "muted"; children: ReactNode }) {
   return <span className={`badge badge-${props.tone ?? "muted"}`}>{props.children}</span>;
+}
+
+/** A column header that sorts its table: a button inside the th, aria-sort on the th (#109). */
+export function SortTh<K extends string>(props: { k: K; sort: Sort<K> | null; onSort: (s: Sort<K>) => void; first?: "asc" | "desc"; children: ReactNode }) {
+  const dir = props.sort?.key === props.k ? props.sort.dir : null;
+  return (
+    <th aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : "none"}>
+      <button type="button" className="th-sort" onClick={() => props.onSort({ key: props.k, dir: dir ? (dir === "asc" ? "desc" : "asc") : (props.first ?? "asc") })}>
+        {props.children}
+        <span className={`th-sort-ico ${dir ? "on" : ""}`} aria-hidden="true">{dir === "asc" ? "▲" : dir === "desc" ? "▼" : "↕"}</span>
+      </button>
+    </th>
+  );
 }
 
 export function AiMark(props: { label?: string; advisory?: boolean }) {
