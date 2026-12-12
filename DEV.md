@@ -61,6 +61,13 @@ The backend gates CI runs, from `backend/` with the dev tooling installed
     lint-imports             # architecture contracts in pyproject.toml
     python -m pytest -q --cov=asm --cov-fail-under=82   # the suite, with the coverage floor CI uses
 
+The golden master, `tests/test_golden_snapshot.py`, seeds the synthetic acme.com, exports every results endpoint
+the UI uses with the clock frozen (`time-machine`), and compares the result with `tests/golden/acme_snapshot.json`.
+A refactor must leave it untouched. When a change should alter what the app serves, re-record it and review the
+JSON diff in the PR:
+
+    ASM_UPDATE_GOLDEN=1 python -m pytest tests/test_golden_snapshot.py
+
 Property tests live in `tests/test_properties.py` (Hypothesis). When one fails it prints the
 smallest failing input; add it as an `@example(...)` once fixed so it is checked every run. CI
 sets `CI=1`, which loads a derandomised profile (`tests/conftest.py`), so a CI run is reproducible.
