@@ -1,0 +1,78 @@
+name: Mutation
+
+# Mutation testing: change the code in small ways and check a test notices. Weekly and advisory (it never fails and
+# never gates a merge): the summary and the uploaded reports show which changes survived, i.e. where tests are thin.
+# Backend: mutmut on allowlist, scope, risk and redaction ([tool.mutmut] in backend/pyproject.toml).
+# Frontend: Stryker on transforms.ts and tableSort.ts (frontend/stryker.config.mjs).
+on:
+  schedule:
+    - cron: "0 6 * * 1"   # Mondays 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend deps and dev tooling
+        run: pip install -r backend/requirements-dev.txt
+      - name: mutmut (advisory)
+        continue-on-error: true
+        run: cd backend && mutmut run --max-children 4
+      - name: Summary
+        if: always()
+        run: |
+          cd backend
+          mutmut results --all true > mutmut-results.txt || true
+          {
+            echo "### Backend mutation testing (mutmut)"
+            echo
+            echo "| Module | Killed | Survived | No tests | Timeout |"
+            echo "|---|---|---|---|---|"
+            awk '{ split($1, a, "."); c[a[2]" "$NF]++; m[a[2]] = 1 }
+                 END { for (k in m) printf "| %s | %d | %d | %d | %d |\n", k, c[k" killed"], c[k" survived"], c[k" tests"], c[k" timeout"] }' \
+              mutmut-results.txt | sort
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutmut-results
+          path: backend/mutmut-results.txt
+          if-no-files-found: ignore
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install frontend deps
+        run: cd frontend && npm ci --no-audit --no-fund
+      - name: Stryker (advisory)
+        continue-on-error: true
+        run: cd frontend && npm run mutation | tee stryker.txt
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Frontend mutation testing (Stryker)"
+            echo
+            echo '```'
+            grep -E '^[ -]*(File|All files|[A-Za-z]+\.ts) *\|' frontend/stryker.txt || echo "no score table: see the run log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stryker-report
+          path: frontend/reports/mutation/
+          if-no-files-found: ignore

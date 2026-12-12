@@ -324,6 +324,7 @@ Findings and attack paths are mapped to, and deep-linked against, authoritative 
 - **Visual snapshots:** `npm run e2e:visual` compares five screens pixel-for-pixel against committed baselines, inside the pinned Playwright Docker image. After an intended visual change, `npm run e2e:update-snapshots` and review the PNG diff in the PR.
 - **CI** runs all of these, plus dependency audits for both stacks and a gitleaks secret scan, on every push and PR to `main`; every step gates merge. A separate workflow builds and starts the Docker image weekly and on PRs that change it. Details: [REFERENCE.md → CI](REFERENCE.md#ci-and-quality-gates).
 - **Static checks:** ruff (lint and bandit security rules), mypy and Semgrep (house rules for the security invariants, plus registry rulesets) for the backend; ESLint with the React hook rules for the frontend.
+- **Mutation testing:** a weekly, advisory workflow mutates the allowlist, scope, risk and redaction modules (mutmut) and the frontend display logic (Stryker), then reports which changes no test noticed.
 - **Architecture checks:** import-linter contracts and `tests/test_architecture.py` (layering, no new cycles, the stage registry, every API route behind the session guard) for the backend, and dependency-cruiser for the frontend. See [DEV.md](DEV.md#checks) for running them locally.
 - **Pre-commit:** a local gitleaks hook (`.githooks/pre-commit`) catches secrets before they're committed.
 

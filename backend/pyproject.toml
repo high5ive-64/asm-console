@@ -72,3 +72,14 @@ name = "The scan pipeline, ticketing and background jobs never reach into the HT
 type = "forbidden"
 source_modules = ["asm.scan_run", "asm.tickets", "asm.ticket_poller", "asm.scheduler", "asm.notifier", "asm.runner"]
 forbidden_modules = ["asm.app", "asm.api_ai", "asm.api_results", "asm.api_run", "asm.api_scans", "asm.web"]
+
+# Mutation testing (weekly, advisory: .github/workflows/mutation.yml). Mutates the security- and scoring-critical
+# pure modules; a surviving mutant is a change to them that no test noticed.
+[tool.mutmut]
+source_paths = ["asm"]
+only_mutate = ["asm/allowlist.py", "asm/scope.py", "asm/risk.py", "asm/redaction.py"]
+# the fast unit and property tests for these modules: the whole suite's integration tests hang under some mutants
+pytest_add_cli_args_test_selection = ["tests/test_guardrails.py", "tests/test_properties.py", "tests/test_redaction.py",
+                                      "tests/test_risk.py", "tests/test_risk_weights.py", "tests/test_discovery.py"]
+# reads ../frontend, which mutmut's copied tree (mutants/) doesn't have
+pytest_add_cli_args = ["--deselect", "tests/test_risk_weights.py::test_frontend_defaults_match_backend"]
