@@ -5,7 +5,7 @@ import asyncio
 import json
 import re
 import secrets as pysecrets
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, ValidationInfo, field_validator
@@ -27,7 +27,7 @@ STARTABLE = ("scope_confirmed", "interrupted", "cancelled", "failed")
 
 def not_in_past(v: date | None) -> date | None:
     """Shared end-date rule (wizard PUT and PATCH): today is the last valid day, inclusive, in UTC."""
-    if v and v < datetime.now(timezone.utc).date():
+    if v and v < datetime.now(UTC).date():
         raise ValueError("can't be in the past: choose a new end date")
     return v
 

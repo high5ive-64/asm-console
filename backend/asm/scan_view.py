@@ -252,7 +252,7 @@ class ScanView:
         self._issues = None
 
     @classmethod
-    def load(cls, db: DB, sid: str) -> "ScanView | None":
+    def load(cls, db: DB, sid: str) -> ScanView | None:
         scan = scan_row(db, sid)
         if not scan:
             return None
@@ -306,11 +306,11 @@ class ScanView:
                     out.setdefault(h, set()).add(int(port))
         return out
 
-    def changes(self, other: "ScanView") -> dict:
+    def changes(self, other: ScanView) -> dict:
         """What changed since `other` (an earlier scan)."""
         return _changes(self, other)
 
-    def headline(self, prev: "ScanView | None") -> dict:
+    def headline(self, prev: ScanView | None) -> dict:
         """The overview plus its metric cards, each with a trend against `prev`, and which scan that was."""
         cur = self.overview
         pv = prev.overview if prev else None
@@ -348,7 +348,7 @@ def member_facts(members: list[dict]) -> dict:
             "exploit": fmod.exploit_tag({"cves": cves, "kev": kev, "epss": max_epss, "cvss": cvss})}
 
 
-def load_with_previous(db: DB, sid: str, against: str | None = None) -> tuple["ScanView | None", "ScanView | None"]:
+def load_with_previous(db: DB, sid: str, against: str | None = None) -> tuple[ScanView | None, ScanView | None]:
     """A scan's view and the view of the scan to compare it with (`against`, else the previous scan of the target)."""
     view = ScanView.load(db, sid)
     if view is None:

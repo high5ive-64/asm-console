@@ -9,7 +9,7 @@ of being silently looked up elsewhere at call time.
 from __future__ import annotations
 
 from types import ModuleType
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 from ...stages import STAGES   # `...` is the asm package: asm.stages, not this package
 from ..context import Ctx

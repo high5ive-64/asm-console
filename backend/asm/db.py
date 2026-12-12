@@ -4,15 +4,16 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
+from collections.abc import Iterator
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 
 
 def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def connect(db_path: Path) -> sqlite3.Connection:
@@ -88,7 +89,7 @@ class DB:
         return self.conn.execute(sql, args)
 
     @contextmanager
-    def tx(self) -> Iterator["DB"]:
+    def tx(self) -> Iterator[DB]:
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             yield self

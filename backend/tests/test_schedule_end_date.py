@@ -1,7 +1,7 @@
 """Issue #72: an authorisation used by a scheduled run must have an end date; a clone failure in the tick
 records a reason. Manual scans keep the optional date."""
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 
 from test_pipeline import AUTH, ready_scan, tools  # noqa: F401  (tools is a fixture)
@@ -48,7 +48,7 @@ def test_tick_blocks_null_end_date(authed, tools, launched, caplog):  # noqa: F8
     row = sched_row(schid)
     assert launched == [] and _scan_count() == before
     assert row["last_block_reason"] == NO_END_DATE and row["last_blocked_at"]
-    assert row["next_run_at"] > datetime.now(timezone.utc).isoformat()   # advanced, like an expiry block
+    assert row["next_run_at"] > datetime.now(UTC).isoformat()   # advanced, like an expiry block
     assert any(NO_END_DATE in r.getMessage() and schid in r.getMessage() for r in caplog.records)
 
 
@@ -166,7 +166,7 @@ def test_clone_failure_records_reason_logs_and_retries(authed, tools, launched, 
     row = sched_row(schid)
     assert launched == []
     assert row["last_block_reason"] == CLONE_FAILED and row["last_blocked_at"]
-    assert row["next_run_at"] > datetime.now(timezone.utc).isoformat()   # retried at the next interval, as before
+    assert row["next_run_at"] > datetime.now(UTC).isoformat()   # retried at the next interval, as before
     assert any(r.levelno == logging.ERROR and r.exc_info and schid in r.getMessage() for r in caplog.records)
     assert any(CLONE_FAILED in r.getMessage() for r in caplog.records)
 

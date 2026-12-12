@@ -9,6 +9,9 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **Static checks gate CI.** ruff (lint, bugbear, bandit security rules, async pitfalls), mypy (`check_untyped_defs`, with a per-module baseline that may only shrink, #155) and Semgrep. Semgrep runs the house rules in `.semgrep/asm.yml` (no process spawning outside the runner, no `shell=True`, no `dangerouslySetInnerHTML`) plus the registry rulesets. Dev tooling moves to `backend/requirements-dev.txt`.
+  - **Fixed on the way:** the AI Markdown renderer now escapes `"` too, a blind `pytest.raises(Exception)` checks for the real `InvalidTag`, a test's `zip()` is strict, and pyupgrade cleanups.
+  - **Raised:** #155 (mypy baseline), #156 (exception chaining), #157 (cookie fingerprints ignore value patterns).
 - **IPs and DNS sort by column header (#109).** IPs sort by address (as numbers, so .9 comes before .100), by host count or by netblock. DNS records sort by host, type or value. On a phone, DNS rows stack instead of squeezing the value column.
 - **Technology chips follow the CVE's CPE (#102).** CVE findings from the intel stage now store the CPE they came from (migration 025 adds `findings.cpe`). Inventory and Triage colour a technology by it, so the demo's PAN-OS CVE now colours "Palo Alto GlobalProtect".
   - A CPE whose product isn't in any technology's name falls back to its vendor. The chip's tooltip then says "(vendor match)".

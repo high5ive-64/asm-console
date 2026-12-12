@@ -11,7 +11,6 @@ Nothing here asserts a system is exploitable. "observed" means the enabling weak
 """
 from __future__ import annotations
 
-import json
 import re
 from collections import defaultdict
 

@@ -11,7 +11,7 @@ import yaml
 
 from ..context import Ctx, StageSkip
 from ...db import DB
-from ...runner import ACTIVE, StageFailed, ZAP_PROGRESS
+from ...runner import StageFailed, ZAP_PROGRESS
 from ...scope import host_of
 from ..intake import _clear, _finding, _sev, status_rank
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 
 from ..db import DB
@@ -93,7 +93,7 @@ def _clear(db: DB, scan_id: str, tool: str) -> None:
 
 # st_reenrich and st_bbot_light both record under bbot:{mod}; only the evidence file (relative to the run folder)
 # tells them apart. shortcut: POSIX separators, upgrade if the run folder ever lives on Windows.
-REENRICH_PASS = "reenrich"
+REENRICH_PASS = "reenrich"   # noqa: S105 -- a stage pass name, not a password
 REENRICH_EVIDENCE = f"bbot/{REENRICH_PASS}/"
 
 
@@ -119,4 +119,4 @@ def _sev(raw: str | None) -> str:
 
 def _rotate(path: Path) -> None:
     if path.exists():
-        path.rename(path.with_name(path.name + ".prev." + datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")))
+        path.rename(path.with_name(path.name + ".prev." + datetime.now(UTC).strftime("%Y%m%d%H%M%S")))

@@ -7,7 +7,7 @@ import pytest
 
 from asgi_client import pump
 from fake_tool import write_tool
-from test_discovery import DNS, FakeProviders, by_value
+from test_discovery import DNS, FakeProviders
 
 FAKE_TOOLS = {
     "bbot": r'''
@@ -710,7 +710,7 @@ def test_zap_plan_one_context_per_host_and_limits():
     targets = [f"https://h{i}.acme.com" for i in range(30)]
     plan = build_zap_plan(c, targets)
     assert len(plan["env"]["contexts"]) == 30
-    for ctx, t in zip(plan["env"]["contexts"], targets):
+    for ctx, t in zip(plan["env"]["contexts"], targets, strict=True):
         assert ctx["urls"] == [t] and len(ctx["includePaths"]) == 1
         assert not re.fullmatch(ctx["includePaths"][0], "https://h99.acme.com/")   # never another host
     spiders = [j for j in plan["jobs"] if j["type"] == "spider"]

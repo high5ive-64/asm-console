@@ -1,0 +1,53 @@
+# Dev tooling config only: the app is not packaged, and runtime deps stay in requirements.txt.
+
+[tool.ruff]
+target-version = "py312"
+line-length = 160
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+# pyflakes, syntax errors, bugbear, pyupgrade, the bandit security rules (S) and async pitfalls
+select = ["F", "E9", "B", "UP", "S", "ASYNC"]
+ignore = [
+  "S101",     # assert: pytest's idiom; the one in asm/runner.py narrows a type
+  "S110",     # try/except/pass and
+  "S112",     # try/except/continue: deliberate best-effort parsing of hostile tool output
+  "S310",     # urlopen: every outbound fetch goes through the SSRF-guarded helpers or fixed intel hosts
+  "S603",     # subprocess with an argv list: where it may happen is gated by .semgrep/asm.yml
+  "S608",     # SQL built with f-strings: reviewed 2026-12; only "?" placeholders, constant fragments
+              # (OPEN_SQL) and column names from fixed lists are interpolated, values are always bound
+  "B904",     # raise ... from inside except: baseline, 18 sites: #156
+  "ASYNC109", # a timeout parameter on an async function is part of these interfaces
+]
+
+[tool.ruff.lint.per-file-ignores]
+"asm/__main__.py" = ["S104"]   # binds 0.0.0.0 inside the container; compose publishes it to 127.0.0.1 only
+"asm/runner.py" = ["ASYNC110", "ASYNC230"]   # 1 s pause poll and small log appends are fine on the event loop
+"tests/**" = [
+  "F811",     # pytest fixtures imported, then taken as parameters
+  "S104", "S105", "S106", "S108",   # fixture hosts, fake credentials and tmp paths
+  "ASYNC110", # tests poll for a background task with sleep
+]
+
+[tool.mypy]
+python_version = "3.12"
+check_untyped_defs = true
+ignore_missing_imports = true
+warn_unused_ignores = true
+
+# Baseline: modules that don't pass check_untyped_defs yet (137 errors on 2026-12-12, mostly db.one()
+# returning Row | None at call sites that know the row exists). This list may only shrink; a new
+# module must pass. Tracked in #155.
+[[tool.mypy.overrides]]
+module = [
+  "asm.ai", "asm.api_ai", "asm.api_results", "asm.api_run", "asm.api_scans", "asm.app", "asm.db",
+  "asm.discovery", "asm.findings", "asm.graph", "asm.humanize", "asm.redaction", "asm.report_refs",
+  "asm.reports", "asm.scan_run.intake", "asm.scan_run.run", "asm.scan_run.stages.consolidate",
+  "asm.scan_run.stages.intel", "asm.scan_run.stages.spiderfoot", "asm.scan_run.stages.tech",
+  "asm.scan_run.stages.tls_deep", "asm.scan_run.stages.urlscan", "asm.scan_run.stages.zap",
+  "asm.scan_view", "asm.scheduler", "asm.scope", "asm.security", "asm.settings_model",
+]
+ignore_errors = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

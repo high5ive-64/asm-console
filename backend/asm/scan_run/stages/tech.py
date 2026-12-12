@@ -112,7 +112,7 @@ def fingerprint(page: dict, techs: dict[str, dict]) -> dict[str, str]:
         for h, pats in t["headers"].items():
             if h in headers:
                 hit(name, pats or [(re.compile(""), None)], headers[h])
-        for ck, pats in t["cookies"].items():
+        for ck, _pats in t["cookies"].items():   # cookie value patterns aren't matched yet: #157
             if ck in cookies:
                 found.setdefault(name, "")
         for mk, pats in t["meta"].items():

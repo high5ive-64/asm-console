@@ -97,7 +97,7 @@ class RiskWeights(_Strict):
     age: AgeWeight = Field(default_factory=AgeWeight)
 
     @model_validator(mode="after")
-    def documented_order(self) -> "RiskWeights":
+    def documented_order(self) -> RiskWeights:
         """Keep the documented order: a worse severity, verdict or criticality never counts for less (equal is fine)."""
         s = self.severity
         for hi, lo in (("critical", "high"), ("high", "medium"), ("medium", "low"), ("low", "info")):

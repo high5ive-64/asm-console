@@ -8,6 +8,7 @@ import json
 
 from test_pipeline import ready_scan, tools  # noqa: F401
 from asm import findings, report_refs as refs
+from datetime import UTC
 
 
 def test_reference_builders_are_canonical():
@@ -93,11 +94,11 @@ def test_finding_detail_endpoint(authed, tools):
 
 
 def test_finding_detail_risk_uses_all_group_members(authed, tools):
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
     from asm.app import state
     client, h, sid = ready_scan(authed, tools)
     representative, stronger_member = "web-a.acme.com", "web-b.acme.com"
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     recent, oldest = now.isoformat(), (now - timedelta(days=60)).isoformat()
     db = state.db()
     try:

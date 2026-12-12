@@ -5,7 +5,7 @@ import hashlib
 import hmac
 import re
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from urllib.parse import urlsplit
 
 from starlette.requests import Request
@@ -21,7 +21,7 @@ SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 PUBLIC_PATHS = {"/api/health", "/api/auth/login", "/api/auth/status"}
 # the only requests an export token may make (#29): list scans, and one scan's export. Exact match, GET only.
 EXPORT_TOKEN_PATH = re.compile(r"^/api/scans(?:/[A-Za-z0-9_-]{1,64}/export\.json)?$")
-EXPORT_TOKEN_PREFIX = "asmx_"
+EXPORT_TOKEN_PREFIX = "asmx_"   # noqa: S105 -- the public prefix of every export token, not a secret
 
 
 def _h(value: str) -> str:
@@ -97,7 +97,7 @@ def _export_token_ok(db: DB, scope_type: str, method: str, path: str, authorizat
 def create_session(db: DB, hours: int) -> tuple[str, str]:
     sid = secrets.token_urlsafe(32)
     csrf = secrets.token_urlsafe(32)
-    expires = (datetime.now(timezone.utc) + timedelta(hours=hours)).isoformat(timespec="seconds")
+    expires = (datetime.now(UTC) + timedelta(hours=hours)).isoformat(timespec="seconds")
     db.run("DELETE FROM sessions WHERE expires_at < ?", now())
     db.run("INSERT INTO sessions (id_hash, csrf, created_at, expires_at) VALUES (?, ?, ?, ?)",
            _h(sid), csrf, now(), expires)

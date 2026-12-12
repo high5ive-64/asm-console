@@ -12,7 +12,7 @@ import shutil
 import signal
 import time
 from pathlib import Path
-from typing import Callable
+from collections.abc import Callable
 
 from .allowlist import CommandRejected, Ctx, validate
 from .db import DB, now
@@ -230,7 +230,7 @@ class Runner:
                     raise StageSkip(CONFIRM_TIMED_OUT)
                 try:
                     await asyncio.wait_for(gate.wait(), timeout=min(2, left))
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     pass
             if (self.scan_id, stage) in DECLINED:
                 raise StageSkip(DECLINED_REASON)

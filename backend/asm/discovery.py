@@ -19,7 +19,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .db import DB, now
 
 
 # --- SSRF guard for outbound page fetches ------------------------------------
