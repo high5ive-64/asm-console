@@ -1,5 +1,4 @@
 """Discovery (stage D1) and scope selection, with fake DNS / crt.sh / WhoisXML and a fake bbot binary."""
-import json
 import os
 import stat
 import textwrap

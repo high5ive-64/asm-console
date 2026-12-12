@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import secrets as pysecrets
 import shutil
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from pydantic import BaseModel, Field, ValidationError
 from starlette.requests import Request
@@ -57,7 +57,7 @@ def routes(state) -> list[Route]:
         except ScopeError as exc:
             return err(422, str(exc))
         sid = pysecrets.token_hex(8)
-        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        day = datetime.now(UTC).strftime("%Y-%m-%d")
         run_dir = state.cfg.runs_dir / f"{day}-{sid}"
         for d in RUN_SUBDIRS:
             (run_dir / d).mkdir(parents=True, exist_ok=True)
@@ -118,7 +118,7 @@ def routes(state) -> list[Route]:
         provs = sorted({i["provider"] for i in items if i["provider"]})
         return JSONResponse({"present": True, "assets": len(items), "public_ips": len({i["ip"] for i in items if i["ip"]}),
                              "hosts": len({i["host"] for i in items if i["host"]}), "providers": provs,
-                             "updated_at": datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).isoformat(timespec="seconds")})
+                             "updated_at": datetime.fromtimestamp(p.stat().st_mtime, UTC).isoformat(timespec="seconds")})
 
     async def cloudlist_upload(request: Request) -> Response:
         from .scan_run.stages.cloudlist import cloudlist_import_path, parse_cloudlist

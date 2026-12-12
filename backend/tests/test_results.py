@@ -1,5 +1,4 @@
 """Milestone 5: overview/RAG, assets, findings status, triage, files."""
-from pathlib import Path
 
 from test_pipeline import AUTH, ready_scan, wait_done, tools  # noqa: F401  (fixture)
 

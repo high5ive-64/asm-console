@@ -7,7 +7,6 @@ import logging
 import urllib.error
 import urllib.request
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
 from starlette.applications import Starlette

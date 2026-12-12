@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from ..context import Ctx, StageSkip
 from ..intake import _clear, _finding, _upsert_asset
@@ -18,7 +18,7 @@ async def st_tls(c: Ctx) -> dict:
     await c.runner.run("tls", ["tlsx", "-l", str(hosts_file), "-p", "443", "-c", str(conc), "-tv", "-cipher",
                                "-ex", "-ss", "-mm", "-json", "-silent", "-o", str(out)], c.timeout("tls", 30))
     counts = {"hosts": 0, "expired": 0, "expiring_30d": 0, "self_signed": 0, "mismatched": 0, "legacy_tls": 0}
-    soon = datetime.now(timezone.utc).timestamp() + 30 * 86400
+    soon = datetime.now(UTC).timestamp() + 30 * 86400
     db = c.db()
     try:
         with db.tx():

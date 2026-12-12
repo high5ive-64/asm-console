@@ -105,6 +105,9 @@ the tool output that produced it.
 | `backend/asm/scheduler.py` | Re-scans targets on their cadence |
 | `backend/asm/runner.py` | Runs allowlisted commands, streams masked output, handles cancel and timeouts |
 | `backend/asm/migrations/` | Numbered schema migrations |
+| `backend/pyproject.toml` | ruff, mypy and pytest settings (dev tooling only; the app isn't packaged) |
+| `backend/requirements-dev.txt` | Test and quality tools for CI and local checks; never installed into the image |
+| `.semgrep/asm.yml` | House Semgrep rules for the security invariants |
 | `backend/tests/` | Unit tests (allowlist, scope, crypto, SSRF, redaction, …) and integration tests (full pipeline with stubbed tools) |
 | `frontend/src/` | React + TypeScript UI, bundled by esbuild. `api.ts` and `demoAdapter.ts` are the one data seam; `demo_paths.json` lists what a demo snapshot serves |
 | `frontend/e2e/` | Playwright browser tests |
@@ -121,7 +124,9 @@ gate: it fails the build and blocks merge.
 
 | Job | Step | What runs |
 |---|---|---|
-| **backend** · Python 3.12 | Tests | `python -m pytest -q`: the full suite |
+| **backend** · Python 3.12 | Lint | `ruff check asm tests`: pyflakes, bugbear, pyupgrade, bandit security rules and async pitfalls; exclusions are explained in `backend/pyproject.toml` |
+| | Types | `mypy asm` with `check_untyped_defs`; modules on the per-module baseline in `backend/pyproject.toml` are skipped until fixed (#155), and the list may only shrink |
+| | Tests | `python -m pytest -q`: the full suite |
 | | Dependency audit | `pip-audit -r backend/requirements.txt` |
 | **frontend** · Node 20 | Typecheck | `npm run typecheck`: the app and the e2e specs |
 | | Build | `node build.mjs`: the esbuild production bundle |
@@ -129,6 +134,7 @@ gate: it fails the build and blocks merge.
 | | Dependency audit, shipped deps | `npm audit --omit=dev` |
 | | Dependency audit, everything | `npm audit`: the full tree, dev tooling included |
 | **e2e** · Python 3.12 + Node 20 | Browser tests | `npm run e2e`: Playwright in Chromium against the built app and a seeded synthetic database. Desktop and phone screenshots, the report and traces are uploaded as artifacts |
+| **sast** | Static analysis | `semgrep scan --error` with the house rules in `.semgrep/asm.yml` (no process spawning outside `runner.py`, `tools.py` and `reports.py`; no `shell=True`; no `dangerouslySetInnerHTML`) plus the `p/python`, `p/react` and `p/secrets` rulesets |
 | **secrets** | Secret scan | `gitleaks-action@v2` over full history, config `.gitleaks.toml` |
 
 `.github/workflows/pages.yml` rebuilds the public demo on every push to `main`; see

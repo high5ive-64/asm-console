@@ -7,7 +7,7 @@ import asyncio
 import json
 import logging
 import secrets as pysecrets
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 from .db import DB, now
 from .runner import TASKS
@@ -26,11 +26,11 @@ _TASKS: set = set()
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def next_run(interval_hours: int) -> str:
-    return (datetime.now(timezone.utc) + timedelta(hours=max(1, int(interval_hours)))).isoformat()
+    return (datetime.now(UTC) + timedelta(hours=max(1, int(interval_hours)))).isoformat()
 
 
 def due(db: DB, as_of: str) -> list[dict]:
@@ -63,7 +63,7 @@ def auth_block_reason(db: DB, scan_id: str) -> str | None:
     if not a["soc_notified"]:
         return "SOC not notified"
     # valid_until is the last covered day, inclusive, compared on the UTC date
-    if a["valid_until"] and a["valid_until"] < datetime.now(timezone.utc).date().isoformat():
+    if a["valid_until"] and a["valid_until"] < datetime.now(UTC).date().isoformat():
         return f"expired on {a['valid_until']}"
     return None
 
@@ -103,7 +103,7 @@ def clone_scan(state, db: DB, template_id: str, origin: str | None = None) -> st
     opts = json.loads(tmpl["options"] or "{}")
     chosen = set(opts.get("stages") or STAGE_KEYS) | {"consolidate"}
     new_sid = pysecrets.token_hex(8)
-    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    day = datetime.now(UTC).strftime("%Y-%m-%d")
     run_dir = state.cfg.runs_dir / f"{day}-{new_sid}"
     for d in _RUN_SUBDIRS:
         (run_dir / d).mkdir(parents=True, exist_ok=True)

@@ -73,7 +73,7 @@ class FakeServiceNow:
         self.port = self.server.server_address[1]
         self.url = f"http://127.0.0.1:{self.port}"
 
-    def start(self) -> "FakeServiceNow":
+    def start(self) -> FakeServiceNow:
         threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
         return self
 

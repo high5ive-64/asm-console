@@ -4209,7 +4209,7 @@ function AttackGraph(props: { paths: AttackPath[]; onEntity: OpenEntity }) {
 
 // ---- AI assistant surfaces (M7) -------------------------------------------------
 function renderMd(src: string, hosts?: string[]): string {
-  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const hostRe = hosts && hosts.length
     ? new RegExp("\\b(" + hosts.slice().filter(Boolean).sort((a, b) => b.length - a.length)
         .map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")\\b", "g")
@@ -4259,7 +4259,9 @@ function renderMd(src: string, hosts?: string[]): string {
 }
 
 function Md({ text, hosts, onHost }: { text: string; hosts?: string[]; onHost?: (h: string) => void }) {
-  return (
+  // renderMd escapes every text run (esc) before adding its own tags, and the only attributes it writes are
+  // regex-matched CVE ids and hosts from the scan's own list; the CSP blocks inline script besides
+  return ( // nosemgrep: asm-no-dangerously-set-inner-html
     <div
       className="ai-output md"
       onClick={(e) => {

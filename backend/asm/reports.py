@@ -20,7 +20,7 @@ import subprocess
 import tempfile
 import json
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 
 from .db import DB
@@ -150,7 +150,7 @@ def collect(db: DB, sid: str, against: str | None = None, data_dir=None) -> dict
         "scan": dict(scan), "overview": overview, "changes": changes, "paths": paths, "graph": gsummary,
         "findings": findings, "issues": view.issues, "assets": assets, "assets_by_host": assets_by_host, "dns": dns,
         "stages": stages, "cves": cves, "agent_hosts": overview.get("agent_hosts", []),
-        "email": email, "brand": brand, "generated_at": datetime.now(timezone.utc),
+        "email": email, "brand": brand, "generated_at": datetime.now(UTC),
     }
 
 

@@ -1,5 +1,5 @@
 """Issue #28: per-severity remediation SLA in Settings, and a derived overdue flag on findings (no stored state)."""
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 import pytest
 
@@ -10,7 +10,7 @@ SLA = {"critical": 7, "high": 30, "medium": 90, "low": 180}
 
 
 def ago(days: int) -> str:
-    return (datetime.now(timezone.utc) - timedelta(days=days, hours=1)).isoformat()
+    return (datetime.now(UTC) - timedelta(days=days, hours=1)).isoformat()
 
 
 # ---- the derivation --------------------------------------------------------------------------------------------------

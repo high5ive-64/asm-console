@@ -36,6 +36,24 @@ Every request goes through `api()` / `apiBlob()`. In the demo, `demoAdapter.ts` 
 snapshot and refuses anything not listed in `src/demo_paths.json`, the same list
 `tools/export_demo_snapshot.py` exports. A new results request needs a line there and a re-export.
 
+## Checks
+
+The backend gates CI runs, from `backend/` with the dev tooling installed
+(`pip install -r requirements-dev.txt` in `backend/.venv`):
+
+    ruff check asm tests     # lint + bandit security rules; config in pyproject.toml
+    mypy asm                 # types; a per-module baseline in pyproject.toml may only shrink (#155)
+    python -m pytest -q      # the suite
+
+Semgrep, from the repo root: the house rules in `.semgrep/asm.yml`, plus registry rulesets
+(those need network access):
+
+    backend/.venv/bin/semgrep scan --error --metrics=off --config .semgrep \
+      --config p/python --config p/react --config p/secrets backend/asm frontend/src
+
+A reviewed exception gets an inline `# noqa: <rule> -- why` or `// nosemgrep: <rule>` with the
+reason beside it. Never a bare suppression.
+
 ## Secrets & data — never commit
 
 - `secrets/` (incl. `secrets/master.key`) and `data/` (scan outputs on real

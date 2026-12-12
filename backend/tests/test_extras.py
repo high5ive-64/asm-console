@@ -1,7 +1,6 @@
 """v0.6 stages: cdncheck, dnsReaper, checkdmarc, testssl.sh, cloudlist, KEV/EPSS intel, LeakIX/Netlas, openSquat,
 urlscan, SpiderFoot, plus scan-to-scan changes and the non-invasive defaults."""
 import json
-import os
 
 import pytest
 
@@ -554,7 +553,7 @@ def test_tech_survives_malformed_stored_url(authed, xtools):
     assert tech["status"] == "done", tech["summary"]
     assert "https://www.acme.com/" in seen
     # and the store refuses to save such an address again
-    from asm.scan_run.intake import _upsert_asset, _valid_web_url
+    from asm.scan_run.intake import _valid_web_url
     assert not _valid_web_url("://") and not _valid_web_url("ftp://x") and _valid_web_url("https://a.b")
 
 

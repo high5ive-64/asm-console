@@ -19,7 +19,8 @@ from __future__ import annotations
 import ipaddress
 import re
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any
+from collections.abc import Iterable
 
 REFERENCE_DOMAINS = {"mitre.org", "nist.gov", "owasp.org", "first.org", "cisa.gov", "ietf.org",
                      "mozilla.org", "m3aawg.org", "apwg.org", "csf.tools"}

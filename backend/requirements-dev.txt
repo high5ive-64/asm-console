@@ -1,0 +1,7 @@
+# Test and quality tooling for CI and local checks. Never installed into the image.
+-r requirements.txt
+pytest>=9,<10
+ruff==0.17.7
+mypy==2.4.1
+semgrep==1.189.0
+pip-audit>=2.7

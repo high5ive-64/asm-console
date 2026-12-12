@@ -1,0 +1,31 @@
+rules:
+  - id: asm-subprocess-outside-runner
+    message: >-
+      Processes are started only by runner.py (allowlisted tools), tools.py (version probes) and
+      reports.py (Typst). Route a new command through runner.py so allowlist.validate checks it.
+    severity: ERROR
+    languages: [python]
+    paths:
+      include: [backend/asm/]
+      exclude: [backend/asm/runner.py, backend/asm/tools.py, backend/asm/reports.py]
+    pattern-either:
+      - pattern: import subprocess
+      - pattern: from subprocess import $X
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+      - pattern: asyncio.create_subprocess_exec(...)
+      - pattern: asyncio.create_subprocess_shell(...)
+  - id: asm-no-shell-true
+    message: A command is never run through a shell; pass an argv list.
+    severity: ERROR
+    languages: [python]
+    pattern-either:
+      - pattern: subprocess.$F(..., shell=True, ...)
+      - pattern: asyncio.create_subprocess_shell(...)
+  - id: asm-no-dangerously-set-inner-html
+    message: Scan-derived text is hostile; render it as text, never as HTML.
+    severity: ERROR
+    languages: [typescript]
+    paths:
+      include: [frontend/src/]
+    pattern: <$EL dangerouslySetInnerHTML={...} />

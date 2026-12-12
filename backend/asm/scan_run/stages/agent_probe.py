@@ -14,8 +14,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
-from typing import Callable
+from datetime import datetime, UTC
+from collections.abc import Callable
 
 from ...discovery import _resolved_ips_public
 from ...runner import StageCancelled
@@ -117,7 +117,7 @@ def probe_host(host: str, base: str, ua: str, log: Callable[[dict], None]) -> di
 
     def step(kind: str, url: str, body: dict | None = None, session: str | None = None) -> dict:
         r = _send(url, ua, body, session)
-        log({"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), "host": host, "target": url,
+        log({"ts": datetime.now(UTC).isoformat(timespec="seconds"), "host": host, "target": url,
              "kind": kind, "status": r["status"], "result": _outcome(r)})
         return r
 
@@ -199,7 +199,7 @@ async def st_agent_probe(c: Ctx) -> dict:
         if c.runner.cancelled:
             raise StageCancelled()
         if not await asyncio.to_thread(_public, urllib.parse.urlsplit(base).hostname or ""):
-            log({"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), "host": host, "target": base,
+            log({"ts": datetime.now(UTC).isoformat(timespec="seconds"), "host": host, "target": base,
                  "kind": "skipped", "status": None, "result": "not a public address"})
             continue
         r = await asyncio.to_thread(probe_host, host, base, c.settings.user_agent, log)

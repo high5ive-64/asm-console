@@ -9,7 +9,8 @@ on:
 permissions:
   contents: read
 
-# Note: the backend test job runs the suite with pip deps only. If any test needs a scanner
+# Note: the backend job lints (ruff), type-checks (mypy, with a shrinking per-module baseline in
+# backend/pyproject.toml) and runs the suite with pip deps only; the sast job runs Semgrep. If any test needs a scanner
 # binary (typst, bbot, zap...) it will surface here — those tests should be made hermetic or
 # moved behind a marker/Docker job. pip-audit and both npm audits (shipped dependencies, and the
 # full tree including dev tooling) are gates.
@@ -21,12 +22,32 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install backend deps
-        run: pip install -r backend/requirements.txt pytest
+      - name: Install backend deps and dev tooling
+        run: pip install -r backend/requirements-dev.txt
+      - name: Lint, ruff (gate)
+        run: cd backend && ruff check asm tests
+      - name: Types, mypy (gate)
+        run: cd backend && mypy asm
       - name: Tests (gate)
         run: cd backend && python -m pytest -q
       - name: Dependency audit (gate)
-        run: pip install pip-audit && pip-audit -r backend/requirements.txt
+        run: pip-audit -r backend/requirements.txt
+
+  sast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Semgrep
+        run: pip install "$(grep '^semgrep' backend/requirements-dev.txt)"
+      - name: Semgrep, house rules and registry rulesets (gate)
+        run: >-
+          semgrep scan --error --metrics=off
+          --config .semgrep --config p/python --config p/react --config p/secrets
+          --exclude frontend/src/demo_snapshot.json --exclude docs
+          backend/asm frontend/src
 
   frontend:
     runs-on: ubuntu-latest

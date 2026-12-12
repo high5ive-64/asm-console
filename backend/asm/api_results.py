@@ -10,7 +10,7 @@ import json
 import logging
 import mimetypes
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 
 from starlette.concurrency import run_in_threadpool
@@ -453,8 +453,8 @@ def _age_days(iso: str | None) -> int | None:
     except ValueError:
         return None
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return max(0, (datetime.now(timezone.utc) - dt).days)
+        dt = dt.replace(tzinfo=UTC)
+    return max(0, (datetime.now(UTC) - dt).days)
 
 
 def _sla_days(db: DB) -> dict[str, int]:
@@ -1123,7 +1123,7 @@ def routes(state) -> list[Route]:
                 continue
             st = c.stat()
             entries.append({"name": c.name, "path": str(c.relative_to(root)), "dir": c.is_dir(), "size": st.st_size if c.is_file() else None,
-                            "modified": datetime.fromtimestamp(st.st_mtime, timezone.utc).isoformat(timespec="seconds"),
+                            "modified": datetime.fromtimestamp(st.st_mtime, UTC).isoformat(timespec="seconds"),
                             "children": sum(1 for _ in c.iterdir()) if c.is_dir() else None})
         return JSONResponse({"path": str(p.relative_to(root)) if p != root else "", "entries": entries})
 

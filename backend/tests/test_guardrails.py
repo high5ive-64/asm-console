@@ -1,8 +1,7 @@
 """Guardrail unit tests: scope filter, domain validation, command allowlist, secrets crypto."""
-import os
-from pathlib import Path
 
 import pytest
+from cryptography.exceptions import InvalidTag
 
 from asm.allowlist import CommandRejected, Ctx, FORBIDDEN_BINARIES, validate
 from asm.scope import ScopeError, host_of, in_scope, normalise_domain
@@ -161,7 +160,7 @@ def test_secret_store_roundtrip_and_aad(tmp_path):
     # ciphertext swapped to another name fails authentication (name is associated data)
     row = db.one("SELECT ciphertext, nonce FROM secrets WHERE name='shodan'")
     db.run("INSERT INTO secrets (name, ciphertext, nonce, updated_at) VALUES ('github', ?, ?, 'x')", row["ciphertext"], row["nonce"])
-    with pytest.raises(Exception):
+    with pytest.raises(InvalidTag):
         s.get("github")
     with pytest.raises(SecretError):
         s.set("shodan", "bad\nvalue")
