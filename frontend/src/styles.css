@@ -147,6 +147,7 @@ th[aria-sort="ascending"], th[aria-sort="descending"] { color: var(--text); }
 .badge-info { color: var(--info); background: var(--info-bg); }
 .badge-muted { color: var(--muted); background: var(--panel-2); }
 .empty { color: var(--muted); padding: 24px 4px; text-align: center; }
+.load-error-inline { color: var(--muted); margin: 0; }
 .note { background: var(--panel-2); border-radius: 8px; padding: 10px 12px; color: var(--muted); font-size: 13px; }
 .banner { border-radius: var(--radius); padding: 10px 14px; margin-bottom: 16px; }
 .banner-warn { background: var(--warn-bg); color: var(--warn); }

@@ -113,10 +113,10 @@ export function Empty(props: { children: ReactNode }) {
 }
 
 /** A fetch that failed, said plainly with a retry: never left showing "Loading…" for ever (#107). */
-export function LoadError(props: { what: string; error: unknown; onRetry: () => void }) {
+export function LoadError(props: { what: string; error: unknown; onRetry: () => void; compact?: boolean }) {
   const msg = props.error instanceof Error ? props.error.message : String(props.error);
   return (
-    <div className="empty" role="alert">
+    <div className={props.compact ? "load-error-inline small" : "empty"} role="alert">
       Couldn't load {props.what}: {msg}.{" "}
       <button type="button" className="linklike small" onClick={props.onRetry}>Try again</button>
     </div>

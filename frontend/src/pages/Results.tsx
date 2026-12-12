@@ -434,13 +434,32 @@ function VulnMatrix(props: { m: Overview["vuln_matrix"]; go: (l: NavLink) => voi
   );
 }
 
-function AgentSurfaceCard({ scanId, onEntity, go }: { scanId: string; onEntity: OpenEntity; go: (l: NavLink) => void }) {
-  const [data, setData] = useState<AgentsResponse | null>(null);
+/** An optional card's data: null while loading, plus the load error and a retry (#107). */
+function useCardData<T>(url: string): { data: T | null; err: unknown; retry: () => void } {
+  const [data, setData] = useState<T | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     let on = true;
-    api<AgentsResponse>(`/api/scans/${scanId}/agents`).then((r) => { if (on) setData(r); }).catch(() => {});
+    setErr(null);
+    api<T>(url).then((r) => { if (on) setData(r); }).catch((e) => { if (on) setErr(e); });
     return () => { on = false; };
-  }, [scanId]);
+  }, [url, tries]);
+  return { data, err, retry: useCallback(() => setTries((n) => n + 1), []) };
+}
+
+/** An optional card that failed to load: its frame and a one-line error with Retry, instead of vanishing (#107). */
+function CardLoadError(props: { title: string; what: string; err: unknown; retry: () => void }) {
+  return (
+    <Card title={props.title}>
+      <LoadError compact what={props.what} error={props.err} onRetry={props.retry} />
+    </Card>
+  );
+}
+
+function AgentSurfaceCard({ scanId, onEntity, go }: { scanId: string; onEntity: OpenEntity; go: (l: NavLink) => void }) {
+  const { data, err, retry } = useCardData<AgentsResponse>(`/api/scans/${scanId}/agents`);
+  if (err) return <CardLoadError title="Agent / NHI surface" what="the agent surface" err={err} retry={retry} />;
   if (!data) return null;
   if (data.count === 0) {
     return (
@@ -568,10 +587,8 @@ function ScheduleControl({ scanId, root }: { scanId: string; root: string }) {
 }
 
 function EmailPostureCard({ scanId, go }: { scanId: string; go: (l: NavLink) => void }) {
-  const [data, setData] = useState<EmailPostureResponse | null>(null);
-  useEffect(() => {
-    api<EmailPostureResponse>(`/api/scans/${scanId}/email-posture`).then(setData).catch(() => setData(null));
-  }, [scanId]);
+  const { data, err, retry } = useCardData<EmailPostureResponse>(`/api/scans/${scanId}/email-posture`);
+  if (err) return <CardLoadError title="Email security posture" what="the email posture" err={err} retry={retry} />;
   if (!data) return null;
   if (data.count === 0) {
     return (
@@ -615,12 +632,10 @@ function EmailPostureCard({ scanId, go }: { scanId: string; go: (l: NavLink) => 
 }
 
 function DiscoveredEmails(props: { scanId: string }) {
-  const [data, setData] = useState<EmailsResponse | null>(null);
+  const { data, err, retry } = useCardData<EmailsResponse>(`/api/scans/${props.scanId}/emails`);
   const [checking, setChecking] = useState(false);
   const [results, setResults] = useState<EmailCheckResult[] | null>(null);
-  useEffect(() => {
-    api<EmailsResponse>(`/api/scans/${props.scanId}/emails`).then(setData).catch(() => setData(null));
-  }, [props.scanId]);
+  if (err) return <CardLoadError title="Discovered emails" what="the discovered emails" err={err} retry={retry} />;
   if (!data) return null;
   if (data.count === 0) {
     return (
@@ -770,10 +785,8 @@ type MitreTactic = { id: string; name: string; count: number; url: string; techn
 type MitreCoverage = { tactics: MitreTactic[]; total: number; unmapped: number };
 
 function RadarCard({ scanId, go }: { scanId: string; go: (l: NavLink) => void }) {
-  const [cov, setCov] = useState<MitreCoverage | null>(null);
-  useEffect(() => {
-    api<MitreCoverage>(`/api/scans/${scanId}/mitre`).then(setCov).catch(() => setCov(null));
-  }, [scanId]);
+  const { data: cov, err, retry } = useCardData<MitreCoverage>(`/api/scans/${scanId}/mitre`);
+  if (err) return <CardLoadError title="ATT&CK coverage" what="the ATT&CK coverage" err={err} retry={retry} />;
   if (!cov || cov.tactics.length === 0) return null;
   const axes = cov.tactics.map((t) => ({ label: t.name, value: t.count }));
   return (
@@ -1120,10 +1133,8 @@ function Worklist(props: { o: Overview; issues: ScanIssue[] | null; go: (l: NavL
 // ---- changes since another scan ------------------------------------------------------------------
 
 function WhatChanged(props: { scanId: string; go: (l: NavLink) => void }) {
-  const [c, setC] = useState<Changes | null>(null);
-  useEffect(() => {
-    api<Changes>(`/api/scans/${props.scanId}/changes`).then(setC).catch(() => setC(null));
-  }, [props.scanId]);
+  const { data: c, err, retry } = useCardData<Changes>(`/api/scans/${props.scanId}/changes`);
+  if (err) return <CardLoadError title="What changed" what="the changes" err={err} retry={retry} />;
   if (!c?.against || !c.headline) return null;
   const nNew = c.findings?.new.length ?? 0;
   const nRes = c.findings?.resolved.length ?? 0;
