@@ -29,6 +29,9 @@ jobs:
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
       - name: Build (gate)
         run: make build
+      - name: Data folders the container user can write
+        # the image runs as uid 10001; Docker Desktop on a Mac remaps bind-mount owners, a Linux host doesn't (#164)
+        run: mkdir -p data secrets && chmod 700 secrets && sudo chown 10001:10001 data secrets
       - name: Every tool runs inside the image (gate)
         run: make smoke
       - name: Start (gate)
