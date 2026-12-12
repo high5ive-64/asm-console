@@ -59,4 +59,19 @@ for (const design of ["emerald", "violet", "amber"]) {
     await page.getByRole("link", { name: "Demo", exact: true }).click();
     await expect(page.getByRole("heading", { name: "acme.com" })).toBeVisible();
   });
+
+  test(`${design}: nothing sits on top of the navigation links, at 1280 and 1000 wide (#177)`, async ({ page }) => {
+    await page.addInitScript((d) => localStorage.setItem("asm-design", d), design);
+    for (const width of [1280, 1000]) {
+      await page.setViewportSize({ width, height: 720 });
+      await page.goto("/");
+      await expect(page.getByRole("link", { name: "Demo", exact: true })).toBeVisible();
+      const covered = await page.evaluate(() => [...document.querySelectorAll("nav.sidebar a.nav-link")].filter((a) => {
+        const r = a.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return !hit || !a.contains(hit);
+      }).map((a) => a.textContent));
+      expect(covered, `covered at ${width}px`).toEqual([]);
+    }
+  });
 }

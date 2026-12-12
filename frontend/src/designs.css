@@ -241,7 +241,7 @@
 :root[data-design="violet"] .sections .section.on { color: #fff; background: linear-gradient(180deg, #9a7cf8, #5d3fd9); border-color: transparent; box-shadow: 0 6px 18px rgba(124,92,240,.45); }
 
 /* ---- live shell: brand + pill nav + tools form the top bar, the scan list is a left rail ---- */
-:root[data-design="violet"] .shell { display: grid; grid-template-columns: 272px minmax(0, 1fr); grid-template-rows: auto 1fr; max-width: 1640px; margin: 20px auto; min-height: calc(100vh - 40px); border-radius: 34px; overflow: clip; background: #09080d; border: 1px solid rgba(255,255,255,.08); box-shadow: 0 0 0 10px rgba(255,255,255,.035), 0 50px 120px rgba(0,0,0,.55); }
+:root[data-design="violet"] .shell { display: grid; grid-template-columns: 272px auto minmax(0, 1fr); grid-template-rows: auto 1fr; max-width: 1640px; margin: 20px auto; min-height: calc(100vh - 40px); border-radius: 34px; overflow: clip; background: #09080d; border: 1px solid rgba(255,255,255,.08); box-shadow: 0 0 0 10px rgba(255,255,255,.035), 0 50px 120px rgba(0,0,0,.55); }
 :root[data-design="violet"] .sidebar { display: contents; }
 :root[data-design="violet"] .sidebar > .brand { grid-column: 1; grid-row: 1; align-self: center; padding: 22px 28px; font-size: 17px; }
 :root[data-design="violet"] .brand-mark { color: #c4b5fd; filter: drop-shadow(0 0 10px rgba(167,139,250,.7)); }
@@ -251,9 +251,7 @@
 :root[data-design="violet"] .nav-link:hover { color: var(--text); background: none; }
 :root[data-design="violet"] .nav-link.active { color: #fff; background: linear-gradient(180deg, #9a7cf8, #5d3fd9); box-shadow: 0 8px 22px rgba(124,92,240,.5), inset 0 1px 0 rgba(255,255,255,.3); }
 :root[data-design="violet"] .nav-ico { display: none; }
-:root[data-design="violet"] .sidebar > .sidebar-foot { grid-column: 2; grid-row: 1; justify-self: end; align-self: center; display: flex; flex-flow: row wrap; justify-content: flex-end; align-items: center; gap: 8px 10px; max-width: 68%; margin: 0; padding: 12px 28px 12px 0; }
-:root[data-design="violet"] .sidebar > .sidebar-foot { pointer-events: none; }   /* its box overlaps the nav pills; only its own controls take clicks */
-:root[data-design="violet"] .sidebar-foot > * { pointer-events: auto; }
+:root[data-design="violet"] .sidebar > .sidebar-foot { grid-column: 3; grid-row: 1; justify-self: end; align-self: center; display: flex; flex-flow: row wrap; justify-content: flex-end; align-items: center; gap: 8px 10px; min-width: 0; margin: 0; padding: 12px 28px 12px 16px; }
 :root[data-design="violet"] .foot-tools { margin: 0; }
 :root[data-design="violet"] .foot-btn { flex: 0 0 auto; border-radius: 999px; background: rgba(255,255,255,.045); border-color: rgba(255,255,255,.07); }
 :root[data-design="violet"] .foot-btn-icon { width: 36px; padding: 7px 0; }
@@ -263,7 +261,7 @@
 :root[data-design="violet"] .sidebar > .scanlist { grid-column: 1; grid-row: 2; margin: 0; padding: 4px 12px 24px 20px; max-height: calc(100vh - 150px); position: sticky; top: 8px; align-self: start; }
 :root[data-design="violet"] .scanlist li:hover, :root[data-design="violet"] .scanlist li.active { background: rgba(255,255,255,.05); }
 :root[data-design="violet"] .scanlist li { border-radius: 14px; }
-:root[data-design="violet"] .main { grid-column: 2; grid-row: 2; padding: 4px 8px 8px; }
+:root[data-design="violet"] .main { grid-column: 2 / -1; grid-row: 2; padding: 4px 8px 8px; }
 @media (max-width: 1200px) {
   :root[data-design="violet"] .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; margin: 8px; border-radius: 22px; }
   :root[data-design="violet"] .sidebar > .brand, :root[data-design="violet"] .sidebar > ul, :root[data-design="violet"] .sidebar > .sidebar-foot, :root[data-design="violet"] .sidebar > .scanlist, :root[data-design="violet"] .main { grid-column: 1; grid-row: auto; }
