@@ -28,8 +28,8 @@ jobs:
         run: cd backend && ruff check asm tests
       - name: Types, mypy (gate)
         run: cd backend && mypy asm
-      - name: Tests (gate)
-        run: cd backend && python -m pytest -q
+      - name: Tests, with a line-coverage floor of 82% (82.8% on 2026-12-12; raise it, never lower) (gate)
+        run: cd backend && python -m pytest -q --cov=asm --cov-report=term --cov-fail-under=82
       - name: Dependency audit (gate)
         run: pip-audit -r backend/requirements.txt
 
@@ -62,8 +62,8 @@ jobs:
         run: cd frontend && npm run typecheck
       - name: Build (gate)
         run: cd frontend && node build.mjs
-      - name: Unit tests (gate)
-        run: cd frontend && npm test
+      - name: Unit tests, with coverage floors (gate)
+        run: cd frontend && npm run test:coverage
       - name: npm audit, shipped dependencies (gate)
         run: cd frontend && npm audit --omit=dev
       - name: npm audit, including dev tooling (gate)
