@@ -50,6 +50,10 @@ into the one hashed stylesheet by `build.mjs` and `build-demo.mjs` (the CSP allo
 or state needs a check in each design: `localStorage.setItem("asm-design", "violet")` and reload. The designs are
 dark-only and pin their own tokens, so a new colour goes in as a token, not a literal. Use system fonts only.
 
+Charts (#179): the gauge, ring, segmented bar and sparkline in `components/Charts.tsx` take plain data and colour by
+token (`var(--bad)` etc.), so they restyle with every design for free. Their arithmetic lives in `chartGeometry.ts`
+and is unit-tested; a new chart adds a helper there with a zero/empty case, and a text label (`aria-label`) naming its values.
+
 Status labels (severity, risk band, RAG, counts) use `<Chip tone size>` from `components/ui.tsx`, never a
 hand-styled `<span>`; `.chip` is for things you click. One-off spacing uses the utility classes at the end of
 `styles.css` (`mt-*`, `m-0`, `ta-left`, `break-all`) rather than inline `style={{}}`.

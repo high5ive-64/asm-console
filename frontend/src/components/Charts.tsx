@@ -1,5 +1,6 @@
 import { useId } from "react";
 import type { CSSProperties } from "react";
+import { BANDS, Band, Seg, arcPath, bandRange, needleAngle, polar, ringDashes, sparkPoints } from "../chartGeometry";
 
 /** Reusable, dependency-free SVG charts for the overview dashboard.
  *  Uniform-scaled viewBox (preserveAspectRatio defaults to "meet") so dots stay circular
@@ -166,5 +167,67 @@ export function Heatmap({
         </div>
       ))}
     </div>
+  );
+}
+
+// ---- gauge, ring, segmented bar and sparkline (#179): plain SVG/HTML, coloured by the design tokens ----
+
+const ZONE_COLOR: Record<Band, string> = { red: "var(--bad)", amber: "var(--warn)", green: "var(--good)" };
+
+/** Semicircle gauge: red, amber and green zones with the needle in the scan's band. */
+export function Gauge({ band, label }: { band: Band; label: string }) {
+  const cx = 60, cy = 58, r = 46;
+  const tip = polar(cx, cy, r - 10, needleAngle(band));
+  return (
+    <svg className="gauge" viewBox="0 0 120 68" role="img" aria-label={label}>
+      {BANDS.map((b) => {
+        const [from, to] = bandRange(b);
+        return <path key={b} d={arcPath(cx, cy, r, from + 2, to - 2)} fill="none" stroke={ZONE_COLOR[b]} strokeWidth="9" strokeLinecap="round" opacity={b === band ? 1 : 0.28} />;
+      })}
+      <line x1={cx} y1={cy} x2={tip.x} y2={tip.y} stroke="var(--text)" strokeWidth="2.5" strokeLinecap="round" />
+      <circle cx={cx} cy={cy} r="4.5" fill="var(--text)" />
+    </svg>
+  );
+}
+
+/** Donut ring of segments (or one filled share). The label names every segment for screen readers. */
+export function Ring({ segs, centre, label }: { segs: Seg[]; centre?: string; label: string }) {
+  const r = 34, c = 2 * Math.PI * r;
+  const dashes = ringDashes(segs.map((s) => s.value), c, 2.5);
+  return (
+    <div className="ring" role="img" aria-label={label}>
+      <svg viewBox="0 0 84 84" aria-hidden="true">
+        <circle cx="42" cy="42" r={r} fill="none" stroke="var(--panel-3)" strokeWidth="9" />
+        {segs.map((s, i) => dashes[i].dash > 0 && (
+          <circle key={s.key} cx="42" cy="42" r={r} fill="none" stroke={s.color} strokeWidth="9" strokeDasharray={`${dashes[i].dash.toFixed(2)} ${c.toFixed(2)}`} strokeDashoffset={(-dashes[i].offset).toFixed(2)} transform="rotate(-90 42 42)" />
+        ))}
+      </svg>
+      {centre !== undefined && <span className="ring-c" aria-hidden="true">{centre}</span>}
+    </div>
+  );
+}
+
+/** Horizontal bar split into proportional segments, with a small legend under it. */
+export function SegBar({ segs, label }: { segs: Seg[]; label: string }) {
+  const total = segs.reduce((n, s) => n + (s.value > 0 ? s.value : 0), 0);
+  return (
+    <div className="segbar" role="img" aria-label={label}>
+      <div className="segbar-track" aria-hidden="true">
+        {total > 0 && segs.filter((s) => s.value > 0).map((s) => <span key={s.key} className="segbar-seg" style={{ flexGrow: s.value, background: s.color }} />)}
+      </div>
+    </div>
+  );
+}
+
+/** Tiny line of a series; needs two points to draw anything. */
+export function Sparkline({ values, label }: { values: number[]; label: string }) {
+  if (values.length < 2) return null;
+  const pts = sparkPoints(values, 100, 24);
+  const last = pts[pts.length - 1];
+  return (
+    <svg className="spark" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label={label}>
+      <polyline points={pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")} fill="none" stroke="var(--accent)" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      <circle cx={last.x} cy={last.y} r="2" fill="var(--accent)" />
+    </svg>
   );
 }

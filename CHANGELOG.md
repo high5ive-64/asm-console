@@ -9,6 +9,12 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **Overview charts: gauge, rings and sparkline** (#179). The four cards at the top of Results → Overview now draw their figures as well as stating them, in every design:
+  - **Security posture:** a semicircle gauge with red, amber and green zones and the needle in the scan's band. It shows the existing RAG rating, not a new score.
+  - **Findings:** a severity ring (critical to info) with the total in the middle, and a sparkline of the total across the scans in the selected window.
+  - **Assets in scope:** a ring of live web hosts out of hosts in scope. **Attack paths:** a segmented bar by category. **Scan coverage & not collected:** a ring of passive sources collected, in place of the thin bar.
+  - Plain SVG in `components/Charts.tsx` with the geometry in `src/chartGeometry.ts`, coloured by the design tokens. Every chart has a text label naming its values, the numbers stay as text, and empty data draws an empty track. No backend change.
+  - Tests: `chartGeometry.test.ts` (ring lengths, gauge angles, sparkline edge cases), `e2e/overview-charts.e2e.ts` (each chart in every design, no overflow, click-through), and the Overview in the axe and visual suites. The Overview visual baselines are updated.
 - **Design picker: Emerald, Violet and Amber** (#177). Four swatches in the sidebar footer (in the corner on the public demo) switch the look of the whole app, and the choice is remembered in this browser (`asm-design`) and applied before the first paint.
   - **Amber is the default**; **Classic** is the original look and the only one with light, dark and auto. The browser test suite stays on Classic (its saved session pins it), so existing tests and the Visual baselines are unchanged apart from the swatch row.
   - **Emerald:** green-black glass with one glowing green accent and a framed workspace. **Violet:** a top pill navigation (the sidebar becomes the header bar, with the scan list as a left rail), lifted rounded panels and segmented bars. **Amber:** a navy bezel, amber accent and recessed chart wells.
