@@ -19,7 +19,7 @@ from asm.stages import STAGES
 
 @pytest.fixture
 def ctx(tmp_path, monkeypatch):
-    monkeypatch.setattr(ap, "_public", lambda host: True)     # the fakes live on 127.0.0.1
+    monkeypatch.setattr(ap, "_pin", lambda host: "127.0.0.1")     # the fakes live on 127.0.0.1
     db_path = tmp_path / "asm.db"
     migrate(db_path)
     db = DB(db_path)
@@ -124,13 +124,13 @@ def test_nothing_is_sent_before_confirmation_and_skip_sends_nothing(ctx):
 def test_redirects_are_reported_not_followed():
     with FakeMCP("web") as fake:
         log: list[dict] = []
-        r = ap.probe_host("agent.acme.com", fake.url + "/moved", "asm-test", log.append)
+        r = ap.probe_host("agent.acme.com", fake.url + "/moved", "127.0.0.1", "asm-test", log.append)
         assert r["front_status"] == 302 and r["auth"] == "no MCP endpoint"
         assert [x["path"] for x in fake.requests] == ["/moved", "/mcp"]    # the metadata address was never fetched
 
 
 def test_non_public_hosts_are_logged_and_skipped(ctx, monkeypatch):
-    monkeypatch.setattr(ap, "_public", lambda host: False)
+    monkeypatch.setattr(ap, "_pin", lambda host: None)
     with FakeMCP("open") as fake:
         _assets(ctx, mcp_acme_com=fake.url + "/")
 
@@ -189,5 +189,63 @@ def test_a_slow_drip_cant_hold_the_probe(monkeypatch):
     monkeypatch.setattr(ap, "READ_DEADLINE_S", 0.5)
     with FakeMCP("web") as fake:
         t0 = time.monotonic()
-        r = ap._send(fake.url + "/drip", "asm-test")
+        r = ap._send(fake.url + "/drip", "127.0.0.1", "asm-test")
         assert time.monotonic() - t0 < 3 and r["status"] == 200 and r["message"] is None
+
+
+# ---- DNS rebinding: resolve once, connect to that address ------------------------------------------------
+def _resolver(answers: dict, calls: list):
+    """getaddrinfo that answers for the names in `answers` and passes IP literals (the pinned connect) through."""
+    real = ap.socket.getaddrinfo
+
+    def fake(host, *args, **kwargs):
+        if host in answers:
+            calls.append(host)
+            if answers[host] is None:
+                raise OSError("no such host")
+            return [(2, 1, 6, "", (ip, 0)) for ip in answers[host]]
+        return real(host, *args, **kwargs)
+    return fake
+
+
+@pytest.mark.parametrize("answers, pinned", [
+    (["93.184.216.34"], "93.184.216.34"),
+    (["93.184.216.34", "10.0.0.5"], None),          # one private answer refuses the host
+    (["169.254.169.254"], None),                     # cloud metadata
+    (["127.0.0.1"], None),
+    (["fe80::1%en0"], None),                         # scoped: not a plain address
+    ([], None),
+    (None, None),                                    # doesn't resolve
+])
+def test_only_an_all_public_answer_is_pinned(monkeypatch, answers, pinned):
+    monkeypatch.setattr(ap.socket, "getaddrinfo", _resolver({"mcp.acme.com": answers}, []))
+    assert ap._public_ip("mcp.acme.com") == pinned
+
+
+def test_requests_go_to_the_pinned_address_whatever_the_name_now_resolves_to(monkeypatch):
+    """The rebinding attack: the name passed the public check, then re-resolves to an internal address. The
+    probe never looks it up again; it connects to the address it checked, and still names the host."""
+    calls: list = []
+    monkeypatch.setattr(ap.socket, "getaddrinfo", _resolver({"mcp.acme.com": ["10.0.0.5"]}, calls))
+    with FakeMCP("open") as fake:
+        port = fake.url.rsplit(":", 1)[1]
+        log: list[dict] = []
+        r = ap.probe_host("mcp.acme.com", f"http://mcp.acme.com:{port}/", "127.0.0.1", "asm-test", log.append)
+        assert r["auth"] == "open" and fake.requests                     # reached the pinned fake, not 10.0.0.5
+        assert {q["host"] for q in fake.requests} == {f"mcp.acme.com:{port}"}
+    assert calls == []                                                   # the name was never resolved again
+
+
+
+def test_https_connects_to_the_pinned_address_but_verifies_the_hostname(monkeypatch):
+    """TLS must still send the name (SNI) and check the certificate against it, not against the IP."""
+    seen: dict = {}
+
+    class Ctx:
+        def wrap_socket(self, sock, server_hostname=None):
+            seen["sni"] = server_hostname
+            return sock
+    monkeypatch.setattr(ap.socket, "create_connection", lambda addr, *a, **k: seen.setdefault("addr", addr) and object())
+    conn = ap._PinnedHTTPS("mcp.acme.com", 443, ip="93.184.216.34", context=Ctx())
+    conn.connect()
+    assert seen == {"addr": ("93.184.216.34", 443), "sni": "mcp.acme.com"}

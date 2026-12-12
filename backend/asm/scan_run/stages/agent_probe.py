@@ -3,13 +3,18 @@
 For each live host on the agent surface (see `surface.is_agent_surface`): one unauthenticated GET of its front
 page, then the standard MCP handshake POSTed to /mcp: `initialize`, `notifications/initialized` and `tools/list`.
 No credentials, no tool calls, no payloads beyond those standard requests; redirects are not followed and only
-public addresses are contacted. Every request is logged to agent/probe-log.jsonl (time, target, kind, result).
+public addresses are contacted: each host is resolved once and every request connects to that pinned address. Every request is logged to agent/probe-log.jsonl (time, target, kind, result).
 """
 from __future__ import annotations
 
 import asyncio
+import functools
+import http.client
+import ipaddress
 import json
 import re
+import socket
+import ssl
 import time
 import urllib.error
 import urllib.parse
@@ -17,7 +22,6 @@ import urllib.request
 from datetime import datetime, UTC
 from collections.abc import Callable
 
-from ...discovery import _resolved_ips_public
 from ...runner import StageCancelled
 from ...surface import is_agent_surface
 from ..context import Ctx, StageSkip
@@ -32,8 +36,25 @@ TIMEOUT_S = 10                    # per socket operation
 READ_DEADLINE_S = 15              # wall clock for reading one response: a server that drips bytes can't hold the stage
 MAX_BYTES = 256 * 1024
 
-# shortcut: checked before urllib resolves again (DNS rebinding gap, as in discovery.http_page); pin the IP if it matters
-_public = _resolved_ips_public    # tests point this at a local fake server
+
+
+def _public_ip(host: str) -> str | None:
+    """The one address the probe will use for `host`: it must resolve, and only to public addresses (one private
+    answer refuses the host). Every request then connects to this address, so a second lookup can't swap in an
+    internal one (DNS rebinding)."""
+    try:
+        ips = [str(i[4][0]) for i in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)]
+    except OSError:
+        return None
+    try:
+        if not ips or not all(ipaddress.ip_address(ip).is_global for ip in ips):
+            return None
+    except ValueError:                # e.g. a scoped IPv6 address
+        return None
+    return ips[0]
+
+
+_pin = _public_ip                 # tests point this at a local fake server
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -41,7 +62,49 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None               # a 3xx is reported as-is, never followed
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+class _PinnedHTTP(http.client.HTTPConnection):
+    """Connects to the pinned address; the URL's hostname still goes in the Host header."""
+    def __init__(self, *args, ip: str, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._ip = ip
+
+    def connect(self):
+        self.sock = socket.create_connection((self._ip, self.port), self.timeout)
+
+
+class _PinnedHTTPS(http.client.HTTPSConnection):
+    """Connects to the pinned address; TLS still names and verifies the URL's hostname (SNI, certificate)."""
+    def __init__(self, *args, ip: str, context: ssl.SSLContext, **kwargs):
+        super().__init__(*args, context=context, **kwargs)
+        self._ip, self._tls = ip, context
+
+    def connect(self):
+        sock = socket.create_connection((self._ip, self.port), self.timeout)
+        self.sock = self._tls.wrap_socket(sock, server_hostname=self.host)
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def __init__(self, ip: str):
+        super().__init__()
+        self._ip = ip
+
+    def http_open(self, req):
+        return self.do_open(functools.partial(_PinnedHTTP, ip=self._ip), req)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, ip: str):
+        super().__init__()
+        self._ip, self._tls = ip, ssl.create_default_context()      # verifies the certificate and the hostname
+
+    def https_open(self, req):
+        return self.do_open(functools.partial(_PinnedHTTPS, ip=self._ip, context=self._tls), req)
+
+
+def _opener(ip: str) -> urllib.request.OpenerDirector:
+    # no proxy: through one, the proxy resolves the name and the pin would mean nothing
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect,
+                                       _PinnedHTTPHandler(ip), _PinnedHTTPSHandler(ip))
 
 
 def jsonrpc_message(raw: str) -> dict | None:
@@ -57,7 +120,7 @@ def jsonrpc_message(raw: str) -> dict | None:
     return msg if isinstance(msg, dict) and msg.get("jsonrpc") == "2.0" else None
 
 
-def _send(url: str, ua: str, body: dict | None = None, session: str | None = None) -> dict:
+def _send(url: str, ip: str, ua: str, body: dict | None = None, session: str | None = None) -> dict:
     headers = {"User-Agent": ua}
     if body is not None:
         headers.update({"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
@@ -67,7 +130,7 @@ def _send(url: str, ua: str, body: dict | None = None, session: str | None = Non
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, headers=headers, method="GET" if body is None else "POST")
     try:
-        r = _OPENER.open(req, timeout=TIMEOUT_S)
+        r = _opener(ip).open(req, timeout=TIMEOUT_S)
     except urllib.error.HTTPError as e:
         r = e
     except Exception as e:  # noqa: BLE001 - any network failure is a result to log, not a stage failure
@@ -110,13 +173,13 @@ def _outcome(r: dict) -> str:
     return f"HTTP {r['status']}" + (", JSON-RPC result" if "result" in m else "")
 
 
-def probe_host(host: str, base: str, ua: str, log: Callable[[dict], None]) -> dict:
-    """Probe one host; returns its verdict: auth is open | required | no MCP endpoint."""
+def probe_host(host: str, base: str, ip: str, ua: str, log: Callable[[dict], None]) -> dict:
+    """Probe one host at its pinned public address `ip`; returns its verdict: auth is open | required | no MCP endpoint."""
     parts = urllib.parse.urlsplit(base)
     mcp = f"{parts.scheme}://{parts.netloc}{MCP_PATH}"
 
     def step(kind: str, url: str, body: dict | None = None, session: str | None = None) -> dict:
-        r = _send(url, ua, body, session)
+        r = _send(url, ip, ua, body, session)
         log({"ts": datetime.now(UTC).isoformat(timespec="seconds"), "host": host, "target": url,
              "kind": kind, "status": r["status"], "result": _outcome(r)})
         return r
@@ -198,11 +261,12 @@ async def st_agent_probe(c: Ctx) -> dict:
         await c.runner.wait_while_paused()
         if c.runner.cancelled:
             raise StageCancelled()
-        if not await asyncio.to_thread(_public, urllib.parse.urlsplit(base).hostname or ""):
+        ip = await asyncio.to_thread(_pin, urllib.parse.urlsplit(base).hostname or "")
+        if ip is None:
             log({"ts": datetime.now(UTC).isoformat(timespec="seconds"), "host": host, "target": base,
                  "kind": "skipped", "status": None, "result": "not a public address"})
             continue
-        r = await asyncio.to_thread(probe_host, host, base, c.settings.user_agent, log)
+        r = await asyncio.to_thread(probe_host, host, base, ip, c.settings.user_agent, log)
         c.runner.event(STAGE, f"{host}: {r['auth']}" + (f", {len(r['tools'])} tools listed" if r["tools"] is not None else ""))
         results.append(r)
     _record(c, results)

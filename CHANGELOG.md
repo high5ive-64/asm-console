@@ -216,6 +216,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **The agent probe can't be pointed at an internal address by DNS rebinding.** It checked that a host resolved only to public addresses, but `urllib` then looked the name up again to connect, so a name that answered public once and private the next time could steer the probe inward. Each host is now resolved once, refused if any answer is non-public, and every request connects to that pinned address. The URL's hostname still goes in the `Host` header and TLS (SNI and certificate checks). The probe no longer goes through an HTTP proxy, where the proxy's own lookup would undo the pin.
 - **The IPs tab and graph show documentation-range IPs again (#150).** Python 3.11.4+ counts 203.0.113.0/24 and the other documentation ranges as private, so the demo's IPs tab was empty while its overview counted 8 public IPs. Both places now share one `scope.is_inventory_ip`, which drops only internal, loopback, link-local and multicast addresses.
 - **The demo no longer ages (#103).**
   - **The problem:** the demo snapshot has fixed dates, but the UI compares them with today. vpn.acme.com's certificate would have read "expired" from 22 December, while its finding still said "expires within 30 days".
