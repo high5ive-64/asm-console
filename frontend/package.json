@@ -10,13 +10,15 @@
     "test": "vitest run",
     "e2e": "node build.mjs && playwright test",
     "test:coverage": "vitest run --coverage",
-    "depcruise": "depcruise src --config .dependency-cruiser.cjs"
+    "depcruise": "depcruise src --config .dependency-cruiser.cjs",
+    "lint": "eslint ."
   },
   "dependencies": {
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.66.0",
     "@types/node": "^22.20.8",
     "@types/react": "^19.2.0",
@@ -24,7 +26,11 @@
     "@vitest/coverage-v8": "^5.1.2",
     "dependency-cruiser": "^18.9.1",
     "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
     "typescript": "^5.6.0",
+    "typescript-eslint": "^8.75.0",
     "vitest": "^5.1.2"
   }
 }

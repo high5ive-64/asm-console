@@ -188,6 +188,8 @@ function IntegrationCard(props: { provider: string; title: string; fields: Secre
       unsaved.current = new Set();
       return next;
     });
+    // `saved` is the fields' content; `initial` changes identity on every render, so listing it would wipe the draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved]);
   const [busy, setBusy] = useState(false);
   const toast = useToast();

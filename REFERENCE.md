@@ -110,6 +110,7 @@ the tool output that produced it.
 | `backend/requirements-dev.txt` | Test and quality tools for CI and local checks; never installed into the image |
 | `.semgrep/asm.yml` | House Semgrep rules for the security invariants |
 | `frontend/.dependency-cruiser.cjs` | Frontend import rules |
+| `frontend/eslint.config.mjs` | Frontend lint rules |
 | `backend/tests/` | Unit tests (allowlist, scope, crypto, SSRF, redaction, …), property tests (`test_properties.py`: parsers, scope, allowlist, redaction, risk) and integration tests (full pipeline with stubbed tools) |
 | `frontend/src/` | React + TypeScript UI, bundled by esbuild. `api.ts` and `demoAdapter.ts` are the one data seam; `demo_paths.json` lists what a demo snapshot serves |
 | `frontend/e2e/` | Playwright browser tests |
@@ -132,6 +133,7 @@ gate: it fails the build and blocks merge.
 | | Tests | `python -m pytest -q --cov=asm --cov-fail-under=82`: the full suite, including Hypothesis property tests (`tests/test_properties.py`), with a line-coverage floor (82.8% when introduced; raise it, never lower) |
 | | Dependency audit | `pip-audit -r backend/requirements.txt` |
 | **frontend** · Node 22 | Typecheck | `npm run typecheck`: the app and the e2e specs |
+| | Lint | `npm run lint`: ESLint (`eslint.config.mjs`) with typescript-eslint and the React hook rules (`rules-of-hooks`, `exhaustive-deps`). `fetch` is allowed only in `src/api.ts` and the demo, so every request goes through the one data seam |
 | | Architecture | `npm run depcruise`: `.dependency-cruiser.cjs`. No cycles; components never import pages; the data layer never imports UI; pages import only the known page edges; no unresolvable imports |
 | | Build | `node build.mjs`: the esbuild production bundle |
 | | Unit tests | `npm run test:coverage`: Vitest (demo adapter, scan cache, transforms, table sort) with coverage floors on those files in `vitest.config.mjs` |
