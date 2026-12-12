@@ -1,0 +1,135 @@
+// The IPs tab (Inventory).
+import { Fragment, useEffect, useState } from "react";
+import { api, IpsResponse, NavLink } from "../../api";
+import { Badge, Empty, LoadError, SortTh } from "../../components/ui";
+import { ipKey, Sort, sortRows } from "../../tableSort";
+
+export function IpsTab(props: { scanId: string; go: (l: NavLink) => void; initial?: Record<string, string | boolean> }) {
+  const initialQ = typeof props.initial?.q === "string" ? props.initial.q : "";
+  const [data, setData] = useState<IpsResponse | null>(null);
+  const [q, setQ] = useState(initialQ);
+  const [onlyOwn, setOnlyOwn] = useState(!initialQ);
+  const [open, setOpen] = useState<string | null>(null);
+  const [sort, setSort] = useState<Sort<"ip" | "hosts" | "netblock"> | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    setErr(null);
+    api<IpsResponse>(`/api/scans/${props.scanId}/ips`).then(setData).catch(setErr);
+  }, [props.scanId, tries]);
+  if (err) return <LoadError what="the IPs" error={err} onRetry={() => setTries((n) => n + 1)} />;
+  if (!data) return <Empty>Loading…</Empty>;
+  const ql = q.trim().toLowerCase();
+  const rows = sortRows(
+    data.ips.filter((r) => (!onlyOwn || !r.shared) && (!ql || r.ip.includes(ql) || r.hosts.some((h) => h.includes(ql)) || (r.owner ?? "").toLowerCase().includes(ql))),
+    sort, { ip: (r) => ipKey(r.ip), hosts: (r) => r.host_count, netblock: (r) => r.netblock ?? "" },
+  );
+  return (
+    <div className="stack">
+      <p className="muted small">
+        {data.summary.own} of your own IPs · {data.summary.shared} on shared platforms · {data.summary.multi_host} carry more than one host. Shared-platform IPs
+        (AWS, Cloudflare…) are the provider's, not yours.
+      </p>
+      <div className="toolbar wrap">
+        <input className="search" aria-label="Search IPs" placeholder="Search IP, host or owner…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <label className="check small">
+          <input type="checkbox" checked={onlyOwn} onChange={(e) => setOnlyOwn(e.target.checked)} /> Hide shared-platform IPs
+        </label>
+        <span className="spacer" />
+        <span className="muted small">
+          {rows.length} IP{rows.length === 1 ? "" : "s"}
+        </span>
+      </div>
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th />
+              <SortTh k="ip" sort={sort} onSort={setSort}>IP</SortTh>
+              <SortTh k="hosts" sort={sort} onSort={setSort} first="desc">Hosts</SortTh>
+              <SortTh k="netblock" sort={sort} onSort={setSort}>Netblock / ASN</SortTh>
+              <th>Ports</th>
+              <th>Technologies</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.slice(0, 300).map((r) => {
+              const isOpen = open === r.ip;
+              return (
+                <Fragment key={r.ip}>
+                  <tr className={r.agent_hosts.length ? "row-agent" : ""}>
+                    <td>
+                      <button className="chev" onClick={() => setOpen(isOpen ? null : r.ip)}>
+                        {isOpen ? "▾" : "▸"}
+                      </button>
+                    </td>
+                    <td className="mono">
+                      {r.ip} {r.shared ? <Badge tone="muted">shared</Badge> : <Badge tone="info">yours</Badge>}
+                      {r.agent_hosts.length > 0 && <Badge tone="warn">agent</Badge>}
+                    </td>
+                    <td>
+                      {r.host_count === 1 ? <span className="mono small">{r.hosts[0]}</span> : <strong>{r.host_count} hosts</strong>}
+                    </td>
+                    <td className="small">
+                      {r.netblock ? (
+                        <>
+                          <span className="mono">{r.netblock}</span>
+                          {r.net_kind === "own" && <Badge tone="warn">org-owned?</Badge>}
+                        </>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                    <td className="small mono">{r.ports.join(", ") || "—"}</td>
+                    <td className="small">{r.tech.slice(0, 4).join(", ")}{r.tech.length > 4 ? "…" : ""}</td>
+                  </tr>
+                  {isOpen && (
+                    <tr className="detail-row">
+                      <td />
+                      <td colSpan={5}>
+                        <dl className="kv small">
+                          <dt>Hosts ({r.host_count})</dt>
+                          <dd>
+                            {r.hosts.map((h) => (
+                              <button key={h} className="chip mono" onClick={() => props.go({ tab: "findings", filter: { q: h } })}>
+                                {h}
+                              </button>
+                            ))}
+                          </dd>
+                          {r.ptr.length > 0 && (
+                            <>
+                              <dt>Reverse DNS (PTR)</dt>
+                              <dd className="mono">{r.ptr.join(", ")}</dd>
+                            </>
+                          )}
+                          <dt>Netblock</dt>
+                          <dd>{r.owner || r.netblock || "not resolved (enable the ASN lookup on the BBOT stage)"}</dd>
+                          <dt>Ports</dt>
+                          <dd className="mono">
+                            {r.ports.join(", ") || "none seen"}
+                            {r.ports_confirmed.length > 0 && <span className="muted"> · confirmed open: {r.ports_confirmed.join(", ")}</span>}
+                          </dd>
+                          <dt>Responds</dt>
+                          <dd>{r.live ? "answered HTTP/TLS during the scan" : "no web response observed"}</dd>
+                          {r.tech.length > 0 && (
+                            <>
+                              <dt>Technologies</dt>
+                              <dd>{r.tech.join(", ")}</dd>
+                            </>
+                          )}
+                        </dl>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {rows.length > 300 && <p className="muted small">Showing the first 300.</p>}
+    </div>
+  );
+}
+
+// ---- attack paths (theoretical, AI-agent focused) ---------------------------------------------

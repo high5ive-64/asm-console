@@ -1,0 +1,742 @@
+// The Overview tab: posture, worklist, surface map and the summary cards.
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { AreaTrend, StackedBars, Radar, Heatmap } from "../../components/Charts";
+import { navigate } from "../../router";
+import { api, ApiError, AttackPathsResponse, Asset, Changes, EmailsResponse, EmailCheckResult, Finding, Issue as ScanIssue, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
+import { useScan } from "../../scanData";
+import { rankIssues, tilesOf } from "../../transforms";
+import { Badge, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
+import { ValidUntilEdit } from "../../components/ValidUntilEdit";
+import { SCHEDULE_END_DATE_RULE, scheduleBlockText } from "../../scheduleText";
+import { AiOverviewTeaser } from "./AiCards";
+import { ExposedServices } from "./EntityDrawer";
+import { SurfaceMap } from "./SurfaceMap";
+import { AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, OpenEntity, SEVS, SEV_TONE, SeriesPoint, VCONF_LABEL, isClosed, pickAssets, pickFindings, pickIssues, pickSeries, useCardData } from "./shared";
+
+// colour an at-a-glance tile when its number is worth noticing — red for exposure/exploitation, amber
+// for hygiene gaps, blue for the agent surface; plain when zero or neutral
+const TILE_BAD = new Set(["takeover_risks", "risky_services", "high_findings", "kev_cves"]);
+
+const TILE_WARN = new Set(["unknown_hosts", "medium_findings", "expiring_certs", "dmarc_missing", "lookalikes_with_mail", "likely_exploited", "open_ports"]);
+
+const TILE_INFO = new Set(["agent_surface"]);
+
+function tileTone(key: string, value: number): "" | "bad" | "warn" | "info" {
+  if (value <= 0) return "";
+  if (TILE_BAD.has(key)) return "bad";
+  if (TILE_WARN.has(key)) return "warn";
+  if (TILE_INFO.has(key)) return "info";
+  return "";
+}
+
+const VCONF_SUB: Record<string, string> = { confirmed: "version in affected range — act now", probable: "version fingerprinted — verify the build", unconfirmed: "no version — fingerprint first" };
+
+function VulnMatrix(props: { m: Overview["vuln_matrix"]; go: (l: NavLink) => void }) {
+  const vm = props.m;
+  if (!vm) return null;
+  const sevs = ["critical", "high", "medium", "low", "info"].filter((s) => vm.order.some((c) => (vm.matrix[c]?.[s] ?? 0) > 0));
+  if (sevs.length === 0) return null;
+  return (
+    <Card title="CVE confidence">
+      <p className="muted small" style={{ marginTop: 0 }}>Version-based CVEs by how sure we are the host is actually affected — so the act-now cases don't drown in the maybes.</p>
+      <table className="table compact vmx">
+        <thead><tr><th>Confidence</th>{sevs.map((s) => <th key={s} className="vmx-sev">{s}</th>)}</tr></thead>
+        <tbody>
+          {vm.order.map((c) => {
+            const rowTotal = sevs.reduce((n, s) => n + (vm.matrix[c]?.[s] ?? 0), 0);
+            if (rowTotal === 0) return null;
+            return (
+              <tr key={c}>
+                <td><ConfBadge c={c} /><div className="muted small">{VCONF_SUB[c]}</div></td>
+                {sevs.map((s) => {
+                  const n = vm.matrix[c]?.[s] ?? 0;
+                  const act = c === "confirmed" && (s === "critical" || s === "high") && n > 0;
+                  return (
+                    <td key={s} className={"vmx-cell" + (act ? " vmx-act" : "")}>
+                      {n > 0
+                        ? <button className="linklike" onClick={() => props.go({ tab: "findings", filter: { area: "vulns", confidence: c } })} title={`${VCONF_LABEL[c]} · ${s}`}>{n}</button>
+                        : <span className="muted">·</span>}
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {vm.act_now > 0 && (
+        <p className="small" style={{ marginTop: 8 }}><strong className="vconf-bad-text">{vm.act_now} confirmed vulnerable</strong> — patch or mitigate now. The rest need the running version verified before acting.</p>
+      )}
+    </Card>
+  );
+}
+
+function AgentSurfaceCard({ scanId, onEntity, go }: { scanId: string; onEntity: OpenEntity; go: (l: NavLink) => void }) {
+  const { data, err, retry } = useCardData<AgentsResponse>(`/api/scans/${scanId}/agents`);
+  if (err) return <CardLoadError title="Agent / NHI surface" what="the agent surface" err={err} retry={retry} />;
+  if (!data) return null;
+  if (data.count === 0) {
+    return (
+      <Card title="Agent / NHI surface">
+        <p className="muted small" style={{ marginTop: 0 }}>No AI-agent, MCP, model or digital-twin hosts on the external surface in this scan.</p>
+      </Card>
+    );
+  }
+  const tlsTone = (t: string): "good" | "warn" | "bad" | "muted" => (t === "none" ? "bad" : t === "weak" ? "warn" : t === "ok" ? "good" : "muted");
+  return (
+    <Card title={`Agent / NHI surface (${data.count})`} actions={<Button small kind="ghost" onClick={() => go({ tab: "assets", filter: { tag: "agent" } })}>View assets</Button>}>
+      <p className="muted small" style={{ marginTop: 0 }}>Non-human identities on the external surface — hosts whose names mark them as AI-agent, MCP, model or digital-twin infrastructure. Each is an identity to inventory and an endpoint to check for authentication, rate limits and tool scope.</p>
+      <div className="table-wrap">
+        <table className="table agent-table">
+          <thead><tr><th>Host</th><th>Type</th><th>Reachable</th><th>TLS</th><th>Exposure</th></tr></thead>
+          <tbody>
+            {data.agents.map((a) => {
+              const fcount = Object.values(a.findings).reduce((x, y) => x + y, 0);
+              return (
+                <tr key={a.host} className={fcount > 0 || a.tls === "none" ? "row-agent" : ""}>
+                  <td><button type="button" className="chip mono chip-btn" onClick={() => onEntity("host", a.host)}>{a.host}</button></td>
+                  <td>{a.kinds.map((k) => <Badge key={k} tone="warn">{k}</Badge>)}</td>
+                  <td className="small">{a.is_live ? (a.http_status ? `yes (${a.http_status})` : "yes") : "no"}</td>
+                  <td><Badge tone={tlsTone(a.tls)}>{a.tls}</Badge></td>
+                  <td className="small">
+                    {a.risky_ports.length > 0 && <span className="mono">{a.risky_ports.join(", ")} </span>}
+                    {fcount > 0 ? <Badge tone="bad">{fcount} finding{fcount === 1 ? "" : "s"}</Badge> : (a.risky_ports.length === 0 && <span className="muted">clear</span>)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+export function ScheduleControl({ scanId, root }: { scanId: string; root: string }) {
+  const [sched, setSched] = useState<Schedule | null>(null);
+  const [open, setOpen] = useState(false);
+  const toast = useToast();
+  const load = () => api<{ schedules: Schedule[] }>("/api/schedules")
+    .then((r) => setSched(r.schedules.find((s) => s.root_domain === root) ?? null)).catch(() => {});
+  useEffect(() => { load(); }, [root]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const create = async (h: number) => {
+    setOpen(false);
+    try {
+      await api(`/api/scans/${scanId}/schedule`, { method: "POST", json: { interval_hours: h } });
+      toast(`Scheduled: every ${h % 24 === 0 ? `${h / 24}d` : `${h}h`}`, "good");
+      load();
+    } catch (e) { toast(e instanceof ApiError ? e.message : "Couldn't create the schedule", "bad"); }
+  };
+  const remove = async () => {
+    if (!sched) return;
+    setOpen(false);
+    try {
+      await api(`/api/schedules/${sched.id}`, { method: "DELETE" });
+      toast("Schedule turned off", "info");
+      load();
+    } catch (e) { toast(e instanceof ApiError ? e.message : "Couldn't turn off the schedule", "bad"); }
+  };
+  const runNow = async () => {
+    if (!sched) return;
+    setOpen(false);
+    try {
+      const r = await api<{ started: string }>(`/api/schedules/${sched.id}/run`, { method: "POST" });
+      toast("Scan started", "good");
+      load();
+      if (r.started) navigate(`/scans/${r.started}`);
+    } catch (e) { toast(e instanceof ApiError ? e.message : "Couldn't start the scan", "bad"); load(); }
+  };
+  const block = sched?.last_block_reason
+    ? scheduleBlockText(sched.last_block_reason, sched.last_blocked_at ? fmtDate(sched.last_blocked_at) : "") : null;
+  const label = sched ? `every ${sched.interval_hours % 24 === 0 ? `${sched.interval_hours / 24}d` : `${sched.interval_hours}h`}` : "off";
+  const rel = (iso: string | null): string => {
+    if (!iso) return "—";
+    const ms = new Date(iso).getTime() - Date.now();
+    if (ms <= 0) return "due now";
+    const h = Math.round(ms / 3.6e6);
+    return h < 24 ? `in ${h}h` : `in ${Math.round(h / 24)}d`;
+  };
+  return (
+    <div className="sched-control">
+      <Button kind={sched ? "primary" : "secondary"} small onClick={() => setOpen((o) => !o)}>
+        {sched ? `Scheduled: ${label}${block ? ` · ${block.tag}` : ""}` : "Schedule"} ▾
+      </Button>
+      {open && (
+        <div className="sched-menu">
+          {sched ? (
+            <>
+              <div className="sched-info">
+                <div>Next run <strong>{rel(sched.next_run_at)}</strong></div>
+                <div className="muted small">{sched.next_run_at ? fmtDate(sched.next_run_at) : "not scheduled"}</div>
+                {sched.last_run_at && <div className="muted small">Last run {fmtDate(sched.last_run_at)}</div>}
+                {block && <div className="warn-text small">{block.text}</div>}
+                <div className="small sched-auth">
+                  <div className="muted">Schedule authorised until</div>
+                  <ValidUntilEdit scanId={sched.template_scan_id} value={sched.valid_until} min={sched.approved_on} required
+                    onSaved={() => { toast("Schedule authorisation updated", "good"); load(); }} />
+                  <div className="muted">
+                    {sched.template_scan_id === scanId ? "Changes this scan's authorisation, which the schedule copies."
+                      : "Changes the authorisation of the scan the schedule copies, not this scan's."} {SCHEDULE_END_DATE_RULE}
+                  </div>
+                </div>
+              </div>
+              <div className="sched-sep" />
+              <button className="sched-item" onClick={() => create(24)}>Every 24 hours{sched.interval_hours === 24 ? " ✓" : ""}</button>
+              <button className="sched-item" onClick={() => create(24 * 7)}>Every 7 days{sched.interval_hours === 168 ? " ✓" : ""}</button>
+              <div className="sched-sep" />
+              <button className="sched-item" onClick={runNow}>Run now</button>
+              <button className="sched-item sched-danger" onClick={remove}>Turn off schedule</button>
+            </>
+          ) : (
+            <>
+              <div className="sched-info muted small">Not scheduled — re-run this target automatically. {SCHEDULE_END_DATE_RULE}</div>
+              <button className="sched-item" onClick={() => create(24)}>Every 24 hours</button>
+              <button className="sched-item" onClick={() => create(24 * 7)}>Every 7 days</button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DiscoveredEmails(props: { scanId: string }) {
+  const { data, err, retry } = useCardData<EmailsResponse>(`/api/scans/${props.scanId}/emails`);
+  const [checking, setChecking] = useState(false);
+  const [results, setResults] = useState<EmailCheckResult[] | null>(null);
+  if (err) return <CardLoadError title="Discovered emails" what="the discovered emails" err={err} retry={retry} />;
+  if (!data) return null;
+  if (data.count === 0) {
+    return (
+      <Card title="Discovered emails (0)">
+        <p className="muted small" style={{ marginTop: 0 }}>No email addresses were extracted from pages, DNS or certificates in this scan.</p>
+      </Card>
+    );
+  }
+  const byEmail: Record<string, EmailCheckResult> = {};
+  for (const r of results ?? []) byEmail[r.email] = r;
+  const run = async () => {
+    setChecking(true);
+    try {
+      const r = await api<{ results: EmailCheckResult[] }>(`/api/scans/${props.scanId}/emails/check`, { method: "POST" });
+      setResults(r.results);
+    } catch {
+      setResults([]);
+    }
+    setChecking(false);
+  };
+  return (
+    <Card title={`Discovered emails (${data.count})`}>
+      <p className="muted small" style={{ marginTop: 0 }}>
+        Addresses BBOT extracted from pages, DNS and certificates.
+        {data.flagged ? " This domain shows breach exposure — you can run a per-address breach check (XposedOrNot)." : " A per-address breach check unlocks once the domain shows breach exposure."}
+      </p>
+      <div className="email-list">
+        {data.emails.map((e) => {
+          const r = byEmail[e.email];
+          return (
+            <div key={e.email} className="email-row">
+              <span className="mono">{e.email}</span>
+              {e.sources.length > 0 && <span className="muted small">{e.sources.join(", ")}</span>}
+              {r && (r.breaches.length > 0
+                ? <span className="vconf-badge vconf-bad" title={r.breaches.join(", ")}>{r.breaches.length} breach{r.breaches.length === 1 ? "" : "es"}: {r.breaches.slice(0, 3).join(", ")}{r.breaches.length > 3 ? "…" : ""}</span>
+                : r.ok ? <span className="vconf-badge vconf-muted">not found</span> : <span className="muted small">check failed</span>)}
+            </div>
+          );
+        })}
+      </div>
+      {data.flagged && (
+        <div style={{ marginTop: 10 }}>
+          <Button small kind="secondary" disabled={checking} onClick={run}>
+            {checking ? "Checking…" : results ? "Re-check" : "Deep breach check on these emails →"}
+          </Button>
+          {results && <span className="muted small" style={{ marginLeft: 10 }}>{results.filter((x) => x.breaches.length).length} of {results.length} exposed.</span>}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function TrendCard({ series }: { series: SeriesPoint[] | null }) {
+  if (!series) return null;
+  const points = series.map((s) => ({ label: s.finished_at ? fmtDate(s.finished_at) : "—", value: s.high_critical + s.medium + s.low }));
+  const latest = points.length ? points[points.length - 1].value : 0;
+  const diff = points.length ? latest - points[0].value : 0;
+  return (
+    <Card title="Findings — trend" className="gpanel-card">
+      {points.length < 2 ? (
+        <Empty>Only one scan so far — run another to chart the trend.</Empty>
+      ) : (
+        <div className="trendwrap">
+          <div className="trend-head">
+            <span className="trend-now">{latest.toLocaleString()}</span>
+            <span className={`trend-delta ${diff > 0 ? "worse" : diff < 0 ? "better" : ""}`}>
+              {diff === 0 ? "no change" : `${diff > 0 ? "▲" : "▼"} ${Math.abs(diff).toLocaleString()} since ${points[0].label}`}
+            </span>
+          </div>
+          <AreaTrend points={points} stroke="var(--g1)" fillFrom="var(--g1)" fillTo="var(--g2)" />
+          <div className="trend-axis small muted">
+            <span>{points[0].label}</span>
+            <span>{points[points.length - 1].label}</span>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+type Src = { short: string; name: string; ok: boolean; active?: boolean; detail?: string };
+
+/** The coverage card's sources, as the server derived them from the stage registry (it always sends them). */
+function sourcesOf(o: Overview): { passive: Src[]; active: Src[] } {
+  const all = (o.sources ?? []) as Src[];
+  return { passive: all.filter((x) => !x.active), active: all.filter((x) => x.active) };
+}
+
+function CoverageCard({ o, assets }: { o: Overview; assets: Asset[] | null }) {
+  const { passive, active } = sourcesOf(o);
+  const ok = passive.filter((x) => x.ok).length;
+  const pct = Math.round((ok / passive.length) * 100);
+  const chip = (x: Src) => <span key={x.short} className={`chip-ico${x.ok ? "" : " off"}`} title={x.detail ?? x.name}>{x.short}</span>;
+  return (
+    <Card title="Coverage & sources">
+      <div className="covprog"><span style={{ width: `${pct}%` }} /></div>
+      <p className="muted small" style={{ margin: "0 0 6px" }}>{ok} of {passive.length} passive sources · confidence {pct > 85 ? "high" : "medium"}</p>
+      <div className="chainlbl">Passive discovery</div>
+      <div className="chain">{passive.map((x, i) => <Fragment key={x.short}>{i ? <span className="clink" /> : null}{chip(x)}</Fragment>)}</div>
+      <div className="chainlbl">Active (opt-in)</div>
+      <div className="chain">{active.length ? active.map(chip) : <span className="chip-ico off">—</span>}</div>
+      {assets && assets.some((a) => a.is_live) && (() => {
+        const live = assets.filter((a) => a.is_live);
+        const have = live.filter((a) => a.security_txt);
+        return <div className="covgap">security.txt: {have.length} of {live.length} live hosts</div>;
+      })()}
+      {o.not_collected.length > 0 && <div className="covgap">Not collected: {o.not_collected.join("; ")}</div>}
+    </Card>
+  );
+}
+
+function VulnTrendsCard({ series }: { series: SeriesPoint[] | null }) {
+  if (!series || series.length < 2) return null;
+  const bars = series.map((s) => {
+    const sev = s.severity || {};
+    const critical = sev.critical ?? 0;
+    const high = sev.high ?? Math.max(0, s.high_critical - critical);
+    const medium = sev.medium ?? s.medium ?? 0;
+    const low = sev.low ?? s.low ?? 0;
+    return {
+      label: s.finished_at ? fmtDate(s.finished_at) : "—",
+      total: critical + high + medium + low,
+      segments: [
+        { key: "low", value: low, className: "seg-low" },
+        { key: "medium", value: medium, className: "seg-med" },
+        { key: "high", value: high, className: "seg-high" },
+        { key: "critical", value: critical, className: "seg-crit" },
+      ],
+    };
+  });
+  return (
+    <Card title="Findings over time — by severity">
+      <StackedBars bars={bars} />
+      <div className="chart-legend small muted">
+        <span><i className="lg seg-crit" />critical</span>
+        <span><i className="lg seg-high" />high</span>
+        <span><i className="lg seg-med" />medium</span>
+        <span><i className="lg seg-low" />low</span>
+      </div>
+    </Card>
+  );
+}
+
+type MitreTechnique = { id: string; name: string; count: number; url: string };
+
+type MitreTactic = { id: string; name: string; count: number; url: string; techniques: MitreTechnique[] };
+
+type MitreCoverage = { tactics: MitreTactic[]; total: number; unmapped: number };
+
+function RadarCard({ scanId, go }: { scanId: string; go: (l: NavLink) => void }) {
+  const { data: cov, err, retry } = useCardData<MitreCoverage>(`/api/scans/${scanId}/mitre`);
+  if (err) return <CardLoadError title="ATT&CK coverage" what="the ATT&CK coverage" err={err} retry={retry} />;
+  if (!cov || cov.tactics.length === 0) return null;
+  const axes = cov.tactics.map((t) => ({ label: t.name, value: t.count }));
+  return (
+    <Card title="ATT&CK coverage">
+      {axes.length >= 3 && <Radar axes={axes} />}
+      <ul className="mitre-tactics">
+        {cov.tactics.map((t) => (
+          <li key={t.id} className="mitre-tactic">
+            <div className="mitre-tactic-head">
+              <span className="mitre-ta">{t.name}</span>
+              <span className="mitre-ta-n">{t.count}</span>
+            </div>
+            <div className="mitre-techs">
+              {t.techniques.map((tech) => (
+                <button key={tech.id} className="chip mitre chip-btn" onClick={() => go({ tab: "findings", filter: { attack: tech.id } })} title={`${tech.name} — show the ${tech.count} finding${tech.count === 1 ? "" : "s"}`}>{tech.id} · {tech.count}</button>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {cov.unmapped > 0 && <p className="muted small" style={{ marginTop: 8 }}>{cov.unmapped} finding{cov.unmapped === 1 ? "" : "s"} not mapped to a technique.</p>}
+    </Card>
+  );
+}
+
+function ExposureClassCard({ assets, findings }: { assets: Asset[] | null; findings: Finding[] | null }) {
+  const rows = useMemo(() => {
+    const A = assets ?? [];
+    const tot = Math.max(1, (findings ?? []).filter((f) => !isClosed(f)).length);
+    const bucket = (test: (a: Asset) => boolean) => {
+      const arr = A.filter(test);
+      const iss = arr.reduce((n, a) => n + Object.values(a.findings || {}).reduce((m, x) => m + (x || 0), 0), 0);
+      return { n: arr.length, iss, pct: Math.min(100, Math.round((iss / tot) * 100)) };
+    };
+    return [
+      { lbl: "Own hosts", ...bucket((a) => !a.third_party && !a.cdn) },
+      { lbl: "Third-party", ...bucket((a) => a.third_party) },
+      { lbl: "Behind CDN", ...bucket((a) => a.cdn) },
+    ];
+  }, [assets, findings]);
+  if (!assets) return null;
+  return (
+    <Card title="Exposure by asset class">
+      {rows.map((r) => (
+        <div key={r.lbl} className="exrow">
+          <div className="exlbl">{r.lbl}<span className="exn">{r.n} host{r.n === 1 ? "" : "s"} · {r.iss} issues</span></div>
+          <div className="expct">{r.pct}%</div>
+          <div className="exbar"><span style={{ width: `${Math.max(4, r.pct)}%` }} /></div>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
+function ScanCoverageCard({ o }: { o: Overview }) {
+  const { passive, active } = sourcesOf(o);
+  const all = [...passive, ...active];
+  const ok = passive.filter((x) => x.ok).length;
+  const pct = Math.round((ok / passive.length) * 100);
+  const failed = o.failed_stages ?? [];
+  return (
+    <Card title="Scan coverage & not collected">
+      <div className="covprog"><span style={{ width: `${pct}%` }} /></div>
+      <p className="muted small" style={{ margin: "0 0 10px" }}>{ok} of {passive.length} passive sources collected · confidence {pct > 85 ? "high" : "medium"}</p>
+      <div className="cov">
+        {all.map((x) => (
+          <div key={x.short} className="src" title={x.detail ?? x.name}>
+            <span className="d" style={{ background: x.ok ? "var(--good)" : "var(--neutral)" }} />
+            {x.name}{x.active ? <span className="faint small"> — off by default (passive mode)</span> : null}
+          </div>
+        ))}
+      </div>
+      {o.not_collected.length > 0 && <div className="gap">Not collected in this run: {o.not_collected.join("; ")}</div>}
+      {failed.length > 0 && <p className="small" style={{ marginTop: 8 }}><strong className="vconf-bad-text">{failed.length} stage{failed.length === 1 ? "" : "s"} failed</strong> — re-run to complete coverage.</p>}
+    </Card>
+  );
+}
+
+function HeatmapCard({ findings, go }: { findings: Finding[] | null; go: (l: NavLink) => void }) {
+  const AREAS = ["exposure", "web", "tls", "email", "brand", "people", "vulns", "surface", "intel"];
+  const SEV = ["critical", "high", "medium", "low"];
+  const data = useMemo(() => {
+    const m: Record<string, Record<string, number>> = {};
+    for (const f of findings || []) {
+      if (isClosed(f)) continue;
+      (m[f.area] ||= {})[f.severity] = ((m[f.area] || {})[f.severity] || 0) + 1;
+    }
+    return m;
+  }, [findings]);
+  if (!findings) return null;
+  const rowsKeys = AREAS.filter((a) => data[a] && SEV.some((sv) => (data[a][sv] || 0) > 0));
+  if (rowsKeys.length === 0) return null;
+  const toneFor = (ci: number) => ["var(--bad)", "var(--high)", "var(--warn)", "var(--good)"][ci];
+  return (
+    <Card title="Findings by area × severity">
+      <Heatmap
+        rows={rowsKeys.map((a) => AREA_LABEL[a] ?? a)}
+        cols={SEV}
+        value={(ri, ci) => data[rowsKeys[ri]]?.[SEV[ci]] ?? 0}
+        tone={toneFor}
+        onCell={(ri, ci) => go({ tab: "findings", filter: { area: rowsKeys[ri], severity: SEV[ci] } })}
+        fmtTitle={(ri, ci, v) => `${v} ${SEV[ci]} in ${AREA_LABEL[rowsKeys[ri]] ?? rowsKeys[ri]} — click to open`}
+      />
+    </Card>
+  );
+}
+
+function KpiCards({ o, series, scanId, go }: { o: Overview; series: SeriesPoint[] | null; scanId: string; go: (l: NavLink) => void }) {
+  const paths = useScan<AttackPathsResponse>(scanId, "/attack-paths").data ?? null;
+  const v = o.values || {};
+  const sev = o.severity || {};
+  const total = Object.values(sev).reduce((n, x) => n + (x || 0), 0);
+  const ragLabel: Record<string, string> = { red: "At risk", amber: "Needs attention", green: "Looks clear" };
+  const ragReason: Record<string, string> = { red: "RED · needs action", amber: "AMBER · needs attention", green: "GREEN · nothing significant" };
+  let newDelta = 0;
+  if (series && series.length >= 2) {
+    const tot = (sp: SeriesPoint) => sp.high_critical + sp.medium + sp.low;
+    newDelta = tot(series[series.length - 1]) - tot(series[series.length - 2]);
+  }
+  const bc = paths?.summary.by_category ?? {};
+  type KRow = [string, number];
+  const cards: { ico: string; title: string; big: string | React.JSX.Element; up: boolean; trend: string; rows: KRow[]; tab?: ResultsTab }[] = [
+    { ico: "◎", title: "Security posture", big: <span className={`rag-text-${o.rag}`}>{ragLabel[o.rag] ?? o.rag}</span>, up: false, trend: ragReason[o.rag] ?? o.rag.toUpperCase(),
+      rows: [["High / critical", (sev.critical ?? 0) + (sev.high ?? 0)], ["KEV CVEs", v.kev_cves ?? 0], ["Risky services", v.risky_services ?? 0]] },
+    { ico: "⚑", title: "Findings", big: total.toLocaleString(), up: true, trend: `${newDelta >= 0 ? "+" : ""}${newDelta.toLocaleString()} new vs last scan`,
+      rows: [["Critical", sev.critical ?? 0], ["High", sev.high ?? 0], ["Medium", sev.medium ?? 0]], tab: "findings" },
+    { ico: "▣", title: "Assets in scope", big: (v.hosts_in_scope ?? 0).toLocaleString(), up: true, trend: `${(v.live_web_hosts ?? 0).toLocaleString()} live web`,
+      rows: [["Untriaged", v.unknown_hosts ?? 0], ["Own public IPs", v.own_public_ips ?? 0], ["Open ports", v.open_ports ?? 0]], tab: "assets" },
+    { ico: "⛓", title: "Attack paths", big: (paths?.summary.total ?? 0).toLocaleString(), up: false, trend: `${paths?.summary.agent_related ?? 0} agent-related`,
+      rows: [["Breach / initial", bc["breach"] ?? 0], ["Phishing", bc["phishing"] ?? 0], ["Denial of service", bc["ddos"] ?? 0]], tab: "paths" },
+  ];
+  return (
+    <div className="kpigrid">
+      {cards.map((c) => (
+        <button key={c.title} className={`kpibig${c.tab ? "" : " kpibig-static"}`} onClick={() => c.tab && go({ tab: c.tab, filter: {} })}>
+          <div className="kh"><span className="kico">{c.ico}</span><span className="kt">{c.title}</span></div>
+          <div className="kv">{c.big}</div>
+          <div className={`ktr ${c.up ? "up" : "dn"}`}>{c.up ? "▲" : "▼"} {c.trend}</div>
+          <div className="krows">{c.rows.map(([k, val]) => <div key={k} className="kr"><span>{k}</span><b>{val.toLocaleString()}</b></div>)}</div>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function OverviewSkeleton() {
+  return (
+    <div className="stack" aria-busy="true" aria-label="Loading overview">
+      <div className="skeleton" style={{ height: 92, borderRadius: "var(--radius-panel)" }} />
+      <div className="ov-trends">
+        <div className="card"><div className="skeleton sk-card" /></div>
+        <div className="card"><div className="skeleton sk-card" /></div>
+      </div>
+      <div className="ov-charts">
+        {[0, 1, 2].map((i) => <div key={i} className="card"><div className="skeleton sk-card" /></div>)}
+      </div>
+    </div>
+  );
+}
+
+export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
+  const o = useScan<Overview>(props.scanId, "/overview").data ?? null;
+  const findings = useScan(props.scanId, "/findings", pickFindings, NONE).data ?? null;
+  const issues = useScan(props.scanId, "/findings", pickIssues, NONE).data ?? null;
+  const assets = useScan(props.scanId, "/assets", pickAssets, NONE).data ?? null;
+  const series = useScan(props.scanId, "/series", pickSeries, NONE).data ?? null;
+  const [scanWindow, setScanWindow] = useState<string>("4");
+  const [allTech, setAllTech] = useState(false);
+  const toast = useToast();
+  const rerun = async () => {
+    try {
+      const r = await api<{ started: string }>(`/api/scans/${props.scanId}/rescan`, { method: "POST" });
+      toast("Scan started", "good");
+      navigate(`/scans/${r.started}`);
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn't start the scan", "bad");
+      // only a missing authorisation is fixed by starting over; an expired one needs a fresh approval, so just say why
+      if (e instanceof ApiError && e.status === 409 && /no completed authorisation/.test(e.message)) navigate("/scans/new");
+    }
+  };
+  if (!o) return <OverviewSkeleton />;
+  const winSeries = scanWindow === "all" || !series ? series : series.slice(-Number(scanWindow));
+  return (
+    <div className="stack">
+      {o.partial && (
+        <div className="incomplete-banner">
+          <strong>Incomplete scan.</strong>{" "}
+          {(o.failed_stages?.length ?? 0) > 0
+            ? `${o.failed_stages!.length} stage${o.failed_stages!.length === 1 ? "" : "s"} failed (${o.failed_stages!.map((s) => s.replace(/_/g, " ")).join(", ")}).`
+            : "Some stages didn't complete."}{" "}
+          Findings and the rating below may understate risk — re-run the failed stage(s).
+        </div>
+      )}
+      <AiOverviewTeaser scanId={props.scanId} go={props.go} />
+      <div className="filterbar">
+        <select className="fb-sel" value={scanWindow} onChange={(e) => setScanWindow(e.target.value)} aria-label="Scan window">
+          <option value="4">Last 4 scans</option>
+          <option value="8">Last 8 scans</option>
+          <option value="all">All scans</option>
+        </select>
+        <span className="fb-spacer" />
+        <Button small kind="secondary" onClick={() => props.go({ tab: "reports", filter: {} })}>Share</Button>
+        <Button small kind="primary" onClick={rerun}>▶ Re-run scan</Button>
+      </div>
+      <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} />
+
+      {/* Attack surface: full-width map above the worklist */}
+      <SurfaceMap scanId={props.scanId} issues={issues} go={props.go} onEntity={props.onEntity} />
+      <Worklist o={o} issues={issues} go={props.go} onEntity={props.onEntity} />
+
+      <HeatmapCard findings={findings} go={props.go} />
+
+      <div className="ov-trends">
+        <ExposedServices assets={assets} onEntity={props.onEntity} />
+        <RadarCard scanId={props.scanId} go={props.go} />
+      </div>
+
+      <div className="ov-charts">
+        <VulnTrendsCard series={winSeries} />
+        <CoverageCard o={o} assets={assets} />
+        <ExposureClassCard assets={assets} findings={findings} />
+      </div>
+
+      {o.previous && <WhatChanged scanId={props.scanId} go={props.go} />}
+
+      <TrendCard series={winSeries} />
+
+      <h2 className="sec-head">At a glance</h2>
+      <div className="metrics-compact kpi-row">
+        {o.cards.map((c) => {
+          const tone = tileTone(c.key, c.value);
+          const exposed = c.key === "open_ports" || c.key === "risky_services";
+          return (
+            <button key={c.key} className={`mcard-c kpi${tone ? " tone-" + tone : ""}`} onClick={() => (exposed ? props.onEntity("exposed", "") : props.go(c.link))} title={exposed ? "See the exposed services" : "Open the source of this number"}>
+              <span className="mcard-c-value">{c.value.toLocaleString()}</span>
+              <span className="mcard-c-label">{c.label}</span>
+              {c.previous !== null && c.trend && (() => {
+                const up = c.value > (c.previous ?? 0);
+                const delta = Math.abs(c.value - (c.previous ?? 0));
+                const word = c.trend === "better" ? "better than last scan" : c.trend === "worse" ? "worse than last scan" : "changed since last scan";
+                return (
+                  <span className={`mcard-c-trend trend-${c.trend}`} title={`Was ${(c.previous ?? 0).toLocaleString()} last scan — ${word}`} aria-label={`${up ? "up" : "down"} ${delta.toLocaleString()} vs last scan, ${word}`}>
+                    {up ? "▲" : "▼"} {delta.toLocaleString()} vs last
+                  </span>
+                );
+              })()}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="ov-pair">
+        {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} go={props.go} />}
+        <ScanCoverageCard o={o} />
+      </div>
+      <EmailPostureCard scanId={props.scanId} go={props.go} />
+      <DiscoveredEmails scanId={props.scanId} />
+      <AgentSurfaceCard scanId={props.scanId} onEntity={props.onEntity} go={props.go} />
+
+      <details className="secondary-detail">
+        <summary>Technologies</summary>
+        <div className="secondary-body">
+          {o.tech && o.tech.length > 0 && (
+            <Card title="Technologies">
+              <p className="muted small" style={{ marginTop: 0 }}>Click a technology to see the hosts and versions running it, and any issues linked to it.</p>
+              <div className="techbars">
+                {(allTech ? o.tech : o.tech.slice(0, 18)).map((t) => (
+                  <button key={t.name} className="techbar techbar-btn" onClick={() => props.onEntity("tech", t.name)} title={`Drill into ${t.name}`}>
+                    <span className="techbar-name mono small">{t.name}</span>
+                    <span className="techbar-track"><span className="techbar-fill" style={{ width: `${Math.round((t.count / o.tech[0].count) * 100)}%` }} /></span>
+                    <span className="techbar-n small muted">{t.count}</span>
+                  </button>
+                ))}
+              </div>
+              {o.tech.length > 18 && (
+                <button className="linklike small" style={{ marginTop: 8 }} onClick={() => setAllTech((v) => !v)}>
+                  {allTech ? "Show fewer" : `Show all ${o.tech.length} technologies →`}
+                </button>
+              )}
+            </Card>
+          )}
+          {!(o.tech && o.tech.length > 0) && (
+            <p className="muted small">No technology fingerprints in this scan.</p>
+          )}
+        </div>
+      </details>
+    </div>
+  );
+}
+
+type WorkRow = { severity: string; title: string; meta: string; onClick: () => void; fid?: number };
+
+// the hero of the Overview: a single worst-first list that unifies finding groups with non-finding
+// actions (unknown hosts to triage, the agent surface to review). Each row drills into the detail pane
+// or the relevant workflow.
+function Worklist({ o, issues, go, onEntity }: { o: Overview; issues: ScanIssue[] | null; go: (l: NavLink) => void; onEntity: OpenEntity }) {
+  const items = useMemo<WorkRow[]>(() => {
+    const v = o.values || {};
+    const fitems: WorkRow[] = issues
+      ? rankIssues(tilesOf(issues), 2, 9999).head.map((i) => ({
+          severity: i.severity, title: i.title, meta: `${i.count} host${i.count === 1 ? "" : "s"} · ${AREA_LABEL[i.area] ?? i.area}`,
+          fid: i.fid, onClick: () => onEntity("finding", i.fid),
+        }))
+      : [];
+    const actions: WorkRow[] = [];
+    if (v.unknown_hosts) actions.push({ severity: "medium", title: `${v.unknown_hosts.toLocaleString()} hosts not in the CMDB — triage them`, meta: "unknown assets", onClick: () => go({ tab: "triage", filter: { decision: "undecided" } }) });
+    if (v.agent_surface) actions.push({ severity: "medium", title: `${v.agent_surface} AI-agent / MCP host${v.agent_surface === 1 ? "" : "s"} exposed — review auth & rate limits`, meta: "agent surface", onClick: () => go({ tab: "assets", filter: { tag: "agent" } }) });
+    return [...actions, ...fitems].sort((a, b) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity));
+  }, [issues, o, go, onEntity]);
+  const CAPW = 14;
+  const head = items.slice(0, CAPW);
+  const extra = items.length - head.length;
+  const fidOrder = head.filter((it) => it.fid !== undefined).map((it) => it.fid as number);
+  return (
+    <Card className="ov-worklist" title="Needs attention — worst first" actions={<Button small kind="ghost" onClick={() => go({ tab: "findings", filter: {} })}>All findings</Button>}>
+      {issues === null ? (
+        <Empty>Loading…</Empty>
+      ) : items.length === 0 ? (
+        <Empty>Nothing above low severity — nice.</Empty>
+      ) : (
+        <>
+          <ul className="worklist">
+            {head.map((it, i) => (
+              <li key={i}>
+                <button className="wl-row" onClick={it.fid !== undefined ? () => onEntity("finding", it.fid as number, fidOrder) : it.onClick}>
+                  <span className={`wl-accent sev-bg-${SEV_TONE[it.severity]}`} aria-hidden="true" />
+                  <Badge tone={SEV_TONE[it.severity]}>{it.severity}</Badge>
+                  <span className="wl-title">{it.title}</span>
+                  <span className="muted small wl-meta">{it.meta}</span>
+                  <span className="wl-chev">›</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {extra > 0 && (
+            <button className="linklike small wl-more" onClick={() => go({ tab: "findings", filter: {} })}>+{extra} more — view all in Findings →</button>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+// ---- changes since another scan ------------------------------------------------------------------
+
+function WhatChanged(props: { scanId: string; go: (l: NavLink) => void }) {
+  const { data: c, err, retry } = useCardData<Changes>(`/api/scans/${props.scanId}/changes`);
+  if (err) return <CardLoadError title="What changed" what="the changes" err={err} retry={retry} />;
+  if (!c?.against || !c.headline) return null;
+  const nNew = c.findings?.new.length ?? 0;
+  const nRes = c.findings?.resolved.length ?? 0;
+  return (
+    <Card
+      title={`What changed since ${fmtDate(c.against.finished_at)}`}
+      actions={
+        <Button small kind="ghost" onClick={() => props.go({ tab: "changes", filter: {} })}>
+          Details
+        </Button>
+      }
+    >
+      <ul className="headline">
+        {c.headline.map((h, i) => (
+          <li key={i}>{h}</li>
+        ))}
+      </ul>
+      <div className="change-stats">
+        <ChangeStat n={c.hosts?.added.length ?? 0} label="new hosts" bad />
+        <ChangeStat n={c.ports?.opened.length ?? 0} label="ports opened" bad />
+        <ChangeStat n={nNew} label="new findings" bad />
+        <ChangeStat n={nRes} label="resolved" />
+      </div>
+    </Card>
+  );
+}
+
+function ChangeStat(props: { n: number; label: string; bad?: boolean }) {
+  return (
+    <div className={`change-stat ${props.n ? (props.bad ? "up" : "down") : ""}`}>
+      <span className="change-n">{props.n}</span>
+      <span className="small muted">{props.label}</span>
+    </div>
+  );
+}

@@ -40,7 +40,9 @@ in `e2e/visual.e2e.ts-snapshots/`. Both run `e2e/visual.sh` in `mcr.microsoft.co
 bumping the image tag in `package.json`, `visual.sh`'s comment and `ci.yml`, then updating the snapshots.
 
 Import rules: `npm run depcruise` (`.dependency-cruiser.cjs`; no cycles, components never import pages,
-the data layer never imports UI).
+the data layer never imports UI). The Results page is a shell (`pages/Results.tsx`) over one file per tab in
+`pages/results/`. Tabs never import each other: code two tabs need goes in `results/shared.tsx` or a panel
+(`EntityDrawer`, `SurfaceMap`, `AiCards`), and those never import a tab.
 
 Unit tests (Vitest) cover the data layer only, with coverage floors in `vitest.config.mjs` (`npm run test:coverage`): the scan data cache (`src/scanData.ts`), the demo
 snapshot adapter (`src/demoAdapter.ts`) and the display transforms (`src/transforms.ts`):
