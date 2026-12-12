@@ -8,6 +8,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from asgi_client import Client  # noqa: E402
 
+# Hypothesis profiles for tests/test_properties.py: random and moderate locally, derandomised and deeper on CI
+import os  # noqa: E402
+
+from hypothesis import settings  # noqa: E402
+
+settings.register_profile("dev", max_examples=150)
+settings.register_profile("ci", max_examples=400, derandomize=True, print_blob=True)
+settings.load_profile("ci" if os.environ.get("CI") else "dev")
+
 
 @pytest.fixture
 def app_env(tmp_path, monkeypatch, capsys):

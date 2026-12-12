@@ -27,7 +27,7 @@ React/TSX bundled by esbuild via `frontend/build.mjs` (esbuild only, no tsc).
     cd frontend && node_modules/.bin/esbuild src/main.tsx --bundle \
       --loader:.tsx=tsx --loader:.ts=ts --jsx=automatic --outfile=/tmp/check.js
 
-Unit tests (Vitest) cover the data layer only: the scan data cache (`src/scanData.ts`), the demo
+Unit tests (Vitest) cover the data layer only, with coverage floors in `vitest.config.mjs` (`npm run test:coverage`): the scan data cache (`src/scanData.ts`), the demo
 snapshot adapter (`src/demoAdapter.ts`) and the display transforms (`src/transforms.ts`):
 
     cd frontend && npm test
@@ -43,7 +43,11 @@ The backend gates CI runs, from `backend/` with the dev tooling installed
 
     ruff check asm tests     # lint + bandit security rules; config in pyproject.toml
     mypy asm                 # types; a per-module baseline in pyproject.toml may only shrink (#155)
-    python -m pytest -q      # the suite
+    python -m pytest -q --cov=asm --cov-fail-under=82   # the suite, with the coverage floor CI uses
+
+Property tests live in `tests/test_properties.py` (Hypothesis). When one fails it prints the
+smallest failing input; add it as an `@example(...)` once fixed so it is checked every run. CI
+sets `CI=1`, which loads a derandomised profile (`tests/conftest.py`), so a CI run is reproducible.
 
 Semgrep, from the repo root: the house rules in `.semgrep/asm.yml`, plus registry rulesets
 (those need network access):
