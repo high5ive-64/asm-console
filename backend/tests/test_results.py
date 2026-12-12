@@ -135,6 +135,51 @@ def test_series_is_the_newest_12_oldest_first_and_broken_scans_are_logged(authed
     assert sum("t09" in r.getMessage() for r in caplog.records) == 2   # once from series, once from history
 
 
+def test_history_summary_is_cached_and_cleared_when_its_inputs_change(authed, tools, monkeypatch):
+    """#120: Home's per-scan headline is stored on first read and reused, and any change to what the
+    overview reads clears it, so Home never disagrees with the Overview tab."""
+    from asm import api_results
+    from asm.app import state
+    client, h, sid = finished_scan(authed, tools)
+
+    def headline():
+        o = client.get(f"/api/scans/{sid}/overview").json()
+        return {"rag": o["rag"], "values": o["values"], "severity": o["severity"]}
+
+    calls = []
+    real = api_results.compute_overview
+    monkeypatch.setattr(api_results, "compute_overview", lambda db, s: calls.append(s) or real(db, s))
+    hist = lambda: client.get("/api/history").json()["scans"][sid]
+
+    first = hist()
+    assert first == headline()
+    hist(); client.get(f"/api/scans/{sid}/series")
+    assert calls.count(sid) == 1                                    # history and series reuse the stored row
+
+    client.put(f"/api/scans/{sid}/triage", json={"hosts": ["www.acme.com"], "decision": "ours_unrecorded"}, headers=h)
+    assert hist()["values"]["unknown_hosts"] == first["values"]["unknown_hosts"] - 1
+    assert calls.count(sid) == 2
+
+    ids = [x["id"] for x in client.get(f"/api/scans/{sid}/findings").json()["findings"] if x["severity"] == "high"]
+    client.request("PATCH", f"/api/scans/{sid}/findings", json={"ids": ids, "status": "false_positive"}, headers=h)
+    after = hist()
+    assert after == headline() and after["severity"] != first["severity"]
+
+    db = state.db()
+    try:
+        cached = lambda: db.one("SELECT 1 FROM overview_cache WHERE scan_id = ?", sid) is not None
+        assert cached()
+        fid = db.one("SELECT id FROM findings WHERE scan_id = ?", sid)["id"]
+        db.run("INSERT INTO finding_hosts (finding_id, host) VALUES (?, 'new.acme.com')", fid)
+        assert not cached()                                         # finding_hosts has no scan_id: found via findings
+        # every table the overview reads clears the cache on insert, update and delete
+        triggers = {r["tbl_name"] for r in db.all("SELECT tbl_name FROM sqlite_master WHERE type = 'trigger' "
+                                                  "AND name LIKE 'overview_cache_%'")}
+        assert triggers == {"scans", "stages", "findings", "finding_hosts", "assets", "triage", "scope_items", "dns_records"}
+    finally:
+        db.close()
+
+
 def test_migration_triage_options():
     from asm.api_results import TRIAGE_DECISIONS
     assert {"not_ours", "investigating"} <= set(TRIAGE_DECISIONS)

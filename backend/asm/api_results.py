@@ -438,6 +438,19 @@ def _risk_weights(db: DB) -> dict:
     return Settings.model_validate(db.get_setting("app", {})).risk_weights.model_dump()
 
 
+def _overview_summary(db: DB, sid: str) -> dict:
+    """A scan's RAG, values and severity for Home and the trend chart, cached in overview_cache (#120).
+    Triggers clear the row when anything the overview reads changes (migration 022)."""
+    row = db.one("SELECT summary FROM overview_cache WHERE scan_id = ?", sid)
+    if row:
+        return json.loads(row["summary"])
+    with db.tx():   # holds the write lock, so no change can land between computing and storing
+        o = compute_overview(db, sid)
+        s = {"rag": o["rag"], "values": o["values"], "severity": o["severity"]}
+        db.run("INSERT OR REPLACE INTO overview_cache (scan_id, summary) VALUES (?, ?)", sid, json.dumps(s))
+    return s
+
+
 def sla_status(severity: str, first_seen: str | None, status: str | None, sla: dict[str, int]) -> dict:
     """Age against the severity's remediation target (#28). Overdue only past the target day, never for info
     findings, false positives or a finding with no first-seen date. Derived at read time: no stored state."""
@@ -1093,7 +1106,7 @@ def routes(state) -> list[Route]:
             out = {}
             for sid in ids:
                 try:
-                    o = compute_overview(db, sid)
+                    o = _overview_summary(db, sid)
                 except Exception:   # one broken scan mustn't blank the Home page, but it must be visible in the log
                     log.exception("history: couldn't build the overview of scan %s", sid)
                     continue
@@ -1118,7 +1131,7 @@ def routes(state) -> list[Route]:
             out = []
             for r in rows:
                 try:
-                    o = compute_overview(db, r["id"])
+                    o = _overview_summary(db, r["id"])
                 except Exception:
                     log.exception("series: couldn't build the overview of scan %s", r["id"])
                     continue
