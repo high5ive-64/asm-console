@@ -38,7 +38,7 @@ module.exports = {
       severity: "error",
       comment:
         "Each Results tab stands alone (#105). Code two tabs need goes in results/shared.tsx, or a panel " +
-        "(EntityDrawer, SurfaceMap, AiCards) that tabs may use.",
+        "(EntityDrawer, SurfaceMap, AiCards, TicketPanel) that tabs may use.",
       from: { path: "^src/pages/results/(Overview|Changes|Assets|Ips|Dns|AttackPaths|Findings|Triage|Files|Reports|Ai)\\.tsx$" },
       to: { path: "^src/pages/results/(Overview|Changes|Assets|Ips|Dns|AttackPaths|Findings|Triage|Files|Reports|Ai)\\.tsx$" },
     },
@@ -46,7 +46,7 @@ module.exports = {
       name: "results-panels-and-shared-stay-below-tabs",
       severity: "error",
       comment: "Panels and shared.tsx sit below the tabs and the Results shell; they never import upward.",
-      from: { path: "^src/pages/results/(EntityDrawer|SurfaceMap|AiCards|shared)\\.tsx$" },
+      from: { path: "^src/pages/results/(EntityDrawer|SurfaceMap|AiCards|TicketPanel|shared)\\.tsx$" },
       to: { path: "^src/pages/(Results|results/(Overview|Changes|Assets|Ips|Dns|AttackPaths|Findings|Triage|Files|Reports|Ai))\\.tsx$" },
     },
     {

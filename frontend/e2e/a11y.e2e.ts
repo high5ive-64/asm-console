@@ -17,6 +17,15 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
   } },
   { name: "settings", open: async (p) => { await p.goto("/settings"); await expect(p.getByRole("heading", { name: "ServiceNow", exact: true })).toBeVisible(); } },
   { name: "demo", open: async (p) => { await p.goto("/demo"); } },
+  { name: "ticket-panel", open: async (p) => {   // #169: the new-ticket drawer, with one section in edit mode
+    await p.goto("/scans/acme000000000003?tab=triage");   // scan 3: no other spec reads billing's Triage state there
+    await p.getByLabel("Asset status for billing.acme.com").selectOption("investigating");
+    await p.locator("tr", { has: p.getByLabel("Asset status for billing.acme.com") }).getByRole("button", { name: "+ Create ticket" }).click();
+    const panel = p.getByRole("dialog", { name: /^New ticket/ });
+    await expect(panel.getByRole("region", { name: "Remediation" })).toBeVisible();
+    await panel.getByRole("region", { name: "Triage" }).getByRole("button", { name: "Edit" }).click();
+    await panel.getByRole("button", { name: "+ Add link" }).click();
+  } },
   ...TABS.map((t) => ({ name: `results-${t}`, open: async (p: Page) => { await p.goto(`/scans/${LATEST}?tab=${t}`); } })),
 ];
 

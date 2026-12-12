@@ -18,7 +18,8 @@
     "/agents"
   ],
   "per_asset": [
-    "/endpoints?host={host}"
+    "/endpoints?host={host}",
+    "/triage/ticket-draft?host={host}"
   ],
   "per_finding": [
     "/findings/{id}",
