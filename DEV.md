@@ -30,6 +30,15 @@ React/TSX bundled by esbuild via `frontend/build.mjs` (esbuild only, no tsc).
 Lint: `npm run lint` (`eslint.config.mjs`; the React hook rules, and `fetch` only in `src/api.ts`
 and the demo). A reviewed exception gets `// eslint-disable-next-line <rule>` with the reason above it.
 
+Browser checks: `npm run e2e` includes `e2e/a11y.e2e.ts` (axe, WCAG 2.1 AA, light and dark). A new
+serious or critical violation fails it; fix it rather than adding to its `KNOWN` list unless an issue tracks it.
+
+Visual snapshots need Docker: `npm run e2e:visual` compares, `npm run e2e:update-snapshots` rewrites the baselines
+in `e2e/visual.e2e.ts-snapshots/`. Both run `e2e/visual.sh` in `mcr.microsoft.com/playwright:v1.66.0-noble` as
+`linux/amd64` (as CI does; slower under emulation on Apple silicon) with the server clock frozen by
+`time-machine` and the browser clock by `page.clock`, so ages and scores never drift. Bumping Playwright means
+bumping the image tag in `package.json`, `visual.sh`'s comment and `ci.yml`, then updating the snapshots.
+
 Import rules: `npm run depcruise` (`.dependency-cruiser.cjs`; no cycles, components never import pages,
 the data layer never imports UI).
 

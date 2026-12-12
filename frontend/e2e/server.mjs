@@ -32,8 +32,14 @@ const token = /^\s+(\S+)\s*$/m.exec(py(["-m", "asm", "reset-token"]))?.[1];
 if (!token) throw new Error("couldn't read the access token from `python -m asm reset-token`");
 writeFileSync(join(tmp, "token"), token);
 
-const server = spawn(python, ["-m", "uvicorn", "asm.app:create_app", "--factory", "--host", "127.0.0.1", "--port", port,
-  "--log-level", "warning"], { cwd: repo, env, stdio: "inherit" });
+const uvicorn = ["asm.app:create_app", "--factory", "--host", "127.0.0.1", "--port", port, "--log-level", "warning"];
+// ASM_E2E_FROZEN_NOW (set by e2e/visual.sh): the server's clock starts at that instant, so ages and scores never drift
+const frozen = process.env.ASM_E2E_FROZEN_NOW;
+const serve = frozen
+  ? ["-c", "import runpy, sys, time_machine; time_machine.travel(sys.argv[1]).start(); sys.argv = ['uvicorn', *sys.argv[2:]]; "
+    + "runpy.run_module('uvicorn', run_name='__main__')", frozen, ...uvicorn]
+  : ["-m", "uvicorn", ...uvicorn];
+const server = spawn(python, serve, { cwd: repo, env, stdio: "inherit" });
 const stop = () => server.kill("SIGTERM");
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);

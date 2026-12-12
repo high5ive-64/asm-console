@@ -926,7 +926,7 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
             </div>
           )}
           <div className="clock-progress">
-            <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+            <div className="progress" role="progressbar" aria-label="Scan progress" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
               <div className={`progress-bar ${running ? "progress-live" : ""}`} ref={(el) => { if (el) el.style.width = `${pct}%`; }} />
             </div>
             <div className="clock-label">

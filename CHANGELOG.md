@@ -9,6 +9,11 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **Accessibility and visual checks gate CI.**
+  - **axe-core** runs on 16 screens in light and dark (`e2e/a11y.e2e.ts`) and fails on any serious or critical WCAG 2.1 AA violation. It starts with nothing baselined.
+  - **Visual snapshots** of Overview, Findings, Triage, Attack paths and Settings at desktop and phone widths (`e2e/visual.e2e.ts`), compared in the pinned Playwright image with frozen clocks. `npm run e2e:update-snapshots` rewrites them.
+  - **Fixed:** text contrast. The green, red, amber, blue and faint-grey tones failed WCAG AA (4.5:1) as text on their own tints, in light and dark, on nearly every screen. Each tone moves to the nearest shade of the same hue that passes. Filled pills use the theme's ink colour, the "off" chip icons use a dashed outline instead of 40% opacity, links in running text are underlined, and the Run page's progress bar has a name.
+  - **Fixed:** the Findings "All sources" filter could stay sized for the raw tool keys after the friendly names loaded, cutting off the status filter beside it. Chromium keeps a select's first measured width; it now remounts when its labels change.
 - **ESLint gates CI** for the frontend: typescript-eslint plus the React hook rules, which catch the hook bugs tsc can't. `fetch` is allowed only in `src/api.ts` and the demo, so every request goes through the one data seam. The 17 first-run findings were all fixed, not baselined.
   - **Fixed:** the Overview's "Needs attention" list memoised its row click handlers without the navigation callbacks they call. They were stable, so nothing broke, but a change upstream would have left the rows calling a stale navigator.
 - CI and the Pages build run on **Node 22**, as the Docker image already did. Node 20 is past end of life, and dependency-cruiser needs 22 or later.

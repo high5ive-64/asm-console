@@ -114,6 +114,24 @@ jobs:
             frontend/e2e/.tmp/results/
           if-no-files-found: ignore
 
+  # Pixel comparison of five screens at desktop and phone widths against the PNGs in frontend/e2e/visual.e2e.ts-snapshots/.
+  # Runs inside the pinned Playwright image with the server and browser clocks frozen (frontend/e2e/visual.sh), the same
+  # way `npm run e2e:update-snapshots` makes the baselines, so the renders match.
+  visual:
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.66.0-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: Visual snapshots (gate)
+        run: bash frontend/e2e/visual.sh
+      - name: Upload diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-diffs
+          path: frontend/e2e/.tmp/results/
+          if-no-files-found: ignore
+
   secrets:
     runs-on: ubuntu-latest
     steps:
