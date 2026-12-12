@@ -46,7 +46,8 @@ The backend gates CI runs, from `backend/` with the dev tooling installed
     python -m pytest -q --cov=asm --cov-fail-under=82   # the suite, with the coverage floor CI uses
 
 Property tests live in `tests/test_properties.py` (Hypothesis). When one fails it prints the
-smallest failing input; add it as an `@example(...)` once fixed so it is checked every run.
+smallest failing input; add it as an `@example(...)` once fixed so it is checked every run. CI
+sets `CI=1`, which loads a derandomised profile (`tests/conftest.py`), so a CI run is reproducible.
 
 Semgrep, from the repo root: the house rules in `.semgrep/asm.yml`, plus registry rulesets
 (those need network access):

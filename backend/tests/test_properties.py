@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 import pytest
-from hypothesis import HealthCheck, assume, given, settings
+from hypothesis import HealthCheck, assume, example, given, settings
 from hypothesis import strategies as st
 
 from asm.allowlist import TOOLS, CommandRejected, Ctx, validate
@@ -24,7 +24,9 @@ from asm.scan_run.stages.takeover import parse_dnsreaper
 from asm.scan_run.stages.tls_deep import parse_testssl
 from asm.scope import ScopeError, in_scope, normalise_domain
 
-FAST = settings(max_examples=150, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+# CI loads the "ci" profile (conftest.py): derandomised, so a run is reproducible and a new random find
+# can't fail an unrelated PR; local runs explore at random and keep failures in .hypothesis/.
+FAST = settings(deadline=None, suppress_health_check=[HealthCheck.too_slow])
 
 # ---- strategies ---------------------------------------------------------------------------------
 label = st.from_regex(r"[a-z][a-z0-9]{0,10}", fullmatch=True)
@@ -51,6 +53,8 @@ DATA_PARSERS = [parse_dnsreaper, parse_opensquat, parse_testssl]
 @pytest.mark.parametrize("parse", TEXT_PARSERS, ids=lambda f: f.__name__)
 @FAST
 @given(text=hostile_text)
+@example(text='{"host":1,"a":true}')    # found on CI: dnsx/ptr iterated a bare bool
+@example(text='{"host":"h.acme.com","a":5,"txt":true}')
 def test_text_parsers_never_raise(parse, text):
     out = parse(text)
     assert isinstance(out, (dict, list))

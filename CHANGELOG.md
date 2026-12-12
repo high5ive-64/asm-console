@@ -16,6 +16,8 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   - redaction leaves no host, IP or email behind
   - the risk score stays 0–100 and rises with severity and criticality
   - CI now fails if backend line coverage drops below 82% (82.8% today), or if the Vitest data-layer files drop below their floors in `frontend/vitest.config.mjs`.
+  - **Bug found and fixed:** the DNS stage crashed when dnsx output carried a bare number or `true` where a record list belongs (`parse_dnsx`, `parse_dnsx_ptr`). Such a value now counts as no records.
+  - CI runs Hypothesis derandomised (400 examples per test), so results are reproducible; local runs explore at random.
 - **Static checks gate CI.** ruff (lint, bugbear, bandit security rules, async pitfalls), mypy (`check_untyped_defs`, with a per-module baseline that may only shrink, #155) and Semgrep. Semgrep runs the house rules in `.semgrep/asm.yml` (no process spawning outside the runner, no `shell=True`, no `dangerouslySetInnerHTML`) plus the registry rulesets. Dev tooling moves to `backend/requirements-dev.txt`.
   - **Fixed on the way:** the AI Markdown renderer now escapes `"` too, a blind `pytest.raises(Exception)` checks for the real `InvalidTag`, a test's `zip()` is strict, and pyupgrade cleanups.
   - **Raised:** #155 (mypy baseline), #156 (exception chaining), #157 (cookie fingerprints ignore value patterns).

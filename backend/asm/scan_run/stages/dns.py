@@ -30,6 +30,8 @@ def parse_dnsx(text: str) -> dict[str, dict[str, list[str]]]:
             vals = r.get(t) or []
             if isinstance(vals, (str, dict)):
                 vals = [vals]
+            elif not isinstance(vals, list):    # a bare number or bool isn't a record set; don't iterate it
+                continue
             for v in vals:
                 if isinstance(v, dict):         # some dnsx versions emit CAA as objects
                     v = " ".join(str(x) for x in v.values())
@@ -115,6 +117,8 @@ def parse_dnsx_ptr(text: str) -> dict[str, list[str]]:
         names = r.get("ptr") or r.get("a") or []
         if isinstance(names, str):
             names = [names]
+        elif not isinstance(names, list):      # a bare number or bool isn't a name list; don't iterate it
+            continue
         if ip:
             for n in names:
                 n = str(n).strip().rstrip(".").lower()
