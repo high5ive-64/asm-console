@@ -111,7 +111,7 @@ the tool output that produced it.
 | `.semgrep/asm.yml` | House Semgrep rules for the security invariants |
 | `frontend/.dependency-cruiser.cjs` | Frontend import rules |
 | `frontend/eslint.config.mjs` | Frontend lint rules |
-| `backend/tests/` | Unit tests (allowlist, scope, crypto, SSRF, redaction, …), property tests (`test_properties.py`: parsers, scope, allowlist, redaction, risk) and integration tests (full pipeline with stubbed tools) |
+| `backend/tests/` | Unit tests (allowlist, scope, crypto, SSRF, redaction, …), property tests (`test_properties.py`: parsers, scope, allowlist, redaction, risk), a golden master (`test_golden_snapshot.py` against `tests/golden/acme_snapshot.json`: every results endpoint on the seeded acme.com, clock frozen) and integration tests (full pipeline with stubbed tools) |
 | `frontend/src/` | React + TypeScript UI, bundled by esbuild. `api.ts` and `demoAdapter.ts` are the one data seam; `demo_paths.json` lists what a demo snapshot serves |
 | `frontend/e2e/` | Playwright browser tests |
 | `frontend/e2e/visual.sh` | Visual snapshots in the pinned Playwright image (CI and `npm run e2e:update-snapshots`) |

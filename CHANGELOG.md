@@ -9,6 +9,7 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **Golden master for the read model** (`backend/tests/test_golden_snapshot.py`): every results endpoint the UI uses, on the seeded acme.com with the clock frozen, must match `tests/golden/acme_snapshot.json`. It guards the coming refactors (#105, #39), which should change nothing the app serves. `ASM_UPDATE_GOLDEN=1` re-records it.
 - **Image smoke workflow** (`.github/workflows/image.yml`): builds the image, runs `make smoke`, starts it the way `make up` does, and checks health, sign-in and that a protected route needs a session. Weekly, on demand, and gating on PRs that change the image.
 - **Mutation testing, weekly and advisory** (`.github/workflows/mutation.yml`): mutmut on the allowlist, scope, risk and redaction modules, Stryker on the frontend's transforms and table sort. The run summary lists the surviving mutants per module, which points at thin tests.
 - **Accessibility and visual checks gate CI.**
