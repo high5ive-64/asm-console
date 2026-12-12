@@ -2,7 +2,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError, AiOutput, TriageHost } from "../../api";
 import { invalidateScan } from "../../scanData";
-import { Badge, Button, Empty, LoadError, SortTh, useToast } from "../../components/ui";
+import { Chip, Button, Empty, LoadError, SortTh, useToast } from "../../components/ui";
 import { Sort, sortRows } from "../../tableSort";
 import { AiTriageHints } from "./AiCards";
 import { HostEvidencePanel, NoteBox, parseTriageHints, useUrlFilter } from "./shared";
@@ -37,9 +37,9 @@ const ticketLabel = (t: string) => t.match(/(?:\/browse\/|sysparm_query=number=)
   ?? t.replace("https://github.com/", "").replace("https://www.github.com/", "");
 
 function TicketState({ state }: { state: string | null | undefined }) {
-  if (state === "open") return <Badge tone="warn">open</Badge>;
-  if (state === "closed") return <Badge tone="good">closed</Badge>;
-  return state && state !== "none" ? <Badge tone="muted">{state}</Badge> : null;
+  if (state === "open") return <Chip tone="warn">open</Chip>;
+  if (state === "closed") return <Chip tone="good">closed</Chip>;
+  return state && state !== "none" ? <Chip tone="muted">{state}</Chip> : null;
 }
 
 /** A linked ticket on a host that isn't under investigation: read-only, with the last state seen (#94). */
@@ -346,7 +346,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
                   />
                 </td>
                 <td data-label="Host">
-                  <span className="mono">{h.host}</span>{h.in_cmdb && <> <Badge tone="good">in CMDB</Badge></>}
+                  <span className="mono">{h.host}</span>{h.in_cmdb && <> <Chip tone="good">in CMDB</Chip></>}
                   <div className="muted small">{h.reasons.slice(0, 2).join(" · ")}</div>
                   {h.detail && (
                     <button className="linklike small triage-toggle" onClick={() => setOpen((cur) => { const n = new Set(cur); if (n.has(h.host)) n.delete(h.host); else n.add(h.host); return n; })}>
@@ -359,7 +359,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
                   {h.third_party ? " · third-party hosted" : ""}
                   {h.cdn ? " · CDN" : ""}
                 </td>
-                <td data-label="Issues">{h.issues ? <Badge tone="warn">{h.issues}</Badge> : ""}</td>
+                <td data-label="Issues">{h.issues ? <Chip tone="warn">{h.issues}</Chip> : ""}</td>
                 <td data-label="Asset status">
                   <select value={h.decision ?? ""} onChange={(e) => save([h.host], { decision: e.target.value || null })} aria-label={`Asset status for ${h.host}`}>
                     <option value="">{h.in_cmdb ? "In CMDB" : "Needs review"}</option>

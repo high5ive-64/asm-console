@@ -4,8 +4,8 @@ import { api, capabilities, ApiError, AttackPath, Asset, EndpointsResponse, EolI
 import { toolLabel } from "../../stages";
 import { invalidateScan, useScan } from "../../scanData";
 import { cveOf, fmtHosts, hostsOf, overdueText, rankIssues, tilesOf } from "../../transforms";
-import { AiMark, Badge, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
-import { AREA_LABEL, CAT_LABEL, CRIT_LABEL, ConfBadge, Entity, Md, NONE, OpenEntity, PORT_SVC, RISKY_PORTS, SEVS, SEV_TONE, SMAP_CAP, agePhrase, fileUrl, hostSeverity, isClosed, parseVer, pickAssets, pickFindings, pickIssues, pickPaths, portGroups } from "./shared";
+import { AiMark, Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
+import { AREA_LABEL, CAT_LABEL, CRIT_LABEL, ConfBadge, Entity, RiskChip, Md, NONE, OpenEntity, PORT_SVC, RISKY_PORTS, SEVS, SEV_TONE, SMAP_CAP, agePhrase, fileUrl, hostSeverity, isClosed, parseVer, pickAssets, pickFindings, pickIssues, pickPaths, portGroups } from "./shared";
 
 const REF_KIND_LABEL: Record<RefLink["kind"], string> = {
   cve: "CVE",
@@ -175,8 +175,8 @@ function StepDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
   return (
     <div>
       <div className="dtype">Kill-chain step {idx + 1} of {p.steps.length} · {p.title}</div>
-      <div className="dtitle"><Badge tone={SEV_TONE[p.severity]}>{p.severity}</Badge> {st.technique}</div>
-      <div className="dsec"><p style={{ marginTop: 4 }}>{st.description}</p></div>
+      <div className="dtitle"><Chip tone={SEV_TONE[p.severity]}>{p.severity}</Chip> {st.technique}</div>
+      <div className="dsec"><p className="mt-4">{st.description}</p></div>
       {(st.mitre_links?.length || st.mitre.length) ? (
         <div className="dsec"><h4>MITRE ATT&CK</h4><div className="inline wrap kc-chips">{mitreChips(st.mitre_links, st.mitre)}</div></div>
       ) : null}
@@ -203,17 +203,17 @@ function StepDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
           <h4>Linked finding</h4>
           {!fd ? <p className="muted small">Loading finding…</p> : (
             <div>
-              <button className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("finding", fid)} title="Open the full finding">
+              <button className="reflink linklike ta-left" onClick={() => props.onEntity("finding", fid)} title="Open the full finding">
                 <span className="rk">{fd.severity}</span><span>{fd.group}</span>
               </button>
               {(fd.kev || fd.cves.length > 0) && (
-                <div className="inline wrap" style={{ marginTop: 6 }}>
+                <div className="inline wrap mt-6">
                   {fd.kev && <span className="chip sev-critical">CISA KEV</span>}
                   {fd.cves.map((c) => <span key={c} className="chip mono">{c}</span>)}
                 </div>
               )}
-              {fd.evidence && fd.evidence.observed && <pre className="ev-raw" style={{ marginTop: 6 }}>{fd.evidence.observed}</pre>}
-              {fd.evidence && fd.evidence.host && <p className="muted small" style={{ marginTop: 4 }}>on {fd.evidence.host}</p>}
+              {fd.evidence && fd.evidence.observed && <pre className="ev-raw mt-6">{fd.evidence.observed}</pre>}
+              {fd.evidence && fd.evidence.host && <p className="muted small mt-4">on {fd.evidence.host}</p>}
             </div>
           )}
         </div>
@@ -253,8 +253,8 @@ function PathDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
   return (
     <div>
       <div className="dtype">Attack path · {CAT_LABEL[p.category] ?? p.category}</div>
-      <div className="dtitle"><Badge tone={SEV_TONE[p.severity]}>{p.severity}</Badge> {p.title}</div>
-      <div className="inline wrap small" style={{ marginTop: 6 }}>
+      <div className="dtitle"><Chip tone={SEV_TONE[p.severity]}>{p.severity}</Chip> {p.title}</div>
+      <div className="inline wrap small mt-6">
         {likelihoodChip(p, props.onEntity)}
         {p.agent_tags.map((t) => tagChip(t, p.tag_refs))}
       </div>
@@ -262,7 +262,7 @@ function PathDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
         <div className="dsec">
           {p.framing.precondition && <p style={{ margin: "0 0 8px" }}><strong>Precondition.</strong> {p.framing.precondition}</p>}
           {p.framing.impact && <p style={{ margin: "0 0 8px" }}><strong>Impact.</strong> {p.framing.impact}</p>}
-          {p.framing.likelihood_reason && <p className="muted small" style={{ margin: 0 }}>{p.framing.likelihood_reason}</p>}
+          {p.framing.likelihood_reason && <p className="muted small m-0">{p.framing.likelihood_reason}</p>}
         </div>
       )}
       <div className="dsec">
@@ -346,7 +346,7 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
     <div>
       <div className="dtype">{isIp ? "IP address" : "Host"}</div>
       <div className="dtitle"><span className="mono">{props.id}</span></div>
-      {a && a.tags.length > 0 && <div className="inline wrap small" style={{ marginTop: 6 }}>{a.tags.map((t) => <span key={t} className="chip">{t}</span>)}</div>}
+      {a && a.tags.length > 0 && <div className="inline wrap small mt-6">{a.tags.map((t) => <span key={t} className="chip">{t}</span>)}</div>}
       {a ? (
         <div className="dsec">
           <h4>Summary</h4>
@@ -360,7 +360,7 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
             <div className="xlinks">{a.ports.length ? a.ports.map((pt) => <button key={pt} className={"chip mono chip-link" + (a.risky_ports.includes(pt) ? " sev-high" : "")} onClick={() => props.onEntity("port", pt)} title={a.risky_ports.includes(pt) ? "Risky service — open" : "Open port"}>{pt}</button>) : "—"}</div>
             <div className="k">security.txt</div><div>{a.security_txt ? <span className="ep-mark ep-ok" title={a.security_txt}>✓ {a.security_txt.startsWith("mailto:") ? a.security_txt.slice(7) : a.security_txt.startsWith("http") ? "advertised" : a.security_txt}</span> : <span className="ep-mark ep-off">✗ none</span>}</div>
             {a.first_seen && (<><div className="k">First seen</div><div>{fmtDate(a.first_seen)} ({agePhrase(a.first_seen)})</div></>)}
-            {a.risk_band && (<><div className="k">Risk</div><div><span className={`chip risk-${a.risk_band}`} title={a.risk_reasons && a.risk_reasons.length ? `Why: ${a.risk_reasons.join(", ")}` : undefined}>{a.risk} · {a.risk_band}</span></div></>)}
+            {a.risk_band && (<><div className="k">Risk</div><div><RiskChip score={a.risk} band={a.risk_band} reasons={a.risk_reasons} prefix="" /></div></>)}
             {a.criticality && (<><div className="k">Criticality</div><div>{CRIT_LABEL[a.criticality] ?? a.criticality}</div></>)}
             <div className="k">TLS</div><div>{a.tls_version ?? "—"}{a.tls_expiry ? ` · expires ${a.tls_expiry}` : ""}{a.tls_flags.length ? ` · ${a.tls_flags.join(", ")}` : ""}</div>
           </div>
@@ -368,10 +368,10 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
       ) : onIp.length > 0 ? (
         <div className="dsec">
           <h4>Resolves for {onIp.length} host{onIp.length === 1 ? "" : "s"}</h4>
-          <p className="muted small" style={{ marginTop: 0 }}>This IP isn't an asset itself — it's the address these in-scope hosts resolve to. Findings below are aggregated across them.</p>
+          <p className="muted small mt-0">This IP isn't an asset itself — it's the address these in-scope hosts resolve to. Findings below are aggregated across them.</p>
           <div className="reflist">
             {onIp.map((x) => (
-              <button key={x.host} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("host", x.host, onIp.map((y) => y.host))} title="Open host">
+              <button key={x.host} className="reflink linklike ta-left" onClick={() => props.onEntity("host", x.host, onIp.map((y) => y.host))} title="Open host">
                 <span className="mono small">{x.host}</span>
                 {x.is_live && <span className="muted small"> · live</span>}
               </button>
@@ -390,7 +390,7 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
         ) : (
           <div className="reflist">
             {hf.slice(0, 50).map((f) => (
-              <button key={f.id} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("finding", f.id)} title="Open finding">
+              <button key={f.id} className="reflink linklike ta-left" onClick={() => props.onEntity("finding", f.id)} title="Open finding">
                 <span className="rk">{f.severity}</span>
                 <span>{f.group}</span>
               </button>
@@ -406,17 +406,17 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
               <div className="muted small ev-insts-h">Interesting ({eps.counts.interesting})</div>
               <div className="reflist">
                 {eps.interesting.map((u, i) => (
-                  <a key={i} className="reflink linklike mono small" style={{ wordBreak: "break-all" }} href={u} target="_blank" rel="noreferrer" title="Open endpoint">{u}</a>
+                  <a key={i} className="reflink linklike mono small break-all" href={u} target="_blank" rel="noreferrer" title="Open endpoint">{u}</a>
                 ))}
               </div>
             </>
           )}
           {eps.robots && eps.robots.length > 0 && (
             <>
-              <div className="muted small ev-insts-h" style={{ marginTop: 8 }}>From robots.txt ({eps.counts.robots})</div>
+              <div className="muted small ev-insts-h mt-8">From robots.txt ({eps.counts.robots})</div>
               <div className="reflist">
                 {eps.robots.slice(0, 50).map((u, i) => (
-                  <a key={i} className="reflink linklike mono small" style={{ wordBreak: "break-all" }} href={u} target="_blank" rel="noreferrer" title="Path named in robots.txt">{u}</a>
+                  <a key={i} className="reflink linklike mono small break-all" href={u} target="_blank" rel="noreferrer" title="Path named in robots.txt">{u}</a>
                 ))}
               </div>
               {eps.counts.robots && eps.counts.robots > 50 ? <p className="muted small">+{eps.counts.robots - 50} more from robots.txt.</p> : null}
@@ -424,10 +424,10 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
           )}
           {eps.urls.length > 0 && (
             <>
-              <div className="muted small ev-insts-h" style={{ marginTop: 8 }}>Discovered URLs ({eps.counts.urls})</div>
+              <div className="muted small ev-insts-h mt-8">Discovered URLs ({eps.counts.urls})</div>
               <div className="reflist">
                 {eps.urls.slice(0, 50).map((u, i) => (
-                  <a key={i} className="reflink linklike mono small" style={{ wordBreak: "break-all" }} href={u} target="_blank" rel="noreferrer" title="Open endpoint">{u}</a>
+                  <a key={i} className="reflink linklike mono small break-all" href={u} target="_blank" rel="noreferrer" title="Open endpoint">{u}</a>
                 ))}
               </div>
               {eps.counts.urls > 50 && <p className="muted small">+{eps.counts.urls - 50} more — crawled from historical and passive sources.</p>}
@@ -475,11 +475,11 @@ function MoreView(props: { scanId: string; minSev: number; onEntity: OpenEntity 
     <div>
       <div className="dtype">Surface map</div>
       <div className="dtitle">{tail.length} more issue type{tail.length === 1 ? "" : "s"}</div>
-      <p className="muted small" style={{ marginTop: 4 }}>Lower-ranked issues collapsed off the treemap, worst first. Click any to open it.</p>
+      <p className="muted small mt-4">Lower-ranked issues collapsed off the treemap, worst first. Click any to open it.</p>
       <div className="dsec">
         <div className="reflist">
           {tail.map((i) => (
-            <button key={i.fid} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("finding", i.fid, fidOrder)} title="Open finding">
+            <button key={i.fid} className="reflink linklike ta-left" onClick={() => props.onEntity("finding", i.fid, fidOrder)} title="Open finding">
               <span className="rk">{i.severity}</span>
               <span>{i.title} <span className="muted small">· {i.count} host{i.count === 1 ? "" : "s"}</span></span>
             </button>
@@ -545,7 +545,7 @@ export function ExposedServices(props: { assets: Asset[] | null; onEntity: OpenE
   const nonWeb = rows.filter((r) => !r.web);
   return (
     <Card title="Exposed services" actions={<span className="muted small">{risky.length} risky · {nonWeb.length} non-web ports</span>}>
-      <p className="muted small" style={{ marginTop: 0 }}>Open ports observed across your assets — risky services first. Click a port to see which hosts expose it.</p>
+      <p className="muted small mt-0">Open ports observed across your assets — risky services first. Click a port to see which hosts expose it.</p>
       <ExposedList assets={props.assets} onEntity={props.onEntity} />
     </Card>
   );
@@ -558,7 +558,7 @@ function ExposedDrawer(props: { scanId: string; onEntity: OpenEntity }) {
     <div>
       <div className="dtype">Attack surface</div>
       <div className="dtitle">Exposed services</div>
-      <p className="muted small" style={{ marginTop: 4 }}>Every open port across your assets, risky services first. Click a port for the hosts behind it.</p>
+      <p className="muted small mt-4">Every open port across your assets, risky services first. Click a port for the hosts behind it.</p>
       <div className="dsec"><ExposedList assets={assets} onEntity={props.onEntity} /></div>
     </div>
   );
@@ -577,7 +577,7 @@ function PortView(props: { scanId: string; port: number; onEntity: OpenEntity })
     <div>
       <div className="dtype">Exposed port</div>
       <div className="dtitle"><span className="mono">{props.port}</span> {PORT_SVC[props.port] || ""}{risky && <span className="exposed-flag" style={{ marginLeft: 8 }}>risky</span>}</div>
-      <p className="muted small" style={{ marginTop: 4 }}>
+      <p className="muted small mt-4">
         {hosts.length} host{hosts.length === 1 ? "" : "s"} expose this port{atRisk ? `, ${atRisk} with high/critical findings` : ""}.
         {risky ? " Internet-exposed management/data services are prime targets — put them behind a VPN/ZTNA or IP allowlist." : ""}
       </p>
@@ -585,7 +585,7 @@ function PortView(props: { scanId: string; port: number; onEntity: OpenEntity })
         <h4>Hosts ({hosts.length}) — most at risk first</h4>
         <div className="reflist">
           {hosts.slice(0, 80).map(({ a, sev }) => (
-            <button key={a.host} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("host", a.host, hosts.slice(0, 80).map((y) => y.a.host))} title="Open host">
+            <button key={a.host} className="reflink linklike ta-left" onClick={() => props.onEntity("host", a.host, hosts.slice(0, 80).map((y) => y.a.host))} title="Open host">
               {sev ? <span className={`sg-dot sg-${sev === "critical" || sev === "high" ? "high" : sev === "medium" ? "medium" : "low"}`} aria-hidden="true" /> : <span className="sg-dot" style={{ background: "var(--border2, var(--border))" }} />}
               <span className="mono small">{a.host}</span>
               {a.cdn ? <span className="muted small"> · CDN</span> : a.edge?.cloud ? <span className="muted small"> · {a.edge.cloud}</span> : null}
@@ -667,7 +667,7 @@ function TechView(props: { scanId: string; tech: string; go: (l: NavLink) => voi
     <div>
       <div className="dtype">Technology</div>
       <div className="dtitle">{props.tech}</div>
-      <p className="muted small" style={{ marginTop: 4 }}>
+      <p className="muted small mt-4">
         Seen on {hits.length} host{hits.length === 1 ? "" : "s"} · {versions.length ? `${versions.length} version${versions.length === 1 ? "" : "s"} detected` : "no version detected"}
         {cves.length ? ` · ${cves.length} CVE finding${cves.length === 1 ? "" : "s"}` : ""}.
       </p>
@@ -678,13 +678,13 @@ function TechView(props: { scanId: string; tech: string; go: (l: NavLink) => voi
         ) : (
           <p className="muted small">No version string was exposed by passive fingerprinting{unversioned ? ` on ${unversioned} host${unversioned === 1 ? "" : "s"}` : ""}. An authenticated or active check would be needed to confirm the exact build.</p>
         )}
-        {versions.length > 0 && unversioned > 0 && <p className="muted small" style={{ marginTop: 6 }}>{unversioned} host{unversioned === 1 ? "" : "s"} exposed no version string.</p>}
+        {versions.length > 0 && unversioned > 0 && <p className="muted small mt-6">{unversioned} host{unversioned === 1 ? "" : "s"} exposed no version string.</p>}
       </div>
       {Object.keys(eol).length > 0 && (
         <div className="dsec">
           <h4>Version currency</h4>
           {versions.map((v) => { const e = eol[v]; if (!e) return null; return <EolRow key={v} v={v} e={e} />; })}
-          <p className="muted small" style={{ marginTop: 6 }}>Currency and end-of-life data from endoflife.date (cached).</p>
+          <p className="muted small mt-6">Currency and end-of-life data from endoflife.date (cached).</p>
         </div>
       )}
       <div className="dsec">
@@ -694,7 +694,7 @@ function TechView(props: { scanId: string; tech: string; go: (l: NavLink) => voi
         ) : (
           <div className="reflist">
             {cves.slice(0, 30).map((f) => (
-              <button key={f.id} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("finding", f.id, cves.slice(0, 30).map((y) => y.id))} title="Open finding">
+              <button key={f.id} className="reflink linklike ta-left" onClick={() => props.onEntity("finding", f.id, cves.slice(0, 30).map((y) => y.id))} title="Open finding">
                 <span className="rk">{f.severity}</span>
                 <span>
                   <span className="mono">{cveOf(f)}</span>
@@ -710,7 +710,7 @@ function TechView(props: { scanId: string; tech: string; go: (l: NavLink) => voi
         <h4>Hosts running it ({hits.length})</h4>
         <div className="reflist">
           {hits.slice(0, 60).map((x) => (
-            <button key={x.host} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("host", x.host, hits.slice(0, 60).map((y) => y.host))} title="Open host">
+            <button key={x.host} className="reflink linklike ta-left" onClick={() => props.onEntity("host", x.host, hits.slice(0, 60).map((y) => y.host))} title="Open host">
               {x.sev ? <span className={`sg-dot sg-${x.sev === "critical" || x.sev === "high" ? "high" : x.sev === "medium" ? "medium" : "low"}`} aria-hidden="true" /> : <span className="sg-dot" style={{ background: "var(--border2, var(--border))" }} />}
               <span className="mono small">{x.host}</span>
               <span className="muted small">{x.version ? ` · v${x.version}` : " · version n/a"}</span>
@@ -724,7 +724,7 @@ function TechView(props: { scanId: string; tech: string; go: (l: NavLink) => voi
           <h4>Other issues on these hosts ({other.length})</h4>
           <div className="reflist">
             {other.slice(0, 20).map((f) => (
-              <button key={f.id} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("finding", f.id, other.slice(0, 20).map((y) => y.id))} title="Open finding">
+              <button key={f.id} className="reflink linklike ta-left" onClick={() => props.onEntity("finding", f.id, other.slice(0, 20).map((y) => y.id))} title="Open finding">
                 <span className="rk">{f.severity}</span>
                 <span>{f.group} <span className="muted small">· {f.host}</span></span>
               </button>
@@ -824,7 +824,7 @@ function AiFindingExplainer(props: { scanId: string; id: number }) {
   return (
     <div className="dsec ai-finding">
       <div className="toolbar" style={{ justifyContent: "space-between" }}>
-        <h4 className="inline" style={{ margin: 0 }}><AiMark advisory /> AI risk explainer</h4>
+        <h4 className="inline m-0"><AiMark advisory /> AI risk explainer</h4>
         {capabilities().generate && (
           <Button small kind="ghost" onClick={gen} disabled={busy}>
             {busy ? "Thinking…" : content ? "Regenerate" : "Explain with AI"}
@@ -905,9 +905,9 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
         Finding · {AREA_LABEL[d.area] ?? d.area} · {toolLabel(d.tool)}
       </div>
       <div className="dtitle">
-        <Badge tone={SEV_TONE[d.severity]}>{d.severity}</Badge> {d.group}
+        <Chip tone={SEV_TONE[d.severity]}>{d.severity}</Chip> {d.group}
       </div>
-      <div className="inline wrap small" style={{ marginTop: 6 }}>
+      <div className="inline wrap small mt-6">
         {d.version_confidence && <ConfBadge c={d.version_confidence} />}
         {d.kev && <span className="chip sev-critical">CISA KEV</span>}
         {d.cves.map((c) => (
@@ -919,8 +919,8 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
         {overdueText(d) && <span className="chip sev-critical" title="Open longer than the remediation SLA set in Settings">{overdueText(d)}</span>}
       </div>
       {d.risk_band && (
-        <div className="inline wrap small" style={{ marginTop: 6 }}>
-          <span className={`chip risk-${d.risk_band}`}>Risk {d.risk} · {d.risk_band}</span>
+        <div className="inline wrap small mt-6">
+          <RiskChip score={d.risk} band={d.risk_band} prefix="Risk " />
           {d.risk_reasons.length > 0 && <span className="muted small">{d.risk_reasons.join(" · ")}</span>}
         </div>
       )}
@@ -934,13 +934,13 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
       {d.guidance.why && (
         <div className="dsec">
           <h4>Why it matters</h4>
-          <p style={{ margin: 0 }}>{d.guidance.why}</p>
+          <p className="m-0">{d.guidance.why}</p>
         </div>
       )}
       {d.guidance.what && (
         <div className="dsec">
           <h4>What this is</h4>
-          <p style={{ margin: 0 }} className="muted">
+          <p className="muted m-0">
             {d.guidance.what}
           </p>
         </div>
@@ -971,7 +971,7 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
               const label = memberLabel(m, d.group);
               const secondary = m.host && m.host !== label ? m.host : m.evidence_ref && m.evidence_ref !== label ? m.evidence_ref : "";
               return (
-                <button key={m.id} className="reflink linklike" style={{ textAlign: "left" }} onClick={() => props.onEntity("finding", m.id, d.members.slice(0, 60).map((y) => y.id))} title="Open this instance">
+                <button key={m.id} className="reflink linklike ta-left" onClick={() => props.onEntity("finding", m.id, d.members.slice(0, 60).map((y) => y.id))} title="Open this instance">
                   <span className="rk">{m.severity}</span>
                   <span><span className="mono small">{label}</span>{secondary ? <span className="muted small"> · {secondary}</span> : null}</span>
                 </button>

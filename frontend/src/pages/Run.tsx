@@ -1,7 +1,7 @@
 import { stageInfo, useStages } from "../stages";
 import { FormEvent, Fragment, useCallback, useEffect, useState } from "react";
 import { api, ApiError, Authorisation, Estimate, Metrics, Readiness, RunOptions, Scan, Schedule, StageDef, StageState } from "../api";
-import { Badge, Button, Card, ConfirmButton, elapsed, Empty, Field, fmtDate, fmtDur, useNow, useToast } from "../components/ui";
+import { Chip, Button, Card, ConfirmButton, elapsed, Empty, Field, fmtDate, fmtDur, useNow, useToast } from "../components/ui";
 import { EventLog } from "../components/EventLog";
 import { Ticker } from "../components/Ticker";
 import { ZapTargets } from "../components/ZapTargets";
@@ -228,10 +228,10 @@ function OptionsStep(props: { scanId: string; onDone: () => void; onBack: () => 
                 <div>
                   <div className="source-head">
                     <strong>{s.title}</strong>
-                    <Badge tone={TRAFFIC[activeNow ? "active" : s.traffic].tone}>{TRAFFIC[activeNow ? "active" : s.traffic].label}</Badge>
+                    <Chip tone={TRAFFIC[activeNow ? "active" : s.traffic].tone}>{TRAFFIC[activeNow ? "active" : s.traffic].label}</Chip>
                     {cost && (
                       <span title={s.service}>
-                        <Badge tone={cost.tone}>{cost.label}</Badge>
+                        <Chip tone={cost.tone}>{cost.label}</Chip>
                       </span>
                     )}
                     {est?.minutes[s.key] !== undefined && on && <span className="muted small">~{Math.max(1, Math.round(est.minutes[s.key]))} min</span>}
@@ -361,7 +361,7 @@ function OptionsStep(props: { scanId: string; onDone: () => void; onBack: () => 
             </Field>
             <label className="check">
               <input type="checkbox" checked={o.opensquat_premium} onChange={flag("opensquat_premium")} />
-              Use the premium feed <Badge tone="warn">Paid</Badge>
+              Use the premium feed <Chip tone="warn">Paid</Chip>
             </label>
             {o.opensquat_premium && <p className="muted small">Needs an openSquat premium key in Settings › Sources; without one the free feed is used.</p>}
             <label className="check">
@@ -626,8 +626,8 @@ function ReviewStep(props: {
         {chosen.map((s) => (
           <li key={s.key}>
             <span>{s.title}</span>
-            <Badge tone={TRAFFIC[s.traffic].tone}>{TRAFFIC[s.traffic].label}</Badge>
-            {serviceBadge(s.service)?.label === "Paid" && <Badge tone="warn">Paid</Badge>}
+            <Chip tone={TRAFFIC[s.traffic].tone}>{TRAFFIC[s.traffic].label}</Chip>
+            {serviceBadge(s.service)?.label === "Paid" && <Chip tone="warn">Paid</Chip>}
             <span className="muted small">~{Math.max(1, Math.round(est.minutes[s.key] ?? 0))} min</span>
           </li>
         ))}
@@ -984,7 +984,7 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
                       ""
                     )}
                   </span>
-                  <Badge tone={STATUS_TONE[s.status] ?? "muted"}>{s.status}</Badge>
+                  <Chip tone={STATUS_TONE[s.status] ?? "muted"}>{s.status}</Chip>
                   <span className="chev" aria-hidden="true">
                     {isOpen ? "▾" : "▸"}
                   </span>
@@ -1085,7 +1085,7 @@ function StageSwitches(props: { scanId: string; stage: string; editable: boolean
     <>
       <label className="check">
         <input type="checkbox" disabled={dis} checked={!!o[k]} onChange={(e) => save({ [k]: e.target.checked } as Partial<RunOptions>)} />
-        {label} {paid && <Badge tone="warn">Paid</Badge>}
+        {label} {paid && <Chip tone="warn">Paid</Chip>}
       </label>
       {warn && o[k] && <Invasive>{warn}</Invasive>}
     </>

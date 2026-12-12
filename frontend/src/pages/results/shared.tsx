@@ -2,8 +2,8 @@
 // what two of them need lives here.
 import { useCallback, useEffect, useState } from "react";
 import { api, capabilities, scanFileUrl, AttackPathsResponse, Asset, EmailPostureResponse, Finding, FindingsResponse, HostEvidence, NavLink, ResultsTab } from "../../api";
-import { hostsOf } from "../../transforms";
-import { Button, Card, LoadError } from "../../components/ui";
+import { SEVS, hostsOf } from "../../transforms";
+import { Button, Card, Chip, LoadError, Tone } from "../../components/ui";
 
 const TABS: { key: ResultsTab; label: string }[] = [
   { key: "overview", label: "Overview" },
@@ -21,9 +21,10 @@ const TABS: { key: ResultsTab; label: string }[] = [
 
 export const tabLabel = (k: ResultsTab): string => TABS.find((t) => t.key === k)?.label ?? k;
 
-export const SEV_TONE: Record<string, "bad" | "warn" | "info" | "muted"> = { critical: "bad", high: "bad", medium: "warn", low: "info", info: "muted" };
+export const SEV_TONE: Record<string, Tone> = { critical: "bad", high: "bad", medium: "warn", low: "info", info: "muted" };
 
-export const SEVS = ["critical", "high", "medium", "low", "info"];
+// one severity order, owned by transforms.ts (#113)
+export { SEVS };
 
 export const AREA_LABEL: Record<string, string> = {
   exposure: "Exposure",
@@ -146,18 +147,22 @@ export function useUrlFilter(key: string, init: string): [string, (v: string) =>
 
 export const VCONF_LABEL: Record<string, string> = { confirmed: "Confirmed", probable: "Probable", unconfirmed: "Unconfirmed" };
 
-const VCONF_TONE: Record<string, string> = { confirmed: "bad", probable: "warn", unconfirmed: "muted" };
+const VCONF_TONE: Record<string, Tone> = { confirmed: "bad", probable: "warn", unconfirmed: "muted" };
 
 export function ConfBadge(props: { c: string }) {
-  return <span className={`vconf-badge vconf-${VCONF_TONE[props.c] ?? "muted"}`}>{VCONF_LABEL[props.c] ?? props.c}</span>;
+  return <Chip tone={VCONF_TONE[props.c] ?? "muted"}>{VCONF_LABEL[props.c] ?? props.c}</Chip>;
 }
 
 /** The facts a finding carries as fields: on CISA KEV, its EPSS score, and how sure the version match is. */
 export const CRIT_LABEL: Record<string, string> = { crown_jewel: "Crown jewel", standard: "Standard", low: "Low" };
 
-export function RiskChip({ score, band, reasons }: { score?: number; band?: string; reasons?: string[] }) {
+/** A risk band's tone: critical is the only strong one. */
+export const RISK_TONE: Record<string, Tone> = { critical: "bad", high: "bad", medium: "warn", low: "muted" };
+
+/** A risk score as a label, `prefix` before it ("risk 75 · critical"); the reasons are its tooltip. */
+export function RiskChip({ score, band, reasons, prefix = "risk " }: { score?: number; band?: string; reasons?: string[]; prefix?: string }) {
   if (score == null || !band) return null;
-  return <span className={`chip risk-${band}`} title={reasons && reasons.length ? `Why: ${reasons.join(", ")}` : undefined}>risk {score} · {band}</span>;
+  return <Chip tone={RISK_TONE[band] ?? "muted"} strong={band === "critical"} className="nowrap" title={reasons && reasons.length ? `Why: ${reasons.join(", ")}` : undefined}>{prefix}{score} · {band}</Chip>;
 }
 
 function ageLabel(iso: string | null | undefined): string | null {
@@ -236,7 +241,7 @@ export function EmailPostureCard({ scanId, go }: { scanId: string; go: (l: NavLi
   if (data.count === 0) {
     return (
       <Card title="Email security posture">
-        <p className="muted small" style={{ marginTop: 0 }}>No email-authentication data was collected in this scan.</p>
+        <p className="muted small mt-0">No email-authentication data was collected in this scan.</p>
       </Card>
     );
   }
@@ -248,7 +253,7 @@ export function EmailPostureCard({ scanId, go }: { scanId: string; go: (l: NavLi
     : <span className="ep-mark ep-off">—</span>;
   return (
     <Card title="Email security posture">
-      <p className="muted small" style={{ marginTop: 0 }}>Per-domain spoofing defences — ✓ configured, ✗ missing; the DMARC columns show the policy.</p>
+      <p className="muted small mt-0">Per-domain spoofing defences — ✓ configured, ✗ missing; the DMARC columns show the policy.</p>
       <div className="ep-scroll">
         <table className="eptable">
           <thead>
@@ -397,7 +402,7 @@ export function HostEvidencePanel({ d, onEntity }: { d: HostEvidence; onEntity?:
           <ul className="td-findings">
             {d.findings.map((f, i) => (
               <li key={i}>
-                <span className={`sevtag${sevToneClass(f.severity)}`}>{f.severity}</span>{" "}
+                <Chip size="sm" tone={SEV_TONE[f.severity] ?? "muted"} className="sev-col">{f.severity}</Chip>{" "}
                 {onEntity && f.id != null
                   ? <button type="button" className="linklike td-ftitle" onClick={() => onEntity("finding", f.id!)} title="Open the finding">{f.title}</button>
                   : f.title}

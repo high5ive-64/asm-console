@@ -4,7 +4,7 @@ import { api, ApiError, Finding, FindingsResponse, Issue as ScanIssue, NavLink }
 import { toolLabel } from "../../stages";
 import { invalidateScan, useScan } from "../../scanData";
 import { fmtHosts, hostsOf, overdueText } from "../../transforms";
-import { Badge, Button, Empty, fmtDate, LoadError, SortTh, useToast } from "../../components/ui";
+import { Chip, Button, Empty, fmtDate, LoadError, SortTh, useToast } from "../../components/ui";
 import { Sort, sortRows } from "../../tableSort";
 import { FindingPane, useMediaQuery } from "./EntityDrawer";
 import { AREA_LABEL, EmailPostureCard, EntityKind, Evidence, FactChips, HostProgress, NoteBox, OpenEntity, REGRESSION_TIP, RiskChip, SEVS, SEV_TONE, STATUS_LABEL, TAG_LABEL, agePhrase, isClosed, useUrlFilter } from "./shared";
@@ -201,7 +201,7 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
                   setOpen(n);
                 }}
               >
-                <Badge tone={SEV_TONE[g.severity]}>{g.severity}</Badge>
+                <Chip tone={SEV_TONE[g.severity]}>{g.severity}</Chip>
                 <span className="fgroup-title">{g.title}</span>
                 <span className="muted small nowrap">
                   {g.items.length === 1 ? fmtHosts(hostsOf(g.items[0])) : `${g.items.length} hosts`} · {AREA_LABEL[g.area] ?? g.area} · {toolLabel(g.tool)}

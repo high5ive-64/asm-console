@@ -89,8 +89,14 @@ export function Field(props: { label: string; hint?: ReactNode; error?: string; 
   );
 }
 
-export function Badge(props: { tone?: "good" | "warn" | "bad" | "info" | "muted"; children: ReactNode }) {
-  return <span className={`badge badge-${props.tone ?? "muted"}`}>{props.children}</span>;
+export type Tone = "good" | "warn" | "bad" | "info" | "muted";
+
+/** A status label (#113): one tone and one size everywhere. "md" for labels in running text and tables, "sm" for the
+ *  compact uppercase tags that line up in lists (severity, RAG). `strong` adds weight and a border (critical risk).
+ *  Not for things you click: those are `.chip` controls (filters, entity links). */
+export function Chip(props: { tone?: Tone; size?: "sm" | "md"; strong?: boolean; title?: string; className?: string; children: ReactNode }) {
+  const cls = `tag${props.size === "sm" ? " tag-sm" : ""} tag-${props.tone ?? "muted"}${props.strong ? " tag-strong" : ""}${props.className ? " " + props.className : ""}`;
+  return <span className={cls} title={props.title}>{props.children}</span>;
 }
 
 /** A column header that sorts its table: a button inside the th, aria-sort on the th (#109). */

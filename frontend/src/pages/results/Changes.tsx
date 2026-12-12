@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { api, ChangeFinding, Changes, NavLink } from "../../api";
 import { toolLabel } from "../../stages";
-import { Badge, Card, Empty, fmtDate, LoadError } from "../../components/ui";
+import { Chip, Card, Empty, fmtDate, LoadError } from "../../components/ui";
 import { Capped, SEV_TONE } from "./shared";
 
 export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) {
@@ -28,7 +28,7 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
           {shown.map((f, i) => (
             <li key={i}>
               <button className="risk" onClick={() => props.go({ tab: "findings", filter: { q: f.host ?? f.title } })} disabled={tone === "gone"}>
-                <Badge tone={SEV_TONE[f.severity]}>{f.was ? `${f.was} → ${f.severity}` : f.severity}</Badge>
+                <Chip tone={SEV_TONE[f.severity]}>{f.was ? `${f.was} → ${f.severity}` : f.severity}</Chip>
                 <span className="risk-title">{f.title}</span>
                 <span className="muted small">
                   {f.host ?? ""} · {toolLabel(f.tool)}

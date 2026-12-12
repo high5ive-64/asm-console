@@ -1,7 +1,7 @@
 // The Assets tab (Inventory): hosts, their status, TLS and hosting, and the asset detail.
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, Asset, NavLink } from "../../api";
-import { Badge, Button, Empty, LoadError } from "../../components/ui";
+import { Chip, Button, Empty, LoadError } from "../../components/ui";
 import { EntityChip, HostEvidencePanel, OpenEntity, RiskChip, SEVS, SEV_TONE, fileUrl, useUrlFilter } from "./shared";
 
 /** An asset's status, shown the same way in Inventory as it is set in Triage: in the CMDB, a triage
@@ -170,7 +170,7 @@ export function AssetsTab(props: { scanId: string; initial: Record<string, strin
                     <div className="cell-stack">
                       <RiskChip score={a.risk} band={a.risk_band} reasons={a.risk_reasons} />
                       <span className="chips-wrap">
-                        {SEVS.slice(0, 3).map((s) => (a.findings[s] ? <Badge key={s} tone={SEV_TONE[s]}>{a.findings[s]} {s}</Badge> : null))}
+                        {SEVS.slice(0, 3).map((s) => (a.findings[s] ? <Chip key={s} tone={SEV_TONE[s]}>{a.findings[s]} {s}</Chip> : null))}
                       </span>
                     </div>
                   </td>

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { AttackPath, AttackPathsResponse, GraphSummary, NavLink } from "../../api";
 import { useScan } from "../../scanData";
-import { Badge, Card, Empty } from "../../components/ui";
+import { Chip, Card, Empty } from "../../components/ui";
 import { mitreChips, tagChip } from "./EntityDrawer";
 import { CAT_LABEL, SEV_TONE } from "./shared";
 
@@ -69,12 +69,12 @@ export function AttackPathsTab(props: { scanId: string; go: (l: NavLink) => void
         <Card title="Blast radius (from the asset graph)">
           {graph.summary.shared_certs.slice(0, 5).map((c) => (
             <p key={c.cert} className="small">
-              <Badge tone="warn">shared cert</Badge> <span className="mono">{c.cert}</span> is presented by {c.host_count} hosts — one key leak exposes them all.
+              <Chip tone="warn">shared cert</Chip> <span className="mono">{c.cert}</span> is presented by {c.host_count} hosts — one key leak exposes them all.
             </p>
           ))}
           {graph.summary.co_hosting.slice(0, 5).map((c) => (
             <p key={c.ip} className="small">
-              <Badge tone="info">co-hosted</Badge> <span className="mono">{c.ip}</span> carries {c.host_count} hosts
+              <Chip tone="info">co-hosted</Chip> <span className="mono">{c.ip}</span> carries {c.host_count} hosts
               {c.agent_hosts.length > 0 ? ` (incl. ${c.agent_hosts.length} agent)` : ""}.
             </p>
           ))}
@@ -89,10 +89,10 @@ function PathCard(props: { p: AttackPath; open: boolean; toggle: () => void; go:
   return (
     <div className={`fgroup path-${p.category} ${props.open ? "open" : ""}`}>
       <button className="fgroup-head" aria-expanded={props.open} onClick={props.toggle}>
-        <Badge tone={SEV_TONE[p.severity]}>{p.severity}</Badge>
+        <Chip tone={SEV_TONE[p.severity]}>{p.severity}</Chip>
         <span className="fgroup-title">{p.title}</span>
         <span className="muted small nowrap">
-          {CAT_LABEL[p.category] ?? p.category} · <Badge tone={LIK_TONE[p.likelihood]}>{p.likelihood}</Badge>
+          {CAT_LABEL[p.category] ?? p.category} · <Chip tone={LIK_TONE[p.likelihood]}>{p.likelihood}</Chip>
         </span>
         <span className="chev">{props.open ? "▾" : "▸"}</span>
       </button>
@@ -103,7 +103,7 @@ function PathCard(props: { p: AttackPath; open: boolean; toggle: () => void; go:
             {p.agent_tags.map((t) => tagChip(t, p.tag_refs))}
           </div>
           {p.framing && (p.framing.precondition || p.framing.impact) && (
-            <div className="small" style={{ marginTop: 8 }}>
+            <div className="small mt-8">
               {p.framing.precondition && (
                 <p style={{ margin: "4px 0" }}>
                   <strong>Precondition:</strong> {p.framing.precondition}
@@ -138,7 +138,7 @@ function PathCard(props: { p: AttackPath; open: boolean; toggle: () => void; go:
             ))}
           </ol>
           {p.framing && p.framing.references.length > 0 && (
-            <div className="inline wrap small" style={{ marginTop: 4 }}>
+            <div className="inline wrap small mt-4">
               {p.framing.references.map((r) => (
                 <a key={r.url} className="chip" href={r.url} target="_blank" rel="noreferrer">
                   {r.label} ↗

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, Scan, SecretStatus } from "../api";
-import { Badge, Button, Card, Empty, fmtDate, Link } from "../components/ui";
+import { Chip, Button, Card, Empty, fmtDate, Link } from "../components/ui";
 import { navigate } from "../router";
 
 const STATUS_TONE: Record<string, "good" | "warn" | "bad" | "info" | "muted"> = {
@@ -69,7 +69,7 @@ export function HomePage() {
                   <td>{fmtDate(s.created_at)}</td>
                   <td className="mono">{s.root_domain}</td>
                   <td>
-                    <Badge tone={STATUS_TONE[s.status] ?? "muted"}>{s.status.replace(/_/g, " ")}</Badge>
+                    <Chip tone={STATUS_TONE[s.status] ?? "muted"}>{s.status.replace(/_/g, " ")}</Chip>
                   </td>
                   <td>{hist[s.id] ? <span className={`rag-pill rag-pill-${hist[s.id].rag}`}>{hist[s.id].rag}</span> : ""}</td>
                   <td>{hist[s.id]?.values.hosts_in_scope ?? ""}</td>

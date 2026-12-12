@@ -1,7 +1,7 @@
 // The Reports tab (Outputs): generated reports and their previews.
 import { useEffect, useState } from "react";
 import { api, apiBlob, capabilities, ApiError, ReportPreview } from "../../api";
-import { Badge, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
+import { Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
 
 // ---- reports (M6: board-ready PDF export with a review step) -----------------------------------
 const KIND_META: Record<string, { desc: string; audience: string; download?: boolean }> = {
@@ -73,7 +73,7 @@ export function ReportsTab(props: { scanId: string }) {
             <button key={k.kind} className={`report-card ${kind === k.kind ? "on" : ""}`} onClick={() => setKind(k.kind)} aria-pressed={kind === k.kind}>
               <span className="report-card-title">
                 {k.title || k.kind}
-                {m.download && <Badge tone="muted">zip</Badge>}
+                {m.download && <Chip tone="muted">zip</Chip>}
               </span>
               <span className="small muted">{m.desc}</span>
               <span className="report-card-aud small">For: {m.audience}</span>
@@ -119,7 +119,7 @@ export function ReportsTab(props: { scanId: string }) {
       </Card>
       {capabilities().reports && (
         <Card title="Machine-readable export">
-          <p className="muted small" style={{ marginTop: 0 }}>A JSON snapshot of every asset and finding — with CVEs, exploitability and first-seen — for external tooling or your own scripts.</p>
+          <p className="muted small mt-0">A JSON snapshot of every asset and finding — with CVEs, exploitability and first-seen — for external tooling or your own scripts.</p>
           <a className="linklike" href={`/api/scans/${props.scanId}/export.json`} download>Download JSON ↓</a>
         </Card>
       )}

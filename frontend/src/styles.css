@@ -70,7 +70,6 @@ p a, li a, .banner a, .field-hint a { text-decoration: underline; }   /* links i
 .brand-lg .brand-mark { width: 28px; height: 28px; }
 .brand-name { letter-spacing: -0.01em; }
 .brand-sub { font-weight: 500; color: var(--muted); letter-spacing: 0.06em; font-size: 0.8em; margin-left: 1px; }
-.pill { font-size: 11.5px; color: var(--good); background: var(--good-bg); border-radius: 999px; padding: 4px 8px; justify-self: start; }
 .linklike { background: none; border: none; color: var(--muted); padding: 0; cursor: pointer; text-align: left; font: inherit; }
 .linklike:hover { color: var(--text); }
 .linklike.small { font-size: 12.5px; color: var(--accent); }
@@ -144,12 +143,18 @@ th[aria-sort="ascending"], th[aria-sort="descending"] { color: var(--text); }
 .row-link:hover td { background: var(--panel-2); }
 
 /* bits */
-.badge { display: inline-block; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 2px 8px; }
-.badge-good { color: var(--good); background: var(--good-bg); }
-.badge-warn { color: var(--warn); background: var(--warn-bg); }
-.badge-bad { color: var(--bad); background: var(--bad-bg); }
-.badge-info { color: var(--info); background: var(--info-bg); }
-.badge-muted { color: var(--muted); background: var(--panel-2); }
+/* Status labels (#113): one <Chip tone size> in components/ui.tsx. `.chip` stays for things you click. */
+.tag { display: inline-block; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+.tag-sm { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; padding: 1px 6px; border-radius: 5px; }
+.tag-good { color: var(--good); background: var(--good-bg); }
+.tag-warn { color: var(--warn); background: var(--warn-bg); }
+.tag-bad { color: var(--bad); background: var(--bad-bg); }
+.tag-info { color: var(--info); background: var(--info-bg); }
+.tag-muted { color: var(--muted); background: var(--panel-2); }
+.tag-strong { font-weight: 700; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 55%, transparent); }
+.sev-col { flex: none; min-width: 54px; text-align: center; margin-right: 4px; }
+.scan-rag { flex: none; margin-left: 6px; }
+.push-start { justify-self: start; }
 .empty { color: var(--muted); padding: 24px 4px; text-align: center; }
 .load-error-inline { color: var(--muted); margin: 0; }
 .note { background: var(--panel-2); border-radius: 8px; padding: 10px 12px; color: var(--muted); font-size: 13px; }
@@ -765,10 +770,6 @@ fieldset.plain[disabled] .cand input { cursor: not-allowed; }
 .step-kv { margin-top: 4px; }
 
 /* CVE version-confidence matrix + badge */
-.vconf-badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; border: 1px solid var(--border); }
-.vconf-bad { background: var(--bad-bg); color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
-.vconf-warn { background: var(--warn-bg); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 38%, transparent); }
-.vconf-muted { background: var(--panel-2); color: var(--muted); }
 .vconf-bad-text { color: var(--bad); }
 .vmx { margin-top: 4px; }
 .vmx .vmx-sev { text-align: center; text-transform: capitalize; font-weight: 500; color: var(--muted); }
@@ -823,10 +824,6 @@ tr.triage-detail-row > td { background: rgba(127,127,127,.05); border-top: 0; }
 .triage-detail .td-v { word-break: break-word; }
 .triage-detail .td-warn { color: var(--warn); }
 .triage-detail .td-findings { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
-.sevtag { display: inline-block; flex: none; white-space: nowrap; min-width: 54px; text-align: center; text-transform: uppercase; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-right: 4px; }
-.sevtag.tone-bad { color: var(--bad); background: var(--bad-bg); }
-.sevtag.tone-warn { color: var(--warn); background: var(--warn-bg); }
-.sevtag.tone-info { color: var(--info); background: var(--info-bg); }
 .triage-detail .td-findings li { display: flex; align-items: baseline; gap: 4px; }
 .triage-detail .td-ftitle { text-align: left; }
 .triage-detail .td-key { margin-top: 2px; }
@@ -1024,10 +1021,6 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 
 /* Phase 6c — sidebar TARGETS card (RAG badge, delta, now) */
 .scanlist li.scangroup.target { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 10px 11px; margin-bottom: 8px; }
-.rchip { font-size: 9.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 1px 6px; border-radius: 5px; margin-left: auto; }
-.rchip-red { background: var(--bad-bg); color: var(--bad); }
-.rchip-amber { background: var(--warn-bg); color: var(--warn); }
-.rchip-green { background: var(--good-bg); color: var(--good); }
 .scangroup-delta { display: flex; gap: 8px; align-items: center; font-size: 11px; margin: 2px 0 7px 11px; }
 .scangroup-delta .up { color: var(--bad); font-weight: 600; }
 .scangroup-delta .dn { color: var(--good); font-weight: 600; }
@@ -1077,8 +1070,6 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 
 .chain .clink { margin: 0 2px; }
 
-/* Phase 6d — keep the target RAG badge from clipping in the sidebar */
-.rchip { flex: none; margin-left: 6px; }
 .scangroup-name { flex: 1 1 auto; }
 
 /* entity drawer: prev/next through the originating list */
@@ -1121,11 +1112,6 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 
 /* risk-score band chips */
 /* theme colours, so the chip reads in light and dark alike (the old fixed pastel text vanished on a light background) */
-.chip[class*="risk-"] { white-space: nowrap; font-size: 11.5px; padding: 1px 8px; }
-.chip.risk-critical { background: var(--bad-bg); color: var(--bad); font-weight: 700; border-color: color-mix(in srgb, var(--bad) 55%, var(--border)); }
-.chip.risk-high { background: var(--bad-bg); color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, var(--border)); }
-.chip.risk-medium { background: var(--warn-bg); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, var(--border)); }
-.chip.risk-low { background: var(--panel-2); color: var(--muted); }
 
 /* #81: phones. A table marked stack-sm turns each row into a block with a label over every value, and the issue-group
    header keeps badge, title and chevron on one line with its meta wrapping underneath. */
@@ -1140,7 +1126,6 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
   .stack-sm tr { border-top: 1px solid var(--border); padding: 8px 0; }
   .table.stack-sm td { border: 0; padding: 3px 12px; max-width: none; text-align: left; }
   .stack-sm tr.sel { background: var(--info-bg); }
-  .stack-sm .sevtag { white-space: nowrap; }
   .stack-sm td:empty, .stack-sm .thumb-cell { display: none; }
   .stack-sm tr.detail-row > td, .stack-sm tr.triage-detail-row > td { padding: 4px 0 10px; }
   .stack-sm td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
@@ -1148,3 +1133,12 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
   .fgroup-head > .chev { grid-row: 1; grid-column: 3; }
   .fgroup-head > .nowrap { grid-column: 2; white-space: normal; }
 }
+
+/* Spacing and text utilities for one-off layout tweaks (#113), instead of inline style={{}}; !important keeps the precedence the inline style had */
+.mt-0 { margin-top: 0 !important; }
+.mt-4 { margin-top: 4px !important; }
+.mt-6 { margin-top: 6px !important; }
+.mt-8 { margin-top: 8px !important; }
+.m-0 { margin: 0 !important; }
+.ta-left { text-align: left !important; }
+.break-all { word-break: break-all !important; }

@@ -53,5 +53,5 @@ test("the Findings severity chips and selects survive a reload and a shared link
 
   await page.goto(`/scans/${LATEST}?tab=findings&severity=medium`);        // a shared link
   await expect(chip("medium")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".fgroup-head .badge").first()).toHaveText("medium");
+  await expect(page.locator(".fgroup-head .tag").first()).toHaveText("medium");
 });

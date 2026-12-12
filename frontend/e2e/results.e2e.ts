@@ -29,7 +29,7 @@ test("each results section renders without an error", async ({ page }) => {
 
 test("findings show the risk score, its why and the SLA overdue chip", async ({ page }) => {
   const row = await panOsRow(page);
-  await expect(row.locator(".risk-cell .chip")).toHaveText(/risk \d+ · (critical|high|medium|low)/);
+  await expect(row.locator(".risk-cell .tag")).toHaveText(/risk \d+ · (critical|high|medium|low)/);
   await expect(row.locator(".why-cell")).toContainText("critical severity");
   await expect(row.getByText(/Overdue · open \d+d \(SLA 7d\)/)).toBeVisible();
 });

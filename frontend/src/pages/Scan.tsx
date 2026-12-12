@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError, Candidate, CandidatesResponse, SecretStatus, Settings } from "../api";
-import { Badge, Button, Card, ConfirmButton, elapsed, Empty, fmtDate, fmtDur, Link, useNow, useToast } from "../components/ui";
+import { Chip, Button, Card, ConfirmButton, elapsed, Empty, fmtDate, fmtDur, Link, useNow, useToast } from "../components/ui";
 import { navigate } from "../router";
 import { Stepper } from "./NewScan";
 import { LiveRun, PreRun, RunSetupView } from "./Run";
@@ -160,9 +160,9 @@ export function ScanPage(props: { id: string }) {
           <span className="muted small">Created {fmtDate(scan.created_at)}</span>
         </div>
         <div className="inline">
-          <Badge tone={scan.status === "discovering" || scan.status === "running" ? "info" : scan.status === "scope_confirmed" ? "good" : "muted"}>
+          <Chip tone={scan.status === "discovering" || scan.status === "running" ? "info" : scan.status === "scope_confirmed" ? "good" : "muted"}>
             {scan.status.replace(/_/g, " ")}
-          </Badge>
+          </Chip>
           {scan.status !== "discovering" && scan.status !== "running" && (
             <ConfirmButton kind="danger" small onConfirm={remove} armedLabel={`Click again: delete ${scan.root_domain} and its run folder`}>
               Delete scan
@@ -341,10 +341,10 @@ function SourcesStep(props: { scanId: string; previous: CandidatesResponse; onSt
                 <div>
                   <div className="source-head">
                     <strong>{s.title}</strong>
-                    <Badge tone={s.signal === "High" ? "good" : s.signal === "Low" ? "muted" : "info"}>signal: {s.signal.toLowerCase()}</Badge>
+                    <Chip tone={s.signal === "High" ? "good" : s.signal === "Low" ? "muted" : "info"}>signal: {s.signal.toLowerCase()}</Chip>
                     {blocked && (
                       <span className="small">
-                        <Badge tone="warn">needs key</Badge> <Link to="/settings">add in Settings</Link>
+                        <Chip tone="warn">needs key</Chip> <Link to="/settings">add in Settings</Link>
                       </span>
                     )}
                   </div>
@@ -518,7 +518,7 @@ function ScopeStep(props: { data: CandidatesResponse; reload: () => void; onCont
             <div className="cand root">
               <input type="checkbox" checked disabled />
               <span className="mono">{root.value}</span>
-              <Badge tone="info">root</Badge>
+              <Chip tone="info">root</Chip>
             </div>
           )}
           {GROUPS.map((g) => {
@@ -647,11 +647,11 @@ function CandRow(props: { c: Candidate; onToggle: (c: Candidate, include: boolea
       <div className="cand-main">
         <div className="inline wrap">
           <span className="mono">{c.value}</span>
-          {props.related && c.third_party && <Badge tone="muted">third party</Badge>}
+          {props.related && c.third_party && <Chip tone="muted">third party</Chip>}
           {props.related && !c.third_party && c.confidence && (
-            <Badge tone={c.confidence === "high" ? "good" : c.confidence === "medium" ? "info" : "muted"}>{c.confidence}</Badge>
+            <Chip tone={c.confidence === "high" ? "good" : c.confidence === "medium" ? "info" : "muted"}>{c.confidence}</Chip>
           )}
-          {c.in_cmdb && <Badge tone="good">in CMDB</Badge>}
+          {c.in_cmdb && <Chip tone="good">in CMDB</Chip>}
           {props.related && included && props.onExpand && (
             <button className="linklike small" onClick={() => props.onExpand!(c)}>
               Discover its subdomains

@@ -5,7 +5,7 @@ import { navigate } from "../../router";
 import { api, ApiError, AttackPathsResponse, Asset, Changes, EmailsResponse, EmailCheckResult, Finding, Issue as ScanIssue, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
 import { useScan } from "../../scanData";
 import { rankIssues, tilesOf } from "../../transforms";
-import { Badge, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
+import { Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
 import { ValidUntilEdit } from "../../components/ValidUntilEdit";
 import { SCHEDULE_END_DATE_RULE, scheduleBlockText } from "../../scheduleText";
 import { AiOverviewTeaser } from "./AiCards";
@@ -38,7 +38,7 @@ function VulnMatrix(props: { m: Overview["vuln_matrix"]; go: (l: NavLink) => voi
   if (sevs.length === 0) return null;
   return (
     <Card title="CVE confidence">
-      <p className="muted small" style={{ marginTop: 0 }}>Version-based CVEs by how sure we are the host is actually affected — so the act-now cases don't drown in the maybes.</p>
+      <p className="muted small mt-0">Version-based CVEs by how sure we are the host is actually affected — so the act-now cases don't drown in the maybes.</p>
       <table className="table compact vmx">
         <thead><tr><th>Confidence</th>{sevs.map((s) => <th key={s} className="vmx-sev">{s}</th>)}</tr></thead>
         <tbody>
@@ -65,7 +65,7 @@ function VulnMatrix(props: { m: Overview["vuln_matrix"]; go: (l: NavLink) => voi
         </tbody>
       </table>
       {vm.act_now > 0 && (
-        <p className="small" style={{ marginTop: 8 }}><strong className="vconf-bad-text">{vm.act_now} confirmed vulnerable</strong> — patch or mitigate now. The rest need the running version verified before acting.</p>
+        <p className="small mt-8"><strong className="vconf-bad-text">{vm.act_now} confirmed vulnerable</strong> — patch or mitigate now. The rest need the running version verified before acting.</p>
       )}
     </Card>
   );
@@ -78,14 +78,14 @@ function AgentSurfaceCard({ scanId, onEntity, go }: { scanId: string; onEntity: 
   if (data.count === 0) {
     return (
       <Card title="Agent / NHI surface">
-        <p className="muted small" style={{ marginTop: 0 }}>No AI-agent, MCP, model or digital-twin hosts on the external surface in this scan.</p>
+        <p className="muted small mt-0">No AI-agent, MCP, model or digital-twin hosts on the external surface in this scan.</p>
       </Card>
     );
   }
   const tlsTone = (t: string): "good" | "warn" | "bad" | "muted" => (t === "none" ? "bad" : t === "weak" ? "warn" : t === "ok" ? "good" : "muted");
   return (
     <Card title={`Agent / NHI surface (${data.count})`} actions={<Button small kind="ghost" onClick={() => go({ tab: "assets", filter: { tag: "agent" } })}>View assets</Button>}>
-      <p className="muted small" style={{ marginTop: 0 }}>Non-human identities on the external surface — hosts whose names mark them as AI-agent, MCP, model or digital-twin infrastructure. Each is an identity to inventory and an endpoint to check for authentication, rate limits and tool scope.</p>
+      <p className="muted small mt-0">Non-human identities on the external surface — hosts whose names mark them as AI-agent, MCP, model or digital-twin infrastructure. Each is an identity to inventory and an endpoint to check for authentication, rate limits and tool scope.</p>
       <div className="table-wrap">
         <table className="table agent-table">
           <thead><tr><th>Host</th><th>Type</th><th>Reachable</th><th>TLS</th><th>Exposure</th></tr></thead>
@@ -95,12 +95,12 @@ function AgentSurfaceCard({ scanId, onEntity, go }: { scanId: string; onEntity: 
               return (
                 <tr key={a.host} className={fcount > 0 || a.tls === "none" ? "row-agent" : ""}>
                   <td><button type="button" className="chip mono chip-btn" onClick={() => onEntity("host", a.host)}>{a.host}</button></td>
-                  <td>{a.kinds.map((k) => <Badge key={k} tone="warn">{k}</Badge>)}</td>
+                  <td>{a.kinds.map((k) => <Chip key={k} tone="warn">{k}</Chip>)}</td>
                   <td className="small">{a.is_live ? (a.http_status ? `yes (${a.http_status})` : "yes") : "no"}</td>
-                  <td><Badge tone={tlsTone(a.tls)}>{a.tls}</Badge></td>
+                  <td><Chip tone={tlsTone(a.tls)}>{a.tls}</Chip></td>
                   <td className="small">
                     {a.risky_ports.length > 0 && <span className="mono">{a.risky_ports.join(", ")} </span>}
-                    {fcount > 0 ? <Badge tone="bad">{fcount} finding{fcount === 1 ? "" : "s"}</Badge> : (a.risky_ports.length === 0 && <span className="muted">clear</span>)}
+                    {fcount > 0 ? <Chip tone="bad">{fcount} finding{fcount === 1 ? "" : "s"}</Chip> : (a.risky_ports.length === 0 && <span className="muted">clear</span>)}
                   </td>
                 </tr>
               );
@@ -209,7 +209,7 @@ function DiscoveredEmails(props: { scanId: string }) {
   if (data.count === 0) {
     return (
       <Card title="Discovered emails (0)">
-        <p className="muted small" style={{ marginTop: 0 }}>No email addresses were extracted from pages, DNS or certificates in this scan.</p>
+        <p className="muted small mt-0">No email addresses were extracted from pages, DNS or certificates in this scan.</p>
       </Card>
     );
   }
@@ -227,7 +227,7 @@ function DiscoveredEmails(props: { scanId: string }) {
   };
   return (
     <Card title={`Discovered emails (${data.count})`}>
-      <p className="muted small" style={{ marginTop: 0 }}>
+      <p className="muted small mt-0">
         Addresses BBOT extracted from pages, DNS and certificates.
         {data.flagged ? " This domain shows breach exposure — you can run a per-address breach check (XposedOrNot)." : " A per-address breach check unlocks once the domain shows breach exposure."}
       </p>
@@ -239,8 +239,8 @@ function DiscoveredEmails(props: { scanId: string }) {
               <span className="mono">{e.email}</span>
               {e.sources.length > 0 && <span className="muted small">{e.sources.join(", ")}</span>}
               {r && (r.breaches.length > 0
-                ? <span className="vconf-badge vconf-bad" title={r.breaches.join(", ")}>{r.breaches.length} breach{r.breaches.length === 1 ? "" : "es"}: {r.breaches.slice(0, 3).join(", ")}{r.breaches.length > 3 ? "…" : ""}</span>
-                : r.ok ? <span className="vconf-badge vconf-muted">not found</span> : <span className="muted small">check failed</span>)}
+                ? <Chip tone="bad" title={r.breaches.join(", ")}>{r.breaches.length} breach{r.breaches.length === 1 ? "" : "es"}: {r.breaches.slice(0, 3).join(", ")}{r.breaches.length > 3 ? "…" : ""}</Chip>
+                : r.ok ? <Chip>not found</Chip> : <span className="muted small">check failed</span>)}
             </div>
           );
         })}
@@ -377,7 +377,7 @@ function RadarCard({ scanId, go }: { scanId: string; go: (l: NavLink) => void })
           </li>
         ))}
       </ul>
-      {cov.unmapped > 0 && <p className="muted small" style={{ marginTop: 8 }}>{cov.unmapped} finding{cov.unmapped === 1 ? "" : "s"} not mapped to a technique.</p>}
+      {cov.unmapped > 0 && <p className="muted small mt-8">{cov.unmapped} finding{cov.unmapped === 1 ? "" : "s"} not mapped to a technique.</p>}
     </Card>
   );
 }
@@ -430,7 +430,7 @@ function ScanCoverageCard({ o }: { o: Overview }) {
         ))}
       </div>
       {o.not_collected.length > 0 && <div className="gap">Not collected in this run: {o.not_collected.join("; ")}</div>}
-      {failed.length > 0 && <p className="small" style={{ marginTop: 8 }}><strong className="vconf-bad-text">{failed.length} stage{failed.length === 1 ? "" : "s"} failed</strong> — re-run to complete coverage.</p>}
+      {failed.length > 0 && <p className="small mt-8"><strong className="vconf-bad-text">{failed.length} stage{failed.length === 1 ? "" : "s"} failed</strong> — re-run to complete coverage.</p>}
     </Card>
   );
 }
@@ -621,7 +621,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
         <div className="secondary-body">
           {o.tech && o.tech.length > 0 && (
             <Card title="Technologies">
-              <p className="muted small" style={{ marginTop: 0 }}>Click a technology to see the hosts and versions running it, and any issues linked to it.</p>
+              <p className="muted small mt-0">Click a technology to see the hosts and versions running it, and any issues linked to it.</p>
               <div className="techbars">
                 {(allTech ? o.tech : o.tech.slice(0, 18)).map((t) => (
                   <button key={t.name} className="techbar techbar-btn" onClick={() => props.onEntity("tech", t.name)} title={`Drill into ${t.name}`}>
@@ -632,7 +632,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
                 ))}
               </div>
               {o.tech.length > 18 && (
-                <button className="linklike small" style={{ marginTop: 8 }} onClick={() => setAllTech((v) => !v)}>
+                <button className="linklike small mt-8" onClick={() => setAllTech((v) => !v)}>
                   {allTech ? "Show fewer" : `Show all ${o.tech.length} technologies →`}
                 </button>
               )}
@@ -683,7 +683,7 @@ function Worklist({ o, issues, go, onEntity }: { o: Overview; issues: ScanIssue[
               <li key={i}>
                 <button className="wl-row" onClick={it.fid !== undefined ? () => onEntity("finding", it.fid as number, fidOrder) : it.onClick}>
                   <span className={`wl-accent sev-bg-${SEV_TONE[it.severity]}`} aria-hidden="true" />
-                  <Badge tone={SEV_TONE[it.severity]}>{it.severity}</Badge>
+                  <Chip tone={SEV_TONE[it.severity]}>{it.severity}</Chip>
                   <span className="wl-title">{it.title}</span>
                   <span className="muted small wl-meta">{it.meta}</span>
                   <span className="wl-chev">›</span>
