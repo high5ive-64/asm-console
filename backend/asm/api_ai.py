@@ -20,7 +20,7 @@ from .secrets_store import SecretError, SecretStore, valid_name
 
 
 def routes(state) -> list[Route]:
-    from .app import err
+    from .web import err
 
     def store(db):
         return SecretStore(db, state.master_key)

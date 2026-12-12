@@ -46,7 +46,7 @@ def _scan_row(r) -> dict:
 
 
 def routes(state) -> list[Route]:
-    from .app import body, err, validation_response  # late import to avoid a cycle
+    from .web import body, err, validation_response
 
     async def create_scan(request: Request) -> Response:
         try:
