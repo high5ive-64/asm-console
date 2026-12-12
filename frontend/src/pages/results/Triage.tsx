@@ -5,7 +5,7 @@ import { invalidateScan } from "../../scanData";
 import { Chip, Button, Empty, LoadError, SortTh, useToast } from "../../components/ui";
 import { Sort, sortRows } from "../../tableSort";
 import { AiTriageHints } from "./AiCards";
-import { HostEvidencePanel, NoteBox, parseTriageHints, useUrlFilter } from "./shared";
+import { CRIT_LABEL, HostEvidencePanel, NoteBox, parseTriageHints, useUrlFilter } from "./shared";
 
 function WfInput(props: { label: string; value: string; placeholder: string; onSave: (v: string) => void }) {
   const [v, setV] = useState(props.value);
@@ -397,6 +397,10 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
                     ? <TriageWorkflow h={h} save={save} createTicket={createTicket} scanId={props.scanId} onTicketChange={onTicketChange} />
                     : (
                       <div className="triage-wf">
+                        {/* owner, team and criticality are edited once a host is Investigating; until then, show what's set (by hand or a CMDB sync, #36) */}
+                        {(h.owner || h.team || (h.criticality && h.criticality !== "standard")) && (
+                          <span className="muted small wf-known">{[h.owner, h.team, h.criticality && h.criticality !== "standard" ? CRIT_LABEL[h.criticality] : null].filter(Boolean).join(" · ")}</span>
+                        )}
                         {h.ticket && <TicketField ticket={h.ticket} state={h.ticket_state} />}
                         <NoteBox initial={h.note ?? ""} placeholder="Owner, ticket…" onSave={(n) => save([h.host], { note: n })} compact />
                       </div>

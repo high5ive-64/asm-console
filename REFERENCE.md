@@ -76,7 +76,7 @@ disk under `data/runs/<date>-<id>/`. Schema changes are numbered migrations in
 | `dns_records` | Every record, so DNS drift shows up in Changes. |
 | `metrics` | The consolidated roll-up the dashboard reads. |
 | `triage` | Per-host decisions: status, note, owner, team, criticality and linked ticket. Carried to the target's next scan for hosts found again. |
-| `cmdb_entries` | Your known-asset list, used to flag the unknowns. |
+| `cmdb_entries` | Your known-asset list, used to flag the unknowns. A ServiceNow CMDB sync adds `owner`, `team` and `criticality` per host, with `source` `servicenow` (`import` for CSV and Triage's "Add to CMDB"). |
 
 Because each finding references its raw evidence file, every number on the dashboard traces back to
 the tool output that produced it.

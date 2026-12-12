@@ -70,6 +70,58 @@ def create_issue(creds: dict, *, title: str, host: str, summary: str, findings: 
     return {"url": f"{base}{URL_MARK}{quote(number)}", "ref": number, "provider": key}
 
 
+CMDB_TABLE = "cmdb_ci"
+# busines_criticality is ServiceNow's own (misspelt) field; business_criticality covers instances that added the other
+CMDB_FIELDS = ("name", "fqdn", "ip_address", "owned_by", "support_group", "busines_criticality", "business_criticality")
+CMDB_BATCH = 50                       # names or IPs per query, to keep the URL short
+CMDB_MAX = 5000                       # records in one sync
+
+
+def _display(v) -> str | None:
+    """A field's display value: plain with sysparm_exclude_reference_link, a {display_value} object without it."""
+    if isinstance(v, dict):
+        v = v.get("display_value") or v.get("value")
+    return v.strip() if isinstance(v, str) and v.strip() else None
+
+
+def cmdb_records(creds: dict, names: list[str], ips: list[str]) -> list[dict]:
+    """Read-only CMDB lookup (#36): the configuration items whose FQDN, name or IP is one of ours, with their
+    owner, support group and business criticality as display values. GET only; nothing is written."""
+    if not configured(creds):
+        raise ConnectorError(409, "ServiceNow instance URL, user and password are not all configured")
+    base = _base(creds)
+    queries = [f"fqdnIN{','.join(b)}^ORnameIN{','.join(b)}" for b in _batches(sorted(set(names)))]
+    queries += [f"ip_addressIN{','.join(b)}" for b in _batches(sorted(set(ips)))]
+    out: list[dict] = []
+    for q in queries:
+        url = (f"{base}/api/now/table/{CMDB_TABLE}?sysparm_query={quote(q, safe='')}&sysparm_fields={','.join(CMDB_FIELDS)}"
+               f"&sysparm_display_value=true&sysparm_exclude_reference_link=true&sysparm_limit={CMDB_MAX}")
+        try:
+            res = common.request(url, method="GET", headers=_headers(creds))
+        except ConnectorError as e:
+            raise ConnectorError(502, _cmdb_friendly(e.message))
+        for r in res.get("result") or []:
+            if isinstance(r, dict):
+                out.append({"name": _display(r.get("name")), "fqdn": _display(r.get("fqdn")), "ip": _display(r.get("ip_address")),
+                            "owner": _display(r.get("owned_by")), "team": _display(r.get("support_group")),
+                            "criticality": _display(r.get("busines_criticality")) or _display(r.get("business_criticality"))})
+        if len(out) >= CMDB_MAX:
+            break
+    return out[:CMDB_MAX]
+
+
+def _batches(items: list[str]) -> list[list[str]]:
+    # a comma would split one value into two in an IN list; hostnames and IPs never contain one
+    items = [i for i in items if i and "," not in i and "^" not in i]
+    return [items[i:i + CMDB_BATCH] for i in range(0, len(items), CMDB_BATCH)]
+
+
+def _cmdb_friendly(msg: str) -> str:
+    if msg.startswith(("401", "403")):
+        return "ServiceNow refused the CMDB read (the account needs read access to cmdb_ci)"
+    return f"ServiceNow error {msg}"
+
+
 def check(creds: dict) -> str:
     """Read-only connection test (#93): the user can sign in and read incidents."""
     base = _base(creds)

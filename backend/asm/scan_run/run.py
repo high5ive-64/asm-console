@@ -193,7 +193,9 @@ async def run_scan(state, scan_id: str, only: list[str] | None = None, providers
             db = state.db()
             try:
                 from ..scan_view import stamp_first_seen
+                from .. import cmdb
                 stamp_first_seen(db, scan_id)
+                cmdb.apply_to_triage(db, scan_id)      # after carry-forward, so a carried entry wins (#36)
             finally:
                 db.close()
             await _maybe_autorun_ai(state, scan_id, runner)

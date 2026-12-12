@@ -600,11 +600,15 @@ function ExportTokensCard() {
   );
 }
 
+type CmdbEntry = { value: string; kind: string; owner?: string | null; team?: string | null; criticality?: string | null; source?: string };
+const CRIT_NAME: Record<string, string> = { crown_jewel: "crown jewel", standard: "standard", low: "low" };
+
 function CmdbTab() {
-  const [entries, setEntries] = useState<{ value: string; kind: string }[] | null>(null);
+  const [entries, setEntries] = useState<CmdbEntry[] | null>(null);
   const [text, setText] = useState("");
+  const [syncing, setSyncing] = useState(false);
   const toast = useToast();
-  const load = () => api<{ entries: { value: string; kind: string }[] }>("/api/cmdb").then((r) => setEntries(r.entries));
+  const load = () => api<{ entries: CmdbEntry[] }>("/api/cmdb").then((r) => setEntries(r.entries));
   useEffect(() => {
     load();
   }, []);
@@ -628,6 +632,18 @@ function CmdbTab() {
     await api("/api/cmdb", { method: "DELETE" });
     load();
   };
+  const sync = async () => {
+    setSyncing(true);
+    try {
+      const r = await api<{ records: number; matched: number; triage_updated: number }>("/api/cmdb/sync", { method: "POST" });
+      toast(`Matched ${r.matched} of your hosts in ${r.records} CMDB records. Filled owner, team or criticality on ${r.triage_updated}.`, "good");
+      load();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Sync failed", "bad");
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   return (
     <div className="stack">
@@ -643,6 +659,14 @@ function CmdbTab() {
           </Button>
         </div>
       </Card>
+      <Card title="Sync from ServiceNow CMDB" actions={<Button kind="secondary" small onClick={sync} disabled={syncing}>{syncing ? "Syncing…" : "Sync now"}</Button>}>
+        <p className="muted small">
+          Looks up each target&rsquo;s hosts in your ServiceNow CMDB (<span className="mono">cmdb_ci</span>, by FQDN, name or IP) and reads
+          the owner, support group and business criticality. These fill the latest scan&rsquo;s Triage owner, team and criticality where
+          they&rsquo;re empty; anything set in Triage is kept. Criticality feeds the risk score. Read-only: nothing is written to
+          ServiceNow. Uses the ServiceNow connection in Sources &amp; keys.
+        </p>
+      </Card>
       <Card title={`Known assets (${entries?.length ?? 0})`} actions={entries?.length ? <ConfirmButton kind="ghost" small onConfirm={clear} armedLabel="Click again: remove all known assets">Clear all</ConfirmButton> : undefined}>
         {!entries ? (
           <Empty>Loading…</Empty>
@@ -651,7 +675,7 @@ function CmdbTab() {
         ) : (
           <ul className="chips">
             {entries.slice(0, 300).map((e) => (
-              <li key={e.value} className="chip mono">
+              <li key={e.value} className="chip mono" title={cmdbDetail(e)}>
                 {e.value}
               </li>
             ))}
@@ -661,6 +685,12 @@ function CmdbTab() {
       </Card>
     </div>
   );
+}
+
+/** What the CMDB says about a known asset, for its tooltip: owner, team and criticality, from a sync. */
+function cmdbDetail(e: CmdbEntry): string | undefined {
+  const parts = [e.owner, e.team, e.criticality && CRIT_NAME[e.criticality]].filter(Boolean);
+  return parts.length ? `${parts.join(" · ")}${e.source === "servicenow" ? " (ServiceNow)" : ""}` : undefined;
 }
 
 // ---- AI models (M7) — local providers only --------------------------------

@@ -8,6 +8,7 @@ import shutil
 from datetime import datetime, UTC
 
 from pydantic import BaseModel, Field, ValidationError
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
@@ -173,10 +174,40 @@ def routes(state) -> list[Route]:
     async def list_cmdb(request: Request) -> Response:
         db = state.db()
         try:
-            rows = db.all("SELECT value, kind, imported_at FROM cmdb_entries ORDER BY value LIMIT 20000")
+            rows = db.all("SELECT value, kind, imported_at, owner, team, criticality, source FROM cmdb_entries ORDER BY value LIMIT 20000")
         finally:
             db.close()
         return JSONResponse({"entries": [dict(r) for r in rows], "total": len(rows)})
+
+    async def sync_cmdb(request: Request) -> Response:
+        """#36: read owner, support group and business criticality from the ServiceNow CMDB for every target's
+        latest scan, store them, and fill those scans' empty triage fields. Read-only towards ServiceNow."""
+        from . import cmdb, tickets
+        from .secrets_store import SecretStore
+        from .tickets import servicenow
+        db = state.db()
+        try:
+            creds = tickets.load_creds(SecretStore(db, state.master_key))
+            hosts, by_ip = cmdb.targets(db)
+        finally:
+            db.close()
+        if not servicenow.configured(creds):
+            return err(409, "Add a ServiceNow connection in Settings \u2192 Sources & keys \u2192 Ticketing first")
+        if not hosts:
+            return err(409, "No completed scan yet: run one first, then sync")
+        try:
+            # blocking HTTP: off the event loop so other requests keep flowing
+            records = await run_in_threadpool(servicenow.cmdb_records, creds, hosts, sorted(by_ip))
+        except tickets.ConnectorError as e:
+            return err(e.status, e.message)
+        matched = cmdb.match(records, hosts, by_ip)
+        db = state.db()
+        try:
+            cmdb.store(db, matched)
+            updated = sum(cmdb.apply_to_triage(db, sid) for sid in cmdb.latest_scan_ids(db))
+        finally:
+            db.close()
+        return JSONResponse({"records": len(records), "matched": len(matched), "triage_updated": updated})
 
     async def clear_cmdb(request: Request) -> Response:
         db = state.db()
@@ -371,6 +402,7 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}", get_scan, methods=["GET"]),
         Route("/api/scans/{id:str}", delete_scan, methods=["DELETE"]),
         Route("/api/cmdb/import", import_cmdb, methods=["POST"]),
+        Route("/api/cmdb/sync", sync_cmdb, methods=["POST"]),
         Route("/api/imports/cloudlist", cloudlist_status, methods=["GET"]),
         Route("/api/imports/cloudlist", cloudlist_upload, methods=["POST"]),
         Route("/api/imports/cloudlist", cloudlist_clear, methods=["DELETE"]),
