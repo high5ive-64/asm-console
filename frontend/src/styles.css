@@ -1126,7 +1126,7 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
   .stack-sm tr { border-top: 1px solid var(--border); padding: 8px 0; }
   .table.stack-sm td { border: 0; padding: 3px 12px; max-width: none; text-align: left; }
   .stack-sm tr.sel { background: var(--info-bg); }
-  .stack-sm   .stack-sm td:empty, .stack-sm .thumb-cell { display: none; }
+  .stack-sm td:empty, .stack-sm .thumb-cell { display: none; }
   .stack-sm tr.detail-row > td, .stack-sm tr.triage-detail-row > td { padding: 4px 0 10px; }
   .stack-sm td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
   .fgroup-head { grid-template-columns: auto minmax(0, 1fr) 14px; gap: 4px 10px; }
