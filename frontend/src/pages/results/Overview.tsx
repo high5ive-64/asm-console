@@ -1,6 +1,6 @@
 // The Overview tab: posture, worklist, surface map and the summary cards.
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { AreaTrend, StackedBars, Radar, Heatmap } from "../../components/Charts";
+import { AreaTrend, StackedBars, Radar, Heatmap, Gauge, Ring, SegBar, Sparkline } from "../../components/Charts";
 import { navigate } from "../../router";
 import { api, ApiError, AttackPathsResponse, Asset, Changes, EmailsResponse, EmailCheckResult, Finding, Issue as ScanIssue, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
 import { useScan } from "../../scanData";
@@ -20,6 +20,9 @@ const TILE_BAD = new Set(["takeover_risks", "risky_services", "high_findings", "
 const TILE_WARN = new Set(["unknown_hosts", "medium_findings", "expiring_certs", "dmarc_missing", "lookalikes_with_mail", "likely_exploited", "open_ports"]);
 
 const TILE_INFO = new Set(["agent_surface"]);
+
+// the severity ring's segments, worst first, with the token each is drawn in (#179)
+const SEV_RING: [string, string, string][] = [["critical", "var(--bad)", "critical"], ["high", "var(--high)", "high"], ["medium", "var(--warn)", "medium"], ["low", "var(--info)", "low"], ["info", "var(--neutral)", "info"]];
 
 function tileTone(key: string, value: number): "" | "bad" | "warn" | "info" {
   if (value <= 0) return "";
@@ -419,8 +422,10 @@ function ScanCoverageCard({ o }: { o: Overview }) {
   const failed = o.failed_stages ?? [];
   return (
     <Card title="Scan coverage & not collected">
-      <div className="covprog"><span style={{ width: `${pct}%` }} /></div>
-      <p className="muted small" style={{ margin: "0 0 10px" }}>{ok} of {passive.length} passive sources collected · confidence {pct > 85 ? "high" : "medium"}</p>
+      <div className="covhead">
+        <Ring segs={[{ key: "ok", value: ok, color: "var(--good)", label: "collected" }, { key: "miss", value: passive.length - ok, color: "var(--neutral)", label: "missing" }]} label={`${ok} of ${passive.length} passive sources collected`} centre={`${pct}%`} />
+        <p className="muted small m-0">{ok} of {passive.length} passive sources collected · confidence {pct > 85 ? "high" : "medium"}</p>
+      </div>
       <div className="cov">
         {all.map((x) => (
           <div key={x.short} className="src" title={x.detail ?? x.name}>
@@ -478,23 +483,38 @@ function KpiCards({ o, series, scanId, go }: { o: Overview; series: SeriesPoint[
   }
   const bc = paths?.summary.by_category ?? {};
   type KRow = [string, number];
-  const cards: { ico: string; title: string; big: string | React.JSX.Element; up: boolean; trend: string; rows: KRow[]; tab?: ResultsTab }[] = [
+  const sevSegs = SEV_RING.map(([key, color, label]) => ({ key, color, label, value: sev[key] ?? 0 }));
+  const live = v.live_web_hosts ?? 0;
+  const inScope = v.hosts_in_scope ?? 0;
+  const pathSegs = [["breach", "var(--bad)", "breach"], ["phishing", "var(--warn)", "phishing"], ["ddos", "var(--info)", "denial of service"]].map(([key, color, label]) => ({ key, color, label, value: bc[key] ?? 0 }));
+  const totals = (series ?? []).map((sp) => sp.high_critical + sp.medium + sp.low);
+  const cards: { ico: string; title: string; big: string | React.JSX.Element; up: boolean; trend: string; rows: KRow[]; viz?: React.JSX.Element; tab?: ResultsTab }[] = [
     { ico: "◎", title: "Security posture", big: <span className={`rag-text-${o.rag}`}>{ragLabel[o.rag] ?? o.rag}</span>, up: false, trend: ragReason[o.rag] ?? o.rag.toUpperCase(),
-      rows: [["High / critical", (sev.critical ?? 0) + (sev.high ?? 0)], ["KEV CVEs", v.kev_cves ?? 0], ["Risky services", v.risky_services ?? 0]] },
+      rows: [["High / critical", (sev.critical ?? 0) + (sev.high ?? 0)], ["KEV CVEs", v.kev_cves ?? 0], ["Risky services", v.risky_services ?? 0]],
+      viz: <Gauge band={o.rag} label={`Security posture gauge: ${ragLabel[o.rag] ?? o.rag}`} /> },
     { ico: "⚑", title: "Findings", big: total.toLocaleString(), up: true, trend: `${newDelta >= 0 ? "+" : ""}${newDelta.toLocaleString()} new vs last scan`,
-      rows: [["Critical", sev.critical ?? 0], ["High", sev.high ?? 0], ["Medium", sev.medium ?? 0]], tab: "findings" },
+      rows: [["Critical", sev.critical ?? 0], ["High", sev.high ?? 0], ["Medium", sev.medium ?? 0]], tab: "findings",
+      viz: <Ring segs={sevSegs} label={`Findings by severity: ${sevSegs.filter((x) => x.value > 0).map((x) => `${x.value} ${x.label}`).join(", ") || "none"}`} centre={String(total)} /> },
     { ico: "▣", title: "Assets in scope", big: (v.hosts_in_scope ?? 0).toLocaleString(), up: true, trend: `${(v.live_web_hosts ?? 0).toLocaleString()} live web`,
-      rows: [["Untriaged", v.unknown_hosts ?? 0], ["Own public IPs", v.own_public_ips ?? 0], ["Open ports", v.open_ports ?? 0]], tab: "assets" },
+      rows: [["Untriaged", v.unknown_hosts ?? 0], ["Own public IPs", v.own_public_ips ?? 0], ["Open ports", v.open_ports ?? 0]], tab: "assets",
+      viz: <Ring segs={[{ key: "live", value: live, color: "var(--accent)", label: "live web" }]} label={`${live} of ${inScope} hosts in scope are live web`} centre={inScope > 0 ? `${Math.round((live / inScope) * 100)}%` : "0%"} /> },
     { ico: "⛓", title: "Attack paths", big: (paths?.summary.total ?? 0).toLocaleString(), up: false, trend: `${paths?.summary.agent_related ?? 0} agent-related`,
-      rows: [["Breach / initial", bc["breach"] ?? 0], ["Phishing", bc["phishing"] ?? 0], ["Denial of service", bc["ddos"] ?? 0]], tab: "paths" },
+      rows: [["Breach / initial", bc["breach"] ?? 0], ["Phishing", bc["phishing"] ?? 0], ["Denial of service", bc["ddos"] ?? 0]], tab: "paths",
+      viz: <SegBar segs={pathSegs} label={`Attack paths by category: ${pathSegs.filter((x) => x.value > 0).map((x) => `${x.value} ${x.label}`).join(", ") || "none"}`} /> },
   ];
   return (
     <div className="kpigrid">
       {cards.map((c) => (
         <button key={c.title} className={`kpibig${c.tab ? "" : " kpibig-static"}`} onClick={() => c.tab && go({ tab: c.tab, filter: {} })}>
           <div className="kh"><span className="kico">{c.ico}</span><span className="kt">{c.title}</span></div>
-          <div className="kv">{c.big}</div>
-          <div className={`ktr ${c.up ? "up" : "dn"}`}>{c.up ? "▲" : "▼"} {c.trend}</div>
+          <div className="kmain">
+            <div>
+              <div className="kv">{c.big}</div>
+              <div className={`ktr ${c.up ? "up" : "dn"}`}>{c.up ? "▲" : "▼"} {c.trend}</div>
+            </div>
+            {c.viz && <div className="kviz">{c.viz}</div>}
+          </div>
+          {c.tab === "findings" && <Sparkline values={totals} label={`Findings across the last ${totals.length} scans`} />}
           <div className="krows">{c.rows.map(([k, val]) => <div key={k} className="kr"><span>{k}</span><b>{val.toLocaleString()}</b></div>)}</div>
         </button>
       ))}
