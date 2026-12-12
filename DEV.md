@@ -1,6 +1,8 @@
 # Outsider ASM — dev notes
 
-Local external attack-surface-management app (FastAPI/Starlette + React, Docker).
+Local external attack-surface-management app (Starlette + React, Docker). What it does and how
+to use it: [README.md](README.md). Export API, webhook schema, data model and source layout:
+[REFERENCE.md](REFERENCE.md).
 **Passive + light-touch by default.** Credential brute-forcers (medusa/legba/
 hydra/webbrute) and raw port scanners (masscan/nmap) are blocked and stripped
 from the image. ZAP active scan and port_check (naabu) are off by default.
@@ -50,22 +52,24 @@ a warning if gitleaks isn't installed). Turn it on:
 
 ## GitHub Pages demo
 
-The public demo is a static build committed under `docs/`, served by GitHub Pages.
+`.github/workflows/pages.yml` rebuilds the public demo (`node build-demo.mjs`) on every push
+to `main`. CI has no backend, so it only bundles the **committed**
+`frontend/src/demo_snapshot.json`. UI changes go live automatically; when the API gains a
+field, or the demo should show a new feature, regenerate the snapshot and commit it.
 
-To enable it: repo **Settings → Pages → Deploy from a branch**, branch `main`, folder
-`/docs`. The repo must be public (or on a plan that allows private Pages).
+The snapshot comes from a synthetic dataset, never from a real scan. The exporter refuses any
+scan whose root domain isn't in its allowlist (`acme.com`) unless `--allow-real` is given, and
+an `--allow-real` export must never be committed as the public demo.
 
-To refresh after a new scan:
+    python tools/seed_demo_db.py --out /tmp/acme-demo   # edit HOSTS / FINDINGS in this file to cover a new feature
+    mkdir -p /tmp/acme-secrets /tmp/acme-static
+    ASM_DATA_DIR=/tmp/acme-demo ASM_SECRETS_DIR=/tmp/acme-secrets ASM_STATIC_DIR=/tmp/acme-static PYTHONPATH=backend \
+      python tools/export_demo_snapshot.py --out frontend/src/demo_snapshot.json
+    git add frontend/src/demo_snapshot.json && git commit -m "Re-export demo snapshot"
 
-    # 1. regenerate the redacted snapshot (run where backend deps exist, e.g. in the image)
-    python tools/export_demo_snapshot.py --scan <id>   # default: latest completed scan
-    # 2. rebuild the static demo into docs/
-    cd frontend && npm run build:demo
-
-`tools/export_demo_snapshot.py` replays the real result endpoints and redacts every
-response (hosts → `asset-NN`, IPs → `ip-NN`, emails → `email-NN`); standards reference
-links are preserved. The same `frontend/src/demo_snapshot.json` also feeds the in-app
-`/demo` tab, bundled by `make build`.
+One export run works with a freshly seeded data folder; the exporter reads its data directory
+from `ASM_DATA_DIR`. The same snapshot also feeds the in-app `/demo` tab, bundled by
+`make build`.
 
 ## Pinning tool versions
 

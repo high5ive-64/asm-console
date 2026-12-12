@@ -1,0 +1,135 @@
+# Outsider ASM — reference
+
+Reference material for integrators and contributors. For what the app does and how to run it, start
+with the [README](README.md); for the dev loop, see [DEV.md](DEV.md).
+
+- [Export API](#export-api)
+- [New-critical events webhook](#new-critical-events-webhook)
+- [Data model](#data-model)
+- [What's where](#whats-where)
+- [CI and quality gates](#ci-and-quality-gates)
+
+## Export API
+
+Create a read-only token in **Settings → Defaults → Export API tokens**. It is shown once. The token
+can call exactly two endpoints, `GET /api/scans` and `GET /api/scans/{id}/export.json`, and nothing
+else: no other data, no changes and no scans. Tokens are stored only as SHA-256 hashes, never create
+a session, and can be revoked in the same card.
+
+```bash
+TOKEN=asmx_...   # from Settings, shown once
+curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8443/api/scans | jq '.scans[] | {id, root_domain, status}'
+curl -s -H "Authorization: Bearer $TOKEN" -o acme.json http://localhost:8443/api/scans/<scan-id>/export.json
+```
+
+## New-critical events webhook
+
+Set **Settings → Sources & keys → Notifications → Events webhook** to a URL (a SIEM, SOAR or
+automation endpoint). When a scan finishes, each critical finding the target's previous scan didn't
+have is POSTed to it as one JSON event. On a first scan, every open critical counts. False positives
+and resolved findings never count.
+
+- At most 20 events per scan; the run log says how many were held back.
+- It is separate from the Slack-style scan-complete summary webhook.
+- Nothing is sent unless it is set.
+
+Schema, version 1:
+
+```json
+{
+  "text": "*Outsider ASM* — new critical on `vpn.acme.com`: Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400",
+  "event": {
+    "type": "finding.critical.new",
+    "version": 1,
+    "id": "<scan-id>:<finding-id>",
+    "occurred_at": "2026-12-04T14:20:00+00:00",
+    "scan": {"id": "<scan-id>", "root_domain": "acme.com"},
+    "finding": {
+      "id": 79, "title": "Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400",
+      "severity": "critical", "area": "vulns", "host": "vpn.acme.com", "hosts": ["vpn.acme.com"],
+      "source_tool": "intel-cve", "cves": ["CVE-2024-3400"], "kev": true, "epss": 0.95, "cvss": 10.0,
+      "exploit": "act_now", "first_seen": "2026-11-30T09:00:00+00:00"
+    }
+  }
+}
+```
+
+- `id` is stable for a finding in a scan, so a receiver can de-duplicate.
+- `text` lets a Slack-compatible endpoint show it as-is.
+- `occurred_at` is when the scan finished.
+- A new field may be added within version 1; a removed or renamed one bumps `version`.
+
+## Data model
+
+Everything a scan produces lands in SQLite (WAL) as a per-scan snapshot. Raw tool output stays on
+disk under `data/runs/<date>-<id>/`. Schema changes are numbered migrations in
+`backend/asm/migrations/`.
+
+| Table | Holds |
+|---|---|
+| `scans` | One row per scan: root domain, status, options, pinned tool versions, run folder. |
+| `scope_items`, `authorisations` | The confirmed scope and the authorisation audit record. |
+| `stages`, `events` | Per-stage status, exit code, a JSON summary and a log path, plus the live event stream behind the Run page. |
+| `assets` | One row per host: resolved `ips`, `is_live`, `web_url` / `http_status`, detected `tech` (name and version), `tls` posture, `ports`, `cdn` / `third_party` flags, `in_cmdb`, the sources that `found_by` it, `ports_confirmed` if the active check ran, and `security_txt` if the host advertises a disclosure contact. |
+| `findings` | One row per issue: an `area` (email, tls, web, exposure, vulns, surface, dns, cloud, brand), a `severity` (critical → info), a title, the `source_tool`, KEV / EPSS / CVE / confidence facts, the `cpe` a CVE came from, a `regression` flag, and an `evidence_ref` pointing at the exact raw file. |
+| `finding_hosts` | Every host a finding affects, each with its own `resolved_at` / `resolved_by`. A finding resolves when its last host does. |
+| `dns_records` | Every record, so DNS drift shows up in Changes. |
+| `metrics` | The consolidated roll-up the dashboard reads. |
+| `triage` | Per-host decisions: status, note, owner, team, criticality and linked ticket. Carried to the target's next scan for hosts found again. |
+| `cmdb_entries` | Your known-asset list, used to flag the unknowns. |
+
+Because each finding references its raw evidence file, every number on the dashboard traces back to
+the tool output that produced it.
+
+## What's where
+
+| Path | Purpose |
+| --- | --- |
+| `backend/asm/allowlist.py` | Every command the app runs is checked here first |
+| `backend/asm/scope.py` | Domain validation and the single `in_scope()` filter |
+| `backend/asm/security.py` | Access token, sessions, CSRF, Host/Origin checks, security headers |
+| `backend/asm/secrets_store.py` | AES-256-GCM encrypted, write-only API keys |
+| `backend/asm/discovery.py` | Passive discovery and the SSRF-guarded HTTP client |
+| `backend/asm/stages.py` | The stage registry: every stage's tier, dependencies, switches, tools and folders (served at `GET /api/stages`) |
+| `backend/asm/scan_run/run.py` | `run_scan()`: the parallel scheduler and whole-scan helpers |
+| `backend/asm/scan_run/stages/` | One module per stage body |
+| `backend/asm/scan_view.py` | One derived view of a scan's results: issues, tags, overview counts and links, compare-with-previous |
+| `backend/asm/attackpaths.py` | Kill-chain attack paths (MITRE ATT&CK / ATLAS); theoretical, sends no traffic |
+| `backend/asm/risk.py` | The 0–100 business-risk score and its plain-English explanation |
+| `backend/asm/evidence.py` | Maps each finding to its structured per-tool evidence |
+| `backend/asm/redaction.py` | Pseudonymises hosts, IPs and emails for the share pack, AI input, AI export and demo |
+| `backend/asm/reports.py` | Builds the Typst reports (full document and redacted share-zip) |
+| `backend/asm/report_refs.py` | Canonical reference URLs (NVD / KEV / EPSS, CWE, OWASP, NIST, MITRE) |
+| `backend/asm/tickets/` | GitHub, Jira and ServiceNow ticket providers |
+| `backend/asm/ticket_poller.py` | Background re-check of linked tickets |
+| `backend/asm/scheduler.py` | Re-scans targets on their cadence |
+| `backend/asm/runner.py` | Runs allowlisted commands, streams masked output, handles cancel and timeouts |
+| `backend/asm/migrations/` | Numbered schema migrations |
+| `backend/tests/` | Unit tests (allowlist, scope, crypto, SSRF, redaction, …) and integration tests (full pipeline with stubbed tools) |
+| `frontend/src/` | React + TypeScript UI, bundled by esbuild. `api.ts` and `demoAdapter.ts` are the one data seam; `demo_paths.json` lists what a demo snapshot serves |
+| `frontend/e2e/` | Playwright browser tests |
+| `tools/` | Demo seeding and snapshot export |
+| `docker/` | Dockerfile and pinned tool versions (`versions.env`) |
+| `docs/` | The built static demo served by GitHub Pages |
+| `data/` | Database, run folders, exports; created on first start (git-ignored) |
+| `secrets/master.key` | Encrypts your API keys (mode 600). Back it up with `data/`, or saved keys can't be decrypted |
+
+## CI and quality gates
+
+GitHub Actions runs `.github/workflows/ci.yml` on every push and PR to `main`. Every step below is a
+gate: it fails the build and blocks merge.
+
+| Job | Step | What runs |
+|---|---|---|
+| **backend** · Python 3.12 | Tests | `python -m pytest -q`: the full suite |
+| | Dependency audit | `pip-audit -r backend/requirements.txt` |
+| **frontend** · Node 20 | Typecheck | `npm run typecheck`: the app and the e2e specs |
+| | Build | `node build.mjs`: the esbuild production bundle |
+| | Unit tests | `npm test`: Vitest (demo adapter, scan cache, transforms) |
+| | Dependency audit, shipped deps | `npm audit --omit=dev` |
+| | Dependency audit, everything | `npm audit`: the full tree, dev tooling included |
+| **e2e** · Python 3.12 + Node 20 | Browser tests | `npm run e2e`: Playwright in Chromium against the built app and a seeded synthetic database. Desktop and phone screenshots, the report and traces are uploaded as artifacts |
+| **secrets** | Secret scan | `gitleaks-action@v2` over full history, config `.gitleaks.toml` |
+
+`.github/workflows/pages.yml` rebuilds the public demo on every push to `main`; see
+[DEV.md](DEV.md#github-pages-demo).
