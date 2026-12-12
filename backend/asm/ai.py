@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import re
 import socket
 import urllib.error
 import urllib.parse
@@ -202,6 +203,49 @@ def _finding_input(db: DB, sid: str, fid: int) -> str:
 def explain_finding(db: DB, sid: str, fid: int, provider: dict, model: str, secrets: SecretStore) -> str:
     user = _finding_input(db, sid, fid)
     return chat(provider, secrets, model, SYSTEM_FINDING, user, max_tokens=500)
+
+
+# ---------------------------------------------------- ticket remediation steps (#169)
+
+SYSTEM_TICKET = (
+    "You are a security engineer writing the remediation plan for ONE host's external attack-surface ticket. "
+    "Use ONLY the facts given: never invent hosts, CVEs, versions or products. Each issue comes with built-in "
+    "remediation guidance; BUILD ON it, making the steps specific to this host (its technology, open ports, exposure "
+    "and the attack paths through it) and ordering them by risk, highest first. Output 3 to 8 steps, one per line, "
+    "each starting with its number and a full stop ('1. '). No headings, no other text, no markdown. This is "
+    "advisory and a human will review it before it is sent.")
+TICKET_AI_HEADING = "### Suggested by AI (advisory: review before sending)"
+
+
+def _ticket_input(db: DB, sid: str, host: str) -> str:
+    from .scan_view import build_ticket_context     # local import: avoids any import cycle
+    ctx = build_ticket_context(db, sid, host)
+    a, t = ctx["asset"] or {}, ctx["triage"]
+    lines = [f"Host: {host}", f"Business criticality: {t.get('criticality') or 'standard'}"]
+    if a:
+        lines.append("Exposure: " + ", ".join(x for x in (
+            "live" if a.get("is_live") else "not live", a.get("web_url") or "",
+            "ports " + ", ".join(str(p.get("port", p) if isinstance(p, dict) else p) for p in a.get("ports") or []) if a.get("ports") else "",
+            "technology " + ", ".join(a.get("tech") or [])[:300] if a.get("tech") else "") if x))
+    for i, f in enumerate(ctx["issues"][:15], 1):
+        sig = ", ".join(x for x in ("CISA KEV" if f["kev"] else "", ", ".join(f["cves"][:5])) if x)
+        lines.append(f"Issue {i}: {f['title']} (severity {f['severity']}, risk {f['risk']}{'; ' + sig if sig else ''})")
+        if f["guidance"].get("fix"):
+            lines.append(f"  Built-in guidance: {f['guidance']['fix']}")
+    for p in ctx["paths"][:5]:
+        lines.append(f"Attack path: {p['title']} ({p['category']}). Recommendation: {p['recommendation']}")
+    return "\n".join(lines)
+
+
+def suggest_ticket_steps(db: DB, sid: str, host: str, provider: dict, model: str, secrets: SecretStore) -> str:
+    """Numbered remediation steps for a host's ticket, as a Markdown block under an advisory heading. The model's
+    words are escaped like any scan value: it read scan data, so it can't be trusted to add links or @mentions."""
+    from .tickets.compose import esc
+    raw = chat(provider, secrets, model, SYSTEM_TICKET, _ticket_input(db, sid, host), max_tokens=700)
+    steps = [m.group(1) for m in (re.match(r"^\s*\d+[.)]\s+(.+)$", line) for line in raw.splitlines()) if m]
+    if not steps:
+        raise AIError("the model didn't return numbered steps; try again or write them yourself")
+    return "\n".join([TICKET_AI_HEADING, ""] + [f"{i}. {esc(s)}" for i, s in enumerate(steps[:10], 1)])
 
 
 def save_finding_ai(db: DB, sid: str, fid: int, content: str, provider_id: str | None, model: str | None) -> None:

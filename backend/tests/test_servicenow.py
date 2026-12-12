@@ -9,6 +9,7 @@ from test_pipeline import ready_scan, tools  # noqa: F401  (fixture)
 from test_tickets import _set
 from asm import findings, tickets
 from asm.tickets import servicenow
+from asm.tickets.compose import to_text
 
 
 @pytest.fixture
@@ -23,8 +24,7 @@ def creds(fake, **kw):
 
 
 def create(c):
-    return servicenow.create_issue(c, title="[Outsider ASM] acme.com", host="acme.com", summary="1 critical",
-                                   findings=[{"severity": "critical", "title": "Open admin panel"}], scan_id="s1")
+    return servicenow.create_issue(c, title="[Outsider ASM] acme.com", body="## Description\n\n- critical: Open admin panel")
 
 
 def test_selected_by_preference_auto_detect_and_url(sn):
@@ -40,7 +40,7 @@ def test_create_opens_an_incident(sn):
     assert out == {"url": f"{sn.url}/incident.do?sysparm_query=number=INC0010001", "ref": "INC0010001", "provider": "servicenow"}
     body = sn.requests[-1]["body"]
     assert body["short_description"] == "[Outsider ASM] acme.com" and body["assignment_group"] == "Security Ops"
-    assert "- critical: Open admin panel" in body["description"]
+    assert body["description"] == "DESCRIPTION\n\n- critical: Open admin panel"     # plain text, same structure
 
 
 def test_create_without_a_group_leaves_it_to_the_instance(sn):
@@ -114,3 +114,57 @@ def test_create_close_and_reopen_through_the_app(authed, tools, sn):  # noqa: F8
     assert poll()["resolved"] == 1 and status() == "resolved"
     sn.set_state("INC0010001", "2")
     assert poll()["reopened"] == 1 and status() == "observation"
+
+
+# ---- write-back (#169): work notes and state ---------------------------------------------------------------------------
+
+def test_comment_is_a_work_note_and_status_moves_the_incident(sn):
+    c = creds(sn)
+    url = create(c)["url"]
+    servicenow.add_comment(c, url, "See [the change](https://chg.acme.com/42)")
+    rec = sn.incidents["INC0010001"]
+    assert rec["journal"] == ["See the change (https://chg.acme.com/42)"]               # plain text, link spelled out
+    assert servicenow.set_status(c, url, "closed", note="Patched to 13.1-51") == "closed"
+    assert (rec["state"], rec["close_code"], rec["close_notes"]) == ("6", servicenow.CLOSE_CODE, "Patched to 13.1-51")
+    assert servicenow.set_status(c, url, "open", note="Still exposed") == "open"
+    assert rec["state"] == "2" and rec["journal"][-1] == "Still exposed"
+    assert servicenow.set_status(c, url, "in_progress") == "open"
+    assert servicenow.set_status(c, url, "closed") == "closed" and rec["close_notes"] == "Resolved from Outsider ASM."
+
+
+def test_a_long_body_is_cut_in_the_description_and_kept_whole_in_a_work_note(sn):
+    body = "## Description\n\n" + "\n".join(f"- finding {i}: " + "x" * 80 for i in range(100))
+    servicenow.create_issue(creds(sn), title="T", body=body)
+    rec = sn.incidents["INC0010001"]
+    assert len(rec["description"]) <= 4000 and rec["description"].endswith(servicenow.MORE)
+    assert rec["journal"] == [to_text(body)] and len(rec["journal"][0]) > 4000
+
+
+def test_write_back_never_sends_credentials_to_another_instance(sn):
+    with pytest.raises(tickets.ConnectorError) as e:
+        servicenow.add_comment(creds(sn), "https://evil.example/incident.do?sysparm_query=number=INC0010001", "x")
+    assert e.value.status == 422 and sn.requests == []
+
+
+def test_write_back_to_an_unknown_incident_is_a_404(sn):
+    with pytest.raises(tickets.ConnectorError) as e:
+        servicenow.set_status(creds(sn), f"{sn.url}/incident.do?sysparm_query=number=INC9999999", "closed")
+    assert e.value.status == 404
+
+
+def test_close_from_the_console_resolves_the_findings(authed, tools, sn):  # noqa: F811
+    from asm.app import state
+    client, h, sid = ready_scan(authed, tools)
+    _set(client, h, creds(sn))
+    db = state.db()
+    try:
+        fid = findings.record(db, sid, "vulns", "critical", "Open admin panel", "acme.com", "test-tool")
+    finally:
+        db.close()
+    assert client.post(f"/api/scans/{sid}/triage/ticket", json={"host": "acme.com"}, headers=h).status_code == 201
+    r = client.post(f"/api/scans/{sid}/triage/ticket-state", json={"host": "acme.com", "status": "closed", "note": "Fixed"}, headers=h)
+    assert r.status_code == 200 and r.json()["resolved"] == 1
+    assert sn.incidents["INC0010001"]["state"] == "6"
+    st = {f["id"]: f["status"] for f in client.get(f"/api/scans/{sid}/findings", headers=h).json()["findings"]}[fid]
+    assert st == "resolved"
+    assert client.get(f"/api/scans/{sid}/triage/ticket-status?host=acme.com", headers=h).json()["state"] == "closed"

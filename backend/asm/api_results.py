@@ -407,52 +407,107 @@ def routes(state) -> list[Route]:
         return JSONResponse({"added": len(hosts)})
 
     creating: set[tuple[str, str]] = set()   # (scan, host) with a create in flight; shortcut: one process only
+    MAX_TITLE, MAX_SECTION, MAX_NOTE, MAX_LINKS = 250, 20_000, 5_000, 20
 
-    async def create_ticket(request: Request) -> Response:
-        """Mobilize: open a ticket (GitHub, Jira or ServiceNow) summarising a host's findings; link it on triage.ticket."""
+    def _ticket_host(db, sid: str, host) -> Response | None:
+        """None when `host` is in this scan's scope, else the error response."""
+        if not isinstance(host, str) or not host:
+            return err(422, "host is required")
+        scan = scan_row(db, sid)
+        if not scan:
+            return err(404, "scan not found")
+        allowed = {r["value"] for r in db.all("SELECT value FROM scope_items WHERE scan_id = ? AND kind IN ('root','subdomain')", sid)}
+        allowed.add(scan["root_domain"])
+        return None if host in allowed else err(422, "not in this scan's scope")
+
+    def _notes_links(data: dict) -> tuple[str, list[dict]] | Response:
+        """The operator's note and links from a request: strings within limits, links http(s) only."""
+        note, links = data.get("note") or "", data.get("links") or []
+        if not isinstance(note, str) or len(note) > MAX_NOTE:
+            return err(422, f"note must be text of at most {MAX_NOTE} characters")
+        if not isinstance(links, list) or len(links) > MAX_LINKS:
+            return err(422, f"links must be a list of at most {MAX_LINKS}")
+        out = []
+        for link in links:
+            url = link.get("url") if isinstance(link, dict) else None
+            label = link.get("label") or "" if isinstance(link, dict) else ""
+            if not isinstance(url, str) or not re.match(r"^https?://\S+$", url) or len(url) > 2000 \
+                    or not isinstance(label, str) or len(label) > 200:
+                return err(422, "each link needs an http(s) url (and an optional label of at most 200 characters)")
+            out.append({"url": url, "label": label.strip()})
+        return note, out
+
+    def _ticket_draft(db, sid: str, host: str) -> dict:
+        from .scan_view import build_ticket_context
+        from .tickets import draft
+        return draft.build(build_ticket_context(db, sid, host))
+
+    async def ticket_draft(request: Request) -> Response:
+        """The ticket a host would get (#169): title and the Description / Triage / Remediation sections, for the
+        operator to review and edit before Create. Also which provider it would go to and the statuses it supports."""
         from . import tickets
         from .secrets_store import SecretStore
+        sid, host = request.path_params["id"], request.query_params.get("host")
+        db = state.db()
+        try:
+            bad = _ticket_host(db, sid, host)
+            if bad:
+                return bad
+            out = await run_in_threadpool(_ticket_draft, db, sid, host)
+            provider = tickets.get_provider(tickets.load_creds(SecretStore(db, state.master_key)))
+        finally:
+            db.close()
+        return JSONResponse({**out, "host": host, "provider": provider.key if provider else None,
+                             "statuses": list(provider.STATUSES) if provider else [],
+                             "limits": {"title": MAX_TITLE, "section": MAX_SECTION, "note": MAX_NOTE, "links": MAX_LINKS}})
+
+    async def create_ticket(request: Request) -> Response:
+        """Mobilize: open a ticket (GitHub, Jira or ServiceNow) for a host and link it on triage.ticket. The body is
+        the reviewed draft when the request carries `sections` (and optional `title`, `note`, `links`), else the
+        draft as generated."""
+        from . import tickets
+        from .secrets_store import SecretStore
+        from .tickets import draft
         sid = request.path_params["id"]
         try:
             data = json.loads(await request.body() or b"{}")
         except json.JSONDecodeError:
             return err(400, "invalid JSON")
+        if not isinstance(data, dict):
+            return err(400, "expected a JSON object")
         host = data.get("host")
-        if not isinstance(host, str) or not host:
-            return err(422, "host is required")
+        title, sections = data.get("title"), data.get("sections")
+        if title is not None and (not isinstance(title, str) or not title.strip() or len(title) > MAX_TITLE):
+            return err(422, f"title must be text of 1 to {MAX_TITLE} characters")
+        if sections is not None and (not isinstance(sections, dict) or set(sections) - {"description", "triage", "remediation"}
+                                     or any(not isinstance(v, str) or len(v) > MAX_SECTION for v in sections.values())):
+            return err(422, f"sections are description, triage and remediation, each text of at most {MAX_SECTION} characters")
+        extra = _notes_links(data)
+        if isinstance(extra, Response):
+            return extra
+        note, links = extra
         db = state.db()
         try:
-            scan = scan_row(db, sid)
-            if not scan:
-                return err(404, "scan not found")
-            allowed = {r["value"] for r in db.all("SELECT value FROM scope_items WHERE scan_id = ? AND kind IN ('root','subdomain')", sid)}
-            allowed.add(scan["root_domain"])
-            if host not in allowed:
-                return err(422, "not in this scan's scope")
+            bad = _ticket_host(db, sid, host)
+            if bad:
+                return bad
             creds = tickets.load_creds(SecretStore(db, state.master_key))
             provider = tickets.get_provider(creds)
             if not provider:
-                return err(409, "Add a GitHub, Jira or ServiceNow connection in Settings \u2192 Ticketing first")
+                return err(409, "Add a GitHub, Jira or ServiceNow connection in Settings → Ticketing first")
             linked = db.one("SELECT ticket FROM triage WHERE scan_id = ? AND host = ?", sid, host)
             if linked and linked["ticket"]:      # a retry or double click must not open a second external ticket
                 return err(409, f"{host} already has a ticket: {linked['ticket']}", ticket=linked["ticket"])
             if (sid, host) in creating:
                 return err(409, f"A ticket for {host} is already being created")
-            fs = db.all(f"SELECT severity, title FROM findings WHERE scan_id = ? AND {fmod.OPEN_SQL} "   # every finding naming the host
-                        "AND id IN (SELECT finding_id FROM finding_hosts WHERE host = ?)", sid, host)
+            generated = await run_in_threadpool(_ticket_draft, db, sid, host)
         finally:
             db.close()
-        fs.sort(key=lambda f: (SEV_ORDER.get(f["severity"], 9), f["title"]))
-        order = fmod.SEVERITIES
-        counts = {sev: sum(1 for f in fs if f["severity"] == sev) for sev in order}
-        summary = ", ".join(f"{counts[sev]} {sev}" for sev in order if counts[sev]) or "no open findings"
-        title = f"[Outsider ASM] {host} \u2014 {summary}"
-        findings = [{"severity": f["severity"], "title": f["title"]} for f in fs]
+        body = draft.document(sections if sections is not None else generated["sections"], note, links)
         creating.add((sid, host))
         try:
             # blocking HTTP (up to the provider timeout): off the event loop so other requests keep flowing
-            res = await run_in_threadpool(provider.create_issue, creds, title=title, host=host, summary=summary,
-                                          findings=findings, scan_id=sid)
+            res = await run_in_threadpool(provider.create_issue, creds, title=(title or generated["title"]).strip(), body=body)
         except tickets.ConnectorError as e:
             return err(e.status, e.message)
         finally:
@@ -465,6 +520,96 @@ def routes(state) -> list[Route]:
         finally:
             db.close()
         return JSONResponse({"ticket": res["url"], "ref": res["ref"], "provider": res["provider"]}, status_code=201)
+
+    def _linked(db, sid: str, host: str):
+        """(provider, creds, url) for the host's linked ticket, or the error response."""
+        from . import tickets
+        from .secrets_store import SecretStore
+        row = db.one("SELECT ticket FROM triage WHERE scan_id = ? AND host = ?", sid, host)
+        url = row["ticket"] if row else None
+        if not url:
+            return err(409, f"{host} has no linked ticket")
+        provider = tickets.get_provider(url=url)
+        if provider is None:
+            return err(409, "This ticket was typed in, not opened from here: update it in your ticketing tool")
+        creds = tickets.load_creds(SecretStore(db, state.master_key))
+        if not any(creds.get(k) for k in provider.cred_keys):
+            return err(409, f"Add the {provider.key} connection in Settings → Ticketing first")
+        return provider, creds, url
+
+    async def _ticket_body(request: Request) -> tuple[str, str, dict] | Response:
+        sid = request.path_params["id"]
+        try:
+            data = json.loads(await request.body() or b"{}")
+        except json.JSONDecodeError:
+            return err(400, "invalid JSON")
+        if not isinstance(data, dict):
+            return err(400, "expected a JSON object")
+        return sid, data.get("host"), data
+
+    async def ticket_comment(request: Request) -> Response:
+        """Post the operator's note and links on the host's ticket as a comment (a work note on ServiceNow).
+        The ticket's description is never rewritten, so edits made in the ticketing tool are kept."""
+        from . import tickets
+        from .tickets import draft
+        got = await _ticket_body(request)
+        if isinstance(got, Response):
+            return got
+        sid, host, data = got
+        extra = _notes_links(data)
+        if isinstance(extra, Response):
+            return extra
+        body = draft.notes_block(*extra)
+        if not body:
+            return err(422, "add a note or a link")
+        db = state.db()
+        try:
+            linked = _ticket_host(db, sid, host) or _linked(db, sid, host)
+        finally:
+            db.close()
+        if isinstance(linked, Response):
+            return linked
+        provider, creds, url = linked
+        try:
+            await run_in_threadpool(provider.add_comment, creds, url, body)
+        except tickets.ConnectorError as e:
+            return err(e.status, e.message)
+        return JSONResponse({"ticket": url, "commented": True}, status_code=201)
+
+    async def ticket_state(request: Request) -> Response:
+        """Close, reopen or set in progress the host's ticket from the console. The result goes through
+        findings.apply_ticket_state, so closing here resolves the host's findings exactly as closing it in the
+        ticketing tool does (and reopening puts them back)."""
+        from . import tickets
+        got = await _ticket_body(request)
+        if isinstance(got, Response):
+            return got
+        sid, host, data = got
+        status, note = data.get("status"), data.get("note") or ""
+        if status not in ("open", "in_progress", "closed"):
+            return err(422, "status must be open, in_progress or closed")
+        if not isinstance(note, str) or len(note) > MAX_NOTE:
+            return err(422, f"note must be text of at most {MAX_NOTE} characters")
+        db = state.db()
+        try:
+            linked = _ticket_host(db, sid, host) or _linked(db, sid, host)
+        finally:
+            db.close()
+        if isinstance(linked, Response):
+            return linked
+        provider, creds, url = linked
+        if status not in provider.STATUSES:
+            return err(422, f"{provider.key} tickets can't be set to {status.replace('_', ' ')}")
+        try:
+            st = await run_in_threadpool(provider.set_status, creds, url, status, note)
+        except tickets.ConnectorError as e:
+            return err(e.status, e.message)
+        db = state.db()
+        try:
+            moved = fmod.apply_ticket_state(db, sid, host, st, expect_ticket=url)   # re-linked meanwhile: ignore
+        finally:
+            db.close()
+        return JSONResponse({"state": st, "ticket": url, **moved})
 
     async def ticket_status(request: Request) -> Response:
         """Poll the linked ticket's open/closed state for a host. A change from the last state seen resolves the
@@ -491,7 +636,7 @@ def routes(state) -> list[Route]:
             moved = fmod.apply_ticket_state(db, sid, host, st, expect_ticket=url)   # re-linked meanwhile: ignore
         finally:
             db.close()
-        return JSONResponse({"state": st, "ticket": url, **moved})
+        return JSONResponse({"state": st, "ticket": url, "statuses": list(provider.STATUSES) if provider else [], **moved})
 
     def _safe_path(scan, rel: str) -> Path:
         root = _run_dir(scan)
@@ -954,6 +1099,9 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/triage", triage_put, methods=["PUT"]),
         Route("/api/scans/{id:str}/triage/cmdb", triage_cmdb, methods=["POST"]),
         Route("/api/scans/{id:str}/triage/ticket", create_ticket, methods=["POST"]),
+        Route("/api/scans/{id:str}/triage/ticket-draft", ticket_draft, methods=["GET"]),
+        Route("/api/scans/{id:str}/triage/ticket-comment", ticket_comment, methods=["POST"]),
+        Route("/api/scans/{id:str}/triage/ticket-state", ticket_state, methods=["POST"]),
         Route("/api/scans/{id:str}/triage/ticket-status", ticket_status, methods=["GET"]),
         Route("/api/scans/{id:str}/files", files_list, methods=["GET"]),
         Route("/api/scans/{id:str}/files/raw", files_raw, methods=["GET"]),

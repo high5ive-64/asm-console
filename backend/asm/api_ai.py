@@ -7,6 +7,7 @@ never stall the event loop.
 from __future__ import annotations
 
 import asyncio
+import json
 import secrets as _rand
 
 from starlette.requests import Request
@@ -323,6 +324,37 @@ def routes(state) -> list[Route]:
         finally:
             db.close()
 
+    async def ticket_ai_suggest(request: Request) -> Response:
+        """Remediation steps for a host's ticket from the local model (#169): advisory, not saved; the operator
+        edits them into the draft before Create."""
+        sid = request.path_params["id"]
+        try:
+            data = json.loads(await request.body() or b"{}")
+        except json.JSONDecodeError:
+            return err(400, "invalid JSON")
+        host = data.get("host") if isinstance(data, dict) else None
+        if not isinstance(host, str) or not host:
+            return err(422, "host is required")
+        db = state.db()
+        try:
+            scan = db.one("SELECT root_domain FROM scans WHERE id = ?", sid)
+            if not scan:
+                return err(404, "scan not found")
+            if host != scan["root_domain"] and not db.one("SELECT 1 FROM scope_items WHERE scan_id = ? AND value = ? "
+                                                          "AND kind IN ('root','subdomain')", sid, host):
+                return err(422, "not in this scan's scope")
+            assigned = ai.resolve_assigned(db)
+            if not assigned:
+                return err(400, "set up a local model first (Settings \u2192 AI models)")
+            prov, model = assigned
+            try:
+                content = await asyncio.to_thread(ai.suggest_ticket_steps, db, sid, host, prov, model, store(db))
+            except ai.AIError as e:
+                return err(502, str(e))
+            return JSONResponse({"content": content, "model": model})
+        finally:
+            db.close()
+
     # ---- copy-for-AI structured export ------------------------------------
     async def ai_export(request: Request) -> Response:
         sid = request.path_params["id"]
@@ -365,4 +397,5 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/ai-export", ai_export, methods=["GET"]),
         Route("/api/scans/{id:str}/findings/{fid:int}/ai", finding_ai_get, methods=["GET"]),
         Route("/api/scans/{id:str}/findings/{fid:int}/ai", finding_ai_generate, methods=["POST"]),
+        Route("/api/scans/{id:str}/triage/ticket-ai", ticket_ai_suggest, methods=["POST"]),
     ]

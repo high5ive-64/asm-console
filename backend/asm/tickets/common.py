@@ -1,4 +1,4 @@
-"""Shared plumbing for ticket providers: the error type, the HTTP call and the issue body lines."""
+"""Shared plumbing for ticket providers: the error type and the HTTP call."""
 from __future__ import annotations
 
 import json
@@ -50,13 +50,3 @@ def request(url: str, *, method: str, headers: dict, body: dict | None = None) -
         raise ConnectorError(502, f"{e.code}: {detail}".strip(": "))
     except urllib.error.URLError as e:
         raise ConnectorError(502, f"couldn't reach the server: {e.reason}")
-
-
-def issue_lines(host: str, summary: str, findings: list[dict], scan_id: str) -> list[str]:
-    out = [f"External attack-surface findings for {host} (Outsider ASM scan {scan_id}).", "", f"Summary: {summary}", ""]
-    for f in findings[:50]:
-        out.append(f"- {f['severity']}: {f['title']}")
-    if len(findings) > 50:
-        out.append(f"...and {len(findings) - 50} more.")
-    out += ["", "Opened from Outsider ASM. Review authentication, exposure and remediation for each."]
-    return out

@@ -11,6 +11,7 @@ from urllib.parse import quote, urlsplit
 
 from . import common
 from .common import ConnectorError
+from .compose import LIMITS, fit, to_text
 
 key = "servicenow"
 cred_keys = ("servicenow_instance", "servicenow_user", "servicenow_password", "servicenow_assignment_group")
@@ -20,6 +21,11 @@ cred_keys = ("servicenow_instance", "servicenow_user", "servicenow_password", "s
 CLOSED_STATES = {"6", "7"}
 CANCELED = "8"
 URL_MARK = "/incident.do?sysparm_query=number="
+STATUSES = ("open", "in_progress", "closed")
+# Resolving needs a close code and notes. The Table API takes the value as given; "Solution provided" is the
+# base-system code on current releases (older instances listed "Solved (Permanently)").
+CLOSE_CODE = "Solution provided"
+MORE = "(Continued in the work notes: the description field holds 4,000 characters.)"
 
 
 def configured(creds: dict) -> bool:
@@ -52,22 +58,75 @@ def _friendly(msg: str) -> str:
     return f"ServiceNow error {msg}"
 
 
-def create_issue(creds: dict, *, title: str, host: str, summary: str, findings: list[dict], scan_id: str) -> dict:
+def create_issue(creds: dict, *, title: str, body: str) -> dict:
+    """`body` is the ticket Markdown, sent as plain text. ServiceNow's description holds 4,000 characters, so a
+    longer body is cut there and the whole of it goes on as the first work note."""
     if not configured(creds):
         raise ConnectorError(409, "ServiceNow instance URL, user and password are not all configured")
     base = _base(creds)
-    body = {"short_description": title[:160], "description": "\n".join(common.issue_lines(host, summary, findings, scan_id))}
+    text = to_text(body)
+    desc = fit(text, LIMITS[key], MORE)
+    rec = {"short_description": title[:160], "description": desc}
+    if desc != text:
+        rec["work_notes"] = text
     group = (creds.get("servicenow_assignment_group") or "").strip()
     if group:
-        body["assignment_group"] = group
+        rec["assignment_group"] = group
     try:
-        out = common.request(f"{base}/api/now/table/incident", method="POST", headers=_headers(creds), body=body)
+        out = common.request(f"{base}/api/now/table/incident", method="POST", headers=_headers(creds), body=rec)
     except ConnectorError as e:
         raise ConnectorError(502, _friendly(e.message))
     number = (out.get("result") or {}).get("number")
     if not number:
         raise ConnectorError(502, "ServiceNow did not return an incident number")
     return {"url": f"{base}{URL_MARK}{quote(number)}", "ref": number, "provider": key}
+
+
+def _sys_id(creds: dict, url: str) -> tuple[str, str]:
+    """(instance, sys_id) of the incident a ticket URL names, refusing a URL on any other instance."""
+    if not configured(creds):
+        raise ConnectorError(409, "ServiceNow instance URL, user and password are not all configured")
+    base = _base(creds)
+    if not owns(url) or not url.startswith(base + "/"):
+        raise ConnectorError(422, "that ticket isn't on the configured ServiceNow instance")
+    number = url.split(URL_MARK, 1)[1]
+    try:
+        out = common.request(f"{base}/api/now/table/incident?sysparm_query=number%3D{quote(number)}&sysparm_fields=sys_id&sysparm_limit=1",
+                             method="GET", headers=_headers(creds))
+    except ConnectorError as e:
+        raise ConnectorError(502, _friendly(e.message))
+    rows = out.get("result") or []
+    if not rows or not rows[0].get("sys_id"):
+        raise ConnectorError(404, f"ServiceNow incident {number} not found")
+    return base, str(rows[0]["sys_id"])
+
+
+def _update(creds: dict, url: str, fields: dict) -> dict:
+    base, sys_id = _sys_id(creds, url)
+    try:
+        out = common.request(f"{base}/api/now/table/incident/{quote(sys_id)}", method="PATCH", headers=_headers(creds), body=fields)
+    except ConnectorError as e:
+        raise ConnectorError(502, _friendly(e.message))
+    return out.get("result") or {}
+
+
+def add_comment(creds: dict, url: str, body: str) -> None:
+    """A work note: the incident's internal journal, for the people working it."""
+    _update(creds, url, {"work_notes": to_text(body)})
+
+
+def set_status(creds: dict, url: str, status: str, note: str = "") -> str:
+    """Resolve (state 6, with a close code and notes) or set In Progress (state 2, which is also how an incident is
+    reopened). A note goes into the close notes when resolving, else into the work notes."""
+    if status not in STATUSES:
+        raise ConnectorError(422, f"unknown status: {status}")
+    text = to_text(note) if note.strip() else ""
+    if status == "closed":
+        fields = {"state": "6", "close_code": CLOSE_CODE, "close_notes": text or "Resolved from Outsider ASM."}
+    else:
+        fields = {"state": "2", **({"work_notes": text} if text else {})}
+    out = _update(creds, url, fields)
+    return "closed" if str(out.get("state", fields["state"])) in CLOSED_STATES else "open"
 
 
 CMDB_TABLE = "cmdb_ci"
