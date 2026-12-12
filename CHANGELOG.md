@@ -9,6 +9,7 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **Image smoke workflow** (`.github/workflows/image.yml`): builds the image, runs `make smoke` and `make up`, and checks health, sign-in and that a protected route needs a session. Weekly, on demand, and gating on PRs that change the image.
 - **Accessibility and visual checks gate CI.**
   - **axe-core** runs on 16 screens in light and dark (`e2e/a11y.e2e.ts`) and fails on any serious or critical WCAG 2.1 AA violation. It starts with nothing baselined.
   - **Visual snapshots** of Overview, Findings, Triage, Attack paths and Settings at desktop and phone widths (`e2e/visual.e2e.ts`), compared in the pinned Playwright image with frozen clocks. `npm run e2e:update-snapshots` rewrites them.
