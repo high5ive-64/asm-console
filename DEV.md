@@ -27,6 +27,9 @@ React/TSX bundled by esbuild via `frontend/build.mjs` (esbuild only, no tsc).
     cd frontend && node_modules/.bin/esbuild src/main.tsx --bundle \
       --loader:.tsx=tsx --loader:.ts=ts --jsx=automatic --outfile=/tmp/check.js
 
+Import rules: `npm run depcruise` (`.dependency-cruiser.cjs`; no cycles, components never import pages,
+the data layer never imports UI).
+
 Unit tests (Vitest) cover the data layer only, with coverage floors in `vitest.config.mjs` (`npm run test:coverage`): the scan data cache (`src/scanData.ts`), the demo
 snapshot adapter (`src/demoAdapter.ts`) and the display transforms (`src/transforms.ts`):
 
@@ -43,6 +46,7 @@ The backend gates CI runs, from `backend/` with the dev tooling installed
 
     ruff check asm tests     # lint + bandit security rules; config in pyproject.toml
     mypy asm                 # types; a per-module baseline in pyproject.toml may only shrink (#155)
+    lint-imports             # architecture contracts in pyproject.toml
     python -m pytest -q --cov=asm --cov-fail-under=82   # the suite, with the coverage floor CI uses
 
 Property tests live in `tests/test_properties.py` (Hypothesis). When one fails it prints the

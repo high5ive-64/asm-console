@@ -28,6 +28,8 @@ jobs:
         run: cd backend && ruff check asm tests
       - name: Types, mypy (gate)
         run: cd backend && mypy asm
+      - name: Architecture, import contracts (gate)
+        run: cd backend && lint-imports
       - name: Tests, with a line-coverage floor of 82% (82.8% on 2026-12-12; raise it, never lower) (gate)
         run: cd backend && python -m pytest -q --cov=asm --cov-report=term --cov-fail-under=82
       - name: Dependency audit (gate)
@@ -55,11 +57,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
       - name: Install frontend deps
         run: cd frontend && npm ci --no-audit --no-fund
       - name: Typecheck, app and e2e specs (gate)
         run: cd frontend && npm run typecheck
+      - name: Architecture, dependency rules (gate)
+        run: cd frontend && npm run depcruise
       - name: Build (gate)
         run: cd frontend && node build.mjs
       - name: Unit tests, with coverage floors (gate)
@@ -80,7 +84,7 @@ jobs:
           python-version: "3.12"
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
       - name: Install backend deps
         run: pip install -r backend/requirements.txt
       - name: Install frontend deps

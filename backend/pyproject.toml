@@ -51,3 +51,24 @@ ignore_errors = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# Architecture contracts (lint-imports). The catch-all "nothing below the API layer imports it" rule is
+# tests/test_architecture.py, so new modules are covered without editing this list.
+[tool.importlinter]
+root_package = "asm"
+
+[[tool.importlinter.contracts]]
+name = "HTTP layers: app over independent route modules over shared helpers"
+type = "layers"
+layers = [
+  "asm.__main__",
+  "asm.app",
+  "asm.api_ai | asm.api_results | asm.api_run | asm.api_scans",
+  "asm.web",
+]
+
+[[tool.importlinter.contracts]]
+name = "The scan pipeline, ticketing and background jobs never reach into the HTTP layer"
+type = "forbidden"
+source_modules = ["asm.scan_run", "asm.tickets", "asm.ticket_poller", "asm.scheduler", "asm.notifier", "asm.runner"]
+forbidden_modules = ["asm.app", "asm.api_ai", "asm.api_results", "asm.api_run", "asm.api_scans", "asm.web"]

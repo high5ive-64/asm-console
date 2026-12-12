@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
       - name: Install frontend deps
         run: cd frontend && npm ci --no-audit --no-fund
       # NOTE: this bundles the COMMITTED frontend/src/demo_snapshot.json as-is — it does not

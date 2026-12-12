@@ -9,6 +9,13 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- CI and the Pages build run on **Node 22**, as the Docker image already did. Node 20 is past end of life, and dependency-cruiser needs 22 or later.
+- **Architecture checks gate CI.**
+  - **Backend:** import-linter contracts. `app` sits over four independent route modules, which sit over the new `web.py`. The scan pipeline, ticketing and background jobs never import the HTTP layer.
+  - **`tests/test_architecture.py`:** nothing below the HTTP layer imports it (new modules included); no new import cycles; a well-formed, acyclic stage registry with active stages off by default; every `/api/` route except the three public ones returns 401 without a session.
+  - **Frontend:** dependency-cruiser rules. No cycles, components never import pages, the data layer never imports UI, and pages import only the known page edges.
+  - Each rule was shown to fail on a planted violation.
+- **Changed:** `err`, `body` and `validation_response` move from `app.py` to `asm/web.py`. This removes an `app` ↔ route-module import cycle that late imports were papering over.
 - **Property tests and coverage floors.** `backend/tests/test_properties.py` (Hypothesis, 20 tests) checks invariants for every input, not just examples:
   - the ten tool-output parsers never crash on hostile output
   - the scope filter rejects suffix tricks (`notacme.com`, `acme.com.evil.net`) and exclusions remove whole subtrees

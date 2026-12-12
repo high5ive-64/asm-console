@@ -103,11 +103,13 @@ the tool output that produced it.
 | `backend/asm/tickets/` | GitHub, Jira and ServiceNow ticket providers |
 | `backend/asm/ticket_poller.py` | Background re-check of linked tickets |
 | `backend/asm/scheduler.py` | Re-scans targets on their cadence |
+| `backend/asm/web.py` | Request/response helpers (`err`, `body`, `validation_response`) shared by `app.py` and the route modules |
 | `backend/asm/runner.py` | Runs allowlisted commands, streams masked output, handles cancel and timeouts |
 | `backend/asm/migrations/` | Numbered schema migrations |
 | `backend/pyproject.toml` | ruff, mypy and pytest settings (dev tooling only; the app isn't packaged) |
 | `backend/requirements-dev.txt` | Test and quality tools for CI and local checks; never installed into the image |
 | `.semgrep/asm.yml` | House Semgrep rules for the security invariants |
+| `frontend/.dependency-cruiser.cjs` | Frontend import rules |
 | `backend/tests/` | Unit tests (allowlist, scope, crypto, SSRF, redaction, …), property tests (`test_properties.py`: parsers, scope, allowlist, redaction, risk) and integration tests (full pipeline with stubbed tools) |
 | `frontend/src/` | React + TypeScript UI, bundled by esbuild. `api.ts` and `demoAdapter.ts` are the one data seam; `demo_paths.json` lists what a demo snapshot serves |
 | `frontend/e2e/` | Playwright browser tests |
@@ -126,14 +128,16 @@ gate: it fails the build and blocks merge.
 |---|---|---|
 | **backend** · Python 3.12 | Lint | `ruff check asm tests`: pyflakes, bugbear, pyupgrade, bandit security rules and async pitfalls; exclusions are explained in `backend/pyproject.toml` |
 | | Types | `mypy asm` with `check_untyped_defs`; modules on the per-module baseline in `backend/pyproject.toml` are skipped until fixed (#155), and the list may only shrink |
+| | Architecture | `lint-imports`: the import contracts in `backend/pyproject.toml` (app over independent route modules over `web.py`; the pipeline, ticketing and background jobs never import the HTTP layer). `tests/test_architecture.py` adds the catch-all rules: nothing below the HTTP layer imports it, no new import cycles, a well-formed and acyclic stage registry, active stages off by default, and every `/api/` route except the public three answers 401 without a session |
 | | Tests | `python -m pytest -q --cov=asm --cov-fail-under=82`: the full suite, including Hypothesis property tests (`tests/test_properties.py`), with a line-coverage floor (82.8% when introduced; raise it, never lower) |
 | | Dependency audit | `pip-audit -r backend/requirements.txt` |
-| **frontend** · Node 20 | Typecheck | `npm run typecheck`: the app and the e2e specs |
+| **frontend** · Node 22 | Typecheck | `npm run typecheck`: the app and the e2e specs |
+| | Architecture | `npm run depcruise`: `.dependency-cruiser.cjs`. No cycles; components never import pages; the data layer never imports UI; pages import only the known page edges; no unresolvable imports |
 | | Build | `node build.mjs`: the esbuild production bundle |
 | | Unit tests | `npm run test:coverage`: Vitest (demo adapter, scan cache, transforms, table sort) with coverage floors on those files in `vitest.config.mjs` |
 | | Dependency audit, shipped deps | `npm audit --omit=dev` |
 | | Dependency audit, everything | `npm audit`: the full tree, dev tooling included |
-| **e2e** · Python 3.12 + Node 20 | Browser tests | `npm run e2e`: Playwright in Chromium against the built app and a seeded synthetic database. Desktop and phone screenshots, the report and traces are uploaded as artifacts |
+| **e2e** · Python 3.12 + Node 22 | Browser tests | `npm run e2e`: Playwright in Chromium against the built app and a seeded synthetic database. Desktop and phone screenshots, the report and traces are uploaded as artifacts |
 | **sast** | Static analysis | `semgrep scan --error` with the house rules in `.semgrep/asm.yml` (no process spawning outside `runner.py`, `tools.py` and `reports.py`; no `shell=True`; no `dangerouslySetInnerHTML`) plus the `p/python`, `p/react` and `p/secrets` rulesets |
 | **secrets** | Secret scan | `gitleaks-action@v2` over full history, config `.gitleaks.toml` |
 

@@ -517,7 +517,7 @@ def _issue_risk(members: list[dict], crit: dict, abh: dict, risky: dict, takeove
 
 
 def routes(state) -> list[Route]:
-    from .app import err
+    from .web import err
 
     def _run_dir(scan) -> Path:
         base = state.cfg.runs_dir.resolve()

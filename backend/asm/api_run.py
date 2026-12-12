@@ -270,7 +270,7 @@ def live_counts(db, sid: str, scan) -> dict:
 
 
 def routes(state) -> list[Route]:
-    from .app import body, err, validation_response
+    from .web import body, err, validation_response
 
     def scan_row(db, sid):
         return db.one("SELECT * FROM scans WHERE id = ?", sid)
