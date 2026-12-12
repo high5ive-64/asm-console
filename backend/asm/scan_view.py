@@ -104,10 +104,13 @@ def scan_row(db: DB, sid: str):
     return db.one("SELECT * FROM scans WHERE id = ?", sid)
 
 
-def _previous_scan(db: DB, scan) -> str | None:
-    # the most recent earlier scan of the same domain that has results (rowid breaks ties within a second)
+def _previous_scan(db: DB, scan, completed: bool = False) -> str | None:
+    # the most recent earlier scan of the same domain that has results (rowid breaks ties within a second);
+    # completed: only one that finished, so went through stamp_first_seen and holds what was carried into it
     row = db.one("SELECT s.id FROM scans s JOIN metrics m ON m.scan_id = s.id WHERE s.root_domain = ? "
-                 "AND s.rowid < (SELECT rowid FROM scans WHERE id = ?) ORDER BY s.rowid DESC LIMIT 1",
+                 "AND s.rowid < (SELECT rowid FROM scans WHERE id = ?) "
+                 + ("AND s.status IN ('completed', 'completed_with_errors') " if completed else "")
+                 + "ORDER BY s.rowid DESC LIMIT 1",
                  scan["root_domain"], scan["id"])
     return row["id"] if row else None
 
@@ -124,12 +127,16 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
     scan's date as a floor).
 
     The previous verdict carries too (#88): a false positive stays one, with its note; a finding that was
-    resolved and is seen again is a regression, and stays one while it stays open."""
+    resolved and is seen again is a regression, and stays one while it stays open.
+
+    So does triage (#135), for the hosts this scan still found: decision, note, owner, team, criticality and the
+    linked ticket. The ticket's last seen state comes too: the poller acts only on a change, so a ticket already
+    closed doesn't re-resolve findings this scan found again, while one closing later resolves them."""
     scan = db.one("SELECT id, root_domain, created_at, finished_at FROM scans WHERE id = ?", scan_id)
     if not scan:
         return
     now_date = scan["finished_at"] or scan["created_at"]
-    prev_id = _previous_scan(db, scan)
+    prev_id = _previous_scan(db, scan, completed=True)   # a cancelled scan in between was never stamped: skip it
     prev_f: dict = {}
     prev_a: dict = {}
     if prev_id:
@@ -157,6 +164,10 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
                 db.run("UPDATE findings SET regression = 1 WHERE id = ?", r["id"])
         for r in db.all("SELECT host FROM assets WHERE scan_id = ?", scan_id):
             db.run("UPDATE assets SET first_seen = ? WHERE scan_id = ? AND host = ?", prev_a.get(r["host"], now_date), scan_id, r["host"])
+        if prev_id:   # a decision already made on this scan wins
+            db.run("INSERT OR IGNORE INTO triage (scan_id, host, decision, note, decided_at, owner, team, ticket, criticality, ticket_state) "
+                   "SELECT ?, host, decision, note, decided_at, owner, team, ticket, criticality, ticket_state FROM triage "
+                   "WHERE scan_id = ? AND host IN (SELECT host FROM assets WHERE scan_id = ?)", scan_id, prev_id, scan_id)
 
 
 # ---- tags: what a link's filter means ------------------------------------------------------------

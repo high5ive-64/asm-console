@@ -9,6 +9,10 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **Triage and linked tickets carry to the next scan (#135).** When a scan completes, it inherits the previous scan's triage for every host it found again: asset status, note, owner, team, criticality and the linked ticket. Hosts that are gone don't inherit anything. Anything already decided on the new scan wins.
+  - **Ticket state carries too:**
+    - **A ticket that closes later** resolves the new scan's findings as well, whether the Triage badge or the background poller sees the change.
+    - **A ticket that was already closed** doesn't re-resolve findings the new scan found again. Those show as regressions instead (#88).
 - **Regressions: a resolved finding that comes back is flagged (#88).** When a scan completes, each finding takes the verdict it had in the previous scan of the target, matched the same way as its first-seen date (area, title and host). Migration 023 adds `findings.regression`.
   - **Resolved before, found again:** the finding opens with a red *Regression* flag. The flag stays while the finding stays open in later scans.
   - **False positives carry over,** with their note, so they no longer have to be marked again after every scan.
