@@ -323,6 +323,7 @@ Findings and attack paths are mapped to, and deep-linked against, authoritative 
 - **Browser tests:** `cd frontend && npm run e2e` builds the frontend, seeds a throwaway synthetic database under `frontend/e2e/.tmp`, serves the app on `127.0.0.1:8490` and drives it in Chromium. One-time setup: `npx playwright install chromium`, and set `ASM_E2E_PYTHON` to a Python with the backend requirements (such as `backend/.venv/bin/python`). Desktop and phone screenshots land in `frontend/e2e/screenshots/`.
 - **CI** runs all three, plus dependency audits for both stacks and a gitleaks secret scan, on every push and PR to `main`; every step gates merge. Details: [REFERENCE.md → CI](REFERENCE.md#ci-and-quality-gates).
 - **Pre-commit:** a local gitleaks hook (`.githooks/pre-commit`) catches secrets before they're committed.
+- **Mop-up:** in Claude Code, `/mop-up` sweeps the repo for drift — integrity, every gate, docs that no longer match the code, stale issues — raises issues for what it finds and reports. `audit` (the default) changes no code; `plan` and `run` plan and ship fixes. See [DEV.md](DEV.md#mop-up).
 
 The dev loop, the demo refresh and tool pinning are in [DEV.md](DEV.md). The export API, webhook schema, data model and source layout are in [REFERENCE.md](REFERENCE.md).
 

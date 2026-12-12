@@ -9,6 +9,7 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **`/mop-up` (Claude Code skill).** A repeatable sweep: repo integrity, every CI gate run locally, docs drift (a bundled `drift_check.py`), and open issues against the roadmap. It raises a `mop-up` issue for each finding and posts a report. `audit` changes no code and is the mode to schedule; `plan` and `run` plan and ship fixes as PRs.
 - **IPs and DNS sort by column header (#109).** IPs sort by address (as numbers, so .9 comes before .100), by host count or by netblock. DNS records sort by host, type or value. On a phone, DNS rows stack instead of squeezing the value column.
 - **Technology chips follow the CVE's CPE (#102).** CVE findings from the intel stage now store the CPE they came from (migration 025 adds `findings.cpe`). Inventory and Triage colour a technology by it, so the demo's PAN-OS CVE now colours "Palo Alto GlobalProtect".
   - A CPE whose product isn't in any technology's name falls back to its vendor. The chip's tooltip then says "(vendor match)".

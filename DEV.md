@@ -77,3 +77,20 @@ from `ASM_DATA_DIR`. The same snapshot also feeds the in-app `/demo` tab, bundle
 tools default to latest at build time — after your first good build, run `make versions`
 and pin what you got. Set `ZAP_SHA256` to the checksum in the build log so future builds
 verify the download.
+
+## Mop-up
+
+`.claude/skills/mop-up/` is a Claude Code skill for sweeping the repo. Type `/mop-up <mode>`:
+
+| Mode | Does | Changes code? |
+|---|---|---|
+| `audit` (default) | Integrity, every CI gate locally, docs drift, open issues vs roadmap. Raises a `mop-up` issue per finding and posts the report on the "Mop-up reports" issue. | No |
+| `plan` | The audit, then a step-by-step fix plan to approve. | No |
+| `run` | Carries out an approved plan: one PR per step, docs in the same PR, merge on green. Stops for review on baselines, snapshot changes, deletions, and auth or scope rules. | Yes |
+| `report` | Re-states the latest run's report. | No |
+
+The mechanical docs checks are a script you can run on its own (exit 1 on drift):
+
+    PYTHONPATH=backend backend/.venv/bin/python .claude/skills/mop-up/drift_check.py
+
+For a schedule, run `audit` only, as a Claude Code scheduled task (`/schedule`) whose prompt is `/mop-up audit`.
