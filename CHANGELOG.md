@@ -9,6 +9,7 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- CI and the Pages build run on **Node 22**, as the Docker image already did. Node 20 is past end of life, and dependency-cruiser needs 22 or later.
 - **Architecture checks gate CI.**
   - **Backend:** import-linter contracts. `app` sits over four independent route modules, which sit over the new `web.py`. The scan pipeline, ticketing and background jobs never import the HTTP layer.
   - **`tests/test_architecture.py`:** nothing below the HTTP layer imports it (new modules included); no new import cycles; a well-formed, acyclic stage registry with active stages off by default; every `/api/` route except the three public ones returns 401 without a session.
