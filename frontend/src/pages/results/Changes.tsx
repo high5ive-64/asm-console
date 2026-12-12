@@ -1,0 +1,150 @@
+// The Changes tab (Work): what's new, resolved or regressed since the previous scan.
+import { useEffect, useState } from "react";
+import { api, ChangeFinding, Changes, NavLink } from "../../api";
+import { toolLabel } from "../../stages";
+import { Badge, Card, Empty, fmtDate, LoadError } from "../../components/ui";
+import { Capped, SEV_TONE } from "./shared";
+
+export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) {
+  const [against, setAgainst] = useState<string>("");
+  const [c, setC] = useState<Changes | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    setC(null);
+    setErr(null);
+    api<Changes>(`/api/scans/${props.scanId}/changes${against ? `?against=${encodeURIComponent(against)}` : ""}`).then(setC).catch(setErr);
+  }, [props.scanId, against, tries]);
+  if (err) return <LoadError what="the changes" error={err} onRetry={() => setTries((n) => n + 1)} />;
+  if (!c) return <Empty>Loading…</Empty>;
+  if (!c.against) return <Empty>No earlier finished scan of this domain to compare with. Run another scan later to see what changed.</Empty>;
+  const list = (title: string, items: ChangeFinding[], tone: "new" | "gone" | "moved") => (
+    <Card title={`${title} (${items.length})`}>
+      {items.length === 0 ? (
+        <p className="muted small">None.</p>
+      ) : (
+        <Capped items={items} step={300}>{(shown) => (
+        <ul className="risk-list">
+          {shown.map((f, i) => (
+            <li key={i}>
+              <button className="risk" onClick={() => props.go({ tab: "findings", filter: { q: f.host ?? f.title } })} disabled={tone === "gone"}>
+                <Badge tone={SEV_TONE[f.severity]}>{f.was ? `${f.was} → ${f.severity}` : f.severity}</Badge>
+                <span className="risk-title">{f.title}</span>
+                <span className="muted small">
+                  {f.host ?? ""} · {toolLabel(f.tool)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        )}</Capped>
+      )}
+    </Card>
+  );
+  const hostList = (title: string, items: string[]) => (
+    <Card title={`${title} (${items.length})`}>
+      {items.length === 0 ? (
+        <p className="muted small">None.</p>
+      ) : (
+        <Capped items={items} step={200}>{(shown) => (
+        <ul className="chips">
+          {shown.map((h) => (
+            <li key={h} className="chip mono">
+              {h}
+            </li>
+          ))}
+        </ul>
+        )}</Capped>
+      )}
+    </Card>
+  );
+  return (
+    <div className="stack">
+      <div className="toolbar wrap">
+        <label className="small">
+          Compare with{" "}
+          <select value={against || c.against.id} onChange={(e) => setAgainst(e.target.value)}>
+            {c.options.map((o) => (
+              <option key={o.id} value={o.id}>
+                {fmtDate(o.finished_at)} ({o.status.replace(/_/g, " ")})
+              </option>
+            ))}
+          </select>
+        </label>
+        {c.rag && (
+          <span className="small">
+            Status: <span className={`rag-pill rag-pill-${c.rag.before}`}>{c.rag.before}</span> →{" "}
+            <span className={`rag-pill rag-pill-${c.rag.after}`}>{c.rag.after}</span>
+          </span>
+        )}
+      </div>
+      <Card title="Summary">
+        <ul className="headline">
+          {c.headline?.map((h, i) => (
+            <li key={i}>{h}</li>
+          ))}
+        </ul>
+        {c.metrics && Object.keys(c.metrics).length > 0 && (
+          <table className="table compact gap-top">
+            <thead>
+              <tr>
+                <th>Measure</th>
+                <th>Before</th>
+                <th>Now</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(c.metrics).map(([k, v]) => (
+                <tr key={k}>
+                  <td>{k.replace(/_/g, " ")}</td>
+                  <td>{v.before ?? "—"}</td>
+                  <td>{v.after}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+      {c.findings?.new.some((f) => f.regression) && list("Regressions: resolved before, found again", c.findings.new.filter((f) => f.regression), "new")}
+      {list("New findings", (c.findings?.new ?? []).filter((f) => !f.regression), "new")}
+      {list("Resolved findings", c.findings?.resolved ?? [], "gone")}
+      {(c.findings?.changed.length ?? 0) > 0 && list("Severity changed", c.findings!.changed, "moved")}
+      {c.dns && c.dns.length > 0 && (
+        <Card title={`DNS changes on existing hosts (${c.dns.length})`}>
+          <Capped items={c.dns} step={400}>{(shown) => (
+          <table className="table compact">
+            <thead>
+              <tr>
+                <th>Host</th>
+                <th>Type</th>
+                <th>Record</th>
+                <th>Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((d, i) => (
+                <tr key={i}>
+                  <td className="mono">{d.host}</td>
+                  <td>{d.type}</td>
+                  <td className="mono small">{d.value}</td>
+                  <td className={d.change === "added" ? "warn-text" : "muted"}>{d.change}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          )}</Capped>
+        </Card>
+      )}
+      <div className="grid-2">
+        {hostList("Hosts that appeared", c.hosts?.added ?? [])}
+        {hostList("Hosts that disappeared", c.hosts?.removed ?? [])}
+        {hostList("Newly live", c.live?.added ?? [])}
+        {hostList("No longer live", c.live?.removed ?? [])}
+        {hostList("Ports newly open", (c.ports?.opened ?? []).map((p) => `${p.host}:${p.port}`))}
+        {hostList("Ports closed", (c.ports?.closed ?? []).map((p) => `${p.host}:${p.port}`))}
+      </div>
+    </div>
+  );
+}
+
+// ---- assets -------------------------------------------------------------------------------

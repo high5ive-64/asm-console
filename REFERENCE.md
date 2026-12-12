@@ -113,6 +113,8 @@ the tool output that produced it.
 | `frontend/eslint.config.mjs` | Frontend lint rules |
 | `backend/tests/` | Unit tests (allowlist, scope, crypto, SSRF, redaction, …), property tests (`test_properties.py`: parsers, scope, allowlist, redaction, risk), a golden master (`test_golden_snapshot.py` against `tests/golden/acme_snapshot.json`: every results endpoint on the seeded acme.com, clock frozen) and integration tests (full pipeline with stubbed tools) |
 | `frontend/src/` | React + TypeScript UI, bundled by esbuild. `api.ts` and `demoAdapter.ts` are the one data seam; `demo_paths.json` lists what a demo snapshot serves |
+| `frontend/src/pages/Results.tsx` | The scan results shell: section and tab navigation, global search, and the detail drawer |
+| `frontend/src/pages/results/` | One file per Results tab (`Overview`, `Assets`, `Ips`, `Dns`, `Findings`, `AttackPaths`, `Triage`, `Changes`, `Ai`, `Reports`, `Files`), the panels tabs share (`EntityDrawer`, `SurfaceMap`, `AiCards`) and `shared.tsx` |
 | `frontend/e2e/` | Playwright browser tests |
 | `frontend/e2e/visual.sh` | Visual snapshots in the pinned Playwright image (CI and `npm run e2e:update-snapshots`) |
 | `tools/` | Demo seeding and snapshot export |
@@ -135,7 +137,7 @@ gate: it fails the build and blocks merge.
 | | Dependency audit | `pip-audit -r backend/requirements.txt` |
 | **frontend** · Node 22 | Typecheck | `npm run typecheck`: the app and the e2e specs |
 | | Lint | `npm run lint`: ESLint (`eslint.config.mjs`) with typescript-eslint and the React hook rules (`rules-of-hooks`, `exhaustive-deps`). `fetch` is allowed only in `src/api.ts` and the demo, so every request goes through the one data seam |
-| | Architecture | `npm run depcruise`: `.dependency-cruiser.cjs`. No cycles; components never import pages; the data layer never imports UI; pages import only the known page edges; no unresolvable imports |
+| | Architecture | `npm run depcruise`: `.dependency-cruiser.cjs`. No cycles; components never import pages; the data layer never imports UI; pages import only the known page edges; Results tabs never import each other, and its panels and `shared.tsx` never import a tab; no unresolvable imports |
 | | Build | `node build.mjs`: the esbuild production bundle |
 | | Unit tests | `npm run test:coverage`: Vitest (demo adapter, scan cache, transforms, table sort) with coverage floors on those files in `vitest.config.mjs` |
 | | Dependency audit, shipped deps | `npm audit --omit=dev` |
