@@ -32,10 +32,21 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
 // `<screen>/<theme>/<axe rule id>`: violations accepted for now, each with the issue that tracks it.
 const KNOWN: Record<string, string> = {};
 
-for (const theme of ["light", "dark"] as const) {
+// #177: the three alternative designs are dark-only; each is checked on the screens that exercise every shared component.
+const DESIGN_SCREENS = ["home", "new-scan", "run", "settings", "ticket-panel", "results-overview", "results-assets", "results-findings", "results-triage"];
+const MODES: { theme: string; scheme: "light" | "dark"; design: string; screens: typeof SCREENS }[] = [
+  { theme: "light", scheme: "light", design: "classic", screens: SCREENS },
+  { theme: "dark", scheme: "dark", design: "classic", screens: SCREENS },
+  ...["emerald", "violet", "amber"].map((d) => ({ theme: d, scheme: "dark" as const, design: d, screens: SCREENS.filter((s) => DESIGN_SCREENS.includes(s.name)) })),
+];
+
+for (const { theme, scheme, design, screens } of MODES) {
   test.describe(`a11y ${theme}`, () => {
-    test.use({ colorScheme: theme });
-    for (const s of SCREENS) {
+    test.use({ colorScheme: scheme });
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript((d) => localStorage.setItem("asm-design", d), design);
+    });
+    for (const s of screens) {
       test(`axe: ${s.name}`, async ({ page }) => {
         await s.open(page);
         await page.waitForLoadState("networkidle");

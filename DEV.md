@@ -30,7 +30,7 @@ React/TSX bundled by esbuild via `frontend/build.mjs` (esbuild only, no tsc).
 Lint: `npm run lint` (`eslint.config.mjs`; the React hook rules, and `fetch` only in `src/api.ts`
 and the demo). A reviewed exception gets `// eslint-disable-next-line <rule>` with the reason above it.
 
-Browser checks: `npm run e2e` includes `e2e/a11y.e2e.ts` (axe, WCAG 2.1 AA, light and dark). A new
+Browser checks: `npm run e2e` includes `e2e/a11y.e2e.ts` (axe, WCAG 2.1 AA, light and dark, and each alternative design). A new
 serious or critical violation fails it; fix it rather than adding to its `KNOWN` list unless an issue tracks it.
 
 Visual snapshots need Docker: `npm run e2e:visual` compares, `npm run e2e:update-snapshots` rewrites the baselines
@@ -43,6 +43,12 @@ Import rules: `npm run depcruise` (`.dependency-cruiser.cjs`; no cycles, compone
 the data layer never imports UI). The Results page is a shell (`pages/Results.tsx`) over one file per tab in
 `pages/results/`. Tabs never import each other: code two tabs need goes in `results/shared.tsx` or a panel
 (`EntityDrawer`, `SurfaceMap`, `AiCards`), and those never import a tab.
+
+Designs (#177): `src/styles.css` is the Classic theme and the shared components; `src/designs.css` holds the Emerald,
+Violet and Amber designs, every rule under `:root[data-design="…"]`, so Classic is untouched. Both are concatenated
+into the one hashed stylesheet by `build.mjs` and `build-demo.mjs` (the CSP allows no inline styles). A new component
+or state needs a check in each design: `localStorage.setItem("asm-design", "violet")` and reload. The designs are
+dark-only and pin their own tokens, so a new colour goes in as a token, not a literal. Use system fonts only.
 
 Status labels (severity, risk band, RAG, counts) use `<Chip tone size>` from `components/ui.tsx`, never a
 hand-styled `<span>`; `.chip` is for things you click. One-off spacing uses the utility classes at the end of

@@ -9,6 +9,12 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **Design picker: Emerald, Violet and Amber** (#177). Four swatches in the sidebar footer (in the corner on the public demo) switch the look of the whole app, and the choice is remembered in this browser (`asm-design`) and applied before the first paint.
+  - **Amber is the default**; **Classic** is the original look and the only one with light, dark and auto. The browser test suite stays on Classic (its saved session pins it), so existing tests and the Visual baselines are unchanged apart from the swatch row.
+  - **Emerald:** green-black glass with one glowing green accent and a framed workspace. **Violet:** a top pill navigation (the sidebar becomes the header bar, with the scan list as a left rail), lifted rounded panels and segmented bars. **Amber:** a navy bezel, amber accent and recessed chart wells.
+  - Each design covers every page, drawer and state, including the ticket panel, the Run page, Settings and the demo, and collapses on narrow screens. Nothing about behaviour changes; the three are dark-only, so the light/auto button is disabled while one is active.
+  - Styles live in `frontend/src/designs.css`, scoped to `<html data-design="…">`, and ship in the same single hashed stylesheet (no inline styles, no web fonts, no new dependencies).
+  - Tests: `src/test/designs.test.ts` (saved value, unknown value, unavailable storage), `e2e/designs.e2e.ts` (default, persistence, keyboard, every navigation target reachable in each design) and axe on nine screens in each design (`e2e/a11y.e2e.ts`). The Visual baselines gain the swatch row.
 - **Enriched tickets, backend** (#169). A ticket opened from Triage now carries everything the console knows about the host, in three sections:
   - **Description:** the host's exposure (status, URL, addresses, ports, technology), then each open finding with its severity, risk score, CVEs (with KEV, EPSS and CVSS), version confidence, ATT&CK techniques, first seen, regression and evidence, and the other hosts it's on.
   - **Triage:** decision, owner, team and criticality; the kill chain (ATT&CK tactics in order, with their techniques); each attack path through the host, step by step with its technique IDs; and the hosts sharing its servers.

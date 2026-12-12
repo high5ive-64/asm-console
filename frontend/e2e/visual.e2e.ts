@@ -26,7 +26,8 @@ for (const [width, label] of [[1280, "desktop"], [390, "phone"]] as const) {
         await s.open(page);
         await page.waitForLoadState("networkidle");
         await expect(page.getByText("Loading…")).toHaveCount(0);
-        await expect(page).toHaveScreenshot(`${s.name}-${label}.png`, { fullPage: true });
+        // the design swatches (#177) are hard-stop gradients whose edge pixels differ by a few between CPUs; they are tested in designs.e2e.ts
+        await expect(page).toHaveScreenshot(`${s.name}-${label}.png`, { fullPage: true, mask: [page.locator(".design-picker")] });
       });
     }
   });
