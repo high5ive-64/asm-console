@@ -365,5 +365,4 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
 ## Planned
 
 ### Later
-- Scheduled / recurring scans with change diffing.
 - Multi-tenant hardening, if it ever moves beyond single-operator self-host.
