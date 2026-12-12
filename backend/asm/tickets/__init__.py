@@ -1,7 +1,7 @@
 """Outbound ticketing (CTEM Mobilize): one interface, one adapter module per provider.
 
-Open a ticket from a host's findings and report its open/closed state back. Credentials are
-operator-set secrets. Create is a one-way push; status is polled on demand. Adding a provider means
+Open a ticket for a host (body from draft.py, rendered per provider by compose.py), add comments to it, change
+its status, and read its open/closed state back. Credentials are operator-set secrets. Adding a provider means
 adding a module that satisfies TicketProvider and listing it in PROVIDERS; no dispatch changes.
 """
 from __future__ import annotations
@@ -17,13 +17,22 @@ __all__ = ["ConnectorError", "TicketProvider", "PROVIDERS", "CRED_KEYS", "load_c
 class TicketProvider(Protocol):
     key: str
     cred_keys: tuple[str, ...]
+    STATUSES: tuple[str, ...]        # what set_status accepts: open, in_progress (if the provider has it), closed
 
     def configured(self, creds: dict) -> bool: ...
     def owns(self, url: str) -> bool: ...
     def check(self, creds: dict) -> str:
         """Read-only connection test: a short success message, or ConnectorError with a readable reason."""
         ...
-    def create_issue(self, creds: dict, *, title: str, host: str, summary: str, findings: list[dict], scan_id: str) -> dict: ...
+    def create_issue(self, creds: dict, *, title: str, body: str) -> dict:
+        """Open a ticket whose body is compose.py Markdown; {url, ref, provider}."""
+        ...
+    def add_comment(self, creds: dict, url: str, body: str) -> None:
+        """Post compose.py Markdown as a comment (a work note on ServiceNow). Never rewrites the description."""
+        ...
+    def set_status(self, creds: dict, url: str, status: str, note: str = "") -> str:
+        """Move the ticket to `status`; 'open' or 'closed' after. ConnectorError when the provider can't."""
+        ...
     def issue_status(self, creds: dict, url: str) -> str:
         """'open', 'closed' or 'unknown'. Never raises."""
         ...

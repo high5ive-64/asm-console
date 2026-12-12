@@ -1,6 +1,7 @@
 """A local fake of the ServiceNow Table API, just enough for the incident adapter (#32). 127.0.0.1 only.
 
-Implements POST /api/now/table/incident, GET /api/now/table/incident?sysparm_query=number=..., and a read-only
+Implements POST /api/now/table/incident, GET /api/now/table/incident?sysparm_query=number=...,
+PATCH /api/now/table/incident/<sys_id> (work notes kept as a journal, #169), and a read-only
 GET /api/now/table/cmdb_ci answering fqdnIN / nameIN / ip_addressIN queries (#36),
 checks Basic auth, and records every request so tests can assert on what was sent.
 Run standalone for a browser test: python tests/fake_servicenow.py PORT (prints "ready" when listening).
@@ -57,7 +58,9 @@ class FakeServiceNow:
                 if urlsplit(self.path).path != "/api/now/table/incident":
                     return self._send(404, {"error": {"message": "Invalid table"}})
                 number = f"INC{10001 + len(fake.incidents):07d}"
-                rec = {"number": number, "sys_id": f"{len(fake.incidents) + 1:032x}", "state": "1", **body}
+                note = body.pop("work_notes", None)
+                rec = {"number": number, "sys_id": f"{len(fake.incidents) + 1:032x}", "state": "1", **body,
+                       "journal": [note] if note else []}
                 fake.incidents[number] = rec
                 self._send(201, {"result": rec})
 
@@ -75,6 +78,21 @@ class FakeServiceNow:
                 rec = fake.incidents.get(number or "")
                 fields = (parse_qs(parts.query).get("sysparm_fields", [""])[0] or "").split(",")
                 self._send(200, {"result": [{k: rec[k] for k in fields if k in rec}] if rec else []})
+
+            def do_PATCH(self):
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                fake.requests.append({"method": "PATCH", "path": self.path, "body": body})
+                if not self._authed():
+                    return
+                path = urlsplit(self.path).path
+                rec = next((r for r in fake.incidents.values() if path == f"/api/now/table/incident/{r['sys_id']}"), None)
+                if rec is None:
+                    return self._send(404, {"error": {"message": "No Record found"}})
+                note = body.pop("work_notes", None)
+                if note:
+                    rec.setdefault("journal", []).append(note)          # a journal field adds an entry, never replaces
+                rec.update(body)
+                self._send(200, {"result": rec})
 
         self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
         self.port = self.server.server_address[1]
