@@ -153,6 +153,8 @@ export interface SecretStatus {
   kind?: "secret" | "url" | "text" | "choice";
   value?: string;
   choices?: string[] | null;
+  /** has a read-only connection check, so the card shows Test (#140) */
+  testable?: boolean;
 }
 
 export interface CloudlistImport {

@@ -37,6 +37,14 @@ def test_plain_fields_read_back_but_secrets_never_do(authed):
     assert "s3cret-pass" not in client.get("/api/secrets").text
 
 
+def test_each_key_says_whether_it_has_a_test(authed):
+    """#140: the Test button shows only for keys with a read-only check."""
+    client, h, _ = authed
+    by, _ = _status(client)
+    assert by["shodan"]["testable"] and by["notify_webhook"]["testable"]
+    assert not by["cloud_aws"]["testable"] and not by["censys"]["testable"]
+
+
 def test_ticket_provider_is_a_fixed_choice(authed):
     client, h, _ = authed
     r = _put(client, h, "ticket_provider", "trello")

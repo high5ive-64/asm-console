@@ -215,7 +215,8 @@ async def list_secrets(request: Request) -> Response:
         st = store(db)
         creds = tickets.load_creds(st)
         # which ticket providers have every required field, for the preferred-provider select (#93)
-        return JSONResponse({"secrets": st.status(), "ticketing": {p.key: p.configured(creds) for p in tickets.PROVIDERS}})
+        secrets = [{**s, "testable": s["name"] in SECRET_TESTS} for s in st.status()]   # Test shows only where a check exists (#140)
+        return JSONResponse({"secrets": secrets, "ticketing": {p.key: p.configured(creds) for p in tickets.PROVIDERS}})
     finally:
         db.close()
 
