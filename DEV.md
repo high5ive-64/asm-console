@@ -71,6 +71,14 @@ Semgrep, from the repo root: the house rules in `.semgrep/asm.yml`, plus registr
     backend/.venv/bin/semgrep scan --error --metrics=off --config .semgrep \
       --config p/python --config p/react --config p/secrets backend/asm frontend/src
 
+Mutation testing (slow; CI runs it weekly and never gates on it): `mutmut run` from `backend/`
+(config in `[tool.mutmut]`, then `mutmut results` / `mutmut show <name>` for a survivor), and
+`npm run mutation` from `frontend/` (report in `reports/mutation/`). mutmut runs the six fast test files for those
+modules in a copy of `backend/` (`mutants/`), so the one test that reads `../frontend` is deselected. Don't widen the
+selection to the integration tests: some mutants make them hang.
+`frontend/package.json` `overrides` pins Stryker's `minimatch` to a patched 11.x: Stryker 10.1 ships an
+advisory-flagged 10.x, which the full-tree `npm audit` gate rejects. Drop the override once Stryker updates it.
+
 A reviewed exception gets an inline `# noqa: <rule> -- why` or `// nosemgrep: <rule>` with the
 reason beside it. Never a bare suppression.
 

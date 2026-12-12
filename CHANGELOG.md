@@ -10,6 +10,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
 
 ### Added
 - **Image smoke workflow** (`.github/workflows/image.yml`): builds the image, runs `make smoke`, starts it the way `make up` does, and checks health, sign-in and that a protected route needs a session. Weekly, on demand, and gating on PRs that change the image.
+- **Mutation testing, weekly and advisory** (`.github/workflows/mutation.yml`): mutmut on the allowlist, scope, risk and redaction modules, Stryker on the frontend's transforms and table sort. The run summary lists the surviving mutants per module, which points at thin tests.
 - **Accessibility and visual checks gate CI.**
   - **axe-core** runs on 16 screens in light and dark (`e2e/a11y.e2e.ts`) and fails on any serious or critical WCAG 2.1 AA violation. It starts with nothing baselined.
   - **Visual snapshots** of Overview, Findings, Triage, Attack paths and Settings at desktop and phone widths (`e2e/visual.e2e.ts`), compared in the pinned Playwright image with frozen clocks. `npm run e2e:update-snapshots` rewrites them.

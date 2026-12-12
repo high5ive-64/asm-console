@@ -11,3 +11,10 @@ __pycache__/
 .venv/
 .coverage
 .hypothesis/
+
+# mutation testing
+backend/mutants/
+backend/mutmut-results.txt
+frontend/reports/
+frontend/.stryker-tmp/
+frontend/stryker.txt

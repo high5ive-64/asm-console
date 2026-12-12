@@ -13,7 +13,8 @@
     "depcruise": "depcruise src --config .dependency-cruiser.cjs",
     "lint": "eslint .",
     "e2e:visual": "docker run --rm --platform linux/amd64 -v \"$PWD/..\":/work -v asm-visual-node-modules:/work/frontend/node_modules -w /work/frontend mcr.microsoft.com/playwright:v1.66.0-noble bash e2e/visual.sh",
-    "e2e:update-snapshots": "npm run e2e:visual -- --update-snapshots"
+    "e2e:update-snapshots": "npm run e2e:visual -- --update-snapshots",
+    "mutation": "stryker run"
   },
   "dependencies": {
     "react": "^19.2.0",
@@ -23,6 +24,8 @@
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.66.0",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
     "@types/node": "^22.20.8",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
@@ -35,5 +38,10 @@
     "typescript": "^5.6.0",
     "typescript-eslint": "^8.75.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "@stryker-mutator/core": {
+      "minimatch": "^11.0.12"
+    }
   }
 }

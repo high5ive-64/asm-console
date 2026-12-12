@@ -7,5 +7,6 @@ ruff==0.17.7
 mypy==2.4.1
 import-linter==2.17
 time-machine==3.6.0   # frozen server clock for the visual snapshots (frontend/e2e/visual.sh)
+mutmut==3.10.0   # weekly mutation testing (.github/workflows/mutation.yml)
 semgrep==1.189.0
 pip-audit>=2.7

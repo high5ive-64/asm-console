@@ -151,5 +151,10 @@ that the access token signs in to a working session, and that a protected route 
 It runs weekly (Mondays 05:00 UTC; a pinned tool's download can break without a code change), on demand, and on
 PRs that touch `docker/`, `docker-compose.yml`, `backend/requirements.txt` or the `Makefile`, where it gates merge.
 
+`.github/workflows/mutation.yml` runs mutation testing weekly (Mondays 06:00 UTC) and on demand: mutmut on
+`allowlist`, `scope`, `risk` and `redaction`, and Stryker on `transforms.ts` and `tableSort.ts`. It is advisory: it
+never fails and never gates a merge. The run summary tabulates killed and surviving mutants per module, and the
+reports are uploaded as artifacts.
+
 `.github/workflows/pages.yml` rebuilds the public demo on every push to `main`; see
 [DEV.md](DEV.md#github-pages-demo).
