@@ -178,6 +178,8 @@ export interface ChangeFinding {
   host: string | null;
   tool: string;
   was?: string;
+  /** resolved in an earlier scan and found again (#88) */
+  regression?: boolean;
 }
 
 export interface Changes {
@@ -550,6 +552,8 @@ export interface Finding {
   note: string | null;
   status_at: string | null;
   first_seen?: string | null;
+  /** 1 when resolved in an earlier scan and found again (#88) */
+  regression?: number;
   age_days?: number | null;
   sla_days?: number | null;
   overdue?: boolean;

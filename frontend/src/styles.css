@@ -709,7 +709,7 @@ fieldset.plain[disabled] .cand input { cursor: not-allowed; }
 .exposed-row.risky { background: color-mix(in srgb, var(--bad-bg) 30%, transparent); }
 .exposed-port { font-weight: 700; font-size: 14px; }
 .exposed-svc { font-size: 12.5px; color: var(--text); display: flex; align-items: center; gap: 8px; }
-.exposed-flag { font-size: 9.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--bad); background: var(--bad-bg); border-radius: 4px; padding: 1px 4px; }
+.exposed-flag { font-size: 9.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--bad); background: var(--bad-bg); border-radius: 4px; padding: 1px 4px; white-space: nowrap; }
 .exposed-track { height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
 .exposed-fill { display: block; height: 100%; background: var(--muted); border-radius: 999px; }
 .exposed-fill.web { background: var(--info); }

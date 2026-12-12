@@ -180,6 +180,57 @@ def test_history_summary_is_cached_and_cleared_when_its_inputs_change(authed, to
         db.close()
 
 
+def test_a_resolved_finding_seen_again_is_a_regression_and_false_positives_carry(authed, tools):
+    """#88: the previous scan's verdict carries forward. Resolved and found again: a regression (reason,
+    tag, Changes headline), kept while it stays open. A false positive stays one, with its note."""
+    client, h, sid1 = finished_scan(authed, tools)
+    fs = client.get(f"/api/scans/{sid1}/findings").json()["findings"]
+    fixed = next(x for x in fs if x["severity"] == "high")
+    wrong = next(x for x in fs if x["severity"] == "medium" and x["group"] != fixed["group"])
+    patch = lambda sid, ids, status, **kw: client.request("PATCH", f"/api/scans/{sid}/findings",
+                                                          json={"ids": ids, "status": status, **kw}, headers=h)
+    assert patch(sid1, [fixed["id"]], "resolved").status_code == 200
+    assert patch(sid1, [wrong["id"]], "false_positive", note="our own test page").status_code == 200
+
+    def same(sid, f):
+        return next(x for x in client.get(f"/api/scans/{sid}/findings").json()["findings"]
+                    if (x["area"], x["title"], x["host"]) == (f["area"], f["title"], f["host"]))
+
+    _, _, sid2 = finished_scan(authed, tools)
+    back, fp = same(sid2, fixed), same(sid2, wrong)
+    assert back["regression"] and "regression" in back["tags"] and back["status"] == "observation"
+    assert (fp["status"], fp["note"]) == ("false_positive", "our own test page")
+    o = client.get(f"/api/scans/{sid2}/overview").json()
+    assert o["values"]["regressions"] == 1
+    assert any(r["text"].startswith("1 regression:") and r["link"]["filter"] == {"tag": "regression"} for r in o["reasons"])
+    ch = client.get(f"/api/scans/{sid2}/changes").json()
+    assert [r["title"] for r in ch["findings"]["new"] if r["regression"]] == [fixed["title"]]
+    assert any("is a regression" in line for line in ch["headline"])
+    assert not any(r["title"] == wrong["title"] for r in ch["findings"]["new"])   # still a false positive: not "new"
+
+    _, _, sid3 = finished_scan(authed, tools)
+    assert same(sid3, fixed)["regression"]                         # still open, still a regression
+    assert not same(sid3, next(x for x in fs if x["id"] not in (fixed["id"], wrong["id"])))["regression"]
+
+
+def test_a_duplicate_open_row_beats_a_closed_one_when_carrying_forward(authed, tools):
+    """#88: if the previous scan holds the same finding twice, open once and resolved once, it's still open:
+    no regression next time."""
+    from asm.app import state
+    client, h, sid1 = finished_scan(authed, tools)
+    f = next(x for x in client.get(f"/api/scans/{sid1}/findings").json()["findings"] if x["severity"] == "high")
+    db = state.db()
+    try:
+        cols = "scan_id, area, severity, title, host, source_tool, evidence_ref"
+        db.run(f"INSERT INTO findings ({cols}, status) SELECT {cols}, 'resolved' FROM findings WHERE id = ?", f["id"])
+    finally:
+        db.close()
+    _, _, sid2 = finished_scan(authed, tools)
+    again = next(x for x in client.get(f"/api/scans/{sid2}/findings").json()["findings"]
+                 if (x["area"], x["title"], x["host"]) == (f["area"], f["title"], f["host"]))
+    assert not again["regression"]
+
+
 def test_migration_triage_options():
     from asm.api_results import TRIAGE_DECISIONS
     assert {"not_ours", "investigating"} <= set(TRIAGE_DECISIONS)

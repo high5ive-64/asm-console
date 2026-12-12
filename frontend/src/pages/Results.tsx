@@ -97,7 +97,9 @@ const TAG_LABEL: Record<string, string> = {
   leak: "Leaks", cert_expired: "Expired certificates", cert_expiring: "Expiring certificates", cert_expiry: "Certificates expired or expiring",
   spf_broken: "SPF over the lookup limit", dmarc_weak: "No DMARC reject", live_lookalike: "Live lookalikes",
   lookalike_mx: "Lookalikes worth watching", zap_high: "ZAP high-risk", zap_medium: "ZAP medium", netblock_own: "Org-owned netblocks",
+  regression: "Regressions",
 };
+const REGRESSION_TIP = "Resolved in an earlier scan and found again";
 
 /** The CVE a single-CVE finding is about (KEV / EPSS hits); null for findings listing several or none. */
 
@@ -381,9 +383,10 @@ function agePhrase(iso: string | null | undefined): string {
 
 function FactChips(props: { f: Finding }) {
   const { f } = props;
-  if (!f.kev && f.epss == null && f.cvss == null && !f.version_confidence && !f.exploit) return null;
+  if (!f.kev && f.epss == null && f.cvss == null && !f.version_confidence && !f.exploit && !f.regression) return null;
   return (
     <span className="inline wrap" style={{ gap: 4, marginTop: 2 }}>
+      {!!f.regression && <span className="exposed-flag" title={REGRESSION_TIP}>Regression</span>}
       {f.exploit === "act_now" && <span className="exposed-flag" title="On KEV or high EPSS and high severity — prioritise">Act now</span>}
       {f.exploit === "verify" && <span className="chip sev-medium" title="Exploited or likely, but lower severity — verify">Verify</span>}
       {f.kev && <span className="exposed-flag">CISA KEV</span>}
@@ -1284,7 +1287,8 @@ function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) {
           </table>
         )}
       </Card>
-      {list("New findings", c.findings?.new ?? [], "new")}
+      {c.findings?.new.some((f) => f.regression) && list("Regressions: resolved before, found again", c.findings.new.filter((f) => f.regression), "new")}
+      {list("New findings", (c.findings?.new ?? []).filter((f) => !f.regression), "new")}
       {list("Resolved findings", c.findings?.resolved ?? [], "gone")}
       {(c.findings?.changed.length ?? 0) > 0 && list("Severity changed", c.findings!.changed, "moved")}
       {c.dns && c.dns.length > 0 && (
@@ -2011,6 +2015,11 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
         </span>
         {attack && <button className="chip on" onClick={() => setAttack("")} title="Clear ATT&CK technique filter">ATT&CK {attack} ✕</button>}
         {tag && <button className="chip on" onClick={() => setTag("")} title="Clear filter">{TAG_LABEL[tag] ?? tag.replace(/_/g, " ")} ✕</button>}
+        {!tag && all.some((f) => f.regression && !isClosed(f)) && (
+          <button className="chip" onClick={() => setTag("regression")} title={REGRESSION_TIP}>
+            Regressions <span className="chip-n">{all.filter((f) => f.regression && !isClosed(f)).length}</span>
+          </button>
+        )}
         {issueKey && <button className="chip on" onClick={() => setIssueKey("")} title="Clear filter">{issues.get(issueKey)?.title ?? "One issue"} ✕</button>}
         <select value={area} onChange={(e) => setArea(e.target.value)} aria-label="Area">
           <option value="">All areas</option>

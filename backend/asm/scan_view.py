@@ -112,11 +112,19 @@ def _previous_scan(db: DB, scan) -> str | None:
     return row["id"] if row else None
 
 
+# Verdicts a rescan keeps (#88). A false positive is a judgement about the finding itself; a resolve is a claim
+# the new scan re-checks, so a resolved finding seen again becomes a regression instead.
+CARRIED_STATUSES = ("false_positive",)
+
+
 def stamp_first_seen(db: DB, scan_id: str) -> None:
     """Set findings.first_seen and assets.first_seen for a just-completed scan: inherit the date from the
     same finding (area + normalised title + host) or host in the previous scan, else this scan's own date.
     Forward-only, so a finding present before this ran keeps whatever the prior scan recorded (or the prior
-    scan's date as a floor)."""
+    scan's date as a floor).
+
+    The previous verdict carries too (#88): a false positive stays one, with its note; a finding that was
+    resolved and is seen again is a regression, and stays one while it stays open."""
     scan = db.one("SELECT id, root_domain, created_at, finished_at FROM scans WHERE id = ?", scan_id)
     if not scan:
         return
@@ -127,14 +135,26 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
     if prev_id:
         prev = db.one("SELECT created_at, finished_at FROM scans WHERE id = ?", prev_id)
         prev_date = (prev["finished_at"] or prev["created_at"]) if prev else now_date
-        for r in db.all("SELECT area, title, host, first_seen FROM findings WHERE scan_id = ?", prev_id):
-            prev_f[(r["area"], _ident(r["title"]), r["host"] or "")] = r["first_seen"] or prev_date
+        for r in db.all("SELECT area, title, host, first_seen, status, note, status_at, regression FROM findings "
+                        "WHERE scan_id = ?", prev_id):
+            k = (r["area"], _ident(r["title"]), r["host"] or "")
+            p = {**dict(r), "first_seen": r["first_seen"] or prev_date}
+            if k in prev_f and prev_f[k]["status"] not in fmod.CLOSED_STATUSES:   # duplicates: an open row's verdict wins
+                p = {**prev_f[k], "first_seen": p["first_seen"]}
+            prev_f[k] = p
         for r in db.all("SELECT host, first_seen FROM assets WHERE scan_id = ?", prev_id):
             prev_a[r["host"]] = r["first_seen"] or prev_date
     with db.tx():
         for r in db.all("SELECT id, area, title, host FROM findings WHERE scan_id = ?", scan_id):
-            fs = prev_f.get((r["area"], _ident(r["title"]), r["host"] or ""), now_date)
-            db.run("UPDATE findings SET first_seen = ? WHERE id = ?", fs, r["id"])
+            p = prev_f.get((r["area"], _ident(r["title"]), r["host"] or ""))
+            db.run("UPDATE findings SET first_seen = ? WHERE id = ?", p["first_seen"] if p else now_date, r["id"])
+            if not p:
+                continue
+            if p["status"] in CARRIED_STATUSES:
+                db.run("UPDATE findings SET status = 'false_positive', note = ?, status_at = ? WHERE id = ?",
+                       p["note"], p["status_at"], r["id"])
+            elif p["status"] == "resolved" or (p["regression"] and p["status"] not in fmod.CLOSED_STATUSES):
+                db.run("UPDATE findings SET regression = 1 WHERE id = ?", r["id"])
         for r in db.all("SELECT host FROM assets WHERE scan_id = ?", scan_id):
             db.run("UPDATE assets SET first_seen = ? WHERE scan_id = ? AND host = ?", prev_a.get(r["host"], now_date), scan_id, r["host"])
 
@@ -160,6 +180,7 @@ TAGS: dict[str, object] = {
     "zap_high": lambda f: f["source_tool"] == "zap" and f["severity"] in ("critical", "high"),
     "zap_medium": lambda f: f["source_tool"] == "zap" and f["severity"] == "medium",
     "netblock_own": lambda f: f["source_tool"] == "asn" and "org-owned" in f["title"],
+    "regression": lambda f: bool(f.get("regression")),   # resolved before, seen again (#88)
 }
 TAGS["cert_expiry"] = lambda f: TAGS["cert_expired"](f) or TAGS["cert_expiring"](f)
 
@@ -350,6 +371,7 @@ def _overview(v: ScanView) -> dict:
     own_ips = {ip for a in assets if not a["cdn"] and not a["third_party"] for ip in json.loads(a["ips"])}
     open_ports = summ("ports").get("open_ports", 0) + summ("cloud").get("open_ports", 0)
     lookalike_mx = count("lookalike_mx")
+    regressions = count("regression")
     sev = {s: sum(1 for x in f if x["severity"] == s) for s in SEV_ORDER}
     vuln_matrix = {c: {s: 0 for s in SEV_ORDER} for c in VCONF_ORDER}
     for x in f:
@@ -387,6 +409,8 @@ def _overview(v: ScanView) -> dict:
     reason("red", leaks, f"{leaks} high-severity leak{'s' if leaks != 1 else ''} reported by LeakIX / SpiderFoot", F(tag="leak"))
     reason("red", expired, f"{expired} expired certificate{'s' if expired != 1 else ''}", F(tag="cert_expired"))
     reason("red", zap_high, f"{zap_high} high-risk web alert{'s' if zap_high != 1 else ''} from ZAP", F(tag="zap_high"))
+    reason("amber", regressions, f"{regressions} regression{'s' if regressions != 1 else ''}: resolved before, found again",
+           F(tag="regression"))
     reason("amber", len(unknown_hosts), f"{len(unknown_hosts)} host{'s' if len(unknown_hosts) != 1 else ''} not in the CMDB and not yet triaged",
            {"tab": "triage", "filter": {"decision": "undecided"}})
     reason("amber", kev, f"{kev} known-exploited CVE{'s' if kev != 1 else ''} (CISA KEV) matched to your service versions: verify",
@@ -425,6 +449,7 @@ def _overview(v: ScanView) -> dict:
         "netblocks_all": all_netblocks,
         "dmarc_missing": dmarc,
         "lookalikes_with_mx": lookalike_mx,
+        "regressions": regressions,
     }
     material = [i for i in v.issues if i["severity"] in _SEV_MED_UP]
     risk_weight = lambda i: (SEV_ORDER[i["severity"]], -(10 if {"takeover", "risky_service"} & set(i["tags"]) else 0), -len(i["hosts"]))
@@ -486,7 +511,8 @@ def _changes(new: ScanView, old: ScanView) -> dict:
     a_old, f_old, p_old = snap(old)
     live_new = {h for h, a in a_new.items() if a["is_live"]}
     live_old = {h for h, a in a_old.items() if a["is_live"]}
-    row = lambda r: {"area": r["area"], "severity": r["severity"], "title": r["title"], "host": r["host"], "tool": r["source_tool"]}
+    row = lambda r: {"area": r["area"], "severity": r["severity"], "title": r["title"], "host": r["host"], "tool": r["source_tool"],
+                     "regression": bool(r.get("regression"))}
     sevkey = lambda r: (SEV_ORDER[r["severity"]], r["title"], r["host"] or "")
     new_f = sorted((row(f_new[k]) for k in f_new.keys() - f_old.keys()), key=sevkey)
     resolved = sorted((row(f_old[k]) for k in f_old.keys() - f_new.keys()), key=sevkey)
@@ -505,6 +531,9 @@ def _changes(new: ScanView, old: ScanView) -> dict:
     hi_res = sum(1 for r in resolved if r["severity"] in ("critical", "high"))
     if new_f or resolved:
         headline.append(f"{len(new_f)} new finding{'s' if len(new_f) != 1 else ''} ({hi_new} high) and {len(resolved)} resolved ({hi_res} high).")
+    regressed = sum(1 for r in new_f if r["regression"])   # counted within "new": they're back since the last scan
+    if regressed:
+        headline.append(f"{regressed} of them {'is a regression' if regressed == 1 else 'are regressions'}: resolved before, found again.")
     if hosts_added or hosts_removed:
         headline.append(f"{len(hosts_added)} host{'s' if len(hosts_added) != 1 else ''} appeared and {len(hosts_removed)} disappeared.")
     dns_old, dns_new = old.dns, new.dns
