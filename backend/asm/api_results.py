@@ -99,7 +99,7 @@ def _evidence_inputs(db: DB, sid: str) -> tuple[dict, dict, dict, dict]:
         asn_t.setdefault(r["host"], []).append(r["title"])
     found: dict[str, list[dict]] = {}
     for r in db.all(f"SELECT f.id, fh.host, f.severity, f.title, f.evidence_ref FROM findings f "
-                    f"JOIN finding_hosts fh ON fh.finding_id = f.id WHERE f.scan_id = ? AND {fmod.OPEN_SQL} "
+                    f"JOIN finding_hosts fh ON fh.finding_id = f.id WHERE f.scan_id = ? AND {fmod.OPEN_SQL} AND fh.resolved_at IS NULL "
                     "AND f.severity IN ('critical','high','medium') "
                     "ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, title", sid):
         found.setdefault(r["host"], []).append(dict(r))
@@ -604,6 +604,9 @@ def routes(state) -> list[Route]:
             "title": row["title"], "tool": row["source_tool"], "host": row["host"],
             "evidence_ref": row["evidence_ref"], "status": row["status"],
             "hosts": hosts, "cves": cves, "kev": kev, "epss": epss, "cvss": facts["cvss"],
+            # per host (#139): the findings of this issue naming it, and whether it's resolved in every one of them
+            "host_findings": (hf := {h: [m["id"] for m in members if h in m["hosts"]] for h in hosts}),
+            "hosts_resolved": [h for h, ids in hf.items() if ids and all(h in m.get("hosts_resolved", []) for m in members if m["id"] in ids)],
             "exploit": facts["exploit"],
             "first_seen": row["first_seen"], "regression": bool(row["regression"]),
             **sla_status(_severity, _first_seen, row["status"], sla),
@@ -723,7 +726,8 @@ def routes(state) -> list[Route]:
         finally:
             db.close()
         keep = ("id", "area", "severity", "title", "group", "issue", "tags", "host", "hosts", "source_tool",
-                "evidence_ref", "status", "resolved_by", "note", "status_at", "kev", "epss", "cves", "cvss", "first_seen", "regression")
+                "evidence_ref", "status", "resolved_by", "note", "status_at", "kev", "epss", "cves", "cvss", "first_seen", "regression",
+                "hosts_resolved")
         abh = {a["host"]: a for a in view.assets}
         risky = view.risky_ports_by_host()
         takeover = view.hosts_tagged("takeover")
@@ -813,15 +817,40 @@ def routes(state) -> list[Route]:
             marks = ",".join("?" * len(ids))
             with db.tx():
                 if status is not None:
+                    was_resolved = [r["id"] for r in db.all(f"SELECT id FROM findings WHERE scan_id = ? AND id IN ({marks}) "
+                                                            "AND status = 'resolved'", sid, *ids)]
                     # a manual status clears any ticket link, so a reopened ticket never overrides a person's call
                     db.run(f"UPDATE findings SET status = ?, status_at = ?, resolved_by = ?, resolved_from = NULL "
                            f"WHERE scan_id = ? AND id IN ({marks})", status, now(), "manual" if status == "resolved" else None, sid, *ids)
+                    # keep the per-host marks in step (#139): resolved resolves every host; a resolved finding set back to
+                    # open reopens them; any other change (verified, false positive) keeps the progress made so far
+                    if status == "resolved":
+                        fmod.set_all_hosts_resolved(db, sid, ids, True)
+                    elif status not in fmod.CLOSED_STATUSES and was_resolved:
+                        fmod.set_all_hosts_resolved(db, sid, was_resolved, False)
                 if note is not None:
                     db.run(f"UPDATE findings SET note = ? WHERE scan_id = ? AND id IN ({marks})", note.strip() or None, sid, *ids)
             n = db.one(f"SELECT COUNT(*) AS n FROM findings WHERE scan_id = ? AND id IN ({marks})", sid, *ids)["n"]
         finally:
             db.close()
         return JSONResponse({"updated": n})
+
+    async def finding_host_patch(request: Request) -> Response:
+        """Resolve or reopen one host of a multi-host finding by hand (#139): {"host": ..., "resolved": bool}."""
+        sid, fid = request.path_params["id"], request.path_params["fid"]
+        try:
+            data = json.loads(await request.body() or b"{}")
+        except json.JSONDecodeError:
+            return err(400, "invalid JSON")
+        host, resolved = data.get("host"), data.get("resolved")
+        if not isinstance(host, str) or not host or len(host) > 253 or not isinstance(resolved, bool):
+            return err(422, "host (text) and resolved (true or false) are required")
+        db = state.db()
+        try:
+            out = fmod.set_host_resolved(db, sid, fid, host, resolved)
+        finally:
+            db.close()
+        return err(404, "this finding doesn't cover that host") if out is None else JSONResponse(out)
 
     async def triage_list(request: Request) -> Response:
         sid = request.path_params["id"]
@@ -1485,6 +1514,7 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/export.json", export_json, methods=["GET"]),
         Route("/api/scans/{id:str}/findings", findings_patch, methods=["PATCH"]),
         Route("/api/scans/{id:str}/findings/{fid:int}", finding_detail, methods=["GET"]),
+        Route("/api/scans/{id:str}/findings/{fid:int}/hosts", finding_host_patch, methods=["PATCH"]),
         Route("/api/scans/{id:str}/findings/{fid:int}/paths", finding_paths, methods=["GET"]),
         Route("/api/scans/{id:str}/triage", triage_list, methods=["GET"]),
         Route("/api/scans/{id:str}/triage", triage_put, methods=["PUT"]),

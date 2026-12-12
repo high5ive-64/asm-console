@@ -381,6 +381,19 @@ function agePhrase(iso: string | null | undefined): string {
   return !a ? "\u2014" : a === "today" ? "today" : `${a} ago`;
 }
 
+/** "2 of 3 hosts resolved" on an open finding that covers several hosts (#139); the rest are named on hover. */
+function HostProgress(props: { f: Finding }) {
+  const { f } = props;
+  const hosts = hostsOf(f);
+  const done = f.hosts_resolved ?? [];
+  if (hosts.length < 2 || !done.length || isClosed(f)) return null;
+  return (
+    <div className="small host-progress" title={`Still open on: ${hosts.filter((h) => !done.includes(h)).join(", ")}`}>
+      {done.length} of {hosts.length} hosts resolved
+    </div>
+  );
+}
+
 function FactChips(props: { f: Finding }) {
   const { f } = props;
   if (!f.kev && f.epss == null && f.cvss == null && !f.version_confidence && !f.exploit && !f.regression) return null;
@@ -1919,19 +1932,15 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
   const setStatus = (v: string) => setStatusParam(v === "open" ? "" : v);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toast = useToast();
-  const load = useCallback(
-    () =>
-      api<FindingsResponse>(`/api/scans/${props.scanId}/findings`).then((r) => {
-        setErr(null);
-        setAll(r.findings);
-        setIssues(new Map((r.issues ?? []).map((i) => [i.key, i])));
-      }).catch(setErr),
-    [props.scanId],
-  );
-  const [err, setErr] = useState<unknown>(null);
+  // the shared scan cache, so a change made elsewhere (a host resolved in the drawer, #139) refreshes this list too
+  const shared = useScan<FindingsResponse>(props.scanId, "/findings");
+  const err = shared.error;
   useEffect(() => {
-    load();
-  }, [load]);
+    if (!shared.data) return;
+    setAll(shared.data.findings);
+    setIssues(new Map((shared.data.issues ?? []).map((i) => [i.key, i])));
+  }, [shared.data]);
+  const load = useCallback(async () => invalidateScan(props.scanId, ["/findings"]), [props.scanId]);
 
   const groups = useMemo(() => {
     if (!all) return [];
@@ -2128,6 +2137,7 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
                           <td data-label="Detail" className="small detail-cell">
                             {detailOf(f.title, g.title)}
                             <FactChips f={f} />
+                            <HostProgress f={f} />
                             {f.first_seen && <div className="muted small" title="When this finding was first seen for the target">First seen {fmtDate(f.first_seen)} ({agePhrase(f.first_seen)})</div>}
                             {overdueText(f) && <span className="chip sev-critical" title="Open longer than the remediation SLA set in Settings">{overdueText(f)}</span>}
                             <button className="linklike small" style={{ display: "block", marginTop: 2 }} onClick={() => openDetail(f.id)}>
@@ -3819,6 +3829,64 @@ function AiFindingExplainer(props: { scanId: string; id: number }) {
   );
 }
 
+/** The hosts a finding covers. With several, each is resolved on its own (#139): by its ticket, or here by hand. */
+function AffectedHosts(props: { d: FindingDetail; scanId: string; onEntity: OpenEntity }) {
+  const { d } = props;
+  const [done, setDone] = useState<string[]>(d.hosts_resolved ?? []);
+  const [busy, setBusy] = useState("");
+  const toast = useToast();
+  const several = d.hosts.length > 1;
+  const toggle = async (h: string) => {
+    const resolved = !done.includes(h);
+    setBusy(h);
+    try {
+      let status = "";
+      for (const fid of d.host_findings?.[h] ?? [d.id]) {
+        const r = await api<{ status: string }>(`/api/scans/${props.scanId}/findings/${fid}/hosts`, { method: "PATCH", json: { host: h, resolved } });
+        status = r.status;
+      }
+      setDone(resolved ? [...done, h] : done.filter((x) => x !== h));
+      invalidateScan(props.scanId); // the list's "n of m hosts resolved", host risk and counts all move
+      if (resolved && status === "resolved") toast("Every host is resolved: the finding is resolved", "good");
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn't update the host", "bad");
+    } finally {
+      setBusy("");
+    }
+  };
+  return (
+    <div className="dsec">
+      <h4>
+        Affected {several ? `hosts (${d.hosts.length})` : "host"}
+        {several && done.length > 0 && <span className="muted small"> · {done.length} of {d.hosts.length} resolved</span>}
+      </h4>
+      {several ? (
+        <ul className="host-states">
+          {d.hosts.slice(0, 24).map((h) => (
+            <li key={h} className="inline">
+              <button className={`chip mono${done.includes(h) ? " resolved" : ""}`} onClick={() => props.onEntity("host", h)} title="Open host">
+                {h}
+              </button>
+              <span className="muted small">{done.includes(h) ? "resolved" : "open"}</span>
+              <span className="spacer" />
+              <Button small kind="ghost" disabled={!!busy} onClick={() => toggle(h)}>
+                {done.includes(h) ? "Reopen" : "Mark resolved"}
+              </Button>
+            </li>
+          ))}
+          {d.hosts.length > 24 && <li className="muted small">…and {d.hosts.length - 24} more</li>}
+        </ul>
+      ) : (
+        <div className="inline wrap">
+          <button className="chip mono" onClick={() => props.onEntity("host", d.hosts[0])} title="Open host">
+            {d.hosts[0]}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const { d } = props;
   const filesLink: NavLink = { tab: "files", filter: d.raw.files_path ? { path: d.raw.files_path } : {} };
@@ -3852,19 +3920,7 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
 
       <FindingKillChains scanId={props.scanId} id={d.id} onEntity={props.onEntity} />
 
-      {d.hosts.length > 0 && (
-        <div className="dsec">
-          <h4>Affected {d.hosts.length === 1 ? "host" : `hosts (${d.hosts.length})`}</h4>
-          <div className="inline wrap">
-            {d.hosts.slice(0, 24).map((h) => (
-              <button key={h} className="chip mono" onClick={() => props.onEntity("host", h)} title="Open host">
-                {h}
-              </button>
-            ))}
-            {d.hosts.length > 24 && <span className="muted small">…and {d.hosts.length - 24} more</span>}
-          </div>
-        </div>
-      )}
+      {d.hosts.length > 0 && <AffectedHosts d={d} scanId={props.scanId} onEntity={props.onEntity} />}
 
       {d.guidance.why && (
         <div className="dsec">

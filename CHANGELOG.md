@@ -9,6 +9,16 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **Each host of a shared finding resolves on its own (#139).** A finding that covers several hosts now tracks which of them are resolved. Migration 024 adds `finding_hosts.resolved_at` and `resolved_by`, and backfills them from resolved findings and closed tickets.
+  - **How a host resolves:** when its ticket closes, or by hand with *Mark resolved* in the finding's detail. The finding resolves when its last host does, and reopens when any host reopens.
+  - **Where it shows:**
+    - Findings: "2 of 3 hosts resolved", with the open hosts named on hover
+    - the detail view: each host as open or resolved
+    - reports: "Affected (still open)", plus an "Already resolved on" line
+  - **Counts:**
+    - **Per host** (Triage, host evidence, asset risk): a host's share of the finding drops out once that host is resolved.
+    - **Overall:** the finding still counts until every host is resolved.
+  - **Whole-finding status:** setting a whole finding to resolved resolves every host; setting it back to open reopens them.
 - **Triage and linked tickets carry to the next scan (#135).** When a scan completes, it inherits the previous scan's triage for every host it found again: asset status, note, owner, team, criticality and the linked ticket. Hosts that are gone don't inherit anything. Anything already decided on the new scan wins.
   - **Ticket state carries too:**
     - **A ticket that closes later** resolves the new scan's findings as well, whether the Triage badge or the background poller sees the change.

@@ -54,8 +54,15 @@ test("the asset detail shows the same evidence and findings as Triage", async ({
 
 test("a finding naming several hosts is in each host's evidence, not only its first (#101)", async ({ page }) => {
   await openInventory(page);
-  await assetRow(page, "api.acme.com").click();   // CSP names www, portal, api and billing; www is its first host
+  await assetRow(page, "portal.acme.com").click();   // CSP names www, portal, api and billing; www is its first host
   await expect(page.locator("tr.detail-row .td-findings li", { hasText: "Content Security Policy" })).toBeVisible();
+});
+
+test("a host already resolved within a shared finding drops it from its evidence (#139)", async ({ page }) => {
+  await openInventory(page);
+  await assetRow(page, "api.acme.com").click();   // api's ticket is closed in the seed: CSP is resolved on api only
+  await expect(page.locator("tr.detail-row")).toBeVisible();
+  await expect(page.locator("tr.detail-row", { hasText: "Content Security Policy" })).toHaveCount(0);
 });
 
 test("the list stays inside the page at phone width and in the dark theme", async ({ page }) => {
