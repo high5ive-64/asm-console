@@ -6,7 +6,7 @@ import { toolLabel, useStages } from "../stages";
 import { invalidateScan, useScan } from "../scanData";
 import { Tile, cveOf, fmtHosts, hostsOf, overdueText, rankIssues, tilesOf } from "../transforms";
 import { AiMark, Badge, Button, Card, Empty, ErrorBoundary, fmtDate, LoadError, SortTh, useToast } from "../components/ui";
-import { Sort, sortRows } from "../tableSort";
+import { ipKey, Sort, sortRows } from "../tableSort";
 import { ValidUntilEdit } from "../components/ValidUntilEdit";
 import { SCHEDULE_END_DATE_RULE, scheduleBlockText } from "../scheduleText";
 
@@ -1618,6 +1618,7 @@ function IpsTab(props: { scanId: string; go: (l: NavLink) => void; initial?: Rec
   const [q, setQ] = useState(initialQ);
   const [onlyOwn, setOnlyOwn] = useState(!initialQ);
   const [open, setOpen] = useState<string | null>(null);
+  const [sort, setSort] = useState<Sort<"ip" | "hosts" | "netblock"> | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [tries, setTries] = useState(0);
   useEffect(() => {
@@ -1627,8 +1628,9 @@ function IpsTab(props: { scanId: string; go: (l: NavLink) => void; initial?: Rec
   if (err) return <LoadError what="the IPs" error={err} onRetry={() => setTries((n) => n + 1)} />;
   if (!data) return <Empty>Loading…</Empty>;
   const ql = q.trim().toLowerCase();
-  const rows = data.ips.filter(
-    (r) => (!onlyOwn || !r.shared) && (!ql || r.ip.includes(ql) || r.hosts.some((h) => h.includes(ql)) || (r.owner ?? "").toLowerCase().includes(ql))
+  const rows = sortRows(
+    data.ips.filter((r) => (!onlyOwn || !r.shared) && (!ql || r.ip.includes(ql) || r.hosts.some((h) => h.includes(ql)) || (r.owner ?? "").toLowerCase().includes(ql))),
+    sort, { ip: (r) => ipKey(r.ip), hosts: (r) => r.host_count, netblock: (r) => r.netblock ?? "" },
   );
   return (
     <div className="stack">
@@ -1651,9 +1653,9 @@ function IpsTab(props: { scanId: string; go: (l: NavLink) => void; initial?: Rec
           <thead>
             <tr>
               <th />
-              <th>IP</th>
-              <th>Hosts</th>
-              <th>Netblock / ASN</th>
+              <SortTh k="ip" sort={sort} onSort={setSort}>IP</SortTh>
+              <SortTh k="hosts" sort={sort} onSort={setSort} first="desc">Hosts</SortTh>
+              <SortTh k="netblock" sort={sort} onSort={setSort}>Netblock / ASN</SortTh>
               <th>Ports</th>
               <th>Technologies</th>
             </tr>
@@ -3274,6 +3276,7 @@ function DnsTab(props: { scanId: string }) {
   const [data, setData] = useState<DnsResponse | null>(null);
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
+  const [sort, setSort] = useState<Sort<"host" | "type" | "value"> | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [tries, setTries] = useState(0);
   useEffect(() => {
@@ -3283,7 +3286,10 @@ function DnsTab(props: { scanId: string }) {
   if (err) return <LoadError what="the DNS records" error={err} onRetry={() => setTries((n) => n + 1)} />;
   if (!data) return <Empty>Loading…</Empty>;
   const ql = q.trim().toLowerCase();
-  const rows = data.records.filter((d) => (!type || d.rtype === type) && (!ql || d.host.toLowerCase().includes(ql) || d.value.toLowerCase().includes(ql)));
+  const rows = sortRows(
+    data.records.filter((d) => (!type || d.rtype === type) && (!ql || d.host.toLowerCase().includes(ql) || d.value.toLowerCase().includes(ql))),
+    sort, { host: (d) => d.host, type: (d) => d.rtype, value: (d) => d.value },
+  );
   const types = Object.keys(data.types).sort();
   return (
     <Card title={`DNS records (${data.total})`}>
@@ -3298,8 +3304,8 @@ function DnsTab(props: { scanId: string }) {
       {rows.length === 0 ? (
         <Empty>No matching DNS records.</Empty>
       ) : (
-        <table className="table compact">
-          <thead><tr><th>Host</th><th>Type</th><th>Value</th></tr></thead>
+        <table className="table compact stack-sm">
+          <thead><tr><SortTh k="host" sort={sort} onSort={setSort}>Host</SortTh><SortTh k="type" sort={sort} onSort={setSort}>Type</SortTh><SortTh k="value" sort={sort} onSort={setSort}>Value</SortTh></tr></thead>
           <tbody>
             {rows.slice(0, 1000).map((d, i) => (
               <tr key={i}>

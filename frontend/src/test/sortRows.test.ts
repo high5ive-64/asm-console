@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sortRows } from "../tableSort";
+import { ipKey, sortRows } from "../tableSort";
 
 const rows = [
   { host: "b.acme.com", issues: 2 },
@@ -19,5 +19,9 @@ describe("sortable table columns (#109)", () => {
   it("sorts text alphabetically and leaves the input untouched", () => {
     expect(sortRows(rows, { key: "host", dir: "asc" }, by).map((r) => r.host)).toEqual(["a.acme.com", "b.acme.com", "c.acme.com"]);
     expect(rows[0].host).toBe("b.acme.com");
+  });
+  it("orders IPv4 addresses by number, not as text", () => {
+    const ips = ["203.0.113.100", "203.0.113.9", "10.0.0.1"];
+    expect([...ips].sort((a, b) => ipKey(a).localeCompare(ipKey(b)))).toEqual(["10.0.0.1", "203.0.113.9", "203.0.113.100"]);
   });
 });

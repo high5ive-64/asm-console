@@ -9,6 +9,7 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **IPs and DNS sort by column header (#109).** IPs sort by address (as numbers, so .9 comes before .100), by host count or by netblock. DNS records sort by host, type or value. On a phone, DNS rows stack instead of squeezing the value column.
 - **Technology chips follow the CVE's CPE (#102).** CVE findings from the intel stage now store the CPE they came from (migration 025 adds `findings.cpe`). Inventory and Triage colour a technology by it, so the demo's PAN-OS CVE now colours "Palo Alto GlobalProtect".
   - A CPE whose product isn't in any technology's name falls back to its vendor. The chip's tooltip then says "(vendor match)".
   - Findings without a CPE keep the old name match.
@@ -183,6 +184,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **The IPs tab and graph show documentation-range IPs again (#150).** Python 3.11.4+ counts 203.0.113.0/24 and the other documentation ranges as private, so the demo's IPs tab was empty while its overview counted 8 public IPs. Both places now share one `scope.is_inventory_ip`, which drops only internal, loopback, link-local and multicast addresses.
 - **The demo no longer ages (#103).**
   - **The problem:** the demo snapshot has fixed dates, but the UI compares them with today. vpn.acme.com's certificate would have read "expired" from 22 December, while its finding still said "expires within 30 days".
   - **The fix:** the exporter now stamps `exported_at`. The demo moves every date in the snapshot forward by the whole days since then, so "today" is always the export day: the certificate stays 9 days from expiry and SLAs stay exactly as overdue. This applies to the public demo and the in-app Demo tab. CVE ids are never mistaken for dates.

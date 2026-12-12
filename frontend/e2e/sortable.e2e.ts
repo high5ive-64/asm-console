@@ -55,3 +55,37 @@ test("on a phone the sortable headers stay as a row of sort buttons (#109)", asy
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.locator("table.triage thead").screenshot({ path: "e2e/screenshots/sortable-triage-390.png" });
 });
+
+const ipv4 = (ip: string) => ip.split(".").reduce((n, o) => n * 256 + Number(o), 0);
+
+test("IPs sort by address as numbers, and by host count (#109)", async ({ page }) => {
+  await page.goto(`/scans/${LATEST}?tab=ips`);
+  await page.getByLabel("Hide shared-platform IPs").uncheck();
+  const ipTh = page.locator("table th", { hasText: /^IP/ });
+  await ipTh.getByRole("button").click();
+  await expect(ipTh).toHaveAttribute("aria-sort", "ascending");
+  const ips = (await page.locator("table tbody td.mono").allTextContents()).map((t) => t.trim().split(/\s/)[0]).filter((t) => /^\d+(\.\d+){3}$/.test(t));
+  expect(ips.length).toBeGreaterThan(2);
+  expect(ips).toEqual([...ips].sort((a, b) => ipv4(a) - ipv4(b)));   // 203.0.113.9 before 203.0.113.100
+
+  const hostsTh = page.locator("table th", { hasText: "Hosts" });
+  await hostsTh.getByRole("button").click();
+  await expect(hostsTh).toHaveAttribute("aria-sort", "descending");
+  await expect(ipTh).toHaveAttribute("aria-sort", "none");
+  await page.locator("table thead").screenshot({ path: "e2e/screenshots/sortable-ips-head.png" });
+});
+
+test("DNS records sort by host and by type (#109)", async ({ page }) => {
+  await page.goto(`/scans/${LATEST}?tab=dns`);
+  const typeTh = page.locator("table th", { hasText: "Type" });
+  await typeTh.getByRole("button").click();
+  await expect(typeTh).toHaveAttribute("aria-sort", "ascending");
+  const types = await page.locator("table tbody tr td:nth-child(2)").allTextContents();
+  expect(types.length).toBeGreaterThan(2);
+  expect(types).toEqual([...types].sort((a, b) => a.localeCompare(b)));
+  await typeTh.getByRole("button").press("Enter");
+  await expect(typeTh).toHaveAttribute("aria-sort", "descending");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.locator("table").first().screenshot({ path: "e2e/screenshots/sortable-dns-390.png" });
+});

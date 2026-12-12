@@ -20,6 +20,7 @@ from starlette.routing import Route
 
 from .db import DB, now
 from .surface import AGENT_TAGS, classify_host, dedup_tech, is_agent_surface
+from .scope import is_inventory_ip as is_pub
 from .graph import build_graph, graph_summary, to_payload
 from .attackpaths import simulate
 from . import report_refs as refs
@@ -406,13 +407,6 @@ def compute_ips(db: DB, sid: str) -> list[dict]:
     ptr: dict[str, list[str]] = {}
     for r in db.all("SELECT host, value FROM dns_records WHERE scan_id = ? AND rtype = 'PTR'", sid):
         ptr.setdefault(r["host"], []).append(r["value"])
-
-    def is_pub(ip: str) -> bool:
-        try:
-            a = ipaddress.ip_address(ip)
-            return not (a.is_private or a.is_loopback or a.is_link_local or a.is_multicast)
-        except ValueError:
-            return False
 
     by_ip: dict[str, dict] = {}
     for a in assets:

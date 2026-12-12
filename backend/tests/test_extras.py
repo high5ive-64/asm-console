@@ -684,6 +684,16 @@ def test_reverse_dns_and_ip_view(authed, xtools):
     assert all({"ip", "hosts", "ports", "tech", "netblock", "ptr", "agent_hosts"} <= set(r) for r in resp["ips"])
 
 
+def test_ip_inventory_keeps_documentation_ranges_and_drops_internal_ones():
+    """#150: Python 3.11.4+ calls 203.0.113.0/24 private, which emptied the demo's IPs tab and graph."""
+    from asm.scope import is_inventory_ip
+    for ip in ("203.0.113.10", "198.51.100.7", "2001:db8::1", "93.184.216.34", "2606:4700::1111"):
+        assert is_inventory_ip(ip), ip
+    for ip in ("10.1.2.3", "172.20.0.1", "192.168.1.1", "100.64.0.1", "127.0.0.1", "169.254.1.1",
+               "224.0.0.1", "0.0.0.0", "fd00::1", "::1", "fe80::1", "not-an-ip"):
+        assert not is_inventory_ip(ip), ip
+
+
 def test_reverse_dns_default_on():
     from asm.api_run import OptionsIn
     assert OptionsIn().reverse_dns is True
