@@ -703,6 +703,8 @@ export interface HostEvidence {
   findings: { id?: number; severity: string; title: string }[];
   /** Worst open finding that names each technology / port (port keys are strings). */
   tech_severity?: Record<string, string>;
+  /** Technologies coloured only because a finding's CPE vendor matches theirs (#102). */
+  tech_vendor_match?: string[];
   port_severity?: Record<string, string>;
 }
 

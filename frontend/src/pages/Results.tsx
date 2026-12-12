@@ -1516,7 +1516,7 @@ function AssetsTab(props: { scanId: string; initial: Record<string, string | boo
                   </td>
                   <td data-label="Technology">
                     <span className="chips-wrap">
-                      {a.tech.slice(0, 3).map((t) => <EntityChip key={t} kind="tech" value={t} sev={a.evidence?.tech_severity?.[t]} />)}
+                      {a.tech.slice(0, 3).map((t) => <EntityChip key={t} kind="tech" value={t} sev={a.evidence?.tech_severity?.[t]} vendor={a.evidence?.tech_vendor_match?.includes(t)} />)}
                       {a.tech.length > 3 && <span className="muted small">+{a.tech.length - 3}</span>}
                     </span>
                   </td>
@@ -2245,9 +2245,9 @@ function parseTriageHints(content: string): { host: string; suggestion: string; 
 const sevToneClass = (s?: string | null) => (s ? ` tone-${SEV_TONE[s] ?? "muted"}` : "");
 
 /** A technology or port as a chip, toned by its worst open finding; a link to every host sharing it when onEntity is given. */
-function EntityChip({ kind, value, sev, onEntity, mono }: { kind: "tech" | "port"; value: string | number; sev?: string; onEntity?: OpenEntity; mono?: boolean }) {
+function EntityChip({ kind, value, sev, vendor, onEntity, mono }: { kind: "tech" | "port"; value: string | number; sev?: string; vendor?: boolean; onEntity?: OpenEntity; mono?: boolean }) {
   const cls = `chip chip-sm${mono ? " mono" : ""}${sevToneClass(sev)}`;
-  const title = sev ? `Worst open finding naming it: ${sev}` : undefined;
+  const title = sev ? `Worst open finding about it: ${sev}${vendor ? " (vendor match)" : ""}` : undefined;
   return onEntity
     ? <button type="button" className={cls + " chip-link"} title={title ?? (kind === "tech" ? `See hosts running ${value}` : `See hosts with ${value} open`)} onClick={() => onEntity(kind, value)}>{value}</button>
     : <span className={cls} title={title}>{value}</span>;
@@ -2275,7 +2275,7 @@ function HostEvidencePanel({ d, onEntity }: { d: HostEvidence; onEntity?: OpenEn
       )}
       {d.tech.length > 0 && (
         <Row label="Technology">
-          <span className="xlinks">{d.tech.map((t) => <EntityChip key={t} kind="tech" value={t} sev={d.tech_severity?.[t]} onEntity={onEntity} />)}</span>
+          <span className="xlinks">{d.tech.map((t) => <EntityChip key={t} kind="tech" value={t} sev={d.tech_severity?.[t]} vendor={d.tech_vendor_match?.includes(t)} onEntity={onEntity} />)}</span>
         </Row>
       )}
       {d.tls && (
@@ -2304,7 +2304,7 @@ function HostEvidencePanel({ d, onEntity }: { d: HostEvidence; onEntity?: OpenEn
           </ul>
         </Row>
       )}
-      {toned && <div className="muted small td-key">Chip colour: the worst open finding that names that technology or port.</div>}
+      {toned && <div className="muted small td-key">Chip colour: the worst open finding about that technology (by its CVE's CPE, or by name) or port.</div>}
       {empty && <div className="muted small">No additional evidence was collected for this host.</div>}
     </div>
   );

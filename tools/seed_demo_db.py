@@ -84,12 +84,14 @@ HOSTS = [
 FINDINGS = [
     # exploitability tiers: act-now (KEV), verify (EPSS over the bar, CVSS under 7), defer (CVE, low EPSS)
     F("vulns", "high", "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966",
-      ["portal.acme.com"], "intel-cve", 1, evidence="203.0.113.20:443", kev=True, epss=0.94, cvss=9.4, confidence="confirmed"),
+      ["portal.acme.com"], "intel-cve", 1, evidence="203.0.113.20:443", kev=True, epss=0.94, cvss=9.4, confidence="confirmed",
+      cpe="cpe:2.3:a:citrix:netscaler_gateway:13.1:*:*:*:*:*:*:*"),
     F("vulns", "high", "Known-exploited vulnerability for vmware spring_framework 5.3.17: CVE-2022-22965",
       ["billing.acme.com"], "intel-cve", 1, evidence="203.0.113.30:443", kev=True, epss=0.97, cvss=9.8,
       confidence="probable", seen="2026-10-21T09:00:00+00:00"),
     F("vulns", "high", "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211",
-      ["staging.acme.com"], "intel-cve", 2, evidence="203.0.113.70:80", kev=True, epss=0.86, cvss=7.8, confidence="confirmed"),
+      ["staging.acme.com"], "intel-cve", 2, evidence="203.0.113.70:80", kev=True, epss=0.86, cvss=7.8, confidence="confirmed",
+      cpe="cpe:2.3:a:apache:http_server:2.4.25:*:*:*:*:*:*:*"),
     F("vulns", "medium", "Likely-exploited vulnerability reported: CVE-2020-11022", ["portal.acme.com"], "intel-cve", 1,
       evidence="jQuery 3.4.1", epss=0.12, cvss=6.1, confidence="probable"),
     F("vulns", "medium", "Vulnerability reported for nginx 1.18.0: CVE-2021-23017", ["api.acme.com"], "intel-cve", 1,
@@ -108,7 +110,8 @@ FINDINGS = [
       seen="2026-10-06T09:00:00+00:00"),
     # found when vpn.acme.com first appeared (scan 3): open past the 7-day critical SLA, so the demo shows an overdue critical (#28)
     F("vulns", "critical", "Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400",
-      ["vpn.acme.com"], "intel-cve", 3, evidence="203.0.113.100:443", kev=True, epss=0.95, cvss=10.0, confidence="probable"),
+      ["vpn.acme.com"], "intel-cve", 3, evidence="203.0.113.100:443", kev=True, epss=0.95, cvss=10.0, confidence="probable",
+      cpe="cpe:2.3:o:paloaltonetworks:pan-os:10.2:*:*:*:*:*:*:*"),
     F("web", "low", "Cookie Without Secure Flag (1 instances)", ["agent.acme.com"], "zap", 4),
     # tls
     F("tls", "medium", "TLS certificate expires within 30 days", ["vpn.acme.com"], "tlsx", 3, evidence="vpn.acme.com:443 notAfter 2026-12-21"),
@@ -184,7 +187,8 @@ def write_run_files(run_dir: Path, n: int, active: list[dict]) -> None:
                 "billing.acme.com": {"Spring Framework": "5.3.17", "Apache Tomcat": "9.0.30"},
                 "api.acme.com": {"nginx": "1.18.0"}, "staging.acme.com": {"Apache": "2.4.25", "PHP": "7.4"}}
     cpes = {"portal.acme.com": ["cpe:2.3:a:citrix:netscaler_gateway:13.1:*:*:*:*:*:*:*"],
-            "staging.acme.com": ["cpe:2.3:a:apache:http_server:2.4.25:*:*:*:*:*:*:*"]}
+            "staging.acme.com": ["cpe:2.3:a:apache:http_server:2.4.25:*:*:*:*:*:*:*"],
+            "vpn.acme.com": ["cpe:2.3:o:paloaltonetworks:pan-os:10.2:*:*:*:*:*:*:*"]}
     names = {h["host"] for h in active}
     (run_dir / "tech").mkdir(exist_ok=True)
     (run_dir / "tech" / "fingerprints.json").write_text(json.dumps({k: v for k, v in versions.items() if k in names}))
@@ -270,7 +274,8 @@ def seed_scan(db, fmod, stamp, out: Path, n: int) -> str:
     for f in FINDINGS:
         if f["since"] <= n <= f["until"]:
             fmod.record(db, sid, f["area"], f["sev"], f["title"], f["hosts"], f["tool"], f["evidence"],
-                        kev=f.get("kev", False), epss=f.get("epss"), confidence=f.get("confidence"), cvss=f.get("cvss"))
+                        kev=f.get("kev", False), epss=f.get("epss"), confidence=f.get("confidence"), cvss=f.get("cvss"),
+                        cpe=f.get("cpe"))
     if n == LAST:
         db.run("UPDATE findings SET status = 'verified', status_at = ?, note = ? WHERE scan_id = ? AND title LIKE '%CVE-2023-4966%'",
                finished, "Confirmed on the gateway; patch window booked.", sid)

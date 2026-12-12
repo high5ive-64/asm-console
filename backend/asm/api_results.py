@@ -67,14 +67,48 @@ def _worst(findings: list[dict], match) -> str | None:
     return max(sev, key=lambda s: SEV_RANK.get(s, 0)) if sev else None
 
 
-def tech_severity(tech: list[str], findings: list[dict]) -> dict[str, str]:
-    """Each technology's worst open finding that names its product, e.g. an nginx CVE colours 'Nginx 1.18.0'."""
-    out = {}
+def _squash(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def _cpe_techs(cpe: str, tech: list[str]) -> tuple[list[str], bool]:
+    """The technologies a CPE's finding is about (#102): those whose name holds the CPE product, else those that
+    share its vendor ('paloaltonetworks' and 'Palo Alto GlobalProtect'), flagged as a vendor match."""
+    parts = cpe.split(":")
+    if len(parts) < 5:
+        return [], False
+    vendor, product = _squash(parts[3]), _squash(parts[4])
+    hit = [t for t in tech if len(product) >= 3 and product in _squash(t)]
+    if hit:
+        return hit, False
+    n = min(6, len(vendor))
+    return [t for t in tech if n >= 3 and _squash(t)[:n] == vendor[:n]], True
+
+
+def tech_severity(tech: list[str], findings: list[dict]) -> tuple[dict[str, str], list[str]]:
+    """Each technology's worst open finding about it, and the technologies coloured only by a vendor match. A CVE
+    finding's CPE says which technology it is about; findings without one colour the technologies whose product
+    they name, e.g. an nginx CVE colours 'Nginx 1.18.0'."""
+    rank = lambda s: SEV_RANK.get(s, 0)  # noqa: E731
+    exact: dict[str, str] = {}
+    vendor: dict[str, str] = {}
+    named = []  # findings without a CPE, or whose CPE matched no technology's product: their text may still name one
+    for f in findings:
+        hit, by_vendor = _cpe_techs(f["cpe"], tech) if f.get("cpe") else ([], False)
+        if not hit or by_vendor:
+            named.append(f)
+        into = vendor if by_vendor else exact
+        for t in hit:
+            into[t] = max(into.get(t, f["severity"]), f["severity"], key=rank)
     for t in tech:
         p = _tech_product(t)
-        if len(p) >= 3 and (s := _worst(findings, lambda txt, p=p: p in _norm(txt))):
-            out[t] = s
-    return out
+        if len(p) >= 3 and (s := _worst(named, lambda txt, p=p: p in _norm(txt))):
+            exact[t] = max(exact.get(t, s), s, key=rank)
+    out = dict(exact)
+    for t, s in vendor.items():
+        out[t] = max(out.get(t, s), s, key=rank)
+    # flagged only when the vendor match is what sets the colour
+    return out, sorted(t for t, s in vendor.items() if rank(s) > rank(exact.get(t, "")))
 
 
 def port_severity(ports: list, findings: list[dict]) -> dict[str, str]:
@@ -98,7 +132,7 @@ def _evidence_inputs(db: DB, sid: str) -> tuple[dict, dict, dict, dict]:
     for r in db.all("SELECT host, title FROM findings WHERE scan_id = ? AND source_tool = 'asn'", sid):
         asn_t.setdefault(r["host"], []).append(r["title"])
     found: dict[str, list[dict]] = {}
-    for r in db.all(f"SELECT f.id, fh.host, f.severity, f.title, f.evidence_ref FROM findings f "
+    for r in db.all(f"SELECT f.id, fh.host, f.severity, f.title, f.evidence_ref, f.cpe FROM findings f "
                     f"JOIN finding_hosts fh ON fh.finding_id = f.id WHERE f.scan_id = ? AND {fmod.OPEN_SQL} AND fh.resolved_at IS NULL "
                     "AND f.severity IN ('critical','high','medium') "
                     "ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, title", sid):
@@ -129,6 +163,7 @@ def _triage_detail(ad: dict, cname: list, ptr: list, asn: list, findings: list) 
         }
     ports = json.loads(ports) if isinstance(ports, str) else (ports or [])
     tech = dedup_tech(json.loads(ad.get("tech") or "[]"))
+    tsev, tvendor = tech_severity(tech, findings)
     return {
         "ips": json.loads(ad.get("ips") or "[]"),
         "ports": ports,
@@ -140,7 +175,8 @@ def _triage_detail(ad: dict, cname: list, ptr: list, asn: list, findings: list) 
         "asn": asn,
         "tls": tls_out,
         "findings": [{"id": f.get("id"), "severity": f["severity"], "title": f["title"]} for f in findings[:12]],
-        "tech_severity": tech_severity(tech, findings),
+        "tech_severity": tsev,
+        "tech_vendor_match": tvendor,
         "port_severity": port_severity(ports, findings),
     }
 
