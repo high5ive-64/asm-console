@@ -5,6 +5,7 @@ import { invalidateScan } from "../../scanData";
 import { Chip, Button, Empty, LoadError, SortTh, useToast } from "../../components/ui";
 import { Sort, sortRows } from "../../tableSort";
 import { AiTriageHints } from "./AiCards";
+import { TicketPanel } from "./TicketPanel";
 import { CRIT_LABEL, HostEvidencePanel, NoteBox, parseTriageHints, useUrlFilter } from "./shared";
 
 function WfInput(props: { label: string; value: string; placeholder: string; onSave: (v: string) => void }) {
@@ -57,11 +58,10 @@ function TicketField({ ticket, state }: { ticket: string; state: string | null |
   );
 }
 
-function TriageWorkflow({ h, save, createTicket, scanId, onTicketChange }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => void; createTicket: (host: string) => Promise<void>; scanId: string; onTicketChange: () => void }) {
+function TriageWorkflow({ h, save, openTicket, scanId, onTicketChange }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => void; openTicket: (host: string) => void; scanId: string; onTicketChange: () => void }) {
   const isUrl = !!h.ticket && h.ticket.startsWith("http");
   const toast = useToast();
   const [tstate, setTstate] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
   const loadStatus = useCallback(() => {
     if (!isUrl) { setTstate(null); return; }
     api<{ state: string; resolved?: number; reopened?: number }>(`/api/scans/${scanId}/triage/ticket-status?host=${encodeURIComponent(h.host)}`)
@@ -111,11 +111,17 @@ function TriageWorkflow({ h, save, createTicket, scanId, onTicketChange }: { h: 
       ) : (
         <WfInput label="Ticket" value={h.ticket ?? ""} placeholder="JIRA-123" onSave={(v) => save([h.host], { ticket: v })} />
       )}
-      {/* one ticket per host (#116): create only while none is linked, and never twice from a double click */}
+      {/* its own line, so the ticket line keeps its width and the table's columns don't move */}
+      {isUrl && (
+        <div className="wf-field">
+          <span className="wf-label" aria-hidden="true" />
+          <button type="button" className="linklike small" onClick={() => openTicket(h.host)} title="Comment on this ticket, or close, reopen or move it">Manage ticket</button>
+        </div>
+      )}
+      {/* one ticket per host (#116): create only while none is linked; the panel guards against a double send */}
       {!h.ticket && (
-        <button type="button" className="linklike small wf-ticket-btn" disabled={creating}
-          onClick={async () => { setCreating(true); try { await createTicket(h.host); } finally { setCreating(false); } }}
-          title="Open a ticket (GitHub, Jira or ServiceNow) summarising this host's findings">{creating ? "Creating…" : "+ Create ticket"}</button>
+        <button type="button" className="linklike small wf-ticket-btn" onClick={() => openTicket(h.host)}
+          title="Review this host's ticket (description, triage, remediation), then create it in GitHub, Jira or ServiceNow">+ Create ticket</button>
       )}
       <NoteBox initial={h.note ?? ""} placeholder="Message / context…" onSave={(n) => save([h.host], { note: n })} compact />
     </div>
@@ -132,6 +138,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
   const [sort, setSort] = useState<Sort<"host" | "issues" | "status"> | null>(null); // null: most issues first (#109)
   const [ticketF, setTicketF] = useUrlFilter("ticket", typeof props.initial.ticket === "string" ? props.initial.ticket : "");   // "" any, or open / closed
   const [sel, setSel] = useState<Set<string>>(new Set());
+  const [ticketHost, setTicketHost] = useState<string | null>(null);   // the host whose ticket panel is open (#169)
   const [bulk, setBulk] = useState("");
   const [pending, setPending] = useState<{ text: string; run: () => void } | null>(null);
   // one host needs no confirmation; several get "Set N hosts to …?" first
@@ -208,14 +215,9 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
       toast(e instanceof ApiError ? e.message : "Couldn't save", "bad");
     }
   };
-  const createTicket = async (host: string) => {
-    try {
-      const r = await api<{ ticket: string; ref: string; provider: string }>(`/api/scans/${props.scanId}/triage/ticket`, { method: "POST", json: { host } });
-      toast(`Ticket created: ${r.ref}`, "good");
-      setHosts((cur) => cur!.map((h) => (h.host === host ? { ...h, ticket: r.ticket } : h)));
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Couldn't create the ticket", "bad");
-    }
+  const ticketCreated = (host: string, ticket: string) => {
+    invalidateScan(props.scanId);
+    setHosts((cur) => cur!.map((h) => (h.host === host ? { ...h, ticket, ticket_state: null } : h)));
   };
   const toCmdb = async (hs: string[]) => {
     try {
@@ -394,7 +396,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
                 </td>
                 <td data-label="Note">
                   {h.decision === "investigating"
-                    ? <TriageWorkflow h={h} save={save} createTicket={createTicket} scanId={props.scanId} onTicketChange={onTicketChange} />
+                    ? <TriageWorkflow h={h} save={save} openTicket={setTicketHost} scanId={props.scanId} onTicketChange={onTicketChange} />
                     : (
                       <div className="triage-wf">
                         {/* owner, team and criticality are edited once a host is Investigating; until then, show what's set (by hand or a CMDB sync, #36) */}
@@ -422,6 +424,15 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
         </table>
       </div>
       {rows.length > 400 && <p className="muted small">Showing the first 400 of {rows.length}; use the filters to narrow down.</p>}
+      {ticketHost && (() => {
+        const th = hosts.find((x) => x.host === ticketHost);
+        const linked = th?.ticket && th.ticket.startsWith("http") ? th.ticket : null;
+        return (
+          <TicketPanel scanId={props.scanId} host={ticketHost} ticket={linked} ticketLabel={linked ? ticketLabel(linked) : ""}
+            ticketState={th?.ticket_state} onCreated={(t) => ticketCreated(ticketHost, t)} onChanged={onTicketChange}
+            onClose={() => setTicketHost(null)} />
+        );
+      })()}
     </div>
   );
 }

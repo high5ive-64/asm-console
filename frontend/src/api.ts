@@ -688,6 +688,23 @@ export interface TriageHost {
   detail?: HostEvidence;
 }
 
+/** A ticket's three editable sections, in the Markdown subset every provider gets (#169). */
+export type TicketSections = { description: string; triage: string; remediation: string };
+export type TicketStatus = "open" | "in_progress" | "closed";
+export type TicketLink = { label: string; url: string };
+
+/** GET /triage/ticket-draft: the ticket a host would get, and what the configured provider supports. */
+export interface TicketDraft {
+  host: string;
+  title: string;
+  summary: string;
+  sections: TicketSections;
+  /** github / jira / servicenow, or null when no ticketing connection is set up */
+  provider: string | null;
+  statuses: TicketStatus[];
+  limits: { title: number; section: number; note: number; links: number };
+}
+
 /** The scan evidence about one host: the same payload in Triage's Evidence and Inventory's asset detail (#99). */
 export interface HostEvidence {
   ips: string[];
