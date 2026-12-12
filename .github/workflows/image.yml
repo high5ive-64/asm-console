@@ -1,0 +1,59 @@
+name: Image
+
+# Builds the Docker image and checks it starts: every pinned tool runs (`make smoke`), it comes up as `make up` starts
+# it, the app answers /api/health, and the access token signs in to a working session. Weekly (a pinned tool's download can rot without a code change),
+# on demand, and on PRs that change what goes into the image. On those PRs it gates merge like any CI step.
+on:
+  schedule:
+    - cron: "0 5 * * 1"   # Mondays 05:00 UTC
+  workflow_dispatch:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - "docker/**"
+      - "docker-compose.yml"
+      - "backend/requirements.txt"
+      - "Makefile"
+      - ".github/workflows/image.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk for the ~6.5 GB image
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - name: Build (gate)
+        run: make build
+      - name: Data folders the container user can write
+        # the image runs as uid 10001; Docker Desktop on a Mac remaps bind-mount owners, a Linux host doesn't (#164)
+        run: mkdir -p data secrets && chmod 700 secrets && sudo chown 10001:10001 data secrets
+      - name: Every tool runs inside the image (gate)
+        run: make smoke
+      - name: Start (gate)
+        # `make up` without its mkdir/chmod, which the folders above already have (chmod would fail: uid 10001 owns them)
+        run: docker compose --env-file docker/versions.env up -d --force-recreate
+      - name: Health, sign-in and session (gate)
+        run: |
+          base=http://localhost:8443
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors "$base/api/health"
+          token=$(docker compose --env-file docker/versions.env exec -T asm python -m asm reset-token | awk 'NF == 1 { print $1 }')
+          test -n "$token"
+          curl -fsS -D headers.txt -o login.json -H "Content-Type: application/json" -d "{\"token\":\"$token\"}" "$base/api/auth/login"
+          sid=$(grep -i '^set-cookie: asm_session=' headers.txt | sed -E 's/^[^=]*=([^;]*).*/\1/' | tr -d '\r')
+          test -n "$sid"
+          curl -fsS -H "Cookie: asm_session=$sid" "$base/api/auth/status" | tee status.json
+          grep -q '"authenticated": *true' status.json
+          # and a protected route answers with the session, not without it
+          curl -fsS -o /dev/null -H "Cookie: asm_session=$sid" "$base/api/scans"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/scans")" = 401
+      - name: Logs
+        if: failure()
+        run: docker compose --env-file docker/versions.env logs asm | tail -200
+      - name: Stop
+        if: always()
+        run: make down
