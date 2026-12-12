@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError, ZapInfo } from "../api";
-import { Badge, Button, fmtDur, useToast } from "./ui";
+import { Chip, Button, fmtDur, useToast } from "./ui";
 
 const GROUP_LABEL: Record<string, { label: string; tone: "good" | "info" | "muted" | "warn" }> = {
   content: { label: "has content", tone: "good" },
@@ -145,11 +145,11 @@ export function ZapTargets(props: { scanId: string; mode: "pick" | "edit" | "vie
                   <input type="checkbox" checked={sel.has(c.host)} onChange={(e) => toggle(c.host, e.target.checked)} />
                 )}
                 <span className="mono zr-host">{c.host}</span>
-                {c.root && <Badge tone="info">main domain</Badge>}
-                <Badge tone={GROUP_LABEL[c.group].tone}>
+                {c.root && <Chip tone="info">main domain</Chip>}
+                <Chip tone={GROUP_LABEL[c.group].tone}>
                   {GROUP_LABEL[c.group].label}
                   {c.status ? ` · ${c.status}` : ""}
-                </Badge>
+                </Chip>
                 {c.recommended && !ro && <span className="muted small">recommended</span>}
                 {state === "now" && <span className="small activity">{prog?.job === "spiderAjax" ? "browser crawl" : "spidering"}</span>}
               </label>

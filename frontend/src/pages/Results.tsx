@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, capabilities, NavLink, ResultsTab, Scan, SearchResponse } from "../api";
 import { useStages } from "../stages";
-import { Badge, Button, ErrorBoundary } from "../components/ui";
+import { Chip, Button, ErrorBoundary } from "../components/ui";
 import { AiScanTab } from "./results/Ai";
 import { AssetsTab } from "./results/Assets";
 import { AttackPathsTab } from "./results/AttackPaths";
@@ -188,8 +188,8 @@ function GlobalSearch(props: { scanId: string; go: (l: NavLink) => void }) {
               {res.hosts.map((h) => (
                 <button key={h.host} className="gsearch-item" onClick={() => pick({ tab: "assets", filter: { q: h.host } })}>
                   <span className="mono">{h.host}</span>
-                  {h.agent && <Badge tone="warn">agent</Badge>}
-                  {h.live && <Badge tone="info">live</Badge>}
+                  {h.agent && <Chip tone="warn">agent</Chip>}
+                  {h.live && <Chip tone="info">live</Chip>}
                 </button>
               ))}
               {res.more?.hosts ? <div className="gsearch-more muted small">+{res.more.hosts} more hosts</div> : null}
@@ -212,7 +212,7 @@ function GlobalSearch(props: { scanId: string; go: (l: NavLink) => void }) {
               <div className="gsearch-head">Findings</div>
               {res.findings.map((f, i) => (
                 <button key={i} className="gsearch-item" onClick={() => pick({ tab: "findings", filter: { q: f.group } })}>
-                  <Badge tone={SEV_TONE[f.severity] ?? "muted"}>{f.severity}</Badge>
+                  <Chip tone={SEV_TONE[f.severity] ?? "muted"}>{f.severity}</Chip>
                   <span className="gsearch-ftitle">{f.group}</span>
                   {f.host && <span className="muted small mono">{f.host}</span>}
                 </button>

@@ -1,6 +1,6 @@
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { api, ApiError, AiConfig, AiProvider, AiProvidersResponse, CloudlistImport, ExportToken, SecretStatus, Settings } from "../api";
-import { Badge, Button, Card, ConfirmButton, Empty, Field, fmtDate, useToast } from "../components/ui";
+import { Chip, Button, Card, ConfirmButton, Empty, Field, fmtDate, useToast } from "../components/ui";
 import { DEFAULT_RISK_WEIGHTS, RISK_WEIGHT_ROWS, weightOf, withWeight } from "../riskWeights";
 import { KEY_PARTS, keyValue } from "../keyValue";
 
@@ -148,7 +148,7 @@ function CloudlistCard() {
       </p>
       {st?.present ? (
         <div className="inline">
-          <Badge tone="good">imported</Badge>
+          <Chip tone="good">imported</Chip>
           <span className="small">
             {st.assets} assets · {st.public_ips} public IPs · {st.hosts} names{st.providers?.length ? ` · ${st.providers.join(", ")}` : ""} · {fmtDate(st.updated_at ?? null)}
           </span>
@@ -236,7 +236,7 @@ function IntegrationCard(props: { provider: string; title: string; fields: Secre
   return (
     <Card
       title={title}
-      actions={configured ? <Badge tone="good">configured</Badge> : fields.some((f) => f.set) ? <Badge tone="warn">incomplete</Badge> : <Badge>not set</Badge>}
+      actions={configured ? <Chip tone="good">configured</Chip> : fields.some((f) => f.set) ? <Chip tone="warn">incomplete</Chip> : <Chip>not set</Chip>}
     >
       <form className="stack" onSubmit={(e) => { e.preventDefault(); save(); }}>
         {fields.map((f) => (
@@ -352,8 +352,8 @@ function KeyCard(props: { s: SecretStatus; onChange: () => void }) {
       title={s.label}
       actions={
         <span className="inline">
-          {s.tier && <Badge tone={TIER[s.tier].tone}>{TIER[s.tier].label}</Badge>}
-          {s.set ? <Badge tone="good">set</Badge> : <Badge>not set</Badge>}
+          {s.tier && <Chip tone={TIER[s.tier].tone}>{TIER[s.tier].label}</Chip>}
+          {s.set ? <Chip tone="good">set</Chip> : <Chip>not set</Chip>}
         </span>
       }
     >
@@ -590,7 +590,7 @@ function ExportTokensCard() {
                 <td>{t.name}</td>
                 <td>{fmtDate(t.created_at)}</td>
                 <td>{t.last_used_at ? fmtDate(t.last_used_at) : <span className="muted">never</span>}</td>
-                <td>{t.revoked_at ? <Badge tone="muted">revoked</Badge> : <ConfirmButton small kind="ghost" onConfirm={() => revoke(t)} armedLabel="Click again: scripts using it stop working">Revoke</ConfirmButton>}</td>
+                <td>{t.revoked_at ? <Chip tone="muted">revoked</Chip> : <ConfirmButton small kind="ghost" onConfirm={() => revoke(t)} armedLabel="Click again: scripts using it stop working">Revoke</ConfirmButton>}</td>
               </tr>
             ))}
           </tbody>
@@ -902,8 +902,8 @@ function AiProviderRow(props: { p: AiProvider; onChange: () => void }) {
     <div className="ai-provider stack">
       <div className="toolbar" style={{ justifyContent: "space-between" }}>
         <span className="inline">
-          <strong>{p.label}</strong> <Badge tone="muted">{AI_KIND_LABEL[p.kind] ?? p.kind}</Badge>
-          {p.secret_name && <Badge tone="info">key</Badge>}
+          <strong>{p.label}</strong> <Chip tone="muted">{AI_KIND_LABEL[p.kind] ?? p.kind}</Chip>
+          {p.secret_name && <Chip tone="info">key</Chip>}
         </span>
         <ConfirmButton small kind="ghost" onConfirm={remove} disabled={busy} armedLabel="Click again: remove this provider">Remove</ConfirmButton>
       </div>

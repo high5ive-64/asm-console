@@ -33,7 +33,7 @@ test("the asset detail shows the same evidence and findings as Triage", async ({
   await openInventory(page);
   await assetRow(page, "billing.acme.com").click();
   const detail = page.locator("tr.detail-row .asset-detail");
-  await expect(detail.locator(".sevtag").first()).toHaveText(/high/i);
+  await expect(detail.locator(".sev-col").first()).toHaveText(/high/i);
   await expect(detail.getByText("Chip colour: the worst open finding")).toBeVisible();
   await detail.screenshot({ path: "e2e/screenshots/inventory-detail.png" });
   const inInventory = await findingsIn(page, "tr.detail-row .asset-detail");

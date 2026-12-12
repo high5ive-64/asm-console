@@ -30,7 +30,7 @@ test("a ServiceNow incident is opened from Triage, and closing it resolves the h
   await expect(ticket).toContainText("open");
   await row.screenshot({ path: "e2e/screenshots/servicenow-ticket-open.png" });
 
-  const issues = row.locator("td > span.badge-warn");   // the row's open-issue count (the ticket badge sits deeper)
+  const issues = row.locator("td > span.tag-warn");   // the row's open-issue count (the ticket badge sits deeper)
   await expect(issues).toHaveText(/^\d+$/);
 
   // the incident is resolved in ServiceNow (state 6); the next poll resolves the host's findings

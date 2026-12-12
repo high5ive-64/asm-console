@@ -1,7 +1,7 @@
 // The IPs tab (Inventory).
 import { Fragment, useEffect, useState } from "react";
 import { api, IpsResponse, NavLink } from "../../api";
-import { Badge, Empty, LoadError, SortTh } from "../../components/ui";
+import { Chip, Empty, LoadError, SortTh } from "../../components/ui";
 import { ipKey, Sort, sortRows } from "../../tableSort";
 
 export function IpsTab(props: { scanId: string; go: (l: NavLink) => void; initial?: Record<string, string | boolean> }) {
@@ -64,8 +64,8 @@ export function IpsTab(props: { scanId: string; go: (l: NavLink) => void; initia
                       </button>
                     </td>
                     <td className="mono">
-                      {r.ip} {r.shared ? <Badge tone="muted">shared</Badge> : <Badge tone="info">yours</Badge>}
-                      {r.agent_hosts.length > 0 && <Badge tone="warn">agent</Badge>}
+                      {r.ip} {r.shared ? <Chip tone="muted">shared</Chip> : <Chip tone="info">yours</Chip>}
+                      {r.agent_hosts.length > 0 && <Chip tone="warn">agent</Chip>}
                     </td>
                     <td>
                       {r.host_count === 1 ? <span className="mono small">{r.hosts[0]}</span> : <strong>{r.host_count} hosts</strong>}
@@ -74,7 +74,7 @@ export function IpsTab(props: { scanId: string; go: (l: NavLink) => void; initia
                       {r.netblock ? (
                         <>
                           <span className="mono">{r.netblock}</span>
-                          {r.net_kind === "own" && <Badge tone="warn">org-owned?</Badge>}
+                          {r.net_kind === "own" && <Chip tone="warn">org-owned?</Chip>}
                         </>
                       ) : (
                         <span className="muted">—</span>

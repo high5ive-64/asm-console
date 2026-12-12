@@ -44,6 +44,10 @@ the data layer never imports UI). The Results page is a shell (`pages/Results.ts
 `pages/results/`. Tabs never import each other: code two tabs need goes in `results/shared.tsx` or a panel
 (`EntityDrawer`, `SurfaceMap`, `AiCards`), and those never import a tab.
 
+Status labels (severity, risk band, RAG, counts) use `<Chip tone size>` from `components/ui.tsx`, never a
+hand-styled `<span>`; `.chip` is for things you click. One-off spacing uses the utility classes at the end of
+`styles.css` (`mt-*`, `m-0`, `ta-left`, `break-all`) rather than inline `style={{}}`.
+
 Unit tests (Vitest) cover the data layer only, with coverage floors in `vitest.config.mjs` (`npm run test:coverage`): the scan data cache (`src/scanData.ts`), the demo
 snapshot adapter (`src/demoAdapter.ts`) and the display transforms (`src/transforms.ts`):
 

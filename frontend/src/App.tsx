@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, setCsrf, setUnauthorisedHandler } from "./api";
-import { Link, Brand } from "./components/ui";
+import { Chip, Link, Brand } from "./components/ui";
 import { ScanList } from "./components/ScanList";
 import { CommandPalette } from "./components/CommandPalette";
 import { match, navigate, usePath } from "./router";
@@ -122,7 +122,7 @@ export function App() {
             </button>
           </div>
           <AiChip path={path} />
-          <span className="pill" title="Active options exist but are off unless you switch them on per scan, with a warning">Passive + light-touch by default</span>
+          <Chip tone="good" className="push-start" title="Active options exist but are off unless you switch them on per scan, with a warning">Passive + light-touch by default</Chip>
           <button className="linklike" onClick={logout}>
             Sign out
           </button>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { About, api } from "../api";
-import { Badge, Card, Empty } from "../components/ui";
+import { Chip, Card, Empty } from "../components/ui";
 
 export function AboutPage() {
   const [about, setAbout] = useState<About | null>(null);
@@ -27,7 +27,7 @@ export function AboutPage() {
             {Object.entries(about.tools).map(([k, v]) => (
               <tr key={k}>
                 <td>{k}</td>
-                <td>{v === "not installed" ? <Badge tone="bad">not installed</Badge> : <span className="mono">{v}</span>}</td>
+                <td>{v === "not installed" ? <Chip tone="bad">not installed</Chip> : <span className="mono">{v}</span>}</td>
               </tr>
             ))}
           </tbody>

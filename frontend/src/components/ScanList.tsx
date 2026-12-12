@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, Scan } from "../api";
 import { navigate } from "../router";
-import { useToast } from "./ui";
+import { Chip, Tone, useToast } from "./ui";
+
+const RAG_TONE: Record<string, Tone> = { red: "bad", amber: "warn", green: "good" };
 
 const LABEL: Record<string, string> = {
   completed: "Completed",
@@ -126,7 +128,7 @@ export function ScanList(props: { path: string }) {
                         : <span className={`sdot sdot-${DOT[latest.status] ?? "muted"}`} aria-hidden="true" />}
                     <span className="scangroup-name mono">{dom}</span>
                     {latestRag
-                      ? <span className={`rchip rchip-${latestRag}`}>{latestRag}</span>
+                      ? <Chip size="sm" tone={RAG_TONE[latestRag] ?? "muted"} className="scan-rag">{latestRag}</Chip>
                       : <span className="scangroup-count">{list.length}</span>}
                   </div>
                   {delta != null && delta !== 0 && (

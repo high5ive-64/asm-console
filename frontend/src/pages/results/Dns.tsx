@@ -43,7 +43,7 @@ export function DnsTab(props: { scanId: string }) {
               <tr key={i}>
                 <td className="mono small">{d.host}</td>
                 <td><span className="chip mono">{d.rtype}</span></td>
-                <td className="mono small" style={{ wordBreak: "break-all" }}>{d.value}</td>
+                <td className="mono small break-all">{d.value}</td>
               </tr>
             ))}
           </tbody>
