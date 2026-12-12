@@ -1,6 +1,7 @@
 """A local fake of the ServiceNow Table API, just enough for the incident adapter (#32). 127.0.0.1 only.
 
-Implements POST /api/now/table/incident and GET /api/now/table/incident?sysparm_query=number=...,
+Implements POST /api/now/table/incident, GET /api/now/table/incident?sysparm_query=number=..., and a read-only
+GET /api/now/table/cmdb_ci answering fqdnIN / nameIN / ip_addressIN queries (#36),
 checks Basic auth, and records every request so tests can assert on what was sent.
 Run standalone for a browser test: python tests/fake_servicenow.py PORT (prints "ready" when listening).
 """
@@ -19,6 +20,7 @@ USER, PASSWORD = "asm-integration", "s3cret"
 class FakeServiceNow:
     def __init__(self, port: int = 0):
         self.incidents: dict[str, dict] = {}     # number -> record
+        self.cmdb: list[dict] = []                # cmdb_ci records, display values (set by tests or POST /_fake/cmdb)
         self.requests: list[dict] = []
         fake = self
 
@@ -47,6 +49,9 @@ class FakeServiceNow:
                 if urlsplit(self.path).path == "/_fake/state":          # test control: move an incident's state
                     fake.set_state(body["number"], body["state"])
                     return self._send(200, {"ok": True})
+                if urlsplit(self.path).path == "/_fake/cmdb":           # test control: the CMDB's configuration items
+                    fake.cmdb = list(body["records"])
+                    return self._send(200, {"ok": True})
                 if not self._authed():
                     return
                 if urlsplit(self.path).path != "/api/now/table/incident":
@@ -61,6 +66,8 @@ class FakeServiceNow:
                 if not self._authed():
                     return
                 parts = urlsplit(self.path)
+                if parts.path == "/api/now/table/cmdb_ci":
+                    return self._send(200, {"result": fake.cmdb_query(parse_qs(parts.query))})
                 if parts.path != "/api/now/table/incident":
                     return self._send(404, {"error": {"message": "Invalid table"}})
                 q = parse_qs(parts.query).get("sysparm_query", [""])[0]
@@ -80,6 +87,14 @@ class FakeServiceNow:
     def stop(self) -> None:
         self.server.shutdown()
         self.server.server_close()
+
+    def cmdb_query(self, qs: dict) -> list[dict]:
+        """fqdnINa,b^ORnameINa,b or ip_addressINx,y: the records any clause matches, limited to sysparm_fields."""
+        clauses = [c.split("IN", 1) for c in qs.get("sysparm_query", [""])[0].split("^OR") if "IN" in c]
+        want = [(field, {v.lower() for v in vals.split(",")}) for field, vals in clauses]
+        fields = (qs.get("sysparm_fields", [""])[0] or "").split(",")
+        hits = [r for r in self.cmdb if any((r.get(f) or "").lower() in vals for f, vals in want)]
+        return [{k: r[k] for k in fields if k in r} for r in hits]
 
     def set_state(self, number: str, state: str) -> None:
         self.incidents[number]["state"] = state

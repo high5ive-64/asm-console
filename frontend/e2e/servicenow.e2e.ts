@@ -54,3 +54,32 @@ test("a ServiceNow incident is opened from Triage, and closing it resolves the h
   await card(page, "ServiceNow").getByRole("button", { name: /Click again: remove the/ }).click();   // two clicks (#110)
   await expect(card(page, "ServiceNow").getByText("not set", { exact: true })).toBeVisible();
 });
+
+// #36: a read-only CMDB sync fills empty Triage owner / team on the latest scan; an analyst's entry is kept
+test("a ServiceNow CMDB sync fills empty owner and team in Triage, and keeps what's already set", async ({ page }) => {
+  await configureServiceNow(page, fakeUrl, "s3cret");
+  await page.request.post(`${fakeUrl}/_fake/cmdb`, { data: { records: [
+    { fqdn: "mail.acme.com", owned_by: "Mo Rahman", support_group: "Messaging" },           // empty in Triage: filled
+    { fqdn: "billing.acme.com", owned_by: "Someone Else", support_group: "Other team" },    // set by an analyst: kept
+  ] } });
+
+  await page.goto("/settings");
+  await page.getByRole("tab", { name: "CMDB" }).click();
+  const sync = card(page, "Sync from ServiceNow CMDB");
+  await sync.getByRole("button", { name: "Sync now" }).click();
+  await expect(page.getByText("Matched 2 of your hosts in 2 CMDB records. Filled owner, team or criticality on 1.")).toBeVisible();
+  await sync.screenshot({ path: "e2e/screenshots/cmdb-sync.png" });
+
+  await page.goto("/scans/acme000000000004");
+  await page.locator("nav button.section", { hasText: "Work" }).click();
+  await page.getByRole("tab", { name: "Triage" }).click();
+  const row = (host: string) => page.locator("tr", { has: page.getByText(host, { exact: true }) }).first();
+  await expect(row("mail.acme.com").locator(".wf-known")).toHaveText("Mo Rahman · Messaging");
+  await expect(row("billing.acme.com").locator(".wf-known")).toHaveText("Priya Shah · Payments Platform · Crown jewel");
+
+  // tidy up: other specs don't expect ServiceNow credentials
+  await page.goto("/settings");
+  await card(page, "ServiceNow").getByRole("button", { name: "Remove" }).click();
+  await card(page, "ServiceNow").getByRole("button", { name: /Click again: remove the/ }).click();
+  await expect(card(page, "ServiceNow").getByText("not set", { exact: true })).toBeVisible();
+});

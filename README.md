@@ -104,6 +104,7 @@ A finished scan opens on **eleven tabs**, grouped into five sections (Overview /
 - **Triage decisions.** Each host expands to its IPs, reverse DNS / CNAME, hosting / ASN owner, ports, technology, TLS and findings, with heuristic and local-model suggestions you can accept in one click. Undecided hosts count as unknown (amber). *Investigating* reveals owner, team, ticket and a message. Tables sort by any column header.
 - **Tickets.** **Create ticket** opens a GitHub issue, Jira issue or ServiceNow incident from a host's findings and links it back with an open/closed badge. When the ticket closes, the host's open findings resolve; if it reopens, they go back to their earlier status. A background poller re-checks linked tickets every 15 minutes, so nobody needs to open Triage for this to happen.
 - **Carried forward.** When a scan completes, it inherits the previous scan's triage, criticality and linked tickets for every host it found again. Anything already decided on the new scan wins.
+- **From your CMDB.** A ServiceNow CMDB sync fills owner, team and criticality where Triage has none, and never replaces what someone set. Hosts not yet under investigation show what's known about them on their row.
 
 ![Findings — issues grouped by severity and area, each tracing back to the tool and evidence that produced it](screenshots/findings.jpg)
 
@@ -266,6 +267,7 @@ Source layout: [REFERENCE.md → What's where](REFERENCE.md#whats-where).
 | Integration | What it does | Set up in |
 |---|---|---|
 | **Tickets** (GitHub, Jira, ServiceNow) | Create a ticket from a host's findings; closing it resolves them, reopening puts them back. A background poller checks every 15 minutes (`ASM_TICKET_POLL_MINUTES`, `0` turns it off). | Settings → Sources & keys → Ticketing |
+| **CMDB sync** (ServiceNow) | Reads owner, support group and business criticality from `cmdb_ci` for every target's hosts (by FQDN, name or IP) and fills the latest scan's empty Triage owner, team and criticality; anything set by hand is kept. Read-only. Completed scans pick the stored details up too. | Settings → CMDB (uses the ServiceNow connection) |
 | **Scan-complete webhook** | A Slack-style change summary when a scan finishes. | Settings → Sources & keys → Notifications |
 | **New-critical events webhook** | One JSON event per new critical finding, for a SIEM or SOAR. [Schema](REFERENCE.md#new-critical-events-webhook). | Settings → Sources & keys → Notifications |
 | **Export API** | Read-only tokens for the scan list and each scan's `export.json`. [Usage](REFERENCE.md#export-api). | Settings → Defaults → Export API tokens |
@@ -332,6 +334,6 @@ The dev loop, the demo refresh and tool pinning are in [DEV.md](DEV.md). The exp
 
 ## Roadmap
 
-**Next up:** active auth-posture probing of agent endpoints, and multi-tenant hardening if it ever moves beyond single-operator self-host.
+**Next up:** enriched tickets with a preview, remediation and attack context, notes as comments and status write-back ([#169](https://github.com/high5ive-64/asm-console/issues/169)); the same DNS-rebinding pin for the light web fetches ([#172](https://github.com/high5ive-64/asm-console/issues/172)); safe exploit validation ([#34](https://github.com/high5ive-64/asm-console/issues/34)); a Postgres option if scheduled scans ever contend ([#35](https://github.com/high5ive-64/asm-console/issues/35)); and multi-tenant hardening if it ever moves beyond single-operator self-host.
 
 Everything shipped so far — the original milestones (discovery & scope, authorisation, the pipeline, results, reports, AI providers) and the work since (continuous monitoring, tickets, the business-risk score, regressions, per-host resolve) — is recorded in [CHANGELOG.md](CHANGELOG.md).
