@@ -334,6 +334,6 @@ The dev loop, the demo refresh and tool pinning are in [DEV.md](DEV.md). The exp
 
 ## Roadmap
 
-**Next up:** enriched tickets with a preview, remediation and attack context, notes as comments and status write-back ([#169](https://github.com/high5ive-64/asm-console/issues/169)); the same DNS-rebinding pin for the light web fetches ([#172](https://github.com/high5ive-64/asm-console/issues/172)); safe exploit validation ([#34](https://github.com/high5ive-64/asm-console/issues/34)); a Postgres option if scheduled scans ever contend ([#35](https://github.com/high5ive-64/asm-console/issues/35)); and multi-tenant hardening if it ever moves beyond single-operator self-host.
+**Next up:** enriched tickets with a preview, remediation and attack context, notes as comments and status write-back ([#169](https://github.com/high5ive-64/asm-console/issues/169)); safe exploit validation ([#34](https://github.com/high5ive-64/asm-console/issues/34)); a Postgres option if scheduled scans ever contend ([#35](https://github.com/high5ive-64/asm-console/issues/35)); and multi-tenant hardening if it ever moves beyond single-operator self-host.
 
 Everything shipped so far — the original milestones (discovery & scope, authorisation, the pipeline, results, reports, AI providers) and the work since (continuous monitoring, tickets, the business-risk score, regressions, per-host resolve) — is recorded in [CHANGELOG.md](CHANGELOG.md).

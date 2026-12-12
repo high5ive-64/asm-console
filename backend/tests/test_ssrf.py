@@ -1,14 +1,16 @@
-"""SSRF guard on outbound page fetches (discovery._resolved_ips_public + redirect handler).
+"""SSRF guard on outbound page fetches (safe_http.public_ip + discovery.Providers.http_page).
 
-Covers the HIGH finding: http_page followed redirects with no IP re-validation, so a scanned
-target could redirect the fetch to an internal/metadata address.
+A scanned target must not be able to point our fetch at an internal or metadata address: not with its first answer,
+not by re-resolving between the check and the connect (DNS rebinding, #172), and not with a redirect.
 """
+import asyncio
+import http.server
 import socket
-import urllib.error
+import threading
 
 import pytest
 
-from asm import discovery
+from asm import discovery, safe_http
 
 
 def _addr(ip):
@@ -18,37 +20,139 @@ def _addr(ip):
 @pytest.mark.parametrize("ip", ["10.0.0.5", "127.0.0.1", "169.254.169.254", "::1", "192.168.1.1", "172.16.0.1"])
 def test_private_and_metadata_blocked(monkeypatch, ip):
     monkeypatch.setattr(socket, "getaddrinfo", _addr(ip))
-    assert discovery._resolved_ips_public("target.example") is False
+    assert safe_http.public_ip("target.example") is None
 
 
 @pytest.mark.parametrize("ip", ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111"])
 def test_public_allowed(monkeypatch, ip):
     monkeypatch.setattr(socket, "getaddrinfo", _addr(ip))
-    assert discovery._resolved_ips_public("target.example") is True
+    assert safe_http.public_ip("target.example") == ip
 
 
 def test_mixed_resolution_rejected(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo",
                         lambda *a, **k: [(2, 1, 6, "", ("8.8.8.8", 0)), (2, 1, 6, "", ("127.0.0.1", 0))])
-    assert discovery._resolved_ips_public("rebind.example") is False
+    assert safe_http.public_ip("rebind.example") is None
 
 
-def test_nxdomain_is_false(monkeypatch):
+def test_nxdomain_is_none(monkeypatch):
     def boom(*a, **k):
         raise OSError("nxdomain")
     monkeypatch.setattr(socket, "getaddrinfo", boom)
-    assert discovery._resolved_ips_public("nope.example") is False
+    assert safe_http.public_ip("nope.example") is None
 
 
-def test_redirect_to_internal_blocked(monkeypatch):
-    monkeypatch.setattr(socket, "getaddrinfo", _addr("127.0.0.1"))
-    h = discovery._PublicOnlyRedirectHandler()
-    with pytest.raises(urllib.error.URLError):
-        h.redirect_request(None, None, 302, "Found", {}, "http://evil.example/redir")
+# ---- http_page end to end: a local server stands in for every public address -------------------------------------
+
+class _Site(http.server.BaseHTTPRequestHandler):
+    routes: dict = {}
+    hosts: list = []
+
+    def do_GET(self):
+        self.hosts.append(self.headers.get("Host"))
+        status, headers, body = self.routes.get(self.path, (404, {}, b"missing"))
+        self.send_response(status)
+        for k, v in headers.items():
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
 
 
-def test_redirect_nonhttp_scheme_blocked(monkeypatch):
-    monkeypatch.setattr(socket, "getaddrinfo", _addr("8.8.8.8"))
-    h = discovery._PublicOnlyRedirectHandler()
-    with pytest.raises(urllib.error.URLError):
-        h.redirect_request(None, None, 302, "Found", {}, "file:///etc/passwd")
+@pytest.fixture
+def site(monkeypatch):
+    """Serve `routes` on 127.0.0.1; record each lookup and each address a connection was made to."""
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Site)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    real_connect = socket.create_connection
+    net: dict = {"dns": {}, "lookups": [], "connects": []}
+
+    real_resolve = socket.getaddrinfo
+
+    def resolve(host, *a, **k):
+        if host == "127.0.0.1":                                      # the redirected connect itself
+            return real_resolve(host, *a, **k)
+        net["lookups"].append(host)
+        answers = net["dns"].get(host)
+        if answers is None:
+            raise OSError("no such host")
+        ip = answers.pop(0) if len(answers) > 1 else answers[0]      # a list of answers is served in turn
+        return [(2, 1, 6, "", (ip, 0))]
+
+    def connect(addr, *a, **k):
+        net["connects"].append(addr[0])
+        return real_connect(("127.0.0.1", addr[1]), *a, **k)
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+    monkeypatch.setattr(socket, "create_connection", connect)
+    _Site.routes, _Site.hosts = {}, []
+    net["port"], net["routes"], net["hosts"] = port, _Site.routes, _Site.hosts
+    yield net
+    srv.shutdown()
+    srv.server_close()
+
+
+def _get(url):
+    return asyncio.run(discovery.Providers("asm-test").http_page(url))
+
+
+def test_a_name_that_rebinds_after_the_check_is_still_fetched_from_the_checked_address(site):
+    site["dns"]["site.example"] = ["93.184.216.34", "10.0.0.5"]       # public first, internal on any second lookup
+    site["routes"]["/"] = (200, {"Set-Cookie": "sid=1"}, b"hello")
+    r = _get(f"http://site.example:{site['port']}/")
+    assert r and r["status"] == 200 and r["body"] == "hello" and r["cookies"] == ["sid"]
+    assert site["lookups"] == ["site.example"]                       # resolved once
+    assert site["connects"] == ["93.184.216.34"]                     # and connected to that answer
+    assert site["hosts"] == [f"site.example:{site['port']}"]          # still naming the host
+
+
+def test_each_redirect_hop_is_checked_and_pinned(site):
+    p = site["port"]
+    site["dns"].update({"site.example": ["93.184.216.34"], "other.example": ["8.8.8.8"]})
+    site["routes"]["/start"] = (302, {"Location": f"http://other.example:{p}/end"}, b"")
+    site["routes"]["/end"] = (200, {}, b"landed")
+    r = _get(f"http://site.example:{p}/start")
+    assert r and r["body"] == "landed" and r["url"] == f"http://other.example:{p}/end"
+    assert site["connects"] == ["93.184.216.34", "8.8.8.8"]
+
+
+def test_a_relative_redirect_is_followed(site):
+    p = site["port"]
+    site["dns"]["site.example"] = ["93.184.216.34"]
+    site["routes"]["/a"] = (301, {"Location": "/b"}, b"")
+    site["routes"]["/b"] = (200, {}, b"b")
+    r = _get(f"http://site.example:{p}/a")
+    assert r and r["body"] == "b" and r["url"] == f"http://site.example:{p}/b"
+
+
+@pytest.mark.parametrize("location", ["http://internal.example:{p}/", "http://unresolvable.example/", "file:///etc/passwd"])
+def test_a_redirect_to_an_internal_unresolvable_or_non_http_target_is_refused(site, location):
+    p = site["port"]
+    site["dns"].update({"site.example": ["93.184.216.34"], "internal.example": ["10.0.0.5"]})
+    site["routes"]["/"] = (302, {"Location": location.format(p=p)}, b"")
+    assert _get(f"http://site.example:{p}/") is None
+    assert site["connects"] == ["93.184.216.34"]                     # the second hop never connected
+
+
+def test_a_non_public_first_host_is_never_contacted(site):
+    site["dns"]["intranet.example"] = ["192.168.1.10"]
+    assert _get(f"http://intranet.example:{site['port']}/") is None
+    assert site["connects"] == []
+
+
+def test_a_redirect_loop_gives_up(site):
+    p = site["port"]
+    site["dns"]["site.example"] = ["93.184.216.34"]
+    site["routes"]["/loop"] = (302, {"Location": "/loop"}, b"")
+    assert _get(f"http://site.example:{p}/loop") is None
+    assert len(site["connects"]) == discovery.MAX_REDIRECTS + 1
+
+
+def test_an_error_status_is_returned_not_swallowed(site):
+    site["dns"]["site.example"] = ["93.184.216.34"]
+    r = _get(f"http://site.example:{site['port']}/nope")
+    assert r and r["status"] == 404 and r["body"] == "missing"

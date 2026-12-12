@@ -7,11 +7,9 @@ resolvers, and optionally WhoisXML. Results become scope_items for you to review
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 import json
 import os
 import secrets as pysecrets
-import socket
 import urllib.parse
 import urllib.error
 import urllib.request
@@ -21,42 +19,9 @@ from typing import Any
 
 
 
-# --- SSRF guard for outbound page fetches ------------------------------------
-def _resolved_ips_public(host: str) -> bool:
-    """True only if the host resolves and every resolved address is a global (public) IP.
-    Blocks fetches/redirects to loopback, link-local (incl. the 169.254.169.254 cloud-metadata
-    address), private and reserved ranges. urllib re-resolves at connect time, so this is not by
-    itself a full DNS-rebinding defence; it does stop a scanned target redirecting us to an
-    internal address, which is the realistic vector here (self-host)."""
-    if not host:
-        return False
-    try:
-        infos = socket.getaddrinfo(host, None)
-    except OSError:
-        return False
-    seen = False
-    for info in infos:
-        seen = True
-        try:
-            if not ipaddress.ip_address(info[4][0]).is_global:
-                return False
-        except ValueError:
-            return False
-    return seen
-
-
-class _PublicOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Follow redirects only to http(s) targets that resolve entirely to public IPs."""
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        parts = urllib.parse.urlsplit(newurl)
-        if parts.scheme not in ("http", "https") or not _resolved_ips_public(parts.hostname or ""):
-            raise urllib.error.URLError(f"blocked redirect to non-public or non-http target: {newurl!r}")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-_SAFE_OPENER = urllib.request.build_opener(_PublicOnlyRedirectHandler())
 from .domains import is_third_party, registrable_domain, shares_brand, under
 from .runner import ACTIVE, Runner, StageCancelled, StageFailed
+from .safe_http import pinned_opener, public_ip
 from .scope import ScopeError, host_of, normalise_domain
 from .secrets_store import SecretStore
 from .settings_model import Settings
@@ -66,6 +31,7 @@ SOURCES = ("certificates", "dns_infra", "whois", "affiliates")
 BBOT_EXCLUDE_FLAGS = ["invasive", "loud", "download", "web-heavy", "web-paramminer", "iis-shortnames"]
 MAX_CANDIDATES = 5000
 RESOLVE_CONCURRENCY = 40
+MAX_REDIRECTS = 10                  # what urllib followed before #172
 CRT_BACKOFF_S = 3.0
 
 # Our secret name -> prefix of BBOT module names that take that service's API key.
@@ -195,25 +161,35 @@ class Providers:
     async def http_page(self, url: str, timeout: int = 15, max_bytes: int = 512 * 1024) -> dict | None:
         """One ordinary GET (redirects followed): status, lower-cased headers, Set-Cookie names, body text, final URL."""
         def go():
-            parts = urllib.parse.urlsplit(url)
-            if parts.scheme not in ("http", "https") or not _resolved_ips_public(parts.hostname or ""):
-                return None     # SSRF guard: only fetch public http(s) hosts
-            try:
-                req = urllib.request.Request(url, headers={"User-Agent": self.ua, "Accept": "text/html,*/*;q=0.8"})
-                r = _SAFE_OPENER.open(req, timeout=timeout)
-            except urllib.error.HTTPError as e:
-                r = e
-            except Exception:
-                return None
-            with r:
-                body = r.read(max_bytes).decode("utf-8", "replace")
-                hdrs: dict[str, str] = {}
-                for k, v in r.headers.items():
-                    k = k.lower()
-                    hdrs[k] = f"{hdrs[k]}, {v}" if k in hdrs and k != "set-cookie" else v
-                cookies = [c.split("=", 1)[0].strip() for c in r.headers.get_all("Set-Cookie") or []]
-                return {"status": getattr(r, "status", None) or r.getcode(), "headers": hdrs, "cookies": cookies,
-                        "body": body, "url": r.geturl()}
+            current = url
+            for _ in range(MAX_REDIRECTS + 1):
+                parts = urllib.parse.urlsplit(current)
+                # SSRF guard: public http(s) hosts only, each hop resolved once and connected to that address (#172)
+                ip = public_ip(parts.hostname or "") if parts.scheme in ("http", "https") else None
+                if ip is None:
+                    return None
+                req = urllib.request.Request(current, headers={"User-Agent": self.ua, "Accept": "text/html,*/*;q=0.8"})
+                try:
+                    r = pinned_opener(ip).open(req, timeout=timeout)
+                except urllib.error.HTTPError as e:
+                    r = e
+                except Exception:
+                    return None
+                status = getattr(r, "status", None) or r.getcode()
+                location = r.headers.get("Location")
+                if status in (301, 302, 303, 307, 308) and location:
+                    r.close()
+                    current = urllib.parse.urljoin(current, location)
+                    continue
+                with r:
+                    body = r.read(max_bytes).decode("utf-8", "replace")
+                    hdrs: dict[str, str] = {}
+                    for k, v in r.headers.items():
+                        k = k.lower()
+                        hdrs[k] = f"{hdrs[k]}, {v}" if k in hdrs and k != "set-cookie" else v
+                    cookies = [c.split("=", 1)[0].strip() for c in r.headers.get_all("Set-Cookie") or []]
+                    return {"status": status, "headers": hdrs, "cookies": cookies, "body": body, "url": current}
+            return None                 # too many redirects
         return await asyncio.to_thread(go)
 
 
