@@ -73,7 +73,7 @@ test("a ServiceNow incident is previewed, edited and opened from Triage; comment
   await expect(issues).toHaveText(/^\d+$/);
 
   // closed from the console: ServiceNow resolves the incident (state 6) and the host's findings are resolved here
-  await ticket.getByRole("button", { name: "Manage" }).click();
+  await row.getByRole("button", { name: "Manage ticket" }).click();
   await linked.getByLabel("Note with the change (optional)").fill("Fixed and re-scanned.");
   await linked.getByRole("button", { name: "Close ticket" }).click();
   await expect(page.getByText(new RegExp(`INC0010001 closed: \\d+ findings? on ${HOST.replace(/\./g, "\\.")} marked resolved`))).toBeVisible();

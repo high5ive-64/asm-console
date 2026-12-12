@@ -105,12 +105,18 @@ function TriageWorkflow({ h, save, openTicket, scanId, onTicketChange }: { h: Tr
             <a className="linklike mono" href={h.ticket!} target="_blank" rel="noreferrer">{ticketLabel(h.ticket!)}</a>
             <TicketState state={shown} />
             <button type="button" className="linklike small" onClick={loadStatus} title="Refresh ticket status">↻</button>
-            <button type="button" className="linklike small" onClick={() => openTicket(h.host)} title="Comment on this ticket, or close, reopen or move it">Manage</button>
             <button type="button" className="linklike small" onClick={() => save([h.host], { ticket: "" })} aria-label="Unlink ticket" title="Unlink this ticket (it stays open in the provider)">×</button>
           </span>
         </div>
       ) : (
         <WfInput label="Ticket" value={h.ticket ?? ""} placeholder="JIRA-123" onSave={(v) => save([h.host], { ticket: v })} />
+      )}
+      {/* its own line, so the ticket line keeps its width and the table's columns don't move */}
+      {isUrl && (
+        <div className="wf-field">
+          <span className="wf-label" aria-hidden="true" />
+          <button type="button" className="linklike small" onClick={() => openTicket(h.host)} title="Comment on this ticket, or close, reopen or move it">Manage ticket</button>
+        </div>
       )}
       {/* one ticket per host (#116): create only while none is linked; the panel guards against a double send */}
       {!h.ticket && (
