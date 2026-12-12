@@ -8,13 +8,8 @@ public addresses are contacted: each host is resolved once and every request con
 from __future__ import annotations
 
 import asyncio
-import functools
-import http.client
-import ipaddress
 import json
 import re
-import socket
-import ssl
 import time
 import urllib.error
 import urllib.parse
@@ -23,6 +18,7 @@ from datetime import datetime, UTC
 from collections.abc import Callable
 
 from ...runner import StageCancelled
+from ...safe_http import pinned_opener as _opener, public_ip as _public_ip
 from ...surface import is_agent_surface
 from ..context import Ctx, StageSkip
 from ..intake import _clear, _finding
@@ -38,73 +34,7 @@ MAX_BYTES = 256 * 1024
 
 
 
-def _public_ip(host: str) -> str | None:
-    """The one address the probe will use for `host`: it must resolve, and only to public addresses (one private
-    answer refuses the host). Every request then connects to this address, so a second lookup can't swap in an
-    internal one (DNS rebinding)."""
-    try:
-        ips = [str(i[4][0]) for i in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)]
-    except OSError:
-        return None
-    try:
-        if not ips or not all(ipaddress.ip_address(ip).is_global for ip in ips):
-            return None
-    except ValueError:                # e.g. a scoped IPv6 address
-        return None
-    return ips[0]
-
-
 _pin = _public_ip                 # tests point this at a local fake server
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None               # a 3xx is reported as-is, never followed
-
-
-class _PinnedHTTP(http.client.HTTPConnection):
-    """Connects to the pinned address; the URL's hostname still goes in the Host header."""
-    def __init__(self, *args, ip: str, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._ip = ip
-
-    def connect(self):
-        self.sock = socket.create_connection((self._ip, self.port), self.timeout)
-
-
-class _PinnedHTTPS(http.client.HTTPSConnection):
-    """Connects to the pinned address; TLS still names and verifies the URL's hostname (SNI, certificate)."""
-    def __init__(self, *args, ip: str, context: ssl.SSLContext, **kwargs):
-        super().__init__(*args, context=context, **kwargs)
-        self._ip, self._tls = ip, context
-
-    def connect(self):
-        sock = socket.create_connection((self._ip, self.port), self.timeout)
-        self.sock = self._tls.wrap_socket(sock, server_hostname=self.host)
-
-
-class _PinnedHTTPHandler(urllib.request.HTTPHandler):
-    def __init__(self, ip: str):
-        super().__init__()
-        self._ip = ip
-
-    def http_open(self, req):
-        return self.do_open(functools.partial(_PinnedHTTP, ip=self._ip), req)
-
-
-class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
-    def __init__(self, ip: str):
-        super().__init__()
-        self._ip, self._tls = ip, ssl.create_default_context()      # verifies the certificate and the hostname
-
-    def https_open(self, req):
-        return self.do_open(functools.partial(_PinnedHTTPS, ip=self._ip, context=self._tls), req)
-
-
-def _opener(ip: str) -> urllib.request.OpenerDirector:
-    # no proxy: through one, the proxy resolves the name and the pin would mean nothing
-    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect,
-                                       _PinnedHTTPHandler(ip), _PinnedHTTPSHandler(ip))
 
 
 def jsonrpc_message(raw: str) -> dict | None:

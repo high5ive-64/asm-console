@@ -9,6 +9,7 @@ import pytest
 from fake_mcp import TOOLS, FakeMCP
 from test_pipeline import tools  # noqa: F401  (fixture)
 from asm import runner as rmod
+from asm import safe_http
 from asm.api_run import OptionsIn
 from asm.db import DB, migrate
 from asm.scan_run.context import StageSkip
@@ -196,7 +197,7 @@ def test_a_slow_drip_cant_hold_the_probe(monkeypatch):
 # ---- DNS rebinding: resolve once, connect to that address ------------------------------------------------
 def _resolver(answers: dict, calls: list):
     """getaddrinfo that answers for the names in `answers` and passes IP literals (the pinned connect) through."""
-    real = ap.socket.getaddrinfo
+    real = safe_http.socket.getaddrinfo
 
     def fake(host, *args, **kwargs):
         if host in answers:
@@ -218,15 +219,15 @@ def _resolver(answers: dict, calls: list):
     (None, None),                                    # doesn't resolve
 ])
 def test_only_an_all_public_answer_is_pinned(monkeypatch, answers, pinned):
-    monkeypatch.setattr(ap.socket, "getaddrinfo", _resolver({"mcp.acme.com": answers}, []))
-    assert ap._public_ip("mcp.acme.com") == pinned
+    monkeypatch.setattr(safe_http.socket, "getaddrinfo", _resolver({"mcp.acme.com": answers}, []))
+    assert safe_http.public_ip("mcp.acme.com") == pinned
 
 
 def test_requests_go_to_the_pinned_address_whatever_the_name_now_resolves_to(monkeypatch):
     """The rebinding attack: the name passed the public check, then re-resolves to an internal address. The
     probe never looks it up again; it connects to the address it checked, and still names the host."""
     calls: list = []
-    monkeypatch.setattr(ap.socket, "getaddrinfo", _resolver({"mcp.acme.com": ["10.0.0.5"]}, calls))
+    monkeypatch.setattr(safe_http.socket, "getaddrinfo", _resolver({"mcp.acme.com": ["10.0.0.5"]}, calls))
     with FakeMCP("open") as fake:
         port = fake.url.rsplit(":", 1)[1]
         log: list[dict] = []
@@ -245,7 +246,7 @@ def test_https_connects_to_the_pinned_address_but_verifies_the_hostname(monkeypa
         def wrap_socket(self, sock, server_hostname=None):
             seen["sni"] = server_hostname
             return sock
-    monkeypatch.setattr(ap.socket, "create_connection", lambda addr, *a, **k: seen.setdefault("addr", addr) and object())
-    conn = ap._PinnedHTTPS("mcp.acme.com", 443, ip="93.184.216.34", context=Ctx())
+    monkeypatch.setattr(safe_http.socket, "create_connection", lambda addr, *a, **k: seen.setdefault("addr", addr) and object())
+    conn = safe_http.PinnedHTTPS("mcp.acme.com", 443, ip="93.184.216.34", context=Ctx())
     conn.connect()
     assert seen == {"addr": ("93.184.216.34", 443), "sni": "mcp.acme.com"}

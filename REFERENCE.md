@@ -90,6 +90,7 @@ the tool output that produced it.
 | `backend/asm/security.py` | Access token, sessions, CSRF, Host/Origin checks, security headers |
 | `backend/asm/secrets_store.py` | AES-256-GCM encrypted, write-only API keys |
 | `backend/asm/discovery.py` | Passive discovery and the SSRF-guarded HTTP client |
+| `backend/asm/safe_http.py` | Outbound HTTP pinned to one checked public address (no DNS rebinding), used by page fetches and the agent probe |
 | `backend/asm/stages.py` | The stage registry: every stage's tier, dependencies, switches, tools and folders (served at `GET /api/stages`) |
 | `backend/asm/scan_run/run.py` | `run_scan()`: the parallel scheduler and whole-scan helpers |
 | `backend/asm/scan_run/stages/` | One module per stage body |
