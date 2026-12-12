@@ -27,6 +27,9 @@ React/TSX bundled by esbuild via `frontend/build.mjs` (esbuild only, no tsc).
     cd frontend && node_modules/.bin/esbuild src/main.tsx --bundle \
       --loader:.tsx=tsx --loader:.ts=ts --jsx=automatic --outfile=/tmp/check.js
 
+Lint: `npm run lint` (`eslint.config.mjs`; the React hook rules, and `fetch` only in `src/api.ts`
+and the demo). A reviewed exception gets `// eslint-disable-next-line <rule>` with the reason above it.
+
 Import rules: `npm run depcruise` (`.dependency-cruiser.cjs`; no cycles, components never import pages,
 the data layer never imports UI).
 

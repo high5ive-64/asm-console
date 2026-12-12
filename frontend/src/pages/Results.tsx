@@ -83,7 +83,7 @@ function portGroups(assets: Asset[]): PortRow[] {
 // parse a trailing dotted version out of a tech string ("jQuery Migrate 3.0.1" -> "3.0.1"); null when
 // the passive fingerprint carried no version
 function parseVer(ts: string): string | null {
-  const m = ts.match(/\s(v?\d+(?:\.\d+)+[a-z0-9.\-]*)\s*$/i);
+  const m = ts.match(/\s(v?\d+(?:\.\d+)+[a-z0-9.-]*)\s*$/i);
   return m ? m[1].replace(/^v/i, "") : null;
 }
 // worst finding severity present on a host (from its severity counts), "" if clean
@@ -741,7 +741,7 @@ function sourcesOf(o: Overview): { passive: Src[]; active: Src[] } {
   return { passive: all.filter((x) => !x.active), active: all.filter((x) => x.active) };
 }
 
-function CoverageCard({ o, assets, findings }: { o: Overview; assets: Asset[] | null; findings: Finding[] | null }) {
+function CoverageCard({ o, assets }: { o: Overview; assets: Asset[] | null }) {
   const { passive, active } = sourcesOf(o);
   const ok = passive.filter((x) => x.ok).length;
   const pct = Math.round((ok / passive.length) * 100);
@@ -857,7 +857,7 @@ function ExposureClassCard({ assets, findings }: { assets: Asset[] | null; findi
   );
 }
 
-function ScanCoverageCard({ o, assets, findings }: { o: Overview; assets: Asset[] | null; findings: Finding[] | null }) {
+function ScanCoverageCard({ o }: { o: Overview }) {
   const { passive, active } = sourcesOf(o);
   const all = [...passive, ...active];
   const ok = passive.filter((x) => x.ok).length;
@@ -1022,7 +1022,7 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
 
       <div className="ov-charts">
         <VulnTrendsCard series={winSeries} />
-        <CoverageCard o={o} assets={assets} findings={findings} />
+        <CoverageCard o={o} assets={assets} />
         <ExposureClassCard assets={assets} findings={findings} />
       </div>
 
@@ -1056,7 +1056,7 @@ function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity
 
       <div className="ov-pair">
         {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} go={props.go} />}
-        <ScanCoverageCard o={o} assets={assets} findings={findings} />
+        <ScanCoverageCard o={o} />
       </div>
       <EmailPostureCard scanId={props.scanId} go={props.go} />
       <DiscoveredEmails scanId={props.scanId} />
@@ -1098,27 +1098,27 @@ type WorkRow = { severity: string; title: string; meta: string; onClick: () => v
 // the hero of the Overview: a single worst-first list that unifies finding groups with non-finding
 // actions (unknown hosts to triage, the agent surface to review). Each row drills into the detail pane
 // or the relevant workflow.
-function Worklist(props: { o: Overview; issues: ScanIssue[] | null; go: (l: NavLink) => void; onEntity: OpenEntity }) {
-  const v = props.o.values || {};
+function Worklist({ o, issues, go, onEntity }: { o: Overview; issues: ScanIssue[] | null; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const items = useMemo<WorkRow[]>(() => {
-    const fitems: WorkRow[] = props.issues
-      ? rankIssues(tilesOf(props.issues), 2, 9999).head.map((i) => ({
+    const v = o.values || {};
+    const fitems: WorkRow[] = issues
+      ? rankIssues(tilesOf(issues), 2, 9999).head.map((i) => ({
           severity: i.severity, title: i.title, meta: `${i.count} host${i.count === 1 ? "" : "s"} · ${AREA_LABEL[i.area] ?? i.area}`,
-          fid: i.fid, onClick: () => props.onEntity("finding", i.fid),
+          fid: i.fid, onClick: () => onEntity("finding", i.fid),
         }))
       : [];
     const actions: WorkRow[] = [];
-    if (v.unknown_hosts) actions.push({ severity: "medium", title: `${v.unknown_hosts.toLocaleString()} hosts not in the CMDB — triage them`, meta: "unknown assets", onClick: () => props.go({ tab: "triage", filter: { decision: "undecided" } }) });
-    if (v.agent_surface) actions.push({ severity: "medium", title: `${v.agent_surface} AI-agent / MCP host${v.agent_surface === 1 ? "" : "s"} exposed — review auth & rate limits`, meta: "agent surface", onClick: () => props.go({ tab: "assets", filter: { tag: "agent" } }) });
+    if (v.unknown_hosts) actions.push({ severity: "medium", title: `${v.unknown_hosts.toLocaleString()} hosts not in the CMDB — triage them`, meta: "unknown assets", onClick: () => go({ tab: "triage", filter: { decision: "undecided" } }) });
+    if (v.agent_surface) actions.push({ severity: "medium", title: `${v.agent_surface} AI-agent / MCP host${v.agent_surface === 1 ? "" : "s"} exposed — review auth & rate limits`, meta: "agent surface", onClick: () => go({ tab: "assets", filter: { tag: "agent" } }) });
     return [...actions, ...fitems].sort((a, b) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity));
-  }, [props.issues, props.o]);
+  }, [issues, o, go, onEntity]);
   const CAPW = 14;
   const head = items.slice(0, CAPW);
   const extra = items.length - head.length;
   const fidOrder = head.filter((it) => it.fid !== undefined).map((it) => it.fid as number);
   return (
-    <Card className="ov-worklist" title="Needs attention — worst first" actions={<Button small kind="ghost" onClick={() => props.go({ tab: "findings", filter: {} })}>All findings</Button>}>
-      {props.issues === null ? (
+    <Card className="ov-worklist" title="Needs attention — worst first" actions={<Button small kind="ghost" onClick={() => go({ tab: "findings", filter: {} })}>All findings</Button>}>
+      {issues === null ? (
         <Empty>Loading…</Empty>
       ) : items.length === 0 ? (
         <Empty>Nothing above low severity — nice.</Empty>
@@ -1127,7 +1127,7 @@ function Worklist(props: { o: Overview; issues: ScanIssue[] | null; go: (l: NavL
           <ul className="worklist">
             {head.map((it, i) => (
               <li key={i}>
-                <button className="wl-row" onClick={it.fid !== undefined ? () => props.onEntity("finding", it.fid as number, fidOrder) : it.onClick}>
+                <button className="wl-row" onClick={it.fid !== undefined ? () => onEntity("finding", it.fid as number, fidOrder) : it.onClick}>
                   <span className={`wl-accent sev-bg-${SEV_TONE[it.severity]}`} aria-hidden="true" />
                   <Badge tone={SEV_TONE[it.severity]}>{it.severity}</Badge>
                   <span className="wl-title">{it.title}</span>
@@ -1138,7 +1138,7 @@ function Worklist(props: { o: Overview; issues: ScanIssue[] | null; go: (l: NavL
             ))}
           </ul>
           {extra > 0 && (
-            <button className="linklike small wl-more" onClick={() => props.go({ tab: "findings", filter: {} })}>+{extra} more — view all in Findings →</button>
+            <button className="linklike small wl-more" onClick={() => go({ tab: "findings", filter: {} })}>+{extra} more — view all in Findings →</button>
           )}
         </>
       )}
@@ -1807,7 +1807,7 @@ function AttackPathsTab(props: { scanId: string; go: (l: NavLink) => void }) {
         {paths.map((p) => (
           <PathCard key={p.id} p={p} open={open.has(p.id)} toggle={() => {
             const n = new Set(open);
-            n.has(p.id) ? n.delete(p.id) : n.add(p.id);
+            if (n.has(p.id)) n.delete(p.id); else n.add(p.id);
             setOpen(n);
           }} go={props.go} />
         ))}
@@ -2258,7 +2258,7 @@ function EntityChip({ kind, value, sev, vendor, onEntity, mono }: { kind: "tech"
 /** The scan evidence about one host. Triage's Evidence and Inventory's asset detail both render this, from the
  *  same API payload, so the two can't disagree (#99). */
 function HostEvidencePanel({ d, onEntity }: { d: HostEvidence; onEntity?: OpenEntity }) {
-  const Row = ({ label, children }: { label: string; children: any }) => (
+  const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
     <div className="td-row"><span className="td-k">{label}</span><span className="td-v">{children}</span></div>
   );
   const empty = d.ips.length === 0 && d.cname.length === 0 && !d.web_url && d.findings.length === 0 && d.tech.length === 0;
