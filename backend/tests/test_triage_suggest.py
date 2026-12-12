@@ -2,7 +2,7 @@
 the scan's own evidence. Nothing is applied automatically; the analyst confirms or overrides."""
 import json
 from test_pipeline import ready_scan, tools  # noqa: F401
-from asm.api_results import suggest_triage
+from asm.scan_view import suggest_triage
 
 
 class Row(dict):

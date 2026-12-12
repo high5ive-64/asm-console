@@ -30,12 +30,12 @@ def _status(client, h, sid, fid):
 
 
 def test_a_multi_host_finding_is_in_every_named_hosts_evidence(authed, tools):  # noqa: F811
-    from asm import api_results
+    from asm.scan_view import serialise
     from asm.app import state
     client, h, sid, both, only_b = _seed(authed, tools)
     db = state.db()
     try:
-        found = api_results._evidence_inputs(db, sid)[3]
+        found = serialise._evidence_inputs(db, sid)[3]
     finally:
         db.close()
     assert [f["id"] for f in found[A]] == [both]                  # not only on its primary host
@@ -86,8 +86,8 @@ def test_hosts_resolve_one_at_a_time_by_ticket_or_by_hand(authed, tools, http): 
     db = state.db()
     try:
         src = reports.master_typ(reports.collect(db, sid), reports.Redactor(False))
-        from asm import api_results
-        found = api_results._evidence_inputs(db, sid)[3]
+        from asm.scan_view import serialise
+        found = serialise._evidence_inputs(db, sid)[3]
         assert both not in [f["id"] for f in found.get(A, [])] and both in [f["id"] for f in found[B]]   # per-host views
     finally:
         db.close()

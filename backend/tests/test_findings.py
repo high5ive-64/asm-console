@@ -83,7 +83,7 @@ def test_record_rejects_unknown_severity_and_ranks_share_one_order(tmp_path):
     """#117: a bad severity used to be stored, then crash scan_view's SEV_ORDER[...] lookups.
     #118: every severity rank derives from findings.SEVERITIES."""
     import pytest
-    from asm import attackpaths, api_results, scan_view
+    from asm import attackpaths, scan_view
     p = tmp_path / "x.db"
     migrate(p)
     db = DB(p)
@@ -95,7 +95,7 @@ def test_record_rejects_unknown_severity_and_ranks_share_one_order(tmp_path):
     finally:
         db.close()
     assert scan_view.SEV_ORDER == {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
-    assert api_results.SEV_RANK == {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
+    assert scan_view.SEV_RANK == {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
     assert attackpaths._SEV_W == {"critical": 5, "high": 4, "medium": 3, "low": 2, "info": 1}
 
 

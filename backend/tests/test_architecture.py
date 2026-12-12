@@ -35,6 +35,15 @@ def test_no_new_import_cycles(graph):
     assert two_way <= KNOWN_CYCLES, sorted(map(sorted, two_way - KNOWN_CYCLES))
 
 
+def test_the_read_model_is_used_through_its_package(graph):
+    """#39: routes, reports, the AI digest and the notifier import asm.scan_view, never its submodules, so
+    serialisation, age and grouping can move inside the package without touching a caller."""
+    inner = {m for m in graph.modules if m.startswith("asm.scan_view.")}
+    bad = sorted((m, n) for m in graph.modules if not m.startswith("asm.scan_view")
+                 for n in graph.find_modules_directly_imported_by(m) if n in inner)
+    assert bad == []
+
+
 # ---- the stage registry --------------------------------------------------------------------------
 def test_every_stage_is_well_formed():
     from asm.scan_run.stages import STAGE_FUNCS

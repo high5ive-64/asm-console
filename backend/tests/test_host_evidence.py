@@ -1,6 +1,6 @@
 """Host evidence (#99): one payload for Triage's Evidence and Inventory's asset detail, with each technology and
 port coloured by the worst open finding that names it."""
-from asm.api_results import port_severity, tech_severity
+from asm.scan_view import port_severity, tech_severity
 from test_pipeline import tools  # noqa: F401  (fixture)
 from test_results import finished_scan
 

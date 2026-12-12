@@ -14,7 +14,7 @@ import urllib.request
 
 from .db import DB, now
 from .findings import exploit_tag
-from .scan_view import ScanView, _previous_scan
+from .scan_view import ScanView, previous_scan
 
 EVENT_TYPE = "finding.critical.new"
 EVENT_VERSION = 1
@@ -30,7 +30,7 @@ def _summary(db: DB, sid: str) -> dict | None:
         return None
     root = cur.scan.get("root_domain") or sid
     ov = cur.overview
-    prev_id = _previous_scan(db, cur.scan)
+    prev_id = previous_scan(db, cur.scan)
     if prev_id:
         prev = ScanView.load(db, prev_id)
         if prev is None:
@@ -107,7 +107,7 @@ def critical_events(db: DB, sid: str) -> list[dict]:
     if cur is None:
         return []
     crit = [f for f in cur.open if f["severity"] == "critical"]
-    prev_id = _previous_scan(db, cur.scan)
+    prev_id = previous_scan(db, cur.scan)
     if prev_id:
         prev = ScanView.load(db, prev_id)
         if prev is None:

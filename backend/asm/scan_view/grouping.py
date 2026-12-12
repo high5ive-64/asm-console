@@ -1,0 +1,169 @@
+"""How findings group into issues: the issue title and key, the tags a link filters on, and tech display names.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from .. import findings as fmod
+import re
+
+
+_TECH_VER_RE = re.compile(r"[\s:]+v?\d[\w.\-]*$", re.I)
+
+
+def _tech_name(s: str) -> str:
+    """Canonical technology name: strip an inline version (space- or colon-separated) and keep the full
+    product name. 'Okta 7.51.0' -> 'Okta'; 'jquery:3.6.1' -> 'jquery'; 'AWS CloudFront' -> unchanged."""
+    base = _TECH_VER_RE.sub("", s or "").strip()
+    return base or (s or "").strip()
+
+
+# Canonical display casing for technologies the fingerprinters only ever emit lower-case. Keyed by the
+# lower-cased name; anything not listed falls back to a gentle title-case (see _tech_display).
+_TECH_CANON = {
+    "framer sites": "Framer Sites", "framer": "Framer", "adobe fonts": "Adobe Fonts",
+    "cloudflare browser insights": "Cloudflare Browser Insights", "corebook": "Corebook",
+    "express": "Express", "google sign-in": "Google Sign-In", "apple sign-in": "Apple Sign-In",
+    "onetrust": "OneTrust", "recaptcha": "reCAPTCHA", "wordpress block editor": "WordPress Block Editor",
+    "wordpress": "WordPress", "youtube": "YouTube", "cdnjs": "cdnjs", "c3.js": "C3.js",
+    "requirejs": "RequireJS", "typekit": "Typekit", "readme": "ReadMe", "node.js": "Node.js",
+    "next.js": "Next.js", "php": "PHP", "mysql": "MySQL", "nginx": "Nginx", "jquery": "jQuery",
+    "jquery migrate": "jQuery Migrate", "react": "React", "vue.js": "Vue.js", "angular": "Angular",
+    "webpack": "Webpack", "bootstrap": "Bootstrap", "bynder": "Bynder", "ahoy": "Ahoy",
+    "stimulus": "Stimulus", "contentful": "Contentful", "envoy": "Envoy", "render": "Render",
+}
+# brand tokens that keep their own casing inside the title-case fallback
+_TECH_CASE_FIX = {"js": "js", "css": "CSS", "api": "API", "aws": "AWS", "sdk": "SDK", "ui": "UI"}
+
+
+def _tech_display(name: str) -> str:
+    """Pretty display name: explicit canonical map first, else capitalise each word of an all-lower-case
+    name (leaving names that already carry capitals, acronyms and dotted tokens like 'C3.js' untouched)."""
+    key = (name or "").lower()
+    if key in _TECH_CANON:
+        return _TECH_CANON[key]
+    if name and name == name.lower():
+        out: list[str] = []
+        for w in name.split(" "):
+            if not w:
+                out.append(w)
+            elif w in _TECH_CASE_FIX:
+                out.append(_TECH_CASE_FIX[w])
+            elif "." in w or any(ch.isdigit() for ch in w):
+                out.append(w)                      # 'c3.js', 'web3' -> leave as-is
+            else:
+                out.append(w[:1].upper() + w[1:])
+        return " ".join(out)
+    return name
+SEV_ORDER = fmod.SEV_ORDER
+VCONF_ORDER = ("confirmed", "probable", "unconfirmed")
+VCONF_RANK = {"confirmed": 0, "probable": 1, "unconfirmed": 2}
+
+
+RISKY_TOOLS = ("internetdb", "internetdb-extra", "naabu")
+TAKEOVER_TOOLS = ("bbot:baddns", "baddns-live", "dnsreaper")
+
+
+INSTANCES_RE = re.compile(r"\s*\(\d+ instances\)$")
+
+
+LOOKALIKE_RE = re.compile(r"^(Registered lookalike[^:]*): \S+$")
+TLS_CIPHER_SUITE_RE = re.compile(
+    r"\b(?:TLS|SSL)_(?:[A-Z0-9]+_)*(?:WITH_[A-Z0-9]+(?:_[A-Z0-9]+)*|"
+    r"AES_[0-9]+_(?:GCM|CCM|CBC)(?:_[0-9]+)?_SHA[0-9]*|"
+    r"CHACHA20_POLY1305_SHA[0-9]+|(?:EMPTY_RENEGOTIATION_INFO|FALLBACK)_SCSV)\b",
+    re.IGNORECASE,
+)
+
+
+def group_title(title: str) -> str:
+    """The issue a finding belongs to, so one problem on 17 hosts (or 9 lookalike domains) groups together:
+    'CSP Header Not Set (3 instances)' -> 'CSP Header Not Set';
+    BBOT's 'Dangling CNAME, possible takeover (...). Confidence: [MEDIUM] Signature: ...' -> the part before 'Confidence';
+    'Registered lookalike with mail servers (look-alike characters): m1ro.com' -> without the domain."""
+    t = INSTANCES_RE.sub("", title)
+    t = t.split(" Confidence: [", 1)[0].rstrip(" .")
+    m = LOOKALIKE_RE.match(t)
+    if m:
+        return m.group(1)
+    return "Weak or legacy TLS cipher configuration" if TLS_CIPHER_SUITE_RE.search(t) else t
+
+
+def _ident(title: str) -> str:
+    t = INSTANCES_RE.sub("", title)
+    return t.split(" Confidence: [", 1)[0].rstrip(" .")
+
+
+# ---- tags: what a link's filter means ------------------------------------------------------------
+# Each overview count and the findings list its link opens use the same predicate, so they can't disagree.
+# A finding carries every tag that holds for it; the UI filters on `tag`, it never re-derives the meaning.
+_SEV_MED_UP = ("critical", "high", "medium")
+TAGS: dict[str, Callable[[dict], bool]] = {
+    # BBOT's baddns and dnsReaper flag dangling DNS; dnsReaper's "unlikely" (low) ones don't count
+    "takeover": lambda f: f["source_tool"] in TAKEOVER_TOOLS and f["severity"] != "low",
+    "risky_service": lambda f: f["source_tool"] in RISKY_TOOLS and f["severity"] in _SEV_MED_UP,
+    "kev": lambda f: bool(f["kev"]),
+    "likely_exploited": fmod.likely_exploited,
+    "leak": lambda f: f["source_tool"] in ("leakix", "spiderfoot") and f["severity"] in ("critical", "high"),
+    "cert_expired": lambda f: f["area"] == "tls" and f["title"].startswith("Expired"),
+    "cert_expiring": lambda f: f["area"] == "tls" and "expires within 30 days" in f["title"],
+    "spf_broken": lambda f: f["area"] == "email" and f["title"].startswith("SPF needs"),
+    "dmarc_weak": lambda f: f["area"] == "email" and (f["title"].startswith("No DMARC record") or "p=none" in f["title"]
+                                                      or "quarantine, not reject" in f["title"]),
+    "live_lookalike": lambda f: f["source_tool"] == "urlscan" and f["area"] == "brand",
+    "lookalike_mx": lambda f: f["area"] == "brand" and f["severity"] in ("medium", "high"),
+    "zap_high": lambda f: f["source_tool"] == "zap" and f["severity"] in ("critical", "high"),
+    "zap_medium": lambda f: f["source_tool"] == "zap" and f["severity"] == "medium",
+    "netblock_own": lambda f: f["source_tool"] == "asn" and "org-owned" in f["title"],
+    "regression": lambda f: bool(f.get("regression")),   # resolved before, seen again (#88)
+}
+TAGS["cert_expiry"] = lambda f: TAGS["cert_expired"](f) or TAGS["cert_expiring"](f)
+
+
+def tags_for(f: dict) -> list[str]:
+    return [t for t, pred in TAGS.items() if pred(f)]
+
+
+def issue_key(f: dict) -> str:
+    """The issue a finding belongs to: one problem, in one area, however many hosts and severities it spans."""
+    return f"{f['area']}|{group_title(f['title'])}"
+
+
+def build_issues(findings: list[dict]) -> list[dict]:
+    """Group findings (closed ones excluded: false positives and resolved) into issues: one per (area, group), at its worst severity,
+    with the count of distinct hosts, a per-severity breakdown and a representative finding for the detail pane."""
+    groups: dict[str, dict] = {}
+    for f in findings:
+        if f.get("status") in fmod.CLOSED_STATUSES:
+            continue
+        k = issue_key(f)
+        g = groups.setdefault(k, {"key": k, "title": group_title(f["title"]), "area": f["area"], "severity": f["severity"],
+                                  "tool": f["source_tool"], "hosts": set(), "fid": f["id"], "findings": 0,
+                                  "by_severity": {}, "kev": False, "tags": set()})
+        if SEV_ORDER.get(f["severity"], 9) < SEV_ORDER.get(g["severity"], 9):
+            g["severity"] = f["severity"]
+        g["hosts"].update(f.get("hosts") or ([f["host"]] if f.get("host") else []))
+        g["fid"] = min(g["fid"], f["id"])
+        g["findings"] += 1
+        g["by_severity"][f["severity"]] = g["by_severity"].get(f["severity"], 0) + 1
+        g["kev"] = g["kev"] or bool(f.get("kev"))
+        g["tags"].update(tags_for(f))
+    out = []
+    for g in groups.values():
+        out.append({**g, "hosts": sorted(g["hosts"]), "count": max(len(g["hosts"]), 1), "tags": sorted(g["tags"])})
+    out.sort(key=lambda g: (SEV_ORDER.get(g["severity"], 9), g["area"], g["title"]))
+    return out
+
+
+def member_facts(members: list[dict]) -> dict:
+    """What an issue's findings add up to: every host, every CVE, and whether any is on KEV or has an EPSS score."""
+    cves = sorted({c for m in members for c in m["cves"]})
+    kev = any(m["kev"] for m in members)
+    cvss = max([m["cvss"] for m in members if m.get("cvss") is not None], default=None)
+    max_epss = max([m["epss"] for m in members if m.get("epss") is not None], default=None)
+    return {"hosts": sorted({h for m in members for h in m["hosts"]}),
+            "cves": cves,
+            "kev": kev,
+            "epss": any(m["epss"] is not None for m in members),
+            "cvss": cvss,
+            "exploit": fmod.exploit_tag({"cves": cves, "kev": kev, "epss": max_epss, "cvss": cvss})}

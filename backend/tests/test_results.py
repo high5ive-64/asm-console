@@ -106,7 +106,7 @@ def test_series_is_the_newest_12_oldest_first_and_broken_scans_are_logged(authed
     """#119: indexes exist. #120: series limits in SQL (newest 12, shown oldest first); a scan whose overview
     can't be built is skipped in series and history, but logged instead of vanishing silently."""
     import logging
-    from asm import api_results
+    from asm.scan_view import serialise
     from asm.app import state
     client, h, _ = authed
     db = state.db()
@@ -125,7 +125,7 @@ def test_series_is_the_newest_12_oldest_first_and_broken_scans_are_logged(authed
             raise RuntimeError("corrupt scan")
         return {"rag": "green", "values": {"hosts_in_scope": 1}, "severity": {"high": 1}}
 
-    monkeypatch.setattr(api_results, "compute_overview", overview)
+    monkeypatch.setattr(serialise, "compute_overview", overview)
     with caplog.at_level(logging.ERROR, logger="asm.results"):
         ids = [p["id"] for p in client.get("/api/scans/t13/series").json()["series"]]
         hist = client.get("/api/history").json()["scans"]
@@ -137,7 +137,7 @@ def test_series_is_the_newest_12_oldest_first_and_broken_scans_are_logged(authed
 def test_history_summary_is_cached_and_cleared_when_its_inputs_change(authed, tools, monkeypatch):
     """#120: Home's per-scan headline is stored on first read and reused, and any change to what the
     overview reads clears it, so Home never disagrees with the Overview tab."""
-    from asm import api_results
+    from asm.scan_view import serialise
     from asm.app import state
     client, h, sid = finished_scan(authed, tools)
 
@@ -146,8 +146,8 @@ def test_history_summary_is_cached_and_cleared_when_its_inputs_change(authed, to
         return {"rag": o["rag"], "values": o["values"], "severity": o["severity"]}
 
     calls = []
-    real = api_results.compute_overview
-    monkeypatch.setattr(api_results, "compute_overview", lambda db, s: calls.append(s) or real(db, s))
+    real = serialise.compute_overview
+    monkeypatch.setattr(serialise, "compute_overview", lambda db, s: calls.append(s) or real(db, s))
     hist = lambda: client.get("/api/history").json()["scans"][sid]
 
     first = hist()
@@ -270,12 +270,12 @@ def test_triage_and_linked_tickets_carry_to_the_next_scan(authed, tools):
 
 
 def test_migration_triage_options():
-    from asm.api_results import TRIAGE_DECISIONS
+    from asm.scan_view import TRIAGE_DECISIONS
     assert {"not_ours", "investigating"} <= set(TRIAGE_DECISIONS)
 
 
 def test_group_title_rules():
-    from asm.api_results import group_title as g
+    from asm.scan_view import group_title as g
     assert g("Content Security Policy (CSP) Header Not Set (3 instances)") == "Content Security Policy (CSP) Header Not Set"
     assert g("Dangling CNAME, possible subdomain takeover (NXDOMAIN technique). Confidence: [MEDIUM] Signature: [GENERIC]") == \
         "Dangling CNAME, possible subdomain takeover (NXDOMAIN technique)"

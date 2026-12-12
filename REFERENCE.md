@@ -93,7 +93,8 @@ the tool output that produced it.
 | `backend/asm/stages.py` | The stage registry: every stage's tier, dependencies, switches, tools and folders (served at `GET /api/stages`) |
 | `backend/asm/scan_run/run.py` | `run_scan()`: the parallel scheduler and whole-scan helpers |
 | `backend/asm/scan_run/stages/` | One module per stage body |
-| `backend/asm/scan_view.py` | One derived view of a scan's results: issues, tags, overview counts and links, compare-with-previous |
+| `backend/asm/scan_view/` | The scan read model (#39): `grouping` (issues, tags, tech names), `age` (first seen, previous scan, SLA), `model` (`ScanView`: overview counts and links, compare-with-previous) and `serialise` (one `build_*_view` per results endpoint). Callers import the package, never a submodule; `risk.py` stays the scoring policy it calls |
+| `backend/asm/api_results.py` | The results HTTP routes: read the request, call a `build_*_view`, return JSON |
 | `backend/asm/attackpaths.py` | Kill-chain attack paths (MITRE ATT&CK / ATLAS); theoretical, sends no traffic |
 | `backend/asm/risk.py` | The 0–100 business-risk score and its plain-English explanation |
 | `backend/asm/evidence.py` | Maps each finding to its structured per-tool evidence |
@@ -132,7 +133,7 @@ gate: it fails the build and blocks merge.
 |---|---|---|
 | **backend** · Python 3.12 | Lint | `ruff check asm tests`: pyflakes, bugbear, pyupgrade, bandit security rules and async pitfalls; exclusions are explained in `backend/pyproject.toml` |
 | | Types | `mypy asm` with `check_untyped_defs`; modules on the per-module baseline in `backend/pyproject.toml` are skipped until fixed (#155), and the list may only shrink |
-| | Architecture | `lint-imports`: the import contracts in `backend/pyproject.toml` (app over independent route modules over `web.py`; the pipeline, ticketing and background jobs never import the HTTP layer). `tests/test_architecture.py` adds the catch-all rules: nothing below the HTTP layer imports it, no new import cycles, a well-formed and acyclic stage registry, active stages off by default, and every `/api/` route except the public three answers 401 without a session |
+| | Architecture | `lint-imports`: the import contracts in `backend/pyproject.toml` (app over independent route modules over `web.py`; the pipeline, the read model, ticketing and background jobs never import the HTTP layer). `tests/test_architecture.py` adds the catch-all rules: nothing below the HTTP layer imports it, the read model is used only through its package, no new import cycles, a well-formed and acyclic stage registry, active stages off by default, and every `/api/` route except the public three answers 401 without a session |
 | | Tests | `python -m pytest -q --cov=asm --cov-fail-under=82`: the full suite, including Hypothesis property tests (`tests/test_properties.py`), with a line-coverage floor (82.8% when introduced; raise it, never lower) |
 | | Dependency audit | `pip-audit -r backend/requirements.txt` |
 | **frontend** · Node 22 | Typecheck | `npm run typecheck`: the app and the e2e specs |
