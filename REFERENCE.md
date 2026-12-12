@@ -114,6 +114,7 @@ the tool output that produced it.
 | `backend/tests/` | Unit tests (allowlist, scope, crypto, SSRF, redaction, …), property tests (`test_properties.py`: parsers, scope, allowlist, redaction, risk) and integration tests (full pipeline with stubbed tools) |
 | `frontend/src/` | React + TypeScript UI, bundled by esbuild. `api.ts` and `demoAdapter.ts` are the one data seam; `demo_paths.json` lists what a demo snapshot serves |
 | `frontend/e2e/` | Playwright browser tests |
+| `frontend/e2e/visual.sh` | Visual snapshots in the pinned Playwright image (CI and `npm run e2e:update-snapshots`) |
 | `tools/` | Demo seeding and snapshot export |
 | `docker/` | Dockerfile and pinned tool versions (`versions.env`) |
 | `docs/` | The built static demo served by GitHub Pages |
@@ -140,6 +141,8 @@ gate: it fails the build and blocks merge.
 | | Dependency audit, shipped deps | `npm audit --omit=dev` |
 | | Dependency audit, everything | `npm audit`: the full tree, dev tooling included |
 | **e2e** · Python 3.12 + Node 22 | Browser tests | `npm run e2e`: Playwright in Chromium against the built app and a seeded synthetic database. Desktop and phone screenshots, the report and traces are uploaded as artifacts |
+| | Accessibility | `e2e/a11y.e2e.ts`, part of `npm run e2e`: axe-core (WCAG 2.1 A/AA) on 16 screens (Home, New scan, Run, Settings, Demo and all 11 Results tabs), light and dark. Fails on any serious or critical violation; the known-violations list is empty and may only shrink |
+| **visual** · `mcr.microsoft.com/playwright:v1.66.0-noble` | Visual snapshots | `e2e/visual.sh`: pixel comparison of Overview, Findings, Triage, Attack paths and Settings at desktop and phone widths against `e2e/visual.e2e.ts-snapshots/`, with the server and browser clocks frozen. Diffs are uploaded on failure |
 | **sast** | Static analysis | `semgrep scan --error` with the house rules in `.semgrep/asm.yml` (no process spawning outside `runner.py`, `tools.py` and `reports.py`; no `shell=True`; no `dangerouslySetInnerHTML`) plus the `p/python`, `p/react` and `p/secrets` rulesets |
 | **secrets** | Secret scan | `gitleaks-action@v2` over full history, config `.gitleaks.toml` |
 

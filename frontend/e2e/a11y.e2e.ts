@@ -1,0 +1,46 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { LATEST, OLDEST } from "./helpers";
+
+// Accessibility: axe-core (WCAG 2.1 A/AA) on every screen, light and dark. Fails on a serious or critical
+// violation unless it is in KNOWN below, and fails when a KNOWN entry stops occurring, so the list only shrinks.
+const TABS = ["overview", "ai", "changes", "assets", "ips", "dns", "paths", "findings", "triage", "files", "reports"];
+
+const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
+  { name: "home", open: async (p) => { await p.goto("/"); } },
+  { name: "new-scan", open: async (p) => { await p.goto("/scans/new"); } },
+  { name: "run", open: async (p) => {
+    await p.goto(`/scans/${OLDEST}`);
+    await p.getByRole("button", { name: /Scan setup/ }).click();
+    await p.locator("button.step-btn", { hasText: "Run" }).click();
+  } },
+  { name: "settings", open: async (p) => { await p.goto("/settings"); await expect(p.getByRole("heading", { name: "ServiceNow", exact: true })).toBeVisible(); } },
+  { name: "demo", open: async (p) => { await p.goto("/demo"); } },
+  ...TABS.map((t) => ({ name: `results-${t}`, open: async (p: Page) => { await p.goto(`/scans/${LATEST}?tab=${t}`); } })),
+];
+
+// `<screen>/<theme>/<axe rule id>`: violations accepted for now, each with the issue that tracks it.
+const KNOWN: Record<string, string> = {};
+
+for (const theme of ["light", "dark"] as const) {
+  test.describe(`a11y ${theme}`, () => {
+    test.use({ colorScheme: theme });
+    for (const s of SCREENS) {
+      test(`axe: ${s.name}`, async ({ page }) => {
+        await s.open(page);
+        await page.waitForLoadState("networkidle");
+        await expect(page.getByText("Loading…")).toHaveCount(0);
+        const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+        const bad = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+        const found = bad.map((v) => `${s.name}/${theme}/${v.id}`);
+        const unexpected = bad
+          .filter((v) => !(`${s.name}/${theme}/${v.id}` in KNOWN))
+          .map((v) => `${v.id} (${v.impact}): ${v.help}\n  ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join("\n  ")}`);
+        expect(unexpected, "new accessibility violations").toEqual([]);
+        const fixed = Object.keys(KNOWN).filter((k) => k.startsWith(`${s.name}/${theme}/`) && !found.includes(k));
+        expect(fixed, "fixed: remove these from KNOWN").toEqual([]);
+      });
+    }
+  });
+}

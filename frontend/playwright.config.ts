@@ -24,7 +24,14 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"], storageState: "e2e/.tmp/state.json" },
       dependencies: ["setup"],
-      testIgnore: /auth\.setup\.e2e\.ts$/,
+      testIgnore: [/auth\.setup\.e2e\.ts$/, /visual\.e2e\.ts$/],
+    },
+    {
+      // pixel baselines: only through e2e/visual.sh, inside the pinned Playwright image
+      name: "visual",
+      testMatch: /visual\.e2e\.ts$/,
+      use: { ...devices["Desktop Chrome"], storageState: "e2e/.tmp/state.json" },
+      dependencies: ["setup"],
     },
   ],
   webServer: {

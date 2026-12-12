@@ -2040,7 +2040,8 @@ function FindingsTab(props: { scanId: string; initial: Record<string, string | b
             </option>
           ))}
         </select>
-        <select value={tool} onChange={(e) => setTool(e.target.value)} aria-label="Source">
+        {/* keyed on the labels: Chromium keeps a select's first measured width, so remount when the stage registry renames them */}
+        <select key={tools.map((t) => toolLabel(t)).join("|")} value={tool} onChange={(e) => setTool(e.target.value)} aria-label="Source">
           <option value="">All sources</option>
           {tools.map((t) => (
             <option key={t} value={t}>
