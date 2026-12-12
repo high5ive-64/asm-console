@@ -2378,7 +2378,8 @@ function TriageWorkflow({ h, save, createTicket, scanId, onTicketChange }: { h: 
   // the live state; when the provider can't say (unreachable, no credentials, the demo), the last one seen
   const shown = tstate && tstate !== "unknown" ? tstate : h.ticket_state ?? tstate;
   useEffect(() => { loadStatus(); }, [loadStatus, h.ticket]);
-  // shortcut: re-polls only while this row is on screen and the browser tab is visible; a server-side poller is #87
+  // re-polls only while this row is on screen and the tab is visible, to keep the badge fresh; resolving findings
+  // when nobody is looking is the server-side poller's job (ticket_poller.py, #87)
   useEffect(() => {
     if (!isUrl) return;
     const poll = () => { if (!document.hidden) loadStatus(); };
