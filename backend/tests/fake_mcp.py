@@ -39,7 +39,7 @@ class FakeMCP:
             def _record(self, body: dict | None):
                 fake.requests.append({"method": self.command, "path": self.path, "body": body,
                                       "authorization": self.headers.get("Authorization"),
-                                      "session": self.headers.get("Mcp-Session-Id")})
+                                      "session": self.headers.get("Mcp-Session-Id"), "host": self.headers.get("Host")})
 
             def do_GET(self):
                 self._record(None)
