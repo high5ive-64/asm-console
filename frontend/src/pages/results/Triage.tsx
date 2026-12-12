@@ -399,7 +399,10 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
                       <div className="triage-wf">
                         {/* owner, team and criticality are edited once a host is Investigating; until then, show what's set (by hand or a CMDB sync, #36) */}
                         {(h.owner || h.team || (h.criticality && h.criticality !== "standard")) && (
-                          <span className="muted small wf-known">{[h.owner, h.team, h.criticality && h.criticality !== "standard" ? CRIT_LABEL[h.criticality] : null].filter(Boolean).join(" · ")}</span>
+                          <span className="muted small wf-known">
+                            {[h.owner, h.team, h.criticality && h.criticality !== "standard" ? CRIT_LABEL[h.criticality] : null].filter(Boolean)
+                              .map((t, i) => <Fragment key={i}>{i > 0 && " · "}<span className="nowrap">{t}</span></Fragment>)}
+                          </span>
                         )}
                         {h.ticket && <TicketField ticket={h.ticket} state={h.ticket_state} />}
                         <NoteBox initial={h.note ?? ""} placeholder="Owner, ticket…" onSave={(n) => save([h.host], { note: n })} compact />
