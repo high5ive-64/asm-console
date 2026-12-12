@@ -1,0 +1,78 @@
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { LATEST, OLDEST } from "./helpers";
+
+/**
+ * #110: destructive and widening actions confirm with the in-app two-click button, never a browser dialog.
+ * The destructive requests are caught here and answered, never sent on, so the shared e2e database is untouched.
+ */
+test.beforeEach(({ page }) => {
+  page.on("dialog", (d) => { throw new Error(`a browser dialog appeared: ${d.message()}`); });
+});
+
+async function spy(page: Page, method: string, url: string | RegExp, json: unknown = { ok: true }): Promise<string[]> {
+  const hits: string[] = [];
+  await page.route(url, (route) => {
+    if (route.request().method() !== method) return route.fallback();
+    hits.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ json });
+  });
+  return hits;
+}
+
+test("deleting a scan takes a second click that says what it deletes (#110)", async ({ page }) => {
+  const deletes = await spy(page, "DELETE", `**/api/scans/${LATEST}`);
+  await page.goto(`/scans/${LATEST}`);
+  await page.getByRole("button", { name: "Delete scan" }).click();
+  const armed = page.getByRole("button", { name: "Click again: delete acme.com and its run folder" });
+  await expect(armed).toBeVisible();
+  await page.locator(".page-head").screenshot({ path: "e2e/screenshots/confirm-armed.png" });
+  expect(deletes).toEqual([]);                       // the first click only arms it
+  await armed.click();
+  await expect.poll(() => deletes).toEqual([`/api/scans/${LATEST}`]);
+});
+
+test("an armed button disarms on its own (#110)", async ({ page }) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 390, height: 844 });   // the long armed label must still fit a phone
+  const deletes = await spy(page, "DELETE", `**/api/scans/${LATEST}`);
+  await page.goto(`/scans/${LATEST}`);
+  await page.getByRole("button", { name: "Delete scan" }).click();
+  await expect(page.getByRole("button", { name: /Click again/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.locator(".page-head").screenshot({ path: "e2e/screenshots/confirm-armed-head-390.png" });
+  await page.clock.runFor(6000);
+  await expect(page.getByRole("button", { name: "Delete scan" })).toBeVisible();
+  await page.getByRole("button", { name: "Delete scan" }).click();          // arms again, doesn't delete
+  expect(deletes).toEqual([]);
+});
+
+test("moving an approval's end date later asks you to confirm the new date (#110)", async ({ page }) => {
+  const patches = await spy(page, "PATCH", `**/api/scans/${OLDEST}/authorisation`, { valid_until: "2099-12-31" });
+  await page.goto(`/scans/${OLDEST}`);
+  await page.getByRole("button", { name: /Scan setup/ }).click();
+  await page.locator("button.step-btn", { hasText: "Authorisation" }).click();
+  await page.getByRole("button", { name: "Change" }).click();
+  await page.getByLabel("New end date").fill("2099-12-31");
+  await page.getByLabel("New end date").press("Enter");                       // Enter arms, like the first click
+  await expect(page.getByRole("button", { name: "Click again: this approval covers runs until 2099-12-31" })).toBeVisible();
+  expect(patches).toEqual([]);
+  await page.getByLabel("New end date").press("Enter");
+  await expect.poll(() => patches.length).toBe(1);
+  await expect(page.getByText("2099-12-31")).toBeVisible();
+});
+
+test("clearing all known assets asks first (#110)", async ({ page }) => {
+  const deletes = await spy(page, "DELETE", "**/api/cmdb");
+  await page.route("**/api/cmdb", (route) => route.request().method() === "GET"   // a list to clear, without touching the real one
+    ? route.fulfill({ json: { entries: [{ value: "www.acme.com", kind: "host" }] } }) : route.fallback());
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/settings");
+  await page.getByRole("tab", { name: "CMDB" }).click();
+  const clear = page.getByRole("button", { name: "Clear all" });
+  await clear.click();
+  await expect(page.getByRole("button", { name: "Click again: remove all known assets" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole("button", { name: "Click again: remove all known assets" }).screenshot({ path: "e2e/screenshots/confirm-armed-390.png" });
+  expect(deletes).toEqual([]);
+});

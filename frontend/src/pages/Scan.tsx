@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError, Candidate, CandidatesResponse, SecretStatus, Settings } from "../api";
-import { Badge, Button, Card, elapsed, Empty, fmtDate, fmtDur, Link, useNow, useToast } from "../components/ui";
+import { Badge, Button, Card, ConfirmButton, elapsed, Empty, fmtDate, fmtDur, Link, useNow, useToast } from "../components/ui";
 import { navigate } from "../router";
 import { Stepper } from "./NewScan";
 import { LiveRun, PreRun, RunSetupView } from "./Run";
@@ -110,7 +110,6 @@ export function ScanPage(props: { id: string }) {
   const scan = data.scan;
 
   const remove = async () => {
-    if (!window.confirm(`Delete the scan of ${scan.root_domain} and its run folder? This cannot be undone.`)) return;
     try {
       await api(`/api/scans/${scan.id}`, { method: "DELETE" });
       toast("Scan deleted", "good");
@@ -165,9 +164,9 @@ export function ScanPage(props: { id: string }) {
             {scan.status.replace(/_/g, " ")}
           </Badge>
           {scan.status !== "discovering" && scan.status !== "running" && (
-            <Button kind="danger" small onClick={remove}>
+            <ConfirmButton kind="danger" small onConfirm={remove} armedLabel={`Click again: delete ${scan.root_domain} and its run folder`}>
               Delete scan
-            </Button>
+            </ConfirmButton>
           )}
         </div>
       </div>
