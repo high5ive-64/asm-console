@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { api, setCsrf, setUnauthorisedHandler } from "./api";
 import { Chip, Link, Brand } from "./components/ui";
 import { ScanList } from "./components/ScanList";
+import { DesignPicker } from "./components/DesignPicker";
+import { DesignId, applyDesign, readDesign } from "./designs";
 import { CommandPalette } from "./components/CommandPalette";
 import { match, navigate, usePath } from "./router";
 import { LoginPage } from "./pages/Login";
@@ -51,6 +53,8 @@ export function App() {
       localStorage.setItem("asm-theme", theme);
     }
   }, [theme]);
+  const [design, setDesign] = useState<DesignId>(readDesign);
+  useEffect(() => applyDesign(design), [design]);
   const cycleTheme = () => setTheme((t) => (t === "auto" ? "light" : t === "light" ? "dark" : "auto"));
 
   useEffect(() => {
@@ -113,11 +117,12 @@ export function App() {
         </ul>
         <ScanList path={path} />
         <div className="sidebar-foot">
+          <DesignPicker value={design} onChange={setDesign} />
           <div className="foot-tools">
             <button className="foot-btn" onClick={() => window.dispatchEvent(new Event("cmdk-open"))} title="Command palette">
               <span>Search</span><span className="kbd">⌘K</span>
             </button>
-            <button className="foot-btn foot-btn-icon" onClick={cycleTheme} title={`Theme: ${theme} (click to change)`} aria-label={`Theme: ${theme}`}>
+            <button className="foot-btn foot-btn-icon" onClick={cycleTheme} disabled={design !== "classic"} title={design !== "classic" ? "The Emerald, Violet and Amber designs are dark-only" : `Theme: ${theme} (click to change)`} aria-label={`Theme: ${theme}`}>
               {theme === "auto" ? "◐" : theme === "light" ? "☀" : "☾"}
             </button>
           </div>

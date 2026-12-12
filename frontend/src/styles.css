@@ -1179,3 +1179,13 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .m-0 { margin: 0 !important; }
 .ta-left { text-align: left !important; }
 .break-all { word-break: break-all !important; }
+
+/* ---- design picker (#177): four swatches; the designs themselves live in designs.css ---- */
+.design-picker { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding: 0 2px; }
+.dswatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid var(--border-strong); cursor: pointer; }
+.dswatch.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
+.dswatch-classic { background: linear-gradient(135deg, #eef1f6 50%, #161a23 50%); }
+.dswatch-emerald { background: linear-gradient(135deg, #4ade80 50%, #0d1411 50%); }
+.dswatch-violet { background: linear-gradient(135deg, #a78bfa 50%, #14131b 50%); }
+.dswatch-amber { background: linear-gradient(135deg, #ffa24b 50%, #171a24 50%); }
+.design-picker.floating { position: fixed; top: 12px; right: 14px; z-index: 60; margin: 0; padding: 7px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 999px; box-shadow: var(--elev-2); }
