@@ -146,7 +146,7 @@ gate: it fails the build and blocks merge.
 | **sast** | Static analysis | `semgrep scan --error` with the house rules in `.semgrep/asm.yml` (no process spawning outside `runner.py`, `tools.py` and `reports.py`; no `shell=True`; no `dangerouslySetInnerHTML`) plus the `p/python`, `p/react` and `p/secrets` rulesets |
 | **secrets** | Secret scan | `gitleaks-action@v2` over full history, config `.gitleaks.toml` |
 
-`.github/workflows/image.yml` builds the Docker image, runs `make smoke` and `make up`, then checks `/api/health`,
+`.github/workflows/image.yml` builds the Docker image, runs `make smoke`, starts it the way `make up` does, then checks `/api/health`,
 that the access token signs in to a working session, and that a protected route refuses a request without one.
 It runs weekly (Mondays 05:00 UTC; a pinned tool's download can break without a code change), on demand, and on
 PRs that touch `docker/`, `docker-compose.yml`, `backend/requirements.txt` or the `Makefile`, where it gates merge.

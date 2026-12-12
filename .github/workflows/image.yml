@@ -1,7 +1,7 @@
 name: Image
 
-# Builds the Docker image and checks it starts: every pinned tool runs (`make smoke`), the app answers /api/health,
-# and the access token signs in to a working session. Weekly (a pinned tool's download can rot without a code change),
+# Builds the Docker image and checks it starts: every pinned tool runs (`make smoke`), it comes up as `make up` starts
+# it, the app answers /api/health, and the access token signs in to a working session. Weekly (a pinned tool's download can rot without a code change),
 # on demand, and on PRs that change what goes into the image. On those PRs it gates merge like any CI step.
 on:
   schedule:
@@ -35,7 +35,8 @@ jobs:
       - name: Every tool runs inside the image (gate)
         run: make smoke
       - name: Start (gate)
-        run: make up
+        # `make up` without its mkdir/chmod, which the folders above already have (chmod would fail: uid 10001 owns them)
+        run: docker compose --env-file docker/versions.env up -d --force-recreate
       - name: Health, sign-in and session (gate)
         run: |
           base=http://localhost:8443
