@@ -38,5 +38,10 @@
     "typescript": "^5.6.0",
     "typescript-eslint": "^8.75.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "@stryker-mutator/core": {
+      "minimatch": "^11.0.12"
+    }
   }
 }
