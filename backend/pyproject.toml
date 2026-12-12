@@ -45,7 +45,7 @@ module = [
   "asm.reports", "asm.scan_run.intake", "asm.scan_run.run", "asm.scan_run.stages.consolidate",
   "asm.scan_run.stages.intel", "asm.scan_run.stages.spiderfoot", "asm.scan_run.stages.tech",
   "asm.scan_run.stages.tls_deep", "asm.scan_run.stages.urlscan", "asm.scan_run.stages.zap",
-  "asm.scan_view", "asm.scheduler", "asm.scope", "asm.security", "asm.settings_model",
+  "asm.scheduler", "asm.scope", "asm.security", "asm.settings_model",
 ]
 ignore_errors = true
 
@@ -68,9 +68,9 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "The scan pipeline, ticketing and background jobs never reach into the HTTP layer"
+name = "The scan pipeline, the read model, ticketing and background jobs never reach into the HTTP layer"
 type = "forbidden"
-source_modules = ["asm.scan_run", "asm.tickets", "asm.ticket_poller", "asm.scheduler", "asm.notifier", "asm.runner"]
+source_modules = ["asm.scan_run", "asm.scan_view", "asm.tickets", "asm.ticket_poller", "asm.scheduler", "asm.notifier", "asm.runner"]
 forbidden_modules = ["asm.app", "asm.api_ai", "asm.api_results", "asm.api_run", "asm.api_scans", "asm.web"]
 
 # Mutation testing (weekly, advisory: .github/workflows/mutation.yml). Mutates the security- and scoring-critical

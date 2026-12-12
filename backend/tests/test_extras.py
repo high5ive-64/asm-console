@@ -656,7 +656,7 @@ def test_asn_netblocks(authed, xtools):
 def test_reverse_dns_and_ip_view(authed, xtools):
     """PTR over own IPs finds co-hosted names; the IP view groups hosts, netblocks, ports and tech per IP."""
     from asm.app import state
-    from asm.api_results import compute_ips
+    from asm.scan_view import compute_ips
     client, h, sid = ready_scan(authed, xtools)
     state.providers = XProviders(dns=state.providers.dns)
     st, by = _run(client, h, sid, stages=["bbot_light", "ports", "dns"], asn_lookup=True, reverse_dns=True)

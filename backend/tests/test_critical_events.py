@@ -69,7 +69,7 @@ def test_a_rescan_emits_only_criticals_the_previous_scan_lacked(monkeypatch):
     cur = _View([old, new, _f(3, "high", "Fresh high", "c.acme.com")],
                 new=[{"area": "vulns", "severity": "critical", "title": "Fresh critical", "host": "b.acme.com"},
                      {"area": "vulns", "severity": "high", "title": "Fresh high", "host": "c.acme.com"}])
-    monkeypatch.setattr(notifier, "_previous_scan", lambda db, scan: "prev")
+    monkeypatch.setattr(notifier, "previous_scan", lambda db, scan: "prev")
     monkeypatch.setattr(notifier.ScanView, "load", lambda db, sid: cur if sid == "cur" else _View([], []))
     assert [e["finding"]["id"] for e in notifier.critical_events(None, "cur")] == [2]
 

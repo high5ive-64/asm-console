@@ -25,13 +25,13 @@ def ago(days: int) -> str:
     ("critical", 50, "false_positive", False),
 ])
 def test_sla_status(sev, age, status, overdue):
-    from asm.api_results import sla_status
+    from asm.scan_view import sla_status
     out = sla_status(sev, ago(age), status, SLA)
     assert out == {"age_days": age, "sla_days": SLA.get(sev), "overdue": overdue}
 
 
 def test_sla_status_without_first_seen():
-    from asm.api_results import sla_status
+    from asm.scan_view import sla_status
     assert sla_status("critical", None, "observation", SLA) == {"age_days": None, "sla_days": 7, "overdue": False}
 
 

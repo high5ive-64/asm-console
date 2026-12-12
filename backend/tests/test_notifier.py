@@ -20,7 +20,7 @@ def _changes(before, after, new=(), live=(), ports=()):
 
 
 def _summary(monkeypatch, cur, prev_id="p1"):
-    monkeypatch.setattr(notifier, "_previous_scan", lambda db, scan: prev_id)
+    monkeypatch.setattr(notifier, "previous_scan", lambda db, scan: prev_id)
     monkeypatch.setattr(notifier.ScanView, "load", lambda db, sid: cur if sid == "cur" else _View())
     return notifier._summary(None, "cur")
 
