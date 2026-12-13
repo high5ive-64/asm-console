@@ -102,6 +102,7 @@
   :root[data-layout] .rail .rail-icons { flex-direction: row !important; }
   :root[data-layout] .rail .rail-link, :root[data-layout] .rail .rail-scan { justify-content: flex-start !important; padding-inline: 12px !important; }
   :root[data-layout] .rail :is(.rail-cap, .rail-ai) { display: none !important; }
+  :root[data-layout] .rail .rail-brand { width: auto !important; height: auto !important; border-radius: 18px !important; padding: 8px 12px !important; justify-content: flex-start !important; align-self: stretch !important; }   /* the collapsed-rail circle is for the desktop strip, not the stacked phone header (#188) */
   .rail-txt small { display: none; }
   .theme-pop, :root[data-layout="rail"][data-rail="hover"] .theme-pop { left: 12px; right: 12px; width: auto; bottom: 12px; }
 }

@@ -255,3 +255,13 @@ for (const design of ["emerald", "violet", "amber"]) {
     }
   });
 }
+
+test("on a phone the logo pill is a full pill beside its name, not the collapsed circle (#188)", async ({ page }) => {
+  await saved(page, prefs("rail", "amber"));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const box = await page.locator(".rail-brand").boundingBox();
+  expect(box!.width).toBeGreaterThan(150);
+  expect(box!.height).toBeLessThan(70);
+  await expect(page.locator(".rail-brand .brand-name")).toBeVisible();
+});

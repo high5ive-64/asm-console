@@ -137,6 +137,11 @@ companies and `index.json`, #185). The page fetches them when a company is opene
 JS bundle. UI changes go live automatically; when the API gains a field, or the demo should show a new
 feature, regenerate the data and commit it.
 
+The CDN can serve a bad copy (a 0-byte 200 happened after #187, #188), and browsers keep it for minutes. So the demo's loader
+(`getJson` in `src/demoCompanies.ts`) retries an empty or unreadable file once with `cache: "reload"`, and `healStylesheet()`
+re-fetches the stylesheet if no style applied. If a deploy looks broken, compare the live file sizes with the `github-pages`
+artifact of the run, and re-run the deploy before changing code.
+
 The static demo is its own small app (`src/main-demo.tsx` → `src/pages/DemoSite.tsx`): the same `SideNav` as the
 live app, a Scans page listing the companies and their histories, and `DemoView` for the open company. GitHub
 Pages can't serve deep links, so routes live in the hash (`#/c/kestrel`, `enableHashRoutes()` in `src/router.ts`)

@@ -8,6 +8,16 @@ version tracks `frontend/package.json` (currently **0.10.0**). Newest first.
 An architecture pass: five places where the same fact was worked out in several files now have one
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
+### Fixed
+- **The live demo no longer stays blank or unstyled when the CDN serves an empty file** (#188). Minutes after #187 merged,
+  GitHub's CDN answered 200 with a 0-byte body for the stylesheet and two company files, though the deployed artifact held
+  them at full size. Browsers kept those copies for up to 10 minutes, so desktop showed "The demo data didn't load" and a phone
+  showed plain text. Re-running the deploy fixed the CDN; the page now heals itself: the data loader retries an empty or
+  unreadable file once, bypassing the cache, and a start-up check re-fetches an unapplied stylesheet the same way.
+  Tests: `src/test/demoCompanies.test.ts` and a browser test that serves empty files.
+- **On a phone the logo pill is a full pill again**: the collapsed-rail circle (a desktop rule) was applied to the stacked
+  phone header and drew a small dark disc behind the name (from #184).
+
 ### Added
 - **The public demo gets the sidebar and several invented companies** (#185). The GitHub Pages demo now has the same Rail
   sidebar as the app (Rail, Sidebar and Chapters; Settings → Appearance works) and a Scans page listing five fictional

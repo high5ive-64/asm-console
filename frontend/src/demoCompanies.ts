@@ -25,8 +25,37 @@ export interface Company {
 
 // relative to the page, so it works under GitHub Pages' /<repo>/ sub-path
 const assetUrl = (file: string): string => new URL(`assets/${file}`, document.baseURI).toString();
-const getJson = <T>(file: string): Promise<T> =>
-  fetch(assetUrl(file)).then((r) => (r.ok ? (r.json() as Promise<T>) : Promise.reject(new Error(`${file}: ${r.status}`))));
+/** A JSON file. An empty or unreadable body (a CDN once served 0-byte 200s, and browsers keep those for minutes) gets one retry
+ *  that bypasses the cache, so a bad copy can't leave the demo saying its data didn't load (#188). */
+export async function getJson<T>(file: string): Promise<T> {
+  for (const cache of ["default", "reload"] as const) {
+    const r = await fetch(assetUrl(file), { cache });
+    const text = r.ok ? await r.text() : "";
+    if (text.trim()) {
+      try { return JSON.parse(text) as T; } catch { /* unreadable: try once more, uncached */ }
+    }
+  }
+  throw new Error(`${file}: empty or unreadable`);
+}
+
+/** The same incident can leave an empty stylesheet in the cache, and the page then shows as plain text. If no style has applied,
+ *  fetch the stylesheet again bypassing the cache and swap in a fresh <link> (#188). */
+export async function healStylesheet(): Promise<void> {
+  const link = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"]');
+  if (!link) return;
+  if (!link.sheet) {   // still loading: judge it once it has
+    await new Promise<void>((done) => {
+      link.addEventListener("load", () => done(), { once: true });
+      link.addEventListener("error", () => done(), { once: true });
+      setTimeout(done, 3000);
+    });
+  }
+  if (getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()) return;   // --bg is a base token: styled
+  try { await fetch(link.href, { cache: "reload" }); } catch { return; }
+  const fresh = link.cloneNode() as HTMLLinkElement;
+  fresh.addEventListener("load", () => link.remove(), { once: true });
+  link.after(fresh);
+}
 
 let index: Promise<Company[]> | null = null;
 /** Every demo company, with its dates moved to today like the snapshots' (see shiftDates). */
