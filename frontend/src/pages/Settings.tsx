@@ -3,12 +3,15 @@ import { api, ApiError, AiConfig, AiProvider, AiProvidersResponse, CloudlistImpo
 import { Chip, Button, Card, ConfirmButton, Empty, Field, fmtDate, useToast } from "../components/ui";
 import { DEFAULT_RISK_WEIGHTS, RISK_WEIGHT_ROWS, weightOf, withWeight } from "../riskWeights";
 import { KEY_PARTS, keyValue } from "../keyValue";
+import { AppearanceTab } from "../components/AppearanceSettings";
+import { navigate, usePath } from "../router";
 
 const TABS = [
   { key: "keys", label: "Sources & keys" },
   { key: "ai", label: "AI models" },
   { key: "defaults", label: "Defaults" },
   { key: "cmdb", label: "CMDB" },
+  { key: "appearance", label: "Appearance" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
 
@@ -35,13 +38,17 @@ const GROUPS: { key: string; title: string; intro: string }[] = [
 ];
 
 export function SettingsPage() {
-  const [tab, setTab] = useState<Tab>("keys");
+  const path = usePath();
+  // /settings/appearance opens that tab (the sidebar's "More theme settings" link); the tabs below stay one page
+  const [tab, setTab] = useState<Tab>(path.endsWith("/appearance") ? "appearance" : "keys");
+  useEffect(() => { if (path.endsWith("/appearance")) setTab("appearance"); }, [path]);
+  const pick = (k: Tab) => { setTab(k); if (path !== "/settings") navigate("/settings"); };
   return (
     <div className="page">
       <h1>Settings</h1>
       <div className="tabs" role="tablist">
         {TABS.map((t) => (
-          <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? "tab active" : "tab"} onClick={() => setTab(t.key)}>
+          <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? "tab active" : "tab"} onClick={() => pick(t.key)}>
             {t.label}
           </button>
         ))}
@@ -50,6 +57,7 @@ export function SettingsPage() {
       {tab === "ai" && <AiTab />}
       {tab === "defaults" && <DefaultsTab />}
       {tab === "cmdb" && <CmdbTab />}
+      {tab === "appearance" && <AppearanceTab />}
     </div>
   );
 }

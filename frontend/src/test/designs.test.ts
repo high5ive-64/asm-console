@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DESIGN_KEY, applyDesign, readDesign } from "../designs";
+import { DEFAULT_PREFS, LEGACY_KEY, PREFS_KEY, applyPrefs, getPrefs, initTheme, readPrefs, setPrefs } from "../designs";
 
 // vitest runs in node, so the two browser globals the module touches are replaced with small fakes.
 let store: Record<string, string>;
@@ -13,50 +13,68 @@ beforeEach(() => {
     removeItem: (k: string) => { delete store[k]; },
   });
   vi.stubGlobal("document", {
-    documentElement: { setAttribute: (k: string, v: string) => { attrs[k] = v; }, },
+    documentElement: { setAttribute: (k: string, v: string) => { attrs[k] = v; }, removeAttribute: (k: string) => { delete attrs[k]; } },
   });
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("the saved design (#177)", () => {
-  it("is Amber when nothing is saved", () => {
-    expect(readDesign()).toBe("amber");
+describe("the saved look (#181)", () => {
+  it("is the Amber rail when nothing is saved", () => {
+    expect(readPrefs()).toEqual({ layout: "rail", color: "amber", rail: "hover" });
   });
 
-  it("reads each known design back", () => {
-    for (const id of ["classic", "emerald", "violet", "amber"]) {
-      store[DESIGN_KEY] = id;
-      expect(readDesign()).toBe(id);
-    }
+  it("reads a saved choice back", () => {
+    store[PREFS_KEY] = JSON.stringify({ layout: "chapters", color: "violet", rail: "pinned" });
+    expect(readPrefs()).toEqual({ layout: "chapters", color: "violet", rail: "pinned" });
   });
 
-  it("falls back to Amber for a value it doesn't know", () => {
-    store[DESIGN_KEY] = "neon";
-    expect(readDesign()).toBe("amber");
+  it("falls back field by field, so one bad value keeps the rest", () => {
+    store[PREFS_KEY] = JSON.stringify({ layout: "neon", color: "emerald", rail: 7 });
+    expect(readPrefs()).toEqual({ layout: "rail", color: "emerald", rail: "hover" });
   });
 
-  it("falls back to Amber when storage throws (private mode)", () => {
+  it("falls back to the default for unparseable or null JSON and when storage throws", () => {
+    store[PREFS_KEY] = "{not json";
+    expect(readPrefs()).toEqual(DEFAULT_PREFS);
+    store[PREFS_KEY] = "null";
+    expect(readPrefs()).toEqual(DEFAULT_PREFS);
     vi.stubGlobal("localStorage", { getItem: () => { throw new Error("denied"); } });
-    expect(readDesign()).toBe("amber");
+    expect(readPrefs()).toEqual(DEFAULT_PREFS);
+  });
+
+  it("migrates a #177 design id to the Original layout in that colour", () => {
+    store[LEGACY_KEY] = "classic";
+    expect(readPrefs()).toEqual({ layout: "original", color: "classic", rail: "hover" });
+    store[LEGACY_KEY] = "neon";
+    expect(readPrefs()).toEqual(DEFAULT_PREFS);
   });
 });
 
-describe("applying a design (#177)", () => {
-  it("sets the attribute and remembers the choice", () => {
-    applyDesign("violet");
-    expect(attrs["data-design"]).toBe("violet");
-    expect(store[DESIGN_KEY]).toBe("violet");
+describe("showing a look (#181)", () => {
+  it("Original sets only data-design, so Classic and the three shells are untouched", () => {
+    applyPrefs({ layout: "rail", color: "violet", rail: "pinned" });
+    applyPrefs({ layout: "original", color: "violet", rail: "hover" });
+    expect(attrs).toEqual({ "data-design": "violet" });
   });
 
-  it("remembers Classic too, since it is no longer the default", () => {
-    applyDesign("classic");
-    expect(attrs["data-design"]).toBe("classic");
-    expect(store[DESIGN_KEY]).toBe("classic");
+  it("the other layouts keep the colour in data-design and add the layout and rail", () => {
+    applyPrefs({ layout: "rail", color: "emerald", rail: "pinned" });
+    expect(attrs).toEqual({ "data-design": "emerald", "data-layout": "rail", "data-rail": "pinned" });
+  });
+
+  it("setPrefs changes only what it is given, remembers it, and retires the old key", () => {
+    store[LEGACY_KEY] = "amber";
+    initTheme();
+    setPrefs({ color: "violet" });
+    expect(getPrefs()).toEqual({ layout: "original", color: "violet", rail: "hover" });
+    expect(JSON.parse(store[PREFS_KEY])).toEqual(getPrefs());
+    expect(store[LEGACY_KEY]).toBeUndefined();
   });
 
   it("still applies for this visit when storage is unavailable", () => {
-    vi.stubGlobal("localStorage", { setItem: () => { throw new Error("denied"); } });
-    applyDesign("emerald");
-    expect(attrs["data-design"]).toBe("emerald");
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => { throw new Error("denied"); }, removeItem: () => { throw new Error("denied"); } });
+    initTheme();
+    setPrefs({ layout: "sidebar" });
+    expect(attrs["data-layout"]).toBe("sidebar");
   });
 });

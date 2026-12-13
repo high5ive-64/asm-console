@@ -32,7 +32,7 @@ const jsOut = Object.keys(result.metafile.outputs).find((f) => f.endsWith(".js")
 const jsName = basename(jsOut);
 
 // hash the stylesheet ourselves and write it under a matching hashed name
-const css = Buffer.concat([readFileSync("src/styles.css"), readFileSync("src/designs.css")]);   // the base theme + the alternative designs (#177)
+const css = Buffer.concat([readFileSync("src/styles.css"), readFileSync("src/designs.css"), readFileSync("src/layouts.css")]);   // the base theme + the colour skins (#177) + the layouts (#181)
 const cssName = `app-${createHash("sha256").update(css).digest("hex").slice(0, 8).toUpperCase()}.css`;
 writeFileSync(`dist/assets/${cssName}`, css);
 

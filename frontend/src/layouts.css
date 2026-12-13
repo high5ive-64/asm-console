@@ -1,0 +1,107 @@
+/* Layouts (#181): Rail, Sidebar and Chapters. They sit on top of the colour skins in designs.css (<html data-design> is the colour),
+   replacing only the shell: the page frame, the sidebar and the Overview's section chrome. Every colour comes from the skin's
+   tokens, so Classic (light or dark) and the three dark colours all work in every layout. */
+:root[data-layout][data-design="classic"] { --g1: var(--accent); --g2: var(--accent); }
+:root[data-layout] { --rw: 272px; --rail-w: 84px; }
+:root[data-layout="rail"][data-rail="hover"] { --rw: 84px; }
+
+/* ---- frame: one sidebar column, the workspace beside it ---- */
+:root[data-layout][data-design] .shell { display: grid; grid-template-columns: var(--rw) minmax(0, 1fr); grid-template-rows: none; max-width: none; margin: 0; min-height: 100vh; border: 0; border-radius: 0; box-shadow: none; overflow: visible; background: var(--bg); }
+:root[data-layout][data-design] .main { grid-column: 2; grid-row: 1; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; min-width: 0; }
+:root[data-layout] .shell .sections { display: none; }   /* the sidebar lists the sections instead (the static public demo has no shell, so keeps its switcher) */
+
+/* ---- the sidebar ---- */
+.rail { position: sticky; top: 0; z-index: 40; width: var(--rw); height: 100vh; align-self: start; display: flex; flex-direction: column; gap: 6px; padding: 16px 12px 14px; background: var(--panel); border-right: 1px solid var(--border); overflow: hidden; transition: width .18s ease, box-shadow .18s ease; }
+.rail-brand { display: flex; padding: 4px 8px 10px; color: var(--text); text-decoration: none; flex: none; }
+.rail-brand .brand { padding: 0; font-size: 16px; white-space: nowrap; }
+.rail-brand .brand-mark { color: var(--accent); filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 55%, transparent)); }
+.rail-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; display: flex; flex-direction: column; }
+.rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rail-cap { padding: 10px 12px 4px; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); white-space: nowrap; }
+.rail-link, .rail-scan, .rail-icon { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 38px; padding: 8px 12px; border: 1px solid transparent; border-radius: 14px; background: transparent; color: var(--muted); font: inherit; font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.rail-link:hover, .rail-scan:hover, .rail-icon:hover { color: var(--text); background: var(--panel-2); text-decoration: none; }
+.rail-link:focus-visible, .rail-scan:focus-visible, .rail-icon:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rail-link.active, .rail-scan.active, .rail-icon.active { color: var(--text); border-color: color-mix(in srgb, var(--accent) 38%, transparent); background: linear-gradient(135deg, color-mix(in srgb, var(--g1, var(--accent)) 24%, transparent), color-mix(in srgb, var(--g2, var(--accent)) 12%, transparent)); }
+.rail-link.active .rail-ico, .rail-scan.active .rail-ico, .rail-icon.active { color: var(--accent); }
+.rail-ico { display: grid; place-items: center; flex: none; width: 24px; color: inherit; }
+.rail-ico b { font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.rail-txt { display: grid; min-width: 0; line-height: 1.25; }
+.rail-name { overflow: hidden; text-overflow: ellipsis; }
+.rail-txt small { color: var(--faint); font-size: 11px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+.rail-foot { flex: none; display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+.rail-scan { border-color: var(--border); background: var(--panel-2); }
+.rail-icons { display: flex; gap: 6px; }
+.rail-icon { justify-content: center; padding: 8px 0; flex: 1; }
+.rail-ai { min-width: 0; }
+
+/* Rail: a narrow icon strip that opens over the page on hover or focus, unless pinned open */
+:root[data-layout="rail"][data-rail="hover"] .rail:hover, :root[data-layout="rail"][data-rail="hover"] .rail:focus-within, :root[data-layout="rail"][data-rail="hover"] .rail.pop-open { width: 276px; box-shadow: var(--elev-2); }
+:root[data-layout="rail"][data-rail="hover"] .rail:not(:hover):not(:focus-within):not(.pop-open) { padding-inline: 10px; }
+:root[data-layout="rail"][data-rail="hover"] .rail:not(:hover):not(:focus-within):not(.pop-open) :is(.rail-txt, .rail-cap, .rail-brand .brand-name, .rail-ai) { display: none; }
+:root[data-layout="rail"][data-rail="hover"] .rail:not(:hover):not(:focus-within):not(.pop-open) .rail-icons { flex-direction: column; }
+:root[data-layout="rail"][data-rail="hover"] .rail:not(:hover):not(:focus-within):not(.pop-open) .rail-link { padding-inline: 0; justify-content: center; }
+:root[data-layout="rail"][data-rail="hover"] .rail:not(:hover):not(:focus-within):not(.pop-open) .rail-scan { padding-inline: 0; justify-content: center; }
+:root[data-layout="rail"][data-rail="hover"] .rail:not(:hover):not(:focus-within):not(.pop-open) .rail-cap + ul { margin-top: 10px; }
+:root[data-layout="rail"][data-rail="hover"] .rail:not(:hover):not(:focus-within):not(.pop-open) .rail-brand { justify-content: center; padding-inline: 0; }
+
+/* Sidebar: always open; each section shows what it holds. Chapters: the same, numbered */
+:root[data-layout="chapters"] .rail-link.active { border-radius: 14px 4px 4px 14px; }
+:root[data-layout="sidebar"] .rail-link { min-height: 44px; }
+
+/* ---- theme popover (the sidebar's quick controls) ---- */
+.theme-pop { position: fixed; left: calc(var(--rw) + 12px); bottom: 16px; z-index: 70; width: 268px; display: grid; gap: 8px; padding: 14px; background: var(--panel); border: 1px solid var(--border-strong); border-radius: var(--radius-card, 16px); box-shadow: var(--elev-2); }
+:root[data-layout="rail"][data-rail="hover"] .theme-pop { left: 288px; }
+.tp-h { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); margin-top: 4px; }
+.tp-more { justify-self: start; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; padding: 4px 0; }
+.tp-more:hover { text-decoration: underline; }
+.theme-pop .seg button { padding: 6px 12px; font-size: 12px; }
+.design-picker.labelled { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 0; }
+.dpill { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-2); color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; }
+.dpill:hover { color: var(--text); border-color: var(--border-strong); }
+.dpill.on { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
+.dpill .dswatch { width: 18px; height: 18px; flex: none; display: block; }
+
+/* ---- Chapters: the Overview as one scroll, five numbered chapters ---- */
+.chapter { gap: 14px; scroll-margin-top: 16px; }
+.chapter + .chapter { margin-top: 18px; padding-top: 22px; border-top: 1px solid var(--border); }
+.chapter-h { display: flex; align-items: baseline; gap: 12px; margin: 0; font-size: 22px; letter-spacing: -.01em; }
+.chapter-h span { font-size: 13px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+
+/* ---- Settings → Appearance ---- */
+.lay-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.lay-card { display: grid; gap: 8px; align-content: start; padding: 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.lay-card:hover { border-color: var(--border-strong); }
+.lay-card.on { border-color: var(--accent); background: var(--accent-soft); }
+.lay-name { font-weight: 600; }
+.lay-name small { color: var(--accent); font-weight: 500; }
+.lay-sketch { display: flex; height: 76px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--bg); }
+.lay-sketch .ls-nav { width: 28%; background: var(--panel); border-right: 1px solid var(--border); position: relative; }
+.lay-sketch .ls-nav::before { content: ""; position: absolute; left: 22%; right: 22%; top: 12px; height: 28px; border-radius: 3px; background: repeating-linear-gradient(var(--border-strong) 0 4px, transparent 4px 9px); }
+.lay-sketch .ls-main { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 7px; align-content: start; }
+.lay-sketch .ls-main b { height: 14px; border-radius: 4px; background: var(--panel-3, var(--panel-2)); border: 1px solid var(--border); }
+.lay-sketch .ls-main b:first-child { grid-column: 1 / -1; height: 22px; background: var(--accent-soft); border-color: transparent; }
+.lay-rail .ls-nav { width: 11%; }
+.lay-rail .ls-nav::before { left: 25%; right: 25%; }
+.lay-chapters .ls-main { grid-template-columns: 1fr; }
+.lay-original .ls-nav { width: 22%; }
+.seg-lg button { padding: 8px 16px; font-size: 13px; }
+.seg-lg button:disabled { opacity: .5; cursor: not-allowed; }
+.mk-empty { display: flex; align-items: center; justify-content: space-between; padding: 16px; border: 1px dashed var(--border-strong); border-radius: 14px; }
+
+/* ---- phones: the sidebar becomes a block above the page, everything labelled ---- */
+@media (max-width: 900px) {
+  :root[data-layout][data-design] .shell { grid-template-columns: minmax(0, 1fr); }
+  :root[data-layout][data-design] .main { grid-column: 1; grid-row: auto; }
+  .rail, :root[data-layout="rail"][data-rail="hover"] .rail:not(:hover):not(:focus-within):not(.pop-open) { position: static; width: auto; height: auto; padding: 12px; overflow: visible; border-right: 0; border-bottom: 1px solid var(--border); box-shadow: none; }
+  .rail-scroll { overflow: visible; }
+  .rail ul { display: flex; flex-wrap: wrap; }
+  .rail li { flex: 1 1 130px; }
+  :root[data-layout] .rail :is(.rail-txt, .rail-cap, .rail-brand .brand-name, .rail-ai) { display: revert !important; }
+  :root[data-layout] .rail .rail-txt { display: grid !important; }
+  :root[data-layout] .rail .rail-icons { flex-direction: row !important; }
+  :root[data-layout] .rail .rail-link, :root[data-layout] .rail .rail-scan { justify-content: flex-start !important; padding-inline: 12px !important; }
+  :root[data-layout] .rail :is(.rail-cap, .rail-ai) { display: none !important; }
+  .rail-txt small { display: none; }
+  .theme-pop, :root[data-layout="rail"][data-rail="hover"] .theme-pop { left: 12px; right: 12px; width: auto; bottom: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .rail { transition: none; } }

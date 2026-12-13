@@ -3,7 +3,9 @@ import { api, setCsrf, setUnauthorisedHandler } from "./api";
 import { Chip, Link, Brand } from "./components/ui";
 import { ScanList } from "./components/ScanList";
 import { DesignPicker } from "./components/DesignPicker";
-import { DesignId, applyDesign, readDesign } from "./designs";
+import { setPrefs, usePrefs } from "./designs";
+import { SideNav } from "./components/SideNav";
+import { SectionsCtx } from "./pages/results/shared";
 import { CommandPalette } from "./components/CommandPalette";
 import { match, navigate, usePath } from "./router";
 import { LoginPage } from "./pages/Login";
@@ -53,8 +55,7 @@ export function App() {
       localStorage.setItem("asm-theme", theme);
     }
   }, [theme]);
-  const [design, setDesign] = useState<DesignId>(readDesign);
-  useEffect(() => applyDesign(design), [design]);
+  const { layout, color: design } = usePrefs();
   const cycleTheme = () => setTheme((t) => (t === "auto" ? "light" : t === "light" ? "dark" : "auto"));
 
   useEffect(() => {
@@ -98,6 +99,17 @@ export function App() {
     navigate("/");
   };
 
+  if (layout !== "original") {
+    const sm = match("/scans/:id", path);
+    return (
+      <div className="shell">
+        <SideNav path={path} scanId={sm?.id ?? null} onLogout={logout} ai={<AiChip path={path} />} mode={theme} onMode={setTheme} />
+        <main className="main"><SectionsCtx.Provider value={true}>{page}</SectionsCtx.Provider></main>
+        <CommandPalette />
+      </div>
+    );
+  }
+
   return (
     <div className="shell">
       <nav className="sidebar" aria-label="Main">
@@ -117,7 +129,7 @@ export function App() {
         </ul>
         <ScanList path={path} />
         <div className="sidebar-foot">
-          <DesignPicker value={design} onChange={setDesign} />
+          <DesignPicker value={design} onChange={(color) => setPrefs({ color })} />
           <div className="foot-tools">
             <button className="foot-btn" onClick={() => window.dispatchEvent(new Event("cmdk-open"))} title="Command palette">
               <span>Search</span><span className="kbd">⌘K</span>

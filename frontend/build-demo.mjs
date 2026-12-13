@@ -25,7 +25,7 @@ const result = await build({
 });
 
 const jsName = basename(Object.keys(result.metafile.outputs).find((f) => f.endsWith(".js")));
-const css = Buffer.concat([readFileSync("src/styles.css"), readFileSync("src/designs.css")]);   // the base theme + the alternative designs (#177)
+const css = Buffer.concat([readFileSync("src/styles.css"), readFileSync("src/designs.css"), readFileSync("src/layouts.css")]);   // the base theme + the colour skins (#177) + the layouts (#181)
 const cssName = `app-${createHash("sha256").update(css).digest("hex").slice(0, 8).toUpperCase()}.css`;
 writeFileSync(`../docs/assets/${cssName}`, css);
 writeFileSync(

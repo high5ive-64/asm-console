@@ -1,55 +1,187 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { LATEST } from "./helpers";
 
-// #177: the design picker. Amber is the default; Classic is the original light/dark/auto theme. The suite's saved
-// session is pinned to Classic (auth.setup), so these tests clear or set the choice themselves.
-const html = (page: import("@playwright/test").Page) => page.locator("html");
-const fresh = async (page: import("@playwright/test").Page) => {
-  await page.addInitScript(() => { if (!sessionStorage.getItem("seen")) { sessionStorage.setItem("seen", "1"); localStorage.removeItem("asm-design"); } });
+// #177 / #181: layout × colour. The default is the Amber rail; Original is each colour's own shell from #177. The suite's saved
+// session is pinned to Classic + Original (auth.setup), so these tests clear or set the saved look themselves.
+const html = (page: Page) => page.locator("html");
+const prefs = (layout: string, color: string, rail = "hover") => JSON.stringify({ layout, color, rail });
+const saved = (page: Page, v: string) => page.addInitScript((j) => localStorage.setItem("asm-theme-prefs", j), v);
+const fresh = async (page: Page) => {
+  await page.addInitScript(() => { if (!sessionStorage.getItem("seen")) { sessionStorage.setItem("seen", "1"); localStorage.clear(); } });
   await page.goto("/");
 };
+const theme = (page: Page) => page.getByRole("button", { name: "Theme", exact: true });
 
-test("with nothing saved the app is Amber, dark-only (#177)", async ({ page }) => {
+test("with nothing saved the app is the Amber rail (#181)", async ({ page }) => {
   await fresh(page);
+  await expect(html(page)).toHaveAttribute("data-layout", "rail");
   await expect(html(page)).toHaveAttribute("data-design", "amber");
-  await expect(page.getByRole("radio", { name: "Amber" })).toBeChecked();
-  await expect(page.getByRole("button", { name: /^Theme/ })).toBeDisabled();
+  await expect(html(page)).toHaveAttribute("data-rail", "hover");
+  await expect(page.locator("nav.rail")).toBeVisible();
 });
 
-test("picking a design applies it, and Classic brings the theme button back; both survive a reload (#177)", async ({ page }) => {
-  await fresh(page);
-  await page.getByRole("radio", { name: "Violet" }).click();
+test("an old #177 design choice opens as Original in that colour (#181)", async ({ page }) => {
+  await page.addInitScript(() => { localStorage.removeItem("asm-theme-prefs"); localStorage.setItem("asm-design", "violet"); });
+  await page.goto("/");
   await expect(html(page)).toHaveAttribute("data-design", "violet");
-  await expect(page.getByRole("radio", { name: "Violet" })).toBeChecked();
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("dark");
+  await expect(html(page)).not.toHaveAttribute("data-layout", /.+/);
+  await expect(page.locator("nav.sidebar")).toBeVisible();
+});
 
+test("an unknown saved layout or colour falls back one field at a time (#181)", async ({ page }) => {
+  await saved(page, prefs("neon", "emerald"));
+  await page.goto("/");
+  await expect(html(page)).toHaveAttribute("data-layout", "rail");
+  await expect(html(page)).toHaveAttribute("data-design", "emerald");
+});
+
+test("the quick theme controls change colour and sidebar behaviour, and are remembered (#181)", async ({ page }) => {
+  await fresh(page);
+  await theme(page).click();
+  const pop = page.getByRole("dialog", { name: "Theme" });
+  await pop.getByRole("radio", { name: "Violet" }).click();
+  await expect(html(page)).toHaveAttribute("data-design", "violet");
+  await pop.getByRole("radio", { name: "Expanded" }).click();
+  await expect(html(page)).toHaveAttribute("data-rail", "pinned");
   await page.reload();
   await expect(html(page)).toHaveAttribute("data-design", "violet");
+  await expect(html(page)).toHaveAttribute("data-rail", "pinned");
+  await theme(page).click();
+  await expect(page.getByRole("dialog", { name: "Theme" }).getByRole("radio", { name: "Violet" })).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Theme" })).toHaveCount(0);
+  await expect(theme(page)).toBeFocused();
+});
 
-  await page.getByRole("radio", { name: "Classic" }).click();
-  await expect(html(page)).toHaveAttribute("data-design", "classic");
-  await expect(page.getByRole("button", { name: /^Theme/ })).toBeEnabled();
+test("Classic in a new layout keeps its light / dark / auto choice (#181)", async ({ page }) => {
+  await saved(page, prefs("sidebar", "classic"));
+  await page.goto("/");
+  await theme(page).click();
+  await page.getByRole("dialog", { name: "Theme" }).getByRole("radio", { name: "Light" }).click();
+  await expect(html(page)).toHaveAttribute("data-theme", "light");
+  await theme(page).click();   // closes
+  await theme(page).click();
+  await expect(page.getByRole("dialog", { name: "Theme" }).getByRole("radio", { name: "Light" })).toBeChecked();
+});
+
+test("More theme settings opens Settings → Appearance, where layout and colour can be changed (#181)", async ({ page }) => {
+  await fresh(page);
+  await theme(page).click();
+  await page.getByRole("button", { name: /More theme settings/ }).click();
+  await expect(page).toHaveURL(/\/settings\/appearance$/);
+  await expect(page.getByRole("tab", { name: "Appearance" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("radio", { name: /^Chapters/ }).click();
+  await expect(html(page)).toHaveAttribute("data-layout", "chapters");
+  await page.getByRole("radio", { name: "Emerald" }).click();
+  await expect(html(page)).toHaveAttribute("data-design", "emerald");
+  await expect(page.getByRole("radio", { name: "Slide out on hover" })).toBeDisabled();   // only the Rail has it
+  await page.getByRole("radio", { name: /^Rail/ }).click();
+  await expect(page.getByRole("radio", { name: "Always expanded" })).toBeEnabled();
+  await page.getByRole("radio", { name: /^Original/ }).click();
+  await expect(html(page)).not.toHaveAttribute("data-layout", /.+/);
+  await expect(page.locator("nav.sidebar")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "More themes" })).toBeVisible();
+  await expect(page.getByText("Coming soon")).toBeVisible();
+});
+
+test("the Settings tabs still work, and Appearance is reachable by its tab (#181)", async ({ page }) => {
+  await saved(page, prefs("rail", "amber"));
+  await page.goto("/settings");
+  await page.getByRole("tab", { name: "Appearance" }).click();
+  await expect(page.getByRole("heading", { name: "Layout" })).toBeVisible();
+  await page.getByRole("tab", { name: "Defaults" }).click();
+  await expect(page.getByRole("heading", { name: "Layout" })).toHaveCount(0);
+});
+
+test("the Scans button shows the open scan and opens every scan plus New scan (#181)", async ({ page }) => {
+  await saved(page, prefs("sidebar", "amber"));
+  await page.goto(`/scans/${LATEST}`);
+  const scans = page.getByRole("link", { name: /acme\.com/ }).filter({ hasText: "all scans" });
+  await expect(scans).toBeVisible();
+  await scans.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "Scans" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New scan" })).toBeVisible();
+});
+
+test("the sidebar splits the Overview into sections, and the URL keeps the open one (#181)", async ({ page }) => {
+  await saved(page, prefs("sidebar", "emerald"));
+  await page.goto(`/scans/${LATEST}`);
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await expect(page.getByText("Needs attention")).toBeVisible();
+  await expect(page.getByText("Surface map", { exact: true })).toHaveCount(0);
+  await nav.getByRole("button", { name: /^Exposure/ }).click();
+  await expect(page).toHaveURL(/sec=exposure/);
+  await expect(page.getByText("Surface map", { exact: true })).toBeVisible();
+  await expect(page.getByText("Needs attention")).toHaveCount(0);
+  await expect(nav.getByRole("button", { name: /^Exposure/ })).toHaveAttribute("aria-current", "true");
   await page.reload();
-  await expect(page.getByRole("radio", { name: "Classic" })).toBeChecked();
+  await expect(page.getByText("Surface map", { exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText("Needs attention")).toBeVisible();
+  await nav.getByRole("button", { name: /^Risk/ }).click();   // Dig deeper reaches the other pages
+  await expect(page).toHaveURL(/tab=findings/);
+  await expect(nav.getByRole("button", { name: /^Risk/ })).toHaveAttribute("aria-current", "true");
 });
 
-test("an unknown saved design falls back to Amber (#177)", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("asm-design", "neon"));
-  await page.goto("/");
-  await expect(html(page)).toHaveAttribute("data-design", "amber");
+test("Chapters shows all five sections in one scroll and the sidebar jumps to them (#181)", async ({ page }) => {
+  await saved(page, prefs("chapters", "violet"));
+  await page.goto(`/scans/${LATEST}`);
+  for (const id of ["posture", "exposure", "threats", "change", "hygiene"]) await expect(page.locator(`#sec-${id}`)).toHaveCount(1);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Hygiene/ }).click();
+  await expect(page.locator("#sec-hygiene")).toBeInViewport();
 });
 
-test("arrow keys move between the designs (#177)", async ({ page }) => {
+test("Original and the public demo keep the single-page Overview (#181)", async ({ page }) => {
+  await saved(page, prefs("original", "amber"));
+  await page.goto(`/scans/${LATEST}`);
+  await expect(page.getByRole("navigation", { name: "Sections" })).toBeVisible();
+  await expect(page.getByText("Surface map", { exact: true })).toBeVisible();
+  await expect(page.getByText("Needs attention")).toBeVisible();
+});
+
+test("arrow keys move between the colours in the popover (#181)", async ({ page }) => {
+  await saved(page, prefs("rail", "classic"));
   await page.goto("/");
-  await page.getByRole("radio", { name: "Classic" }).focus();
+  await theme(page).click();
+  await page.getByRole("dialog", { name: "Theme" }).getByRole("radio", { name: "Classic" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(html(page)).toHaveAttribute("data-design", "emerald");
   await page.keyboard.press("ArrowLeft");
   await expect(html(page)).toHaveAttribute("data-design", "classic");
 });
 
+for (const layout of ["rail", "sidebar", "chapters"]) {
+  for (const color of ["classic", "emerald", "violet", "amber"]) {
+    test(`${layout} · ${color}: every link and control is reachable and unobstructed at 1280 and 390 wide (#181)`, async ({ page }) => {
+      await saved(page, prefs(layout, color, "pinned"));
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(`/scans/${LATEST}`);
+        const nav = page.getByRole("navigation", { name: "Main" });
+        for (const name of ["New scan", "About", "Demo", "Settings"]) await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
+        for (const name of ["Posture", "Exposure", "Threats", "Change", "Hygiene", "Inventory", "Risk", "Work", "Outputs"]) await expect(nav.getByRole("button", { name: new RegExp(`^${name}`) })).toBeVisible();
+        await expect(nav.getByRole("button", { name: /Search/ })).toBeVisible();
+        await expect(nav.getByRole("button", { name: "Sign out" })).toBeVisible();
+        await expect(nav.getByRole("button", { name: "Theme", exact: true })).toBeVisible();
+        await expect(nav.getByRole("link", { name: /acme\.com/ })).toBeVisible();
+        const covered = await page.evaluate(() => [...document.querySelectorAll("nav.rail a, nav.rail button")].filter((a) => {
+          a.scrollIntoView({ block: "nearest" });   // the sections list scrolls when the window is short
+          const r = a.getBoundingClientRect();
+          if (!r.width || !r.height) return false;
+          const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return !hit || !a.contains(hit);
+        }).map((a) => a.textContent));
+        expect(covered, `covered at ${width}px`).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), `overflow at ${width}px`).toBe(false);
+      }
+    });
+  }
+}
+
 for (const design of ["emerald", "violet", "amber"]) {
-  test(`${design}: navigation, scan list, search and sign-out all stay reachable (#177)`, async ({ page }) => {
-    await page.addInitScript((d) => localStorage.setItem("asm-design", d), design);
+  test(`${design} (Original): navigation, scan list, search and sign-out all stay reachable (#177)`, async ({ page }) => {
+    await saved(page, prefs("original", design));
     await page.goto("/");
     for (const name of ["Home", "New scan", "Settings", "About", "Demo"]) await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
     await expect(page.getByText("Targets", { exact: true })).toBeVisible();
@@ -60,8 +192,8 @@ for (const design of ["emerald", "violet", "amber"]) {
     await expect(page.getByRole("heading", { name: "acme.com" })).toBeVisible();
   });
 
-  test(`${design}: nothing sits on top of the navigation links, at 1280 and 1000 wide (#177)`, async ({ page }) => {
-    await page.addInitScript((d) => localStorage.setItem("asm-design", d), design);
+  test(`${design} (Original): nothing sits on top of the navigation links, at 1280 and 1000 wide (#177)`, async ({ page }) => {
+    await saved(page, prefs("original", design));
     for (const width of [1280, 1000]) {
       await page.setViewportSize({ width, height: 720 });
       await page.goto("/");
