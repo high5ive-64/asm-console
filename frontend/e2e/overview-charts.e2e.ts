@@ -4,7 +4,7 @@ import { LATEST } from "./helpers";
 // #179: the gauge, rings, segmented bar and sparkline on the Overview cards. They add to the numbers, never replace them.
 for (const design of ["classic", "emerald", "violet", "amber"]) {
   test(`${design}: the Overview cards draw the gauge, rings and bar, and stay clickable (#179)`, async ({ page }) => {
-    await page.addInitScript((d) => localStorage.setItem("asm-design", d), design);
+    await page.addInitScript((d) => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: d, rail: "hover" })), design);
     await page.goto(`/scans/${LATEST}`);
     await expect(page.getByRole("img", { name: /^Security posture gauge: At risk$/ })).toBeVisible();
     await expect(page.getByRole("img", { name: /^Findings by severity: 1 critical, 9 high, 10 medium/ })).toBeVisible();
