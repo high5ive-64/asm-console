@@ -1,9 +1,26 @@
 // Pure display transforms over what the server sends: no fetching, no React. The server owns every derived
 // fact (issues, tags, counts); these only shape it for drawing.
-import type { Finding, Issue } from "./api";
+import type { Asset, Finding, Issue } from "./api";
 
 export const SEVS = ["critical", "high", "medium", "low", "info"];
 const SEV_BOOST: Record<string, number> = { critical: 100, high: 40, medium: 12, low: 3, info: 1 };
+
+/** The three groups "Exposure by asset class" splits hosts into. A host can be in two (a third-party host behind a CDN). */
+export type AssetClass = "own" | "third" | "cdn";
+export const CLASS_LABEL: Record<AssetClass, string> = { own: "Own hosts", third: "Third-party", cdn: "Behind CDN" };
+export const inClass = (a: Pick<Asset, "third_party" | "cdn">, c: AssetClass): boolean =>
+  c === "own" ? !a.third_party && !a.cdn : c === "third" ? !!a.third_party : !!a.cdn;
+
+/** Worst severity first, then the higher risk score. */
+export const worstFirst = (a: Finding, b: Finding): number =>
+  (SEVS.indexOf(a.severity) + 1 || 99) - (SEVS.indexOf(b.severity) + 1 || 99) || (b.risk ?? 0) - (a.risk ?? 0);
+
+/** Findings mapped to an ATT&CK technique (the server puts the technique ids on each finding). */
+export const withTechnique = (fs: Finding[], id: string): Finding[] => fs.filter((f) => (f.attack ?? []).includes(id));
+
+/** Version-based CVE findings with one confidence, optionally of one severity: the cells of the CVE confidence matrix. */
+export const withConfidence = (fs: Finding[], conf: string, sev?: string): Finding[] =>
+  fs.filter((f) => f.area === "vulns" && f.version_confidence === conf && (!sev || f.severity === sev));
 
 /** The finding's CVE when it is about exactly one. */
 export const cveOf = (f: Finding): string | null => (f.cves?.length === 1 ? f.cves[0] : null);

@@ -119,7 +119,7 @@ the tool output that produced it.
 | `backend/tests/` | Unit tests (allowlist, scope, crypto, SSRF, redaction, …), property tests (`test_properties.py`: parsers, scope, allowlist, redaction, risk), a golden master (`test_golden_snapshot.py` against `tests/golden/acme_snapshot.json`: every results endpoint on the seeded acme.com, clock frozen) and integration tests (full pipeline with stubbed tools) |
 | `frontend/src/` | React + TypeScript UI, bundled by esbuild. `api.ts` and `demoAdapter.ts` are the one data seam; `demo_paths.json` lists what a demo snapshot serves |
 | `frontend/src/pages/Results.tsx` | The scan results shell: section and tab navigation, global search, and the detail drawer |
-| `frontend/src/pages/results/` | One file per Results tab (`Overview`, `Assets`, `Ips`, `Dns`, `Findings`, `AttackPaths`, `Triage`, `Changes`, `Ai`, `Reports`, `Files`), the panels tabs share (`EntityDrawer`, `SurfaceMap`, `AiCards`, and `TicketPanel`, the Triage ticket preview, edit, comment and status drawer) and `shared.tsx` |
+| `frontend/src/pages/results/` | One file per Results tab (`Overview`, `Assets`, `Ips`, `Dns`, `Findings`, `AttackPaths`, `Triage`, `Changes`, `Ai`, `Reports`, `Files`), the panels tabs share (`EntityDrawer` and `OverviewDrawers` (the slide-outs the Overview cards open), `SurfaceMap`, `AiCards`, and `TicketPanel`, the Triage ticket preview, edit, comment and status drawer) and `shared.tsx` |
 | `frontend/src/ticketMarkdown.ts` | Parses the ticket Markdown subset for the panel's preview; mirrors `backend/asm/tickets/compose.py` |
 | `frontend/e2e/` | Playwright browser tests |
 | `frontend/e2e/visual.sh` | Visual snapshots in the pinned Playwright image (CI and `npm run e2e:update-snapshots`) |

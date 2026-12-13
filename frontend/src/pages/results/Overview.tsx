@@ -3,9 +3,9 @@ import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap, Gauge, Ring, SegBar, Sparkline } from "../../components/Charts";
 import { navigate } from "../../router";
-import { api, ApiError, AttackPathsResponse, Asset, Changes, EmailsResponse, EmailCheckResult, Finding, Issue as ScanIssue, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
+import { api, ApiError, AttackPathsResponse, Asset, Changes, EmailsResponse, EmailCheckResult, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
 import { useScan } from "../../scanData";
-import { rankIssues, tilesOf } from "../../transforms";
+import { AssetClass, CLASS_LABEL, inClass, rankIssues, tilesOf } from "../../transforms";
 import { Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
 import { ValidUntilEdit } from "../../components/ValidUntilEdit";
 import { SCHEDULE_END_DATE_RULE, scheduleBlockText } from "../../scheduleText";
@@ -13,7 +13,7 @@ import { AiOverviewTeaser } from "./AiCards";
 import { ExposedServices } from "./EntityDrawer";
 import { SurfaceMap } from "./SurfaceMap";
 import { usePrefs } from "../../designs";
-import { AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, OV_SECTIONS, OpenEntity, OvSec, SEVS, SectionsCtx, SEV_TONE, SeriesPoint, VCONF_LABEL, isClosed, pickAssets, pickFindings, pickIssues, pickSeries, useCardData } from "./shared";
+import { AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, OV_SECTIONS, OpenEntity, OvSec, SEVS, SectionsCtx, SEV_TONE, SeriesPoint, VCONF_LABEL, VCONF_SUB, isClosed, pickAssets, pickFindings, pickIssues, pickSeries, useCardData } from "./shared";
 
 // colour an at-a-glance tile when its number is worth noticing — red for exposure/exploitation, amber
 // for hygiene gaps, blue for the agent surface; plain when zero or neutral
@@ -34,9 +34,8 @@ function tileTone(key: string, value: number): "" | "bad" | "warn" | "info" {
   return "";
 }
 
-const VCONF_SUB: Record<string, string> = { confirmed: "version in affected range — act now", probable: "version fingerprinted — verify the build", unconfirmed: "no version — fingerprint first" };
 
-function VulnMatrix(props: { m: Overview["vuln_matrix"]; go: (l: NavLink) => void }) {
+function VulnMatrix(props: { m: Overview["vuln_matrix"]; onEntity: OpenEntity }) {
   const vm = props.m;
   if (!vm) return null;
   const sevs = ["critical", "high", "medium", "low", "info"].filter((s) => vm.order.some((c) => (vm.matrix[c]?.[s] ?? 0) > 0));
@@ -52,14 +51,14 @@ function VulnMatrix(props: { m: Overview["vuln_matrix"]; go: (l: NavLink) => voi
             if (rowTotal === 0) return null;
             return (
               <tr key={c}>
-                <td><ConfBadge c={c} /><div className="muted small">{VCONF_SUB[c]}</div></td>
+                <td><button className="linklike vmx-row" onClick={() => props.onEntity("vconf", c)} title={`All ${VCONF_LABEL[c]} CVEs`}><ConfBadge c={c} /></button><div className="muted small">{VCONF_SUB[c]}</div></td>
                 {sevs.map((s) => {
                   const n = vm.matrix[c]?.[s] ?? 0;
                   const act = c === "confirmed" && (s === "critical" || s === "high") && n > 0;
                   return (
                     <td key={s} className={"vmx-cell" + (act ? " vmx-act" : "")}>
                       {n > 0
-                        ? <button className="linklike" onClick={() => props.go({ tab: "findings", filter: { area: "vulns", confidence: c } })} title={`${VCONF_LABEL[c]} · ${s}`}>{n}</button>
+                        ? <button className="linklike vmx-btn" onClick={() => props.onEntity("vconf", `${c}|${s}`)} title={`${VCONF_LABEL[c]} · ${s}: show the CVEs and hosts`}>{n}</button>
                         : <span className="muted">·</span>}
                     </td>
                   );
@@ -353,30 +352,25 @@ function VulnTrendsCard({ series }: { series: SeriesPoint[] | null }) {
   );
 }
 
-type MitreTechnique = { id: string; name: string; count: number; url: string };
 
-type MitreTactic = { id: string; name: string; count: number; url: string; techniques: MitreTechnique[] };
-
-type MitreCoverage = { tactics: MitreTactic[]; total: number; unmapped: number };
-
-function RadarCard({ scanId, go }: { scanId: string; go: (l: NavLink) => void }) {
+function RadarCard({ scanId, onEntity }: { scanId: string; onEntity: OpenEntity }) {
   const { data: cov, err, retry } = useCardData<MitreCoverage>(`/api/scans/${scanId}/mitre`);
   if (err) return <CardLoadError title="ATT&CK coverage" what="the ATT&CK coverage" err={err} retry={retry} />;
   if (!cov || cov.tactics.length === 0) return null;
-  const axes = cov.tactics.map((t) => ({ label: t.name, value: t.count }));
+  const axes = cov.tactics.map((t) => ({ label: t.name, value: t.count, hint: `${t.techniques.length} technique${t.techniques.length === 1 ? "" : "s"}` }));
   return (
     <Card title="ATT&CK coverage">
-      {axes.length >= 3 && <Radar axes={axes} />}
+      {axes.length >= 3 && <Radar axes={axes} onPick={(i) => onEntity("tactic", cov.tactics[i].id)} />}
       <ul className="mitre-tactics">
         {cov.tactics.map((t) => (
           <li key={t.id} className="mitre-tactic">
-            <div className="mitre-tactic-head">
+            <button className="mitre-tactic-head mitre-tactic-btn" onClick={() => onEntity("tactic", t.id)} title={`Show the findings under ${t.name}`}>
               <span className="mitre-ta">{t.name}</span>
               <span className="mitre-ta-n">{t.count}</span>
-            </div>
+            </button>
             <div className="mitre-techs">
               {t.techniques.map((tech) => (
-                <button key={tech.id} className="chip mitre chip-btn" onClick={() => go({ tab: "findings", filter: { attack: tech.id } })} title={`${tech.name} — show the ${tech.count} finding${tech.count === 1 ? "" : "s"}`}>{tech.id} · {tech.count}</button>
+                <button key={tech.id} className="chip mitre chip-btn" onClick={() => onEntity("technique", tech.id)} title={`${tech.name} — show the ${tech.count} finding${tech.count === 1 ? "" : "s"}`}>{tech.id} · {tech.count}</button>
               ))}
             </div>
           </li>
@@ -387,30 +381,26 @@ function RadarCard({ scanId, go }: { scanId: string; go: (l: NavLink) => void })
   );
 }
 
-function ExposureClassCard({ assets, findings }: { assets: Asset[] | null; findings: Finding[] | null }) {
+function ExposureClassCard({ assets, findings, onEntity }: { assets: Asset[] | null; findings: Finding[] | null; onEntity: OpenEntity }) {
   const rows = useMemo(() => {
     const A = assets ?? [];
     const tot = Math.max(1, (findings ?? []).filter((f) => !isClosed(f)).length);
-    const bucket = (test: (a: Asset) => boolean) => {
-      const arr = A.filter(test);
+    const bucket = (c: AssetClass) => {
+      const arr = A.filter((a) => inClass(a, c));
       const iss = arr.reduce((n, a) => n + Object.values(a.findings || {}).reduce((m, x) => m + (x || 0), 0), 0);
-      return { n: arr.length, iss, pct: Math.min(100, Math.round((iss / tot) * 100)) };
+      return { c, lbl: CLASS_LABEL[c], n: arr.length, iss, pct: Math.min(100, Math.round((iss / tot) * 100)) };
     };
-    return [
-      { lbl: "Own hosts", ...bucket((a) => !a.third_party && !a.cdn) },
-      { lbl: "Third-party", ...bucket((a) => a.third_party) },
-      { lbl: "Behind CDN", ...bucket((a) => a.cdn) },
-    ];
+    return [bucket("own"), bucket("third"), bucket("cdn")];
   }, [assets, findings]);
   if (!assets) return null;
   return (
     <Card title="Exposure by asset class">
       {rows.map((r) => (
-        <div key={r.lbl} className="exrow">
+        <button key={r.c} className="exrow exrow-btn" onClick={() => onEntity("class", r.c)} title={`Show the ${r.n} ${r.lbl.toLowerCase()}`}>
           <div className="exlbl">{r.lbl}<span className="exn">{r.n} host{r.n === 1 ? "" : "s"} · {r.iss} issues</span></div>
           <div className="expct">{r.pct}%</div>
           <div className="exbar"><span style={{ width: `${Math.max(4, r.pct)}%` }} /></div>
-        </div>
+        </button>
       ))}
     </Card>
   );
@@ -657,15 +647,15 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
           <HeatmapCard findings={findings} go={props.go} />
           <div className="ov-trends">
             <ExposedServices assets={assets} onEntity={props.onEntity} />
-            <ExposureClassCard assets={assets} findings={findings} />
+            <ExposureClassCard assets={assets} findings={findings} onEntity={props.onEntity} />
           </div>
           <AgentSurfaceCard scanId={props.scanId} onEntity={props.onEntity} go={props.go} />
         </>
       ),
       threats: (
         <div className="ov-trends">
-          <RadarCard scanId={props.scanId} go={props.go} />
-          {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} go={props.go} />}
+          <RadarCard scanId={props.scanId} onEntity={props.onEntity} />
+          {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} onEntity={props.onEntity} />}
         </div>
       ),
       change: (
@@ -718,13 +708,13 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
 
       <div className="ov-trends">
         <ExposedServices assets={assets} onEntity={props.onEntity} />
-        <RadarCard scanId={props.scanId} go={props.go} />
+        <RadarCard scanId={props.scanId} onEntity={props.onEntity} />
       </div>
 
       <div className="ov-charts">
         <VulnTrendsCard series={winSeries} />
         <CoverageCard o={o} assets={assets} />
-        <ExposureClassCard assets={assets} findings={findings} />
+        <ExposureClassCard assets={assets} findings={findings} onEntity={props.onEntity} />
       </div>
 
       {o.previous && <WhatChanged scanId={props.scanId} go={props.go} />}
@@ -734,7 +724,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
       {glance}
 
       <div className="ov-pair">
-        {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} go={props.go} />}
+        {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} onEntity={props.onEntity} />}
         <ScanCoverageCard o={o} />
       </div>
       <EmailPostureCard scanId={props.scanId} go={props.go} />

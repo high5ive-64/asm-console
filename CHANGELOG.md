@@ -19,6 +19,8 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   phone header and drew a small dark disc behind the name (from #184).
 
 ### Added
+- **Three Overview cards open a slide-out** (#192). Click a row of **Exposure by asset class** for the hosts in it (most issues first, live-only filter; a host opens the host drawer). The **ATT&CK radar** shows the tactic's count on hover or keyboard focus, and a corner, a tactic row or a technique chip opens a slide-out (techniques, findings worst first, hosts, links to Findings and MITRE); these chips no longer jump to the Findings tab, and no longer show the "↗". **CVE confidence** cells (and the row's badge) open the CVEs of that confidence with KEV, EPSS and CVSS, and the hosts behind them. All of it filters data the page already has, so the public demo gets it too.
+  - New severity dots (`.sev-dot`) for these lists: the `.sg-dot` "high" colour is green because it was made for AI-suggestion confidence, so the port and technology drawers show high-severity hosts in green (raised separately).
 - **The public demo gets the sidebar and several invented companies** (#185). The GitHub Pages demo now has the same Rail
   sidebar as the app (Rail, Sidebar and Chapters; Settings → Appearance works) and a Scans page listing five fictional
   companies, each with its own history: `brightlane.example` (improving), `kestrel-health.example` (worsening),

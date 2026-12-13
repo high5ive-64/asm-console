@@ -1249,3 +1249,19 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 @media (prefers-reduced-motion: reduce) { .vmx tbody tr, .vmx tbody td { transition: none; } .vmx tbody tr:hover, .vmx tbody tr:focus-within { transform: none; } }
 .ov-trends, .ov-pair { align-items: start; }   /* a short card (the CVE matrix) no longer stretches to its neighbour's height */
 .vmx .chip { border-radius: 999px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.10); }
+
+/* #192: the Overview cards that open a slide-out. Rows that were plain text become buttons that look the same until pointed at;
+   the hover wash is a box-shadow, so it takes no room and nothing on the page moves. */
+.exrow-btn, .mitre-tactic-btn { width: 100%; background: none; border: 0; padding: 0; border-radius: 6px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mitre-tactic-btn { display: flex; }
+.exrow-btn:hover, .exrow-btn:focus-visible, .mitre-tactic-btn:hover, .mitre-tactic-btn:focus-visible { background: var(--panel-2); outline: none; box-shadow: 0 0 0 5px var(--panel-2), 0 0 0 6px var(--border-strong); }
+.vmx-btn, .vmx-row { cursor: pointer; border-radius: 6px; }
+.radar-hit { fill: transparent; cursor: pointer; outline: none; }
+.radar-hit:focus-visible { stroke: var(--accent); stroke-width: 2; }
+.radar-tip rect { fill: var(--panel-3); stroke: var(--border-strong); }
+.radar-tip-t { font-size: 12px; fill: var(--text); }
+.radar-tip-s { font-size: 11px; fill: var(--muted); }
+.sev-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
+.sev-dot.sev-bad { background: var(--bad); }
+.sev-dot.sev-warn { background: var(--warn); }
+.chip.mitre.chip-btn::after { content: none; }   /* these open a slide-out now; the MITRE page is linked inside it */
