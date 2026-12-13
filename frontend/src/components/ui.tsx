@@ -48,11 +48,13 @@ export function ConfirmButton(props: { onConfirm: () => void; armedLabel: ReactN
   );
 }
 
-export function Link(props: { to: string; children: ReactNode; className?: string }) {
+export function Link(props: { to: string; children: ReactNode; className?: string; title?: string; "aria-label"?: string }) {
   return (
     <a
       href={props.to}
       className={props.className}
+      title={props.title}
+      aria-label={props["aria-label"]}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey) return;
         e.preventDefault();

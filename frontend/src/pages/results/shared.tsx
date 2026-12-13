@@ -1,25 +1,12 @@
 // Helpers, chips and types used by more than one Results tab or panel. Tabs never import each other;
 // what two of them need lives here.
 import { useCallback, useEffect, useState } from "react";
-import { api, capabilities, scanFileUrl, AttackPathsResponse, Asset, EmailPostureResponse, Finding, FindingsResponse, HostEvidence, NavLink, ResultsTab } from "../../api";
+import { api, capabilities, scanFileUrl, AttackPathsResponse, Asset, EmailPostureResponse, Finding, FindingsResponse, HostEvidence, NavLink } from "../../api";
 import { SEVS, hostsOf } from "../../transforms";
 import { Button, Card, Chip, LoadError, Tone } from "../../components/ui";
-
-const TABS: { key: ResultsTab; label: string }[] = [
-  { key: "overview", label: "Overview" },
-  { key: "ai", label: "AI" },
-  { key: "changes", label: "Changes" },
-  { key: "assets", label: "Assets" },
-  { key: "ips", label: "IPs" },
-  { key: "dns", label: "DNS" },
-  { key: "paths", label: "Attack paths" },
-  { key: "findings", label: "Findings" },
-  { key: "triage", label: "Triage" },
-  { key: "files", label: "Files" },
-  { key: "reports", label: "Reports" },
-];
-
-export const tabLabel = (k: ResultsTab): string => TABS.find((t) => t.key === k)?.label ?? k;
+// the open view of a scan (tab, filters, Overview section) lives in ../../viewState so the sidebar can use it too
+export { OV_SECTIONS, SectionsCtx, pushView, readView, setResultsOpen, tabLabel, useResultsOpen, useViewParams, viewUrl } from "../../viewState";
+export type { OvSec, View } from "../../viewState";
 
 export const SEV_TONE: Record<string, Tone> = { critical: "bad", high: "bad", medium: "warn", low: "info", info: "muted" };
 
@@ -111,26 +98,6 @@ export const TAG_LABEL: Record<string, string> = {
 export const REGRESSION_TIP = "Resolved in an earlier scan and found again";
 
 /** The CVE a single-CVE finding is about (KEV / EPSS hits); null for findings listing several or none. */
-
-// #106: the Results tab and its filters live in the query string (?tab=triage&decision=undecided), so a reload,
-// Back/Forward or a copied link keeps the view. "true" stands for a boolean filter (an on chip).
-export type View = { tab: ResultsTab; filter: Record<string, string | boolean> };
-
-export function readView(): View {
-  const p = new URLSearchParams(window.location.search);
-  const t = p.get("tab");
-  const filter: Record<string, string | boolean> = {};
-  p.forEach((v, k) => { if (k !== "tab") filter[k] = v === "true" ? true : v; });
-  return { tab: TABS.some((x) => x.key === t) ? (t as ResultsTab) : "overview", filter };
-}
-
-export function viewUrl(v: View): string {
-  const p = new URLSearchParams();
-  if (v.tab !== "overview") p.set("tab", v.tab);
-  for (const [k, val] of Object.entries(v.filter)) if (val !== false && val !== "") p.set(k, String(val));
-  const s = p.toString();
-  return window.location.pathname + (s ? `?${s}` : "");
-}
 
 /** A tab's own filter, kept in the URL (replaceState: typing doesn't add history entries) so a reload keeps it. */
 export function useUrlFilter(key: string, init: string): [string, (v: string) => void] {

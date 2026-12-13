@@ -1208,3 +1208,9 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .kpibig { display: flex; flex-direction: column; }
 .kpibig .krows { margin-top: auto; }
 .kpibig .kmain { min-height: 74px; }
+
+/* #181: Settings has five tabs now; on a phone the row scrolls sideways instead of widening the page */
+@media (max-width: 600px) {
+  .tabs { overflow-x: auto; scrollbar-width: none; }
+  .tab { flex: none; white-space: nowrap; }
+}

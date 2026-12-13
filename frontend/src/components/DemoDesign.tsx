@@ -1,10 +1,8 @@
-import { useEffect, useState } from "react";
-import { DesignId, applyDesign, readDesign } from "../designs";
+import { setPrefs, usePrefs } from "../designs";
 import { DesignPicker } from "./DesignPicker";
 
-/** The static public demo has no sidebar, so its design picker floats in the corner (#177). */
+/** The static public demo has no sidebar, so its colour picker floats in the corner (#177, #181). */
 export function DemoDesign() {
-  const [design, setDesign] = useState<DesignId>(readDesign);
-  useEffect(() => applyDesign(design), [design]);
-  return <DesignPicker value={design} onChange={setDesign} floating />;
+  const { color } = usePrefs();
+  return <DesignPicker value={color} onChange={(color) => setPrefs({ color })} floating />;
 }

@@ -14,7 +14,7 @@ import { IpsTab } from "./results/Ips";
 import { OverviewTab, ScheduleControl } from "./results/Overview";
 import { ReportsTab } from "./results/Reports";
 import { TriageTab } from "./results/Triage";
-import { Entity, EntityKind, SEV_TONE, readView, tabLabel, viewUrl } from "./results/shared";
+import { Entity, EntityKind, OvSec, SEV_TONE, readView, setResultsOpen, tabLabel, viewUrl } from "./results/shared";
 
 const SECTIONS: { key: string; label: string; tabs: ResultsTab[] }[] = [
   { key: "overview", label: "Overview", tabs: ["overview"] },
@@ -29,18 +29,28 @@ export function Results(props: { scan: Scan }) {
   const [view0] = useState(readView);
   const [tab, setTab] = useState<ResultsTab>(view0.tab);
   const [filter, setFilter] = useState<Record<string, string | boolean>>(view0.filter);
+  const [sec, setSec] = useState<OvSec>(view0.sec ?? "posture");
+  useEffect(() => { setResultsOpen(true); return () => setResultsOpen(false); }, []);
+  const shown = useRef({ tab: view0.tab, filter: JSON.stringify(view0.filter) });
   const [nav, setNav] = useState(0); // remounts the tab so a new link or tab click starts from its own filters
   const go = useCallback((l: NavLink) => {
     setFilter(l.filter ?? {});
     setTab(l.tab);
+    shown.current = { tab: l.tab, filter: JSON.stringify(l.filter ?? {}) };
+    setSec("posture");
     setNav((n) => n + 1);
     const url = viewUrl({ tab: l.tab, filter: l.filter ?? {} });
     if (url !== window.location.pathname + window.location.search) window.history.pushState({}, "", url);
+    window.dispatchEvent(new Event("asm-view"));   // the sidebar follows (#181)
     window.scrollTo({ top: 0 });
   }, []);
-  useEffect(() => {   // Back / Forward between views of this scan
+  useEffect(() => {   // Back / Forward between views of this scan, and the sidebar choosing a section (#181)
     const onPop = () => {
       const v = readView();
+      setSec(v.sec ?? "posture");
+      const f = JSON.stringify(v.filter);
+      if (v.tab === shown.current.tab && f === shown.current.filter) return;   // only the Overview section changed: no remount
+      shown.current = { tab: v.tab, filter: f };
       setTab(v.tab);
       setFilter(v.filter);
       setNav((n) => n + 1);
@@ -103,7 +113,7 @@ export function Results(props: { scan: Scan }) {
         </nav>
       )}
       <ErrorBoundary resetKey={tab}>
-      {tab === "overview" && <OverviewTab key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
+      {tab === "overview" && <OverviewTab key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} sec={sec} />}
       {tab === "ai" && <AiScanTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "changes" && <ChangesTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "assets" && <AssetsTab key={nav} scanId={props.scan.id} initial={filter} go={go} onEntity={openEntity} />}

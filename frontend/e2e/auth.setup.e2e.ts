@@ -5,6 +5,6 @@ import { accessToken, signIn } from "./helpers";
 setup("sign in", async ({ page }) => {
   await signIn(page, accessToken());
   await expect(page.getByLabel("Access token")).toHaveCount(0);
-  await page.evaluate(() => localStorage.setItem("asm-design", "classic"));   // #177: the suite runs on Classic; designs.e2e.ts and a11y.e2e.ts pick their own
+  await page.evaluate(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "classic", rail: "hover" })));   // #177, #181: the suite runs on Classic in the Original shell; designs.e2e.ts and a11y.e2e.ts pick their own
   await page.context().storageState({ path: "e2e/.tmp/state.json" });
 });

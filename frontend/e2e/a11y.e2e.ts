@@ -16,6 +16,7 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
     await p.locator("button.step-btn", { hasText: "Run" }).click();
   } },
   { name: "settings", open: async (p) => { await p.goto("/settings"); await expect(p.getByRole("heading", { name: "ServiceNow", exact: true })).toBeVisible(); } },
+  { name: "settings-appearance", open: async (p) => { await p.goto("/settings/appearance"); await expect(p.getByRole("heading", { name: "Layout", exact: true })).toBeVisible(); } },
   { name: "demo", open: async (p) => { await p.goto("/demo"); } },
   { name: "ticket-panel", open: async (p) => {   // #169: the new-ticket drawer, with one section in edit mode
     await p.goto("/scans/acme000000000003?tab=triage");   // scan 3: no other spec reads billing's Triage state there
@@ -32,19 +33,29 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
 // `<screen>/<theme>/<axe rule id>`: violations accepted for now, each with the issue that tracks it.
 const KNOWN: Record<string, string> = {};
 
-// #177: the three alternative designs are dark-only; each is checked on the screens that exercise every shared component.
+// #177, #181: the three alternative designs are dark-only; each is checked on the screens that exercise every shared component,
+// in the Original shell and in the new layouts (the Settings → Appearance page is new).
 const DESIGN_SCREENS = ["home", "new-scan", "run", "settings", "ticket-panel", "results-overview", "results-assets", "results-findings", "results-triage"];
-const MODES: { theme: string; scheme: "light" | "dark"; design: string; screens: typeof SCREENS }[] = [
-  { theme: "light", scheme: "light", design: "classic", screens: SCREENS },
-  { theme: "dark", scheme: "dark", design: "classic", screens: SCREENS },
-  ...["emerald", "violet", "amber"].map((d) => ({ theme: d, scheme: "dark" as const, design: d, screens: SCREENS.filter((s) => DESIGN_SCREENS.includes(s.name)) })),
+const LAYOUT_SCREENS = ["home", "settings", "settings-appearance", "results-overview", "results-findings"];
+type Mode = { theme: string; scheme: "light" | "dark"; layout: string; design: string; screens: typeof SCREENS };
+const pick = (names: string[]) => SCREENS.filter((s) => names.includes(s.name));
+const MODES: Mode[] = [
+  { theme: "light", scheme: "light", layout: "original", design: "classic", screens: SCREENS },
+  { theme: "dark", scheme: "dark", layout: "original", design: "classic", screens: SCREENS },
+  ...["emerald", "violet", "amber"].map((d) => ({ theme: d, scheme: "dark" as const, layout: "original", design: d, screens: pick(DESIGN_SCREENS) })),
+  { theme: "rail-light", scheme: "light", layout: "rail", design: "classic", screens: pick(LAYOUT_SCREENS) },
+  { theme: "rail-dark", scheme: "dark", layout: "rail", design: "classic", screens: pick(LAYOUT_SCREENS) },
+  { theme: "rail-amber", scheme: "dark", layout: "rail", design: "amber", screens: pick(LAYOUT_SCREENS) },
+  { theme: "rail-emerald", scheme: "dark", layout: "rail", design: "emerald", screens: pick(LAYOUT_SCREENS) },
+  { theme: "sidebar-violet", scheme: "dark", layout: "sidebar", design: "violet", screens: pick(LAYOUT_SCREENS) },
+  { theme: "chapters-amber", scheme: "dark", layout: "chapters", design: "amber", screens: pick(LAYOUT_SCREENS) },
 ];
 
-for (const { theme, scheme, design, screens } of MODES) {
+for (const { theme, scheme, layout, design, screens } of MODES) {
   test.describe(`a11y ${theme}`, () => {
     test.use({ colorScheme: scheme });
     test.beforeEach(async ({ page }) => {
-      await page.addInitScript((d) => localStorage.setItem("asm-design", d), design);
+      await page.addInitScript((j) => localStorage.setItem("asm-theme-prefs", j), JSON.stringify({ layout, color: design, rail: "hover" }));
     });
     for (const s of screens) {
       test(`axe: ${s.name}`, async ({ page }) => {

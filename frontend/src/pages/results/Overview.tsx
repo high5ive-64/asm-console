@@ -1,5 +1,6 @@
 // The Overview tab: posture, worklist, surface map and the summary cards.
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useContext, useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap, Gauge, Ring, SegBar, Sparkline } from "../../components/Charts";
 import { navigate } from "../../router";
 import { api, ApiError, AttackPathsResponse, Asset, Changes, EmailsResponse, EmailCheckResult, Finding, Issue as ScanIssue, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
@@ -11,7 +12,8 @@ import { SCHEDULE_END_DATE_RULE, scheduleBlockText } from "../../scheduleText";
 import { AiOverviewTeaser } from "./AiCards";
 import { ExposedServices } from "./EntityDrawer";
 import { SurfaceMap } from "./SurfaceMap";
-import { AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, OpenEntity, SEVS, SEV_TONE, SeriesPoint, VCONF_LABEL, isClosed, pickAssets, pickFindings, pickIssues, pickSeries, useCardData } from "./shared";
+import { usePrefs } from "../../designs";
+import { AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, OV_SECTIONS, OpenEntity, OvSec, SEVS, SectionsCtx, SEV_TONE, SeriesPoint, VCONF_LABEL, isClosed, pickAssets, pickFindings, pickIssues, pickSeries, useCardData } from "./shared";
 
 // colour an at-a-glance tile when its number is worth noticing — red for exposure/exploitation, amber
 // for hygiene gaps, blue for the agent surface; plain when zero or neutral
@@ -537,7 +539,9 @@ function OverviewSkeleton() {
   );
 }
 
-export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
+export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity; sec?: OvSec }) {
+  const sectioned = useContext(SectionsCtx);
+  const chapters = usePrefs().layout === "chapters";
   const o = useScan<Overview>(props.scanId, "/overview").data ?? null;
   const findings = useScan(props.scanId, "/findings", pickFindings, NONE).data ?? null;
   const issues = useScan(props.scanId, "/findings", pickIssues, NONE).data ?? null;
@@ -559,51 +563,29 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
   };
   if (!o) return <OverviewSkeleton />;
   const winSeries = scanWindow === "all" || !series ? series : series.slice(-Number(scanWindow));
-  return (
-    <div className="stack">
-      {o.partial && (
-        <div className="incomplete-banner">
-          <strong>Incomplete scan.</strong>{" "}
-          {(o.failed_stages?.length ?? 0) > 0
-            ? `${o.failed_stages!.length} stage${o.failed_stages!.length === 1 ? "" : "s"} failed (${o.failed_stages!.map((s) => s.replace(/_/g, " ")).join(", ")}).`
-            : "Some stages didn't complete."}{" "}
-          Findings and the rating below may understate risk — re-run the failed stage(s).
-        </div>
-      )}
-      <AiOverviewTeaser scanId={props.scanId} go={props.go} />
-      <div className="filterbar">
-        <select className="fb-sel" value={scanWindow} onChange={(e) => setScanWindow(e.target.value)} aria-label="Scan window">
-          <option value="4">Last 4 scans</option>
-          <option value="8">Last 8 scans</option>
-          <option value="all">All scans</option>
-        </select>
-        <span className="fb-spacer" />
-        <Button small kind="secondary" onClick={() => props.go({ tab: "reports", filter: {} })}>Share</Button>
-        <Button small kind="primary" onClick={rerun}>▶ Re-run scan</Button>
-      </div>
-      <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} />
-
-      {/* Attack surface: full-width map above the worklist */}
-      <SurfaceMap scanId={props.scanId} issues={issues} go={props.go} onEntity={props.onEntity} />
-      <Worklist o={o} issues={issues} go={props.go} onEntity={props.onEntity} />
-
-      <HeatmapCard findings={findings} go={props.go} />
-
-      <div className="ov-trends">
-        <ExposedServices assets={assets} onEntity={props.onEntity} />
-        <RadarCard scanId={props.scanId} go={props.go} />
-      </div>
-
-      <div className="ov-charts">
-        <VulnTrendsCard series={winSeries} />
-        <CoverageCard o={o} assets={assets} />
-        <ExposureClassCard assets={assets} findings={findings} />
-      </div>
-
-      {o.previous && <WhatChanged scanId={props.scanId} go={props.go} />}
-
-      <TrendCard series={winSeries} />
-
+  const banner = o.partial && (
+    <div className="incomplete-banner">
+      <strong>Incomplete scan.</strong>{" "}
+      {(o.failed_stages?.length ?? 0) > 0
+        ? `${o.failed_stages!.length} stage${o.failed_stages!.length === 1 ? "" : "s"} failed (${o.failed_stages!.map((s) => s.replace(/_/g, " ")).join(", ")}).`
+        : "Some stages didn't complete."}{" "}
+      Findings and the rating below may understate risk — re-run the failed stage(s).
+    </div>
+  );
+  const filterbar = (
+    <div className="filterbar">
+      <select className="fb-sel" value={scanWindow} onChange={(e) => setScanWindow(e.target.value)} aria-label="Scan window">
+        <option value="4">Last 4 scans</option>
+        <option value="8">Last 8 scans</option>
+        <option value="all">All scans</option>
+      </select>
+      <span className="fb-spacer" />
+      <Button small kind="secondary" onClick={() => props.go({ tab: "reports", filter: {} })}>Share</Button>
+      <Button small kind="primary" onClick={rerun}>▶ Re-run scan</Button>
+    </div>
+  );
+  const glance = (
+    <>
       <h2 className="sec-head">At a glance</h2>
       <div className="metrics-compact kpi-row">
         {o.cards.map((c) => {
@@ -627,6 +609,129 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
           );
         })}
       </div>
+    </>
+  );
+  const techBlock = (
+    <details className="secondary-detail">
+      <summary>Technologies</summary>
+      <div className="secondary-body">
+        {o.tech && o.tech.length > 0 && (
+          <Card title="Technologies">
+            <p className="muted small mt-0">Click a technology to see the hosts and versions running it, and any issues linked to it.</p>
+            <div className="techbars">
+              {(allTech ? o.tech : o.tech.slice(0, 18)).map((t) => (
+                <button key={t.name} className="techbar techbar-btn" onClick={() => props.onEntity("tech", t.name)} title={`Drill into ${t.name}`}>
+                  <span className="techbar-name mono small">{t.name}</span>
+                  <span className="techbar-track"><span className="techbar-fill" style={{ width: `${Math.round((t.count / o.tech[0].count) * 100)}%` }} /></span>
+                  <span className="techbar-n small muted">{t.count}</span>
+                </button>
+              ))}
+            </div>
+            {o.tech.length > 18 && (
+              <button className="linklike small mt-8" onClick={() => setAllTech((v) => !v)}>
+                {allTech ? "Show fewer" : `Show all ${o.tech.length} technologies →`}
+              </button>
+            )}
+          </Card>
+        )}
+        {!(o.tech && o.tech.length > 0) && (
+          <p className="muted small">No technology fingerprints in this scan.</p>
+        )}
+      </div>
+    </details>
+  );
+  // #181: Rail, Sidebar and Chapters split the Overview into sections the sidebar lists; Original and the static demo keep the one page
+  if (sectioned) {
+    const body: Record<OvSec, ReactNode> = {
+      posture: (
+        <>
+          <AiOverviewTeaser scanId={props.scanId} go={props.go} />
+          <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} />
+          <Worklist o={o} issues={issues} go={props.go} onEntity={props.onEntity} />
+          {glance}
+        </>
+      ),
+      exposure: (
+        <>
+          <SurfaceMap scanId={props.scanId} issues={issues} go={props.go} onEntity={props.onEntity} />
+          <HeatmapCard findings={findings} go={props.go} />
+          <div className="ov-trends">
+            <ExposedServices assets={assets} onEntity={props.onEntity} />
+            <ExposureClassCard assets={assets} findings={findings} />
+          </div>
+          <AgentSurfaceCard scanId={props.scanId} onEntity={props.onEntity} go={props.go} />
+        </>
+      ),
+      threats: (
+        <div className="ov-trends">
+          <RadarCard scanId={props.scanId} go={props.go} />
+          {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} go={props.go} />}
+        </div>
+      ),
+      change: (
+        <>
+          {o.previous && <WhatChanged scanId={props.scanId} go={props.go} />}
+          <VulnTrendsCard series={winSeries} />
+          <TrendCard series={winSeries} />
+        </>
+      ),
+      hygiene: (
+        <>
+          <div className="ov-pair">
+            <CoverageCard o={o} assets={assets} />
+            <ScanCoverageCard o={o} />
+          </div>
+          <EmailPostureCard scanId={props.scanId} go={props.go} />
+          <DiscoveredEmails scanId={props.scanId} />
+          {techBlock}
+        </>
+      ),
+    };
+    const open = props.sec ?? "posture";
+    return (
+      <div className="stack">
+        {banner}
+        {filterbar}
+        {chapters
+          ? OV_SECTIONS.map((x, i) => (
+              <section key={x.id} id={`sec-${x.id}`} className="chapter stack" aria-labelledby={`sec-${x.id}-h`}>
+                <h2 id={`sec-${x.id}-h`} className="chapter-h"><span>{String(i + 1).padStart(2, "0")}</span>{x.label}</h2>
+                {body[x.id]}
+              </section>
+            ))
+          : body[open]}
+      </div>
+    );
+  }
+  return (
+    <div className="stack">
+      {banner}
+      <AiOverviewTeaser scanId={props.scanId} go={props.go} />
+      {filterbar}
+      <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} />
+
+      {/* Attack surface: full-width map above the worklist */}
+      <SurfaceMap scanId={props.scanId} issues={issues} go={props.go} onEntity={props.onEntity} />
+      <Worklist o={o} issues={issues} go={props.go} onEntity={props.onEntity} />
+
+      <HeatmapCard findings={findings} go={props.go} />
+
+      <div className="ov-trends">
+        <ExposedServices assets={assets} onEntity={props.onEntity} />
+        <RadarCard scanId={props.scanId} go={props.go} />
+      </div>
+
+      <div className="ov-charts">
+        <VulnTrendsCard series={winSeries} />
+        <CoverageCard o={o} assets={assets} />
+        <ExposureClassCard assets={assets} findings={findings} />
+      </div>
+
+      {o.previous && <WhatChanged scanId={props.scanId} go={props.go} />}
+
+      <TrendCard series={winSeries} />
+
+      {glance}
 
       <div className="ov-pair">
         {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} go={props.go} />}
@@ -636,33 +741,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
       <DiscoveredEmails scanId={props.scanId} />
       <AgentSurfaceCard scanId={props.scanId} onEntity={props.onEntity} go={props.go} />
 
-      <details className="secondary-detail">
-        <summary>Technologies</summary>
-        <div className="secondary-body">
-          {o.tech && o.tech.length > 0 && (
-            <Card title="Technologies">
-              <p className="muted small mt-0">Click a technology to see the hosts and versions running it, and any issues linked to it.</p>
-              <div className="techbars">
-                {(allTech ? o.tech : o.tech.slice(0, 18)).map((t) => (
-                  <button key={t.name} className="techbar techbar-btn" onClick={() => props.onEntity("tech", t.name)} title={`Drill into ${t.name}`}>
-                    <span className="techbar-name mono small">{t.name}</span>
-                    <span className="techbar-track"><span className="techbar-fill" style={{ width: `${Math.round((t.count / o.tech[0].count) * 100)}%` }} /></span>
-                    <span className="techbar-n small muted">{t.count}</span>
-                  </button>
-                ))}
-              </div>
-              {o.tech.length > 18 && (
-                <button className="linklike small mt-8" onClick={() => setAllTech((v) => !v)}>
-                  {allTech ? "Show fewer" : `Show all ${o.tech.length} technologies →`}
-                </button>
-              )}
-            </Card>
-          )}
-          {!(o.tech && o.tech.length > 0) && (
-            <p className="muted small">No technology fingerprints in this scan.</p>
-          )}
-        </div>
-      </details>
+      {techBlock}
     </div>
   );
 }

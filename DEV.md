@@ -30,7 +30,7 @@ React/TSX bundled by esbuild via `frontend/build.mjs` (esbuild only, no tsc).
 Lint: `npm run lint` (`eslint.config.mjs`; the React hook rules, and `fetch` only in `src/api.ts`
 and the demo). A reviewed exception gets `// eslint-disable-next-line <rule>` with the reason above it.
 
-Browser checks: `npm run e2e` includes `e2e/a11y.e2e.ts` (axe, WCAG 2.1 AA, light and dark, and each alternative design). A new
+Browser checks: `npm run e2e` includes `e2e/a11y.e2e.ts` (axe, WCAG 2.1 AA, light and dark, each alternative colour, and the Rail, Sidebar and Chapters layouts). A new
 serious or critical violation fails it; fix it rather than adding to its `KNOWN` list unless an issue tracks it.
 
 Visual snapshots need Docker: `npm run e2e:visual` compares, `npm run e2e:update-snapshots` rewrites the baselines
@@ -44,11 +44,19 @@ the data layer never imports UI). The Results page is a shell (`pages/Results.ts
 `pages/results/`. Tabs never import each other: code two tabs need goes in `results/shared.tsx` or a panel
 (`EntityDrawer`, `SurfaceMap`, `AiCards`), and those never import a tab.
 
-Designs (#177): `src/styles.css` is the Classic theme and the shared components; `src/designs.css` holds the Emerald,
-Violet and Amber designs, every rule under `:root[data-design="…"]`, so Classic is untouched. Both are concatenated
-into the one hashed stylesheet by `build.mjs` and `build-demo.mjs` (the CSP allows no inline styles). A new component
-or state needs a check in each design: `localStorage.setItem("asm-design", "violet")` and reload. The designs are
-dark-only and pin their own tokens, so a new colour goes in as a token, not a literal. Use system fonts only.
+Looks (#177, #181): a **colour** and a **layout**, both registry entries in `src/designs.ts` (`COLORS`, `LAYOUTS`; the saved choice is
+`asm-theme-prefs`, read before the first paint by `initTheme()`). `src/styles.css` is the Classic theme and the shared
+components; `src/designs.css` holds the Emerald, Violet and Amber colour skins (tokens plus component rules) under
+`:root[data-design="…"]`, so Classic is untouched; `src/layouts.css` adds the Rail, Sidebar and Chapters shells under
+`:root[data-layout="…"]`. `<html data-design>` is always the colour, `data-layout` and `data-rail` are set only outside
+the Original layout. All three files are concatenated into the one hashed stylesheet by `build.mjs` and `build-demo.mjs`
+(the CSP allows no inline styles). A new component or state needs a check in each: `localStorage.setItem("asm-theme-prefs",
+JSON.stringify({layout:"rail",color:"violet",rail:"hover"}))` and reload. The three colours are dark-only and pin their own
+tokens, so a new colour goes in as a token, not a literal; layouts.css only uses tokens. Use system fonts only. To add a
+theme, add its entry to the registry and its tokens to CSS; the pages that read the choice don't change.
+The sidebar (`components/SideNav.tsx`) drives the Overview sections through `src/viewState.ts` (the open tab, filters and
+`?sec=` live in the URL); `pages/Results.tsx` and `OverviewTab` read the same state, and the sections only render when
+the shell provides `SectionsCtx` (so the static public demo and the Original layout keep the single-page Overview).
 
 Charts (#179): the gauge, ring, segmented bar and sparkline in `components/Charts.tsx` take plain data and colour by
 token (`var(--bad)` etc.), so they restyle with every design for free. Their arithmetic lives in `chartGeometry.ts`

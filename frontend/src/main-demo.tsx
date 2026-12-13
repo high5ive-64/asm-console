@@ -3,9 +3,9 @@ import { ToastProvider } from "./components/ui";
 import { DemoDesign } from "./components/DemoDesign";
 import { DemoView } from "./pages/Demo";
 import snapshot from "./demo_snapshot.json";
-import { applyDesign, readDesign } from "./designs";
+import { initTheme } from "./designs";
 
-applyDesign(readDesign());   // before the first paint, so a saved design never flashes Classic
+initTheme();   // before the first paint, so a saved look never flashes the default
 createRoot(document.getElementById("root")!).render(
   <ToastProvider>
     <DemoDesign />
