@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { faviconSvg } from "../favicon";
 import { DEFAULT_PREFS, LEGACY_KEY, PREFS_KEY, applyPrefs, getPrefs, initTheme, readPrefs, setPrefs } from "../designs";
 
 // vitest runs in node, so the two browser globals the module touches are replaced with small fakes.
@@ -42,9 +43,9 @@ describe("the saved look (#181)", () => {
     expect(readPrefs()).toEqual(DEFAULT_PREFS);
   });
 
-  it("migrates a #177 design id to the Original layout in that colour", () => {
+  it("a #177 design id keeps its colour and opens the default layout (#184)", () => {
     store[LEGACY_KEY] = "classic";
-    expect(readPrefs()).toEqual({ layout: "original", color: "classic", rail: "hover" });
+    expect(readPrefs()).toEqual({ layout: "rail", color: "classic", rail: "hover" });
     store[LEGACY_KEY] = "neon";
     expect(readPrefs()).toEqual(DEFAULT_PREFS);
   });
@@ -66,7 +67,7 @@ describe("showing a look (#181)", () => {
     store[LEGACY_KEY] = "amber";
     initTheme();
     setPrefs({ color: "violet" });
-    expect(getPrefs()).toEqual({ layout: "original", color: "violet", rail: "hover" });
+    expect(getPrefs()).toEqual({ layout: "rail", color: "violet", rail: "hover" });
     expect(JSON.parse(store[PREFS_KEY])).toEqual(getPrefs());
     expect(store[LEGACY_KEY]).toBeUndefined();
   });
@@ -76,5 +77,13 @@ describe("showing a look (#181)", () => {
     initTheme();
     setPrefs({ layout: "sidebar" });
     expect(attrs["data-layout"]).toBe("sidebar");
+  });
+});
+
+describe("the tab icon (#184)", () => {
+  it("is drawn in each colour's accent, and unknown colours fall back to Classic", () => {
+    expect(faviconSvg("amber")).toContain('fill="#ff9f43"');
+    expect(faviconSvg("emerald")).toContain('fill="#4ade80"');
+    expect(faviconSvg("neon")).toContain('fill="#2f5bea"');
   });
 });

@@ -513,7 +513,7 @@ function ExposedList(props: { assets: Asset[]; onEntity: OpenEntity }) {
     return { rows: portGroups(props.assets), sevMap: sm };
   }, [props.assets]);
   if (rows.length === 0) return <Empty>No open ports were observed.</Empty>;
-  const max = rows[0].count || 1;
+  const max = Math.max(1, ...rows.map((r) => r.count));   // rows are risky-first, so the first is not the largest (#184)
   const portOrder = rows.map((x) => x.port);
   return (
     <div className="exposed-list">

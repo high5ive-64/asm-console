@@ -4,6 +4,7 @@
 // Colours and layouts are plain registry entries: a theme added later (downloaded or from a marketplace) is one more entry
 // here plus its tokens in CSS, with no change to the pages that read the choice.
 import { useSyncExternalStore } from "react";
+import { setFavicon } from "./favicon";
 
 export const COLORS = [
   { id: "classic", label: "Classic", blurb: "The original blue, with light, dark and auto" },
@@ -32,7 +33,7 @@ const isColor = (v: unknown): v is ColorId => COLORS.some((c) => c.id === v);
 const isLayout = (v: unknown): v is LayoutId => LAYOUTS.some((l) => l.id === v);
 
 /** The saved choice. Each field falls back on its own, so one bad value never resets the rest; a #177 design id
- *  becomes Original + that colour; nothing saved, or storage unavailable, is the default. */
+ *  keeps its colour and opens the default layout (#184); nothing saved, or storage unavailable, is the default. */
 export function readPrefs(): Prefs {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
@@ -45,7 +46,7 @@ export function readPrefs(): Prefs {
       };
     }
     const old = localStorage.getItem(LEGACY_KEY);
-    if (isColor(old)) return { ...DEFAULT_PREFS, layout: "original", color: old };
+    if (isColor(old)) return { ...DEFAULT_PREFS, color: old };
   } catch {
     /* unreadable: the default */
   }
@@ -57,6 +58,7 @@ export function readPrefs(): Prefs {
 export function applyPrefs(p: Prefs): void {
   const el = document.documentElement;
   el.setAttribute("data-design", p.color);
+  setFavicon(p.color);
   if (p.layout === "original") {
     el.removeAttribute("data-layout");
     el.removeAttribute("data-rail");
