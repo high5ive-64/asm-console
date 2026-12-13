@@ -20,12 +20,35 @@ test("with nothing saved the app is the Amber rail (#181)", async ({ page }) => 
   await expect(page.locator("nav.rail")).toBeVisible();
 });
 
-test("an old #177 design choice opens as Original in that colour (#181)", async ({ page }) => {
+test("an old #177 design choice keeps its colour and opens the Rail (#184)", async ({ page }) => {
   await page.addInitScript(() => { localStorage.removeItem("asm-theme-prefs"); localStorage.setItem("asm-design", "violet"); });
   await page.goto("/");
   await expect(html(page)).toHaveAttribute("data-design", "violet");
-  await expect(html(page)).not.toHaveAttribute("data-layout", /.+/);
-  await expect(page.locator("nav.sidebar")).toBeVisible();
+  await expect(html(page)).toHaveAttribute("data-layout", "rail");
+  await expect(page.locator("nav.rail")).toBeVisible();
+});
+
+test("the tab icon follows the colour (#184)", async ({ page }) => {
+  await saved(page, prefs("rail", "emerald"));
+  await page.goto("/");
+  const icon = () => page.locator('link[rel="icon"]').getAttribute("href");
+  expect(decodeURIComponent((await icon()) ?? "")).toContain("#4ade80");
+  await page.getByRole("button", { name: "Theme", exact: true }).click();
+  await page.getByRole("dialog", { name: "Theme" }).getByRole("radio", { name: "Amber" }).click();
+  expect(decodeURIComponent((await icon()) ?? "")).toContain("#ff9f43");
+});
+
+test("the logo sits in an inset pill that shrinks to the symbol when the rail is collapsed (#184)", async ({ page }) => {
+  await saved(page, prefs("rail", "amber"));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  const brand = page.locator(".rail-brand");
+  expect(await brand.evaluate((e) => getComputedStyle(e).boxShadow)).toContain("inset");
+  await page.mouse.move(900, 400);   // off the rail, so it is collapsed
+  await expect(page.locator(".rail-brand .brand-name")).toBeHidden();
+  expect((await brand.boundingBox())!.width).toBeLessThan(60);
+  await brand.hover();
+  await expect(page.locator(".rail-brand .brand-name")).toBeVisible();
 });
 
 test("an unknown saved layout or colour falls back one field at a time (#181)", async ({ page }) => {
@@ -150,6 +173,31 @@ test("arrow keys move between the colours in the popover (#181)", async ({ page 
   await page.keyboard.press("ArrowLeft");
   await expect(html(page)).toHaveAttribute("data-design", "classic");
 });
+
+for (const color of ["classic", "emerald", "violet", "amber"]) {
+  test(`${color}: wells, segmented bars and the lifting CVE matrix (#184)`, async ({ page }) => {
+    await saved(page, prefs("sidebar", color));
+    await page.goto(`/scans/${LATEST}?sec=threats`);
+    const matrix = page.locator(".vmx tbody td").first();
+    await expect(matrix).toBeVisible();
+    const style = (l: import("@playwright/test").Locator) => l.evaluate((e) => { const c = getComputedStyle(e); return { bg: c.backgroundImage, shadow: c.boxShadow, border: c.borderTopWidth }; });
+    expect((await style(matrix)).shadow).toContain("inset");   // a recessed cell
+    const rest = await matrix.evaluate((e) => getComputedStyle(e).boxShadow);
+    await page.locator(".vmx tbody tr").first().hover();
+    await page.waitForTimeout(250);
+    expect(await matrix.evaluate((e) => getComputedStyle(e).boxShadow)).not.toBe(rest);   // it lifts on hover
+    await page.goto(`/scans/${LATEST}?sec=exposure`);
+    const track = page.locator(".exposed-track, .techbar-track").first();
+    await expect(track).toBeVisible();
+    expect((await style(track)).bg).toContain("repeating-linear-gradient");   // solid fill over a segmented track
+    const widths = await page.locator(".exposed-fill").evaluateAll((els) => els.map((e) => [e.getBoundingClientRect().width, e.parentElement!.getBoundingClientRect().width]));
+    expect(widths.length).toBeGreaterThan(1);
+    for (const [w, full] of widths) expect(w).toBeLessThanOrEqual(full + 1);   // scaled to the largest count, never past the track
+    expect(widths.some(([w, full]) => w < full - 4), "some bar leaves its segmented track showing").toBe(true);
+    const well = page.locator(".smap-graph, .smap-tree").first();
+    expect((await style(well)).shadow).toContain("inset");
+  });
+}
 
 for (const layout of ["rail", "sidebar", "chapters"]) {
   for (const color of ["classic", "emerald", "violet", "amber"]) {

@@ -54,6 +54,7 @@ the Original layout. All three files are concatenated into the one hashed styles
 JSON.stringify({layout:"rail",color:"violet",rail:"hover"}))` and reload. The three colours are dark-only and pin their own
 tokens, so a new colour goes in as a token, not a literal; layouts.css only uses tokens. Use system fonts only. To add a
 theme, add its entry to the registry and its tokens to CSS; the pages that read the choice don't change.
+Each colour also sets `--well` and `--well-border` (a recessed chart well and the logo pill, #184); `--well-shadow` is shared. `light-dark()` takes colours only, so keep it inside a shadow, never around one. The tab icon colours live in `src/favicon.ts`.
 The sidebar (`components/SideNav.tsx`) drives the Overview sections through `src/viewState.ts` (the open tab, filters and
 `?sec=` live in the URL); `pages/Results.tsx` and `OverviewTab` read the same state, and the sections only render when
 the shell provides `SectionsCtx` (so the Original layout keeps the single-page Overview; the static public demo has the Rail shell too, #185).

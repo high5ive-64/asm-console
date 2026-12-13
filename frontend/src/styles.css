@@ -1222,3 +1222,30 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
   .demo-scans .hide-sm { display: none; }
   .demo-scans th, .demo-scans td { padding-left: 8px; padding-right: 8px; }
 }
+
+/* #184: inset wells, segmented bars, the 3D confidence matrix and the logo pill. Colours come from tokens, so every colour
+   and layout gets them; each design sets --well and --well-border. */
+:root {
+  --well: light-dark(#e8ecf3, #10141c);
+  --well-border: light-dark(#d2d9e6, #262c3b);
+  --well-shadow: inset 0 2px 8px light-dark(rgba(20, 30, 60, 0.14), rgba(0, 0, 0, 0.5));   /* light-dark() takes colours only */
+  --seg-off: light-dark(rgba(20, 30, 60, 0.13), rgba(255, 255, 255, 0.10));
+}
+.trendwrap, .smap-graph, .ov-trends .card-body > svg { background: var(--well); border: 1px solid var(--well-border); border-radius: 16px; padding: 14px 16px; box-shadow: var(--well-shadow); }
+.smap-tree { background: var(--well); border: 1px solid var(--well-border); border-radius: 16px; box-shadow: var(--well-shadow); }   /* its cells are placed by pixel, so no padding */
+.techbar-track, .exposed-track { height: 10px; background: repeating-linear-gradient(90deg, var(--seg-off) 0 5px, transparent 5px 8px); border-radius: 999px; overflow: hidden; }
+.techbar-fill, .exposed-fill { border-radius: 999px; }
+.techbar-fill { background: var(--accent); }
+.vmx { border-collapse: separate; border-spacing: 0 6px; }
+.vmx thead th { border: 0; }
+.vmx tbody td { background: var(--well); border: 1px solid var(--well-border); border-width: 1px 0; box-shadow: var(--well-shadow); transition: background .15s, box-shadow .15s, border-color .15s; }
+.vmx tbody td:first-child { border-left-width: 1px; border-radius: 14px 0 0 14px; }
+.vmx tbody td:last-child { border-right-width: 1px; border-radius: 0 14px 14px 0; }
+.vmx tbody tr { transition: transform .15s; }
+.vmx tbody tr:hover, .vmx tbody tr:focus-within { transform: translateY(-1px); }
+.vmx tbody tr:hover td, .vmx tbody tr:focus-within td { background: var(--panel-3); border-color: color-mix(in srgb, var(--accent) 45%, var(--well-border)); box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.07); }
+.vmx .vmx-act { box-shadow: var(--well-shadow), inset 0 0 0 999px color-mix(in srgb, var(--bad) 12%, transparent); }
+.vmx .linklike:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { .vmx tbody tr, .vmx tbody td { transition: none; } .vmx tbody tr:hover, .vmx tbody tr:focus-within { transform: none; } }
+.ov-trends, .ov-pair { align-items: start; }   /* a short card (the CVE matrix) no longer stretches to its neighbour's height */
+.vmx .chip { border-radius: 999px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.10); }

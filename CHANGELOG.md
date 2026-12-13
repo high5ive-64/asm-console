@@ -23,6 +23,15 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
     `e2e/demo-site.e2e.ts` runs the built demo with no backend. acme.com's export is unchanged (the golden test passes).
   - **Fixed on the way:** the demo's `scrollTo` effect returned a Promise, which React took for a cleanup function and
     crashed the page when navigating (current Chrome's `scrollTo` returns a Promise).
+- **Visual polish: inset logo, themed tab icon, wells, segmented bars, 3D CVE matrix** (#184).
+  - **Logo:** the sidebar logo sits in an inset pill with a glowing badge; when the Rail collapses it shrinks to the badge alone. Emerald's Original sidebar gets the same pill.
+  - **Tab icon:** drawn in the current colour and updated when you change it (`src/favicon.ts`, a `data:` URL the CSP already allows). `favicon.svg` stays as the fallback.
+  - **Wells in every colour:** the surface map, findings trend and ATT&CK radar sit in a recessed well in Classic, Emerald, Violet and Amber (tokens `--well`, `--well-border`, `--well-shadow`). The Classic Overview baselines change for this.
+  - **Segmented bars:** Technologies and Exposed services draw a solid fill over a segmented track in all four colours.
+  - **CVE confidence:** inset rows that lift and take the accent border on hover and keyboard focus (reduced motion respected); the card no longer stretches to its neighbour's height.
+  - **Saved colour opens the Rail:** an old `asm-design` choice keeps its colour and opens the default Rail, not Original (changed from #181).
+  - **Fixed:** Exposed services bars were scaled to the first row (a risky port), not the largest count, so any bigger port ran past its track and showed as 100%. They now scale to the largest count.
+  - Tests: favicon and migration unit tests; `e2e/designs.e2e.ts` for the tab icon, the collapsing logo, and wells, segments and the matrix lift in each colour.
 - **Orbit rail layout, quick theme controls and Settings → Appearance** (#181). The look of the app is now a **layout** and a **colour**, chosen independently:
   - **Layouts:** **Rail** (the new default: an icon strip that slides out over the page when you point at it or focus it, or stays expanded), **Sidebar** (always open, each section with a short description), **Chapters** (the same sidebar, numbered; the Overview reads as one scroll and the sidebar highlights where you are) and **Original** (each colour's own shell, exactly as released in #177).
   - **Colours:** Classic, Emerald, Violet and Amber in every layout. Classic keeps light, dark and auto (a Mode control in the theme popover); the other three are dark only. Amber is still the default.
