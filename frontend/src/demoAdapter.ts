@@ -26,18 +26,20 @@ const DAY = 86_400_000;
  * The demo then tells the same story whenever it is viewed: a certificate 17 days from expiry stays 17 days
  * from expiry, and an overdue SLA stays exactly as overdue. Times of day are left alone.
  */
-export function ageless<T extends DemoSnapshot>(snap: T, now = new Date()): T {
-  if (!snap.exported_at) return snap;
-  const days = Math.round((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - Date.parse(snap.exported_at.slice(0, 10))) / DAY);
-  if (!days) return snap;
+export function shiftDates<T>(data: T, exportedAt: string | undefined, now = new Date()): T {
+  if (!exportedAt) return data;
+  const days = Math.round((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - Date.parse(exportedAt.slice(0, 10))) / DAY);
+  if (!days) return data;
   const move = (s: string) => s.replace(ISO_DATE, (d) => new Date(Date.parse(d) + days * DAY).toISOString().slice(0, 10));
   const walk = (o: unknown): unknown =>
     typeof o === "string" ? move(o)
       : Array.isArray(o) ? o.map(walk)
       : o && typeof o === "object" ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, walk(v)]))
       : o;
-  return walk(snap) as T;
+  return walk(data) as T;
 }
+
+export const ageless = <T extends DemoSnapshot>(snap: T, now = new Date()): T => shiftDates(snap, snap.exported_at, now);
 
 /** What this data source can do beyond reading results. A live server can do all of it. */
 export interface Capabilities {

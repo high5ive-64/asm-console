@@ -1,5 +1,5 @@
 import { Component, createContext, ReactNode, useCallback, useContext, useEffect, useState } from "react";
-import { navigate } from "../router";
+import { hrefFor, navigate } from "../router";
 import type { Sort } from "../tableSort";
 
 export function Button(props: {
@@ -51,7 +51,7 @@ export function ConfirmButton(props: { onConfirm: () => void; armedLabel: ReactN
 export function Link(props: { to: string; children: ReactNode; className?: string; title?: string; "aria-label"?: string }) {
   return (
     <a
-      href={props.to}
+      href={hrefFor(props.to)}
       className={props.className}
       title={props.title}
       aria-label={props["aria-label"]}

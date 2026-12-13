@@ -40,7 +40,7 @@ export function Results(props: { scan: Scan }) {
     setSec("posture");
     setNav((n) => n + 1);
     const url = viewUrl({ tab: l.tab, filter: l.filter ?? {} });
-    if (url !== window.location.pathname + window.location.search) window.history.pushState({}, "", url);
+    if (url !== window.location.pathname + window.location.search + window.location.hash) window.history.pushState({}, "", url);
     window.dispatchEvent(new Event("asm-view"));   // the sidebar follows (#181)
     window.scrollTo({ top: 0 });
   }, []);

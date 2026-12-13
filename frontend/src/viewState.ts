@@ -52,7 +52,7 @@ export function viewUrl(v: View): string {
   if (v.tab === "overview" && v.sec && v.sec !== "posture") p.set("sec", v.sec);
   for (const [k, val] of Object.entries(v.filter)) if (val !== false && val !== "") p.set(k, String(val));
   const s = p.toString();
-  return window.location.pathname + (s ? `?${s}` : "");
+  return window.location.pathname + (s ? `?${s}` : "") + window.location.hash;   // the hash is the static demo's route (#185)
 }
 
 // Whether a scan's Results are on screen, so the sidebar knows its section links have something to drive.
@@ -65,7 +65,7 @@ export const useResultsOpen = (): boolean =>
 /** Move to another view of the open scan from outside Results (the sidebar): push the URL, then tell Results and readers. */
 export function pushView(v: View): void {
   const url = viewUrl(v);
-  if (url !== window.location.pathname + window.location.search) window.history.pushState({}, "", url);
+  if (url !== window.location.pathname + window.location.search + window.location.hash) window.history.pushState({}, "", url);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 

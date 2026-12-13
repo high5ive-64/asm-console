@@ -12,17 +12,22 @@ Never commit an --allow-real snapshot as the public demo: redaction can miss a b
 
 The snapshot is consumed by frontend/src/main-demo.tsx (GitHub Pages) and the in-app /demo tab.
 
-    python tools/seed_demo_db.py --out /tmp/acme-demo
+    python tools/seed_demo_db.py --out /tmp/acme-demo     # seeds acme.com and the four other invented companies
     mkdir -p /tmp/acme-secrets /tmp/acme-static
     ASM_DATA_DIR=/tmp/acme-demo ASM_SECRETS_DIR=/tmp/acme-secrets ASM_STATIC_DIR=/tmp/acme-static PYTHONPATH=backend \
-        python tools/export_demo_snapshot.py --out frontend/src/demo_snapshot.json
+        python tools/export_demo_snapshot.py --out frontend/src/demo_snapshot.json          # acme.com (--domain picks another)
+    ... same env ... python tools/export_demo_snapshot.py --all frontend/src/demo_companies   # the other four + index.json
     cd frontend && npm run build:demo
 """
 from __future__ import annotations
 import argparse, json, os, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ALLOWED_ROOTS = {"acme.com"}      # synthetic demo targets: exported without redaction
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from demo_companies import EXTRA
+ALLOWED_ROOTS = {"acme.com", *(c.domain for c in EXTRA)}      # synthetic demo targets: exported without redaction
+ACME_META = {"slug": "acme", "label": "Acme", "file": "demo_snapshot.json",
+             "blurb": "Mid-size software company. A mixed estate with a few serious findings and one regression."}
 
 def synthetic_series(db_path, root: str) -> dict:
     """Trend history from the seeded scans themselves, so the chart is computed, not hand-built."""
@@ -46,9 +51,33 @@ def synthetic_series(db_path, root: str) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--scan", default=None, help="scan id (default: latest completed synthetic scan)")
+    ap.add_argument("--domain", default="acme.com", help="which synthetic company's latest scan to export (default acme.com)")
     ap.add_argument("--out", default="frontend/src/demo_snapshot.json")
+    ap.add_argument("--all", metavar="DIR", default=None,
+                    help="export the other invented companies' latest scans to DIR/<slug>.json, plus DIR/index.json for all five (#185)")
     ap.add_argument("--allow-real", action="store_true", help="export a REAL scan, redacted (never for the public demo)")
     args = ap.parse_args()
+    if not args.all:
+        return run(args)
+    os.makedirs(args.all, exist_ok=True)
+    from datetime import datetime, timezone
+    from asm import config as cfgmod
+    entries = []
+    for meta, domain in [(ACME_META, "acme.com"), *(({"slug": c.slug, "label": c.label, "blurb": c.blurb, "file": f"companies/{c.slug}.json"}, c.domain) for c in EXTRA)]:
+        if meta["slug"] != "acme":
+            rc = run(argparse.Namespace(scan=None, domain=domain, out=os.path.join(args.all, f"{meta['slug']}.json"), all=None, allow_real=False))
+            if rc:
+                return rc
+        series = synthetic_series(cfgmod.load().db_path, domain)["series"]
+        entries.append({**meta, "domain": domain, "scanId": series[-1]["id"], "series": series})
+    index = {"exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "companies": entries}
+    with open(os.path.join(args.all, "index.json"), "w", encoding="utf-8") as fh:
+        json.dump(index, fh, separators=(",", ":"), ensure_ascii=False)
+    print(f"wrote {args.all}/index.json: {len(entries)} companies")
+    return 0
+
+
+def run(args) -> int:
 
     # the backend tests' in-process ASGI client: no httpx dependency (starlette's TestClient needs httpx2)
     sys.path.insert(0, os.path.join(ROOT, "backend", "tests"))
@@ -67,9 +96,10 @@ def main() -> int:
         if args.allow_real:
             row = db.one("SELECT id FROM scans WHERE status='completed' ORDER BY rowid DESC")
         else:
-            marks = ",".join("?" * len(ALLOWED_ROOTS))
-            row = db.one(f"SELECT id FROM scans WHERE status='completed' AND root_domain IN ({marks}) ORDER BY rowid DESC",
-                         *sorted(ALLOWED_ROOTS))
+            if args.domain not in ALLOWED_ROOTS:
+                print(f"{args.domain} is not a synthetic demo company: {sorted(ALLOWED_ROOTS)}", file=sys.stderr)
+                return 3
+            row = db.one("SELECT id FROM scans WHERE status='completed' AND root_domain = ? ORDER BY rowid DESC", args.domain)
         if not row:
             print("no completed scan found (seed one with tools/seed_demo_db.py)", file=sys.stderr)
             return 2

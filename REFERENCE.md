@@ -123,7 +123,7 @@ the tool output that produced it.
 | `frontend/src/ticketMarkdown.ts` | Parses the ticket Markdown subset for the panel's preview; mirrors `backend/asm/tickets/compose.py` |
 | `frontend/e2e/` | Playwright browser tests |
 | `frontend/e2e/visual.sh` | Visual snapshots in the pinned Playwright image (CI and `npm run e2e:update-snapshots`) |
-| `tools/` | Demo seeding and snapshot export |
+| `tools/` | Demo seeding (`seed_demo_db.py`, with the invented companies in `demo_companies.py`) and snapshot export |
 | `docker/` | Dockerfile and pinned tool versions (`versions.env`) |
 | `docs/` | The built static demo served by GitHub Pages |
 | `data/` | Database, run folders, exports; created on first start (git-ignored) |

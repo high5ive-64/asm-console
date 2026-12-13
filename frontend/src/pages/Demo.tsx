@@ -5,11 +5,11 @@ import { Results } from "./Results";
 
 type Snapshot = { scanId: string; meta: Record<string, unknown>; endpoints: Record<string, unknown> };
 
-function DemoBanner() {
+export function DemoBanner({ domain }: { domain: string }) {
   return (
     <div className="banner banner-info" style={{ marginBottom: 12 }}>
-            <strong>Demo — sample data.</strong> This is a synthetic scan of the fictional company{" "}
-      <code>acme.com</code>, built for this demo. The hosts, IPs (documentation ranges), findings and people are
+      <strong>Demo — sample data.</strong> This is a synthetic scan of the fictional company{" "}
+      <code>{domain}</code>, built for this demo. The hosts, IPs (documentation ranges), findings and people are
       invented, and exploit-likelihood scores are illustrative. CVE ids, KEV status and standards references (MITRE
       ATT&amp;CK/ATLAS, CWE, OWASP, NVD, EPSS, CISA KEV) are real, so the mappings stay clickable. The data is a
       point-in-time export; report generation and raw-evidence files are disabled.
@@ -26,13 +26,14 @@ export function DemoView({ snap: frozen, standalone }: { snap: Snapshot; standal
   // when the in-app Demo tab unmounts, turn demo mode back off so real scans aren't
   // answered from the snapshot (which would, e.g., refuse their raw files and report builds)
   useEffect(() => () => { if (!standalone) disableDemo(); }, [standalone]);
+  const root = (demoScan() as { root_domain: string }).root_domain;
   return (
     <div className="page">
       <div className="results-head">
-        <h1 className="mono">{(demoScan() as { root_domain: string }).root_domain}</h1>
+        <h1 className="mono">{root}</h1>
         <span className="muted small">Sample data (synthetic)</span>
       </div>
-      <DemoBanner />
+      <DemoBanner domain={root} />
       <Results scan={demoScan()} />
     </div>
   );

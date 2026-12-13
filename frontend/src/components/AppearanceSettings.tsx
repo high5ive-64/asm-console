@@ -12,14 +12,14 @@ function Sketch({ id }: { id: string }) {
 }
 
 /** Settings → Appearance (#181): layout, colour and sidebar behaviour, and the place downloadable themes will arrive. */
-export function AppearanceTab() {
+export function AppearanceTab({ demo }: { demo?: boolean } = {}) {
   const p = usePrefs();
   return (
     <div className="stack">
       <Card title="Layout">
         <p className="muted small mt-0">How the app is arranged. The colour below applies to every layout.</p>
         <div className="lay-grid" role="radiogroup" aria-label="Layout">
-          {LAYOUTS.map((l) => (
+          {LAYOUTS.filter((l) => !(demo && l.id === "original")).map((l) => (
             <button key={l.id} role="radio" aria-checked={p.layout === l.id} className={p.layout === l.id ? "lay-card on" : "lay-card"} onClick={() => setPrefs({ layout: l.id })}>
               <Sketch id={l.id} />
               <span className="lay-name">{l.label}{p.layout === l.id && <small> · in use</small>}</span>

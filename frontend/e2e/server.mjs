@@ -23,7 +23,7 @@ const env = {
 };
 const py = (args) => execFileSync(python, args, { cwd: repo, env, encoding: "utf8" });
 
-py(["tools/seed_demo_db.py", "--out", env.ASM_DATA_DIR]);
+py(["tools/seed_demo_db.py", "--out", env.ASM_DATA_DIR, "--only", "acme"]);   // the app tests need just acme.com; the static demo has its own server (demo-server.mjs)
 // fixture for the Run page "authorisation blocked" test (#62): the oldest scan's approval has expired
 py(["-c", "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); "
   + "c.execute(\"UPDATE authorisations SET valid_until='2020-01-01' WHERE scan_id='acme000000000001'\"); c.commit()",

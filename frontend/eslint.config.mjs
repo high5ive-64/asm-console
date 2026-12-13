@@ -6,7 +6,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'src/demo_snapshot.json'] },
+  { ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'src/demo_snapshot.json', 'e2e/.demo/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -22,8 +22,8 @@ export default tseslint.config(
     },
   },
   {
-    // The seam itself, and the demo, which loads its static snapshot without a backend.
-    files: ['src/api.ts', 'src/pages/Demo.tsx'],
+    // The seam itself, and the demo, which load their static snapshots without a backend.
+    files: ['src/api.ts', 'src/pages/Demo.tsx', 'src/demoCompanies.ts'],
     rules: { 'no-restricted-globals': 'off' },
   },
   {

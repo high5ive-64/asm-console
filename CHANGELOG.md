@@ -9,6 +9,20 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **The public demo gets the sidebar and several invented companies** (#185). The GitHub Pages demo now has the same Rail
+  sidebar as the app (Rail, Sidebar and Chapters; Settings → Appearance works) and a Scans page listing five fictional
+  companies, each with its own history: `brightlane.example` (improving), `kestrel-health.example` (worsening),
+  `quarry-bank.example` (steady, green), `lumen-logistics.example` (improves, then a regression) and `acme.com`.
+  - **How:** `tools/demo_companies.py` holds the data (reserved `.example` domains, RFC 5737 IPs, invented people);
+    `seed_demo_db.py` seeds every company (`--only` picks some) and `export_demo_snapshot.py --all` writes one snapshot
+    per company plus an `index.json`. The page fetches a company's file when it is opened, so the JS no longer bundles
+    the snapshot. Routes live in the hash (`#/c/kestrel`) because Pages can't serve deep links.
+  - **Limits:** only the latest scan of each company opens; earlier scans show in the Scans list and the trend and
+    Change views. New scan and the credential Settings tabs are stubbed; Original isn't offered.
+  - **Tests:** a backend test that every company is invented and exports; unit tests for hash routing and date shifting;
+    `e2e/demo-site.e2e.ts` runs the built demo with no backend. acme.com's export is unchanged (the golden test passes).
+  - **Fixed on the way:** the demo's `scrollTo` effect returned a Promise, which React took for a cleanup function and
+    crashed the page when navigating (current Chrome's `scrollTo` returns a Promise).
 - **Visual polish: inset logo, themed tab icon, wells, segmented bars, 3D CVE matrix** (#184).
   - **Logo:** the sidebar logo sits in an inset pill with a glowing badge; when the Rail collapses it shrinks to the badge alone. Emerald's Original sidebar gets the same pill.
   - **Tab icon:** drawn in the current colour and updated when you change it (`src/favicon.ts`, a `data:` URL the CSP already allows). `favicon.svg` stays as the fallback.

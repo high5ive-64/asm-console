@@ -27,3 +27,40 @@ def test_demo_export_works_with_fresh_data_folder(tmp_path, monkeypatch):
     assert export_main() == 0
     assert output.is_file()
     assert "endpoints" in json.loads(output.read_text(encoding="utf-8"))
+
+
+def test_demo_companies_are_invented_and_export_all(tmp_path, monkeypatch):
+    """The public demo only ever carries invented companies (#185): reserved .example domains, documentation IPs."""
+    import re
+
+    data_dir, secrets_dir, static_dir, out = tmp_path / "data", tmp_path / "secrets", tmp_path / "static", tmp_path / "companies"
+    secrets_dir.mkdir()
+    static_dir.mkdir()
+    monkeypatch.setenv("ASM_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("ASM_SECRETS_DIR", str(secrets_dir))
+    monkeypatch.setenv("ASM_STATIC_DIR", str(static_dir))
+
+    companies = runpy.run_path(str(ROOT / "tools" / "demo_companies.py"))["EXTRA"]
+    assert len(companies) >= 3
+    doc_ip = re.compile(r"^(192\.0\.2|198\.51\.100|203\.0\.113)\.\d+$")   # RFC 5737 documentation ranges
+    for c in companies:
+        assert c.domain.endswith(".example"), c.domain
+        assert all(h["host"].endswith(c.domain) for h in c.hosts), c.slug
+        assert all(doc_ip.match(ip) for h in c.hosts for ip in h["ips"]), c.slug
+        assert len(c.scans) >= 4, "a demo history needs a few scans"
+
+    monkeypatch.setattr(sys, "argv", ["seed_demo_db.py", "--out", str(data_dir)])
+    assert runpy.run_path(str(ROOT / "tools" / "seed_demo_db.py"))["main"]() == 0
+    monkeypatch.setattr(sys, "argv", ["export_demo_snapshot.py", "--all", str(out)])
+    assert runpy.run_path(str(ROOT / "tools" / "export_demo_snapshot.py"))["main"]() == 0
+
+    index = json.loads((out / "index.json").read_text(encoding="utf-8"))
+    assert [c["slug"] for c in index["companies"]] == ["acme", *(c.slug for c in companies)]
+    for entry in index["companies"]:
+        assert len(entry["series"]) >= 4
+        assert entry["series"][-1]["id"] == entry["scanId"]
+    for c in companies:
+        snap = json.loads((out / f"{c.slug}.json").read_text(encoding="utf-8"))
+        assert snap["root"] == c.domain and "endpoints" in snap
+    # each company tells a different story: the final ratings are not all the same
+    assert len({e["series"][-1]["rag"] for e in index["companies"]}) >= 3

@@ -57,7 +57,7 @@ theme, add its entry to the registry and its tokens to CSS; the pages that read 
 Each colour also sets `--well` and `--well-border` (a recessed chart well and the logo pill, #184); `--well-shadow` is shared. `light-dark()` takes colours only, so keep it inside a shadow, never around one. The tab icon colours live in `src/favicon.ts`.
 The sidebar (`components/SideNav.tsx`) drives the Overview sections through `src/viewState.ts` (the open tab, filters and
 `?sec=` live in the URL); `pages/Results.tsx` and `OverviewTab` read the same state, and the sections only render when
-the shell provides `SectionsCtx` (so the static public demo and the Original layout keep the single-page Overview).
+the shell provides `SectionsCtx` (so the Original layout keeps the single-page Overview; the static public demo has the Rail shell too, #185).
 
 Charts (#179): the gauge, ring, segmented bar and sparkline in `components/Charts.tsx` take plain data and colour by
 token (`var(--bad)` etc.), so they restyle with every design for free. Their arithmetic lives in `chartGeometry.ts`
@@ -131,23 +131,36 @@ a warning if gitleaks isn't installed). Turn it on:
 ## GitHub Pages demo
 
 `.github/workflows/pages.yml` rebuilds the public demo (`node build-demo.mjs`) on every push
-to `main`. CI has no backend, so it only bundles the **committed**
-`frontend/src/demo_snapshot.json`. UI changes go live automatically; when the API gains a
-field, or the demo should show a new feature, regenerate the snapshot and commit it.
+to `main`. CI has no backend, so it only copies the **committed** data files:
+`frontend/src/demo_snapshot.json` (acme.com) and `frontend/src/demo_companies/` (four more invented
+companies and `index.json`, #185). The page fetches them when a company is opened, so they are not in the
+JS bundle. UI changes go live automatically; when the API gains a field, or the demo should show a new
+feature, regenerate the data and commit it.
+
+The static demo is its own small app (`src/main-demo.tsx` → `src/pages/DemoSite.tsx`): the same `SideNav` as the
+live app, a Scans page listing the companies and their histories, and `DemoView` for the open company. GitHub
+Pages can't serve deep links, so routes live in the hash (`#/c/kestrel`, `enableHashRoutes()` in `src/router.ts`)
+and the open view stays in the query string (`?sec=exposure#/c/kestrel`). Browser tests (`e2e/demo-site.e2e.ts`)
+build it into `e2e/.demo` (`DEMO_OUT`, so the tracked `docs/` is untouched) and serve it with
+`e2e/demo-server.mjs`. Note `window.scrollTo()` can return a Promise in current Chrome: never return it from a
+`useEffect` arrow, React takes it for a cleanup function.
 
 The snapshot comes from a synthetic dataset, never from a real scan. The exporter refuses any
-scan whose root domain isn't in its allowlist (`acme.com`) unless `--allow-real` is given, and
-an `--allow-real` export must never be committed as the public demo.
+scan whose root domain isn't in its allowlist (`acme.com` and the companies in `tools/demo_companies.py`)
+unless `--allow-real` is given, and an `--allow-real` export must never be committed as the public demo.
+To add a company or change a story, edit `tools/demo_companies.py` (reserved `.example` domains and RFC 5737
+IPs only; `backend/tests/test_demo_export.py` enforces it), then re-run both commands below.
 
-    python tools/seed_demo_db.py --out /tmp/acme-demo   # edit HOSTS / FINDINGS in this file to cover a new feature
+    python tools/seed_demo_db.py --out /tmp/acme-demo   # acme.com (HOSTS / FINDINGS in this file) and the other companies
     mkdir -p /tmp/acme-secrets /tmp/acme-static
     ASM_DATA_DIR=/tmp/acme-demo ASM_SECRETS_DIR=/tmp/acme-secrets ASM_STATIC_DIR=/tmp/acme-static PYTHONPATH=backend \
-      python tools/export_demo_snapshot.py --out frontend/src/demo_snapshot.json
-    git add frontend/src/demo_snapshot.json && git commit -m "Re-export demo snapshot"
+      python tools/export_demo_snapshot.py --out frontend/src/demo_snapshot.json          # acme.com (--domain picks another)
+    ... same environment ... python tools/export_demo_snapshot.py --all frontend/src/demo_companies   # the others + index.json
+    git add frontend/src/demo_snapshot.json frontend/src/demo_companies && git commit -m "Re-export demo data"
 
 One export run works with a freshly seeded data folder; the exporter reads its data directory
-from `ASM_DATA_DIR`. The same snapshot also feeds the in-app `/demo` tab, bundled by
-`make build`.
+from `ASM_DATA_DIR`. The acme.com snapshot also feeds the in-app `/demo` tab, bundled by
+`make build`. The browser tests seed only acme.com (`--only acme`), so the other companies never touch them.
 
 ## Pinning tool versions
 
