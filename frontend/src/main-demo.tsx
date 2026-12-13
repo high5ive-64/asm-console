@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { ToastProvider } from "./components/ui";
 import { DemoSite } from "./pages/DemoSite";
+import { healStylesheet } from "./demoCompanies";
 import { enableHashRoutes } from "./router";
 import { getPrefs, initTheme, setPrefs } from "./designs";
 
@@ -12,3 +13,4 @@ createRoot(document.getElementById("root")!).render(
     <DemoSite />
   </ToastProvider>
 );
+void healStylesheet();   // a CDN's empty copy of the stylesheet must not leave the page as plain text (#188)

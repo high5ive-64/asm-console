@@ -77,3 +77,14 @@ test("a saved Original layout opens as the Rail; New scan explains itself", asyn
   await expect(html(page)).toHaveAttribute("data-design", "violet");
   await expect(page.getByText(/needs the full app/)).toBeVisible();
 });
+
+test("an empty stylesheet and an empty data file from the CDN don't break the page (#188)", async ({ page }) => {
+  let css = 0, data = 0;
+  await page.route("**/assets/app-*.css", (route) => (css++ === 0 ? route.fulfill({ status: 200, contentType: "text/css", body: "" }) : route.continue()));
+  await page.route("**/assets/companies/index.json", (route) => (data++ === 0 ? route.fulfill({ status: 200, contentType: "application/json", body: "" }) : route.continue()));
+  await page.goto("/index.html");
+  await expect(page.getByRole("heading", { name: /Kestrel Health/ })).toBeVisible();   // the data retry
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim())).not.toBe("");   // the stylesheet retry
+  await expect(html(page)).toHaveAttribute("data-layout", "rail");
+  expect(css).toBeGreaterThanOrEqual(2);
+});
