@@ -9,7 +9,8 @@ Then export it with the real exporter, which runs the real handlers (scores, cha
     ASM_DATA_DIR=/tmp/acme-demo ASM_SECRETS_DIR=/tmp/acme-secrets PYTHONPATH=backend \
         python tools/export_demo_snapshot.py --out frontend/src/demo_snapshot.json
 
-Everything is invented: acme.com, RFC 5737 documentation IPs, the reserved .example TLD, fictional people.
+Everything is invented: acme.com, the four companies in tools/demo_companies.py, RFC 5737 documentation IPs, the reserved
+.example TLD, fictional people.
 CVE ids and KEV status are real; EPSS and CVSS values are illustrative.
 
 To cover a new feature in the demo: add a host or finding below, re-run both commands, commit the snapshot.
@@ -24,6 +25,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
+sys.path.insert(0, str(ROOT / "tools"))
+from demo_companies import EXTRA, Company   # the other invented companies (#185)
 
 DOMAIN = "acme.com"
 SCANS = [("2026-11-16", "09:00:00", "09:41:12"), ("2026-11-23", "10:05:00", "10:48:31"),
@@ -165,6 +168,29 @@ TRIAGE = [  # last scan only: (host, decision, criticality, owner, team, ticket,
 ]
 
 
+
+ACME = Company(
+    slug="acme", domain=DOMAIN, label="Acme", blurb="Mid-size software company. A mixed estate with a few serious findings and one regression.",
+    scans=SCANS, hosts=HOSTS, findings=FINDINGS, triage=TRIAGE, approver=("Jordan Reyes", "CISO"), scope_ref="SEC-1042",
+    mx="mail.acme.com", spf="v=spf1 ip4:203.0.113.90 include:_spf.acme.com ~all", spf_over_from=2, dmarc_steps=[(3, "none")],
+    regress=("Missing Anti-clickjacking%", "Header added in the portal release."),
+    statuses=[("%CVE-2023-4966%", "verified", "Confirmed on the gateway; patch window booked."),
+              ("%swagger-api%", "false_positive", "Swagger is intentionally public (developer portal).")],
+    versions={"portal.acme.com": {"NetScaler Gateway": "13.1", "jQuery": "3.4.1"},
+              "billing.acme.com": {"Spring Framework": "5.3.17", "Apache Tomcat": "9.0.30"},
+              "api.acme.com": {"nginx": "1.18.0"}, "staging.acme.com": {"Apache": "2.4.25", "PHP": "7.4"}},
+    cpes={"portal.acme.com": ["cpe:2.3:a:citrix:netscaler_gateway:13.1:*:*:*:*:*:*:*"],
+          "staging.acme.com": ["cpe:2.3:a:apache:http_server:2.4.25:*:*:*:*:*:*:*"],
+          "vpn.acme.com": ["cpe:2.3:o:paloaltonetworks:pan-os:10.2:*:*:*:*:*:*:*"]},
+)
+COMPANIES = [ACME, *EXTRA]
+
+
+def active(items: list, n: int, last: int) -> list:
+    """The hosts or findings present in scan n (`until` None: to the last scan)."""
+    return [x for x in items if x["since"] <= n <= (x["until"] or last)]
+
+
 def prepare(out: Path) -> None:
     allowed = {"asm.db", "asm.db-wal", "asm.db-shm", "runs"}
     if out.exists():
@@ -175,27 +201,24 @@ def prepare(out: Path) -> None:
     (out / "runs").mkdir(parents=True)
 
 
-def write_run_files(run_dir: Path, n: int, active: list[dict]) -> None:
-    posture = {"domain": DOMAIN, "mx": ["mail.acme.com"], "spf": "v=spf1 ip4:203.0.113.90 include:_spf.acme.com ~all",
-               "spf_lookups": 8 if n < 2 else 12, "dmarc": None, "dmarc_policy": None, "dmarc_sp": None,
-               "mta_sts": False, "mta_sts_mode": None, "tls_rpt": False, "bimi": False, "dnssec": False}
-    if n >= 3:
-        posture.update(dmarc="v=DMARC1; p=none; rua=mailto:dmarc@acme.com", dmarc_policy="none")
+def write_run_files(run_dir: Path, co: Company, n: int, hosts: list[dict]) -> None:
+    pol = None
+    for from_n, policy in co.dmarc_steps:
+        if n >= from_n:
+            pol = policy
+    posture = {"domain": co.domain, "mx": [co.mx], "spf": co.spf,
+               "spf_lookups": 12 if co.spf_over_from and n >= co.spf_over_from else 8, "dmarc": None, "dmarc_policy": None,
+               "dmarc_sp": None, "mta_sts": False, "mta_sts_mode": None, "tls_rpt": False, "bimi": False, "dnssec": False}
+    if pol:
+        posture.update(dmarc=f"v=DMARC1; p={pol}; rua=mailto:dmarc@{co.domain}", dmarc_policy=pol)
     (run_dir / "email").mkdir(parents=True, exist_ok=True)
     (run_dir / "email" / "posture.json").write_text(json.dumps([posture], indent=2))
-    versions = {"portal.acme.com": {"NetScaler Gateway": "13.1", "jQuery": "3.4.1"},
-                "billing.acme.com": {"Spring Framework": "5.3.17", "Apache Tomcat": "9.0.30"},
-                "api.acme.com": {"nginx": "1.18.0"}, "staging.acme.com": {"Apache": "2.4.25", "PHP": "7.4"}}
-    cpes = {"portal.acme.com": ["cpe:2.3:a:citrix:netscaler_gateway:13.1:*:*:*:*:*:*:*"],
-            "staging.acme.com": ["cpe:2.3:a:apache:http_server:2.4.25:*:*:*:*:*:*:*"],
-            "vpn.acme.com": ["cpe:2.3:o:paloaltonetworks:pan-os:10.2:*:*:*:*:*:*:*"]}
-    names = {h["host"] for h in active}
+    names = {h["host"] for h in hosts}
     (run_dir / "tech").mkdir(exist_ok=True)
-    (run_dir / "tech" / "fingerprints.json").write_text(json.dumps({k: v for k, v in versions.items() if k in names}))
-    (run_dir / "tech" / "cpes.json").write_text(json.dumps({k: v for k, v in cpes.items() if k in names}))
+    (run_dir / "tech" / "fingerprints.json").write_text(json.dumps({k: v for k, v in co.versions.items() if k in names}))
+    (run_dir / "tech" / "cpes.json").write_text(json.dumps({k: v for k, v in co.cpes.items() if k in names}))
     (run_dir / "bbot" / "light").mkdir(parents=True, exist_ok=True)
-    events = [{"type": "EMAIL_ADDRESS", "data": e, "host": DOMAIN, "module": "emailformat"}
-              for e in ("security@acme.com", "press@acme.com", "careers@acme.com")]
+    events = [{"type": "EMAIL_ADDRESS", "data": f"{e}@{co.domain}", "host": co.domain, "module": "emailformat"} for e in co.emails]
     (run_dir / "bbot" / "light" / "output.json").write_text("\n".join(json.dumps(e) for e in events) + "\n")
 
 
@@ -218,8 +241,8 @@ def build_metrics(db, sid: str, finished: str, stage_status: dict) -> dict:
 
 def stage_summary(key: str, c: dict) -> dict:
     return {"discovery": {"subdomain": c["hosts"] - 1, "related": 0},
-            "agent_probe": {"hosts": 1, "open": int(c["n"] >= 3), "auth_required": int(c["n"] < 3), "no_mcp": 0,
-                            "tools_listed": int(c["n"] >= 3)},
+            "agent_probe": {"hosts": c["agents"], "open": int(c["agents"] and c["n"] >= 3), "auth_required": int(c["agents"] and c["n"] < 3),
+                            "no_mcp": 0, "tools_listed": int(c["agents"] and c["n"] >= 3)},
             "bbot_light": {"live_hosts": c["live"], "findings": c["web"], "technologies": c["techs"], "netblocks": 0,
                            "own_netblocks": 0, "web_endpoints": c["live"] * 5, "screenshots": 0},
             "cdn": {"ips_checked": c["ips"], "cdn": 1, "waf": 0, "cloud": 0, "hosts_reclassified": 1},
@@ -241,27 +264,29 @@ def stage_summary(key: str, c: dict) -> dict:
             }.get(key, {})
 
 
-def seed_scan(db, fmod, stamp, out: Path, n: int) -> str:
-    date, t0, t1 = SCANS[n - 1]
-    sid, finished = f"acme{n:012d}", iso(date, t1)
+def seed_scan(db, fmod, stamp, out: Path, co: Company, n: int) -> str:
+    last = len(co.scans)
+    date, t0, t1 = co.scans[n - 1]
+    sid, finished = f"{co.slug}{n:012d}", iso(date, t1)
     run_dir = out / "runs" / f"{date}-{sid}"
     run_dir.mkdir(parents=True, exist_ok=True)
-    active = [h for h in HOSTS if h["since"] <= n <= h["until"]]
+    hosts = active(co.hosts, n, last)
+    findings = active(co.findings, n, last)
     db.run("INSERT INTO scans (id, root_domain, status, created_at, started_at, finished_at, run_dir, options, tool_versions) "
-           "VALUES (?, ?, 'completed', ?, ?, ?, ?, ?, ?)", sid, DOMAIN, iso(date, t0), iso(date, t0), finished,
+           "VALUES (?, ?, 'completed', ?, ?, ?, ?, ?, ?)", sid, co.domain, iso(date, t0), iso(date, t0), finished,
            str(run_dir), json.dumps({"stages": [k for k in STAGES if k not in SKIPPED]}),
            json.dumps({"bbot": "3.0", "zap": "2.16", "testssl": "3.2"}))
     db.run("INSERT INTO scope_items (scan_id, value, kind, grp, sources, reasons, confidence, decision, third_party, decided_at) "
-           "VALUES (?, ?, 'root', NULL, '[\"seed\"]', '[]', 'high', 'included', 0, ?)", sid, DOMAIN, iso(date, t0))
-    for h in active:
-        if h["host"] != DOMAIN:
+           "VALUES (?, ?, 'root', NULL, '[\"seed\"]', '[]', 'high', 'included', 0, ?)", sid, co.domain, iso(date, t0))
+    for h in hosts:
+        if h["host"] != co.domain:
             db.run("INSERT INTO scope_items (scan_id, value, kind, grp, sources, reasons, confidence, decision, third_party, decided_at) "
                    "VALUES (?, ?, 'subdomain', ?, '[\"certificates\",\"dns_infra\"]', '[]', 'high', 'included', ?, ?)",
                    sid, h["host"], "third_party" if h["third"] else "resolves", int(h["third"]), iso(date, t0))
     db.run("INSERT INTO authorisations (scan_id, approved_by, role, approved_on, scope_reference, soc_notified, soc_contact, "
-           "source_ip, test_window, attested, attested_at) VALUES (?, 'Jordan Reyes', 'CISO', ?, 'SEC-1042', 1, 'soc@acme.com', "
-           "'198.51.100.10', '09:00-17:00 UTC', 1, ?)", sid, date, iso(date, t0))
-    for h in active:
+           "source_ip, test_window, attested, attested_at) VALUES (?, ?, ?, ?, ?, 1, ?, "
+           "'198.51.100.10', '09:00-17:00 UTC', 1, ?)", sid, co.approver[0], co.approver[1], date, co.scope_ref, f"soc@{co.domain}", iso(date, t0))
+    for h in hosts:
         db.run("INSERT INTO assets (scan_id, host, ips, in_cmdb, is_live, web_url, tech, tls, ports, cdn, third_party, "
                "http_status, edge, found_by, security_txt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                sid, h["host"], json.dumps(h["ips"]), int(h["cmdb"]), int(h["live"]), h["url"], json.dumps(h["tech"]),
@@ -271,26 +296,25 @@ def seed_scan(db, fmod, stamp, out: Path, n: int) -> str:
             db.run("INSERT OR IGNORE INTO dns_records (scan_id, host, rtype, value) VALUES (?, ?, 'A', ?)", sid, h["host"], ip)
         for rtype, val in h["dns"]:
             db.run("INSERT OR IGNORE INTO dns_records (scan_id, host, rtype, value) VALUES (?, ?, ?, ?)", sid, h["host"], rtype, val)
-    for f in FINDINGS:
-        if f["since"] <= n <= f["until"]:
-            fmod.record(db, sid, f["area"], f["sev"], f["title"], f["hosts"], f["tool"], f["evidence"],
-                        kev=f.get("kev", False), epss=f.get("epss"), confidence=f.get("confidence"), cvss=f.get("cvss"),
-                        cpe=f.get("cpe"))
-    if n == LAST:
-        db.run("UPDATE findings SET status = 'verified', status_at = ?, note = ? WHERE scan_id = ? AND title LIKE '%CVE-2023-4966%'",
-               finished, "Confirmed on the gateway; patch window booked.", sid)
-        db.run("UPDATE findings SET status = 'false_positive', status_at = ?, note = ? WHERE scan_id = ? AND title LIKE '%swagger-api%'",
-               finished, "Swagger is intentionally public (developer portal).", sid)
-        for host, decision, crit, owner, team, ticket, note in TRIAGE:
+    for f in findings:
+        fmod.record(db, sid, f["area"], f["sev"], f["title"], f["hosts"], f["tool"], f["evidence"],
+                    kev=f.get("kev", False), epss=f.get("epss"), confidence=f.get("confidence"), cvss=f.get("cvss"),
+                    cpe=f.get("cpe"))
+    if n == last:
+        for like, status_, note_ in co.statuses:
+            db.run("UPDATE findings SET status = ?, status_at = ?, note = ? WHERE scan_id = ? AND title LIKE ?",
+                   status_, finished, note_, sid, like)
+        for host, decision, crit, owner, team, ticket, note in co.triage:
             db.run("INSERT INTO triage (scan_id, host, decision, note, decided_at, owner, team, ticket, criticality) "
                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", sid, host, decision, note, finished, owner, team, ticket, crit)
             if ticket in TICKET_STATES:
                 fmod.apply_ticket_state(db, sid, host, TICKET_STATES[ticket])
-    counts = {"n": n, "hosts": len(active), "live": sum(1 for h in active if h["live"]), "ips": len({i for h in active for i in h["ips"]}),
-              "uncmdb": sum(1 for h in active if not h["cmdb"]), "techs": sum(len(h["tech"]) for h in active),
-              "web": sum(1 for f in FINDINGS if f["area"] == "web" and f["since"] <= n <= f["until"]),
+    counts = {"n": n, "hosts": len(hosts), "live": sum(1 for h in hosts if h["live"]), "ips": len({i for h in hosts for i in h["ips"]}),
+              "uncmdb": sum(1 for h in hosts if not h["cmdb"]), "techs": sum(len(h["tech"]) for h in hosts),
+              "web": sum(1 for f in findings if f["area"] == "web"),
               "findings": db.one("SELECT COUNT(*) AS c FROM findings WHERE scan_id = ?", sid)["c"],
-              "kev": sum(1 for f in FINDINGS if f.get("kev") and f["since"] <= n <= f["until"])}
+              "kev": sum(1 for f in findings if f.get("kev")),
+              "agents": sum(1 for h in hosts if h["host"].startswith("agent."))}
     status = {}
     for k in STAGES:
         status[k] = "skipped" if k in SKIPPED else "done"
@@ -298,24 +322,28 @@ def seed_scan(db, fmod, stamp, out: Path, n: int) -> str:
                sid, k, status[k], iso(date, t0), finished, json.dumps(stage_summary(k, counts) if status[k] == "done" else {}))
     db.run("INSERT INTO metrics (scan_id, metrics) VALUES (?, ?)", sid, json.dumps(build_metrics(db, sid, finished, status)))
     stamp(db, sid)
-    if n == LAST - 1:   # fixed here, back in the next scan: the latest scan shows a regression (#88)
+    if co.regress and n == last - 1:   # fixed here, back in the next scan: the latest scan shows a regression (#88)
         db.run("UPDATE findings SET status = 'resolved', resolved_by = 'manual', status_at = ?, note = ? "
-               "WHERE scan_id = ? AND title LIKE 'Missing Anti-clickjacking%'", finished, "Header added in the portal release.", sid)
+               "WHERE scan_id = ? AND title LIKE ?", finished, co.regress[1], sid, co.regress[0])
     if n == 1:        # a few findings and hosts predate the first retained scan: the age logic carries them forward
-        for f in FINDINGS:
+        for f in co.findings:
             if f["seen"]:
                 db.run("UPDATE findings SET first_seen = ? WHERE scan_id = ? AND title = ?", f["seen"], sid, f["title"])
-        for h in HOSTS:
+        for h in co.hosts:
             if h["seen"]:
                 db.run("UPDATE assets SET first_seen = ? WHERE scan_id = ? AND host = ?", h["seen"], sid, h["host"])
-    write_run_files(run_dir, n, active)
+    write_run_files(run_dir, co, n, hosts)
     return sid
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", default="/tmp/acme-demo", help="throwaway data dir to create (asm.db + runs/)")
+    ap.add_argument("--only", default=None, help="comma-separated company slugs to seed (default: all; the browser tests seed just acme)")
     args = ap.parse_args()
+    companies = [c for c in COMPANIES if not args.only or c.slug in args.only.split(",")]
+    if not companies:
+        raise SystemExit(f"no company matches --only {args.only}: {[c.slug for c in COMPANIES]}")
     out = Path(args.out).resolve()
     prepare(out)
     from asm import findings as fmod
@@ -324,12 +352,13 @@ def main() -> int:
     migrate(out / "asm.db")
     db = DB(out / "asm.db")
     try:
-        ids = [seed_scan(db, fmod, stamp_first_seen, out, n) for n in range(1, LAST + 1)]
+        ids = [seed_scan(db, fmod, stamp_first_seen, out, co, n) for co in companies for n in range(1, len(co.scans) + 1)]
     finally:
         db.close()
-    print(f"seeded {len(ids)} scans of {DOMAIN} into {out}")
+    print(f"seeded {len(ids)} scans of {len(companies)} companies ({', '.join(c.domain for c in companies)}) into {out}")
     print("next: ASM_DATA_DIR=%s ASM_SECRETS_DIR=/tmp/acme-secrets PYTHONPATH=backend "
           "python tools/export_demo_snapshot.py --out frontend/src/demo_snapshot.json" % out)
+    print("      ... then the other companies: python tools/export_demo_snapshot.py --all frontend/src/demo_companies")
     return 0
 
 

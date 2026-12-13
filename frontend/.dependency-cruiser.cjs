@@ -28,9 +28,9 @@ module.exports = {
       name: "pages-import-only-known-pages",
       severity: "error",
       comment:
-        "Pages are mostly independent. Today's edges: Scan composes NewScan, Run and Results; Demo reuses Results. " +
+        "Pages are mostly independent. Today's edges: Scan composes NewScan, Run and Results; Demo reuses Results; DemoSite (the static demo's shell) composes Demo. " +
         "A new edge usually means shared code that belongs in components/.",
-      from: { path: "^src/pages/([^/]+)\\.tsx$", pathNot: "^src/pages/(Scan|Demo)\\.tsx$" },
+      from: { path: "^src/pages/([^/]+)\\.tsx$", pathNot: "^src/pages/(Scan|Demo|DemoSite)\\.tsx$" },
       to: { path: "^src/pages/" , pathNot: "^src/pages/results/" },
     },
     {

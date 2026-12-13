@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, Scan } from "../api";
 import { LAYOUTS, RailMode, setPrefs, usePrefs } from "../designs";
 import { navigate } from "../router";
+import type { Mode } from "../colorMode";
 import { OV_SECTIONS, OvSec, pushView, useResultsOpen, useViewParams } from "../viewState";
 import { Brand, Link } from "./ui";
 import { DesignPicker } from "./DesignPicker";
@@ -35,7 +36,9 @@ const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, {
 
 /** The sidebar of the Rail, Sidebar and Chapters layouts (#181): sections of the open scan, the global links, and at the
  *  bottom the scans view, settings, the quick theme controls and sign out. CSS decides how much of it shows. */
-export function SideNav(props: { path: string; scanId: string | null; onLogout: () => void; ai: React.ReactNode; mode: "auto" | "light" | "dark"; onMode: (m: "auto" | "light" | "dark") => void }) {
+export function SideNav(props: { path: string; scanId: string | null; onLogout?: () => void; ai?: React.ReactNode; mode: Mode; onMode: (m: Mode) => void;
+  /** The static demo (#185): no search, About or Demo links, no sign out, and the scan button shows `demoScan` instead of asking the API. */
+  demo?: boolean; demoScan?: { domain: string; date: string } | null }) {
   const { layout, rail, color } = usePrefs();
   const { tab, sec } = useViewParams(props.path);
   const resultsOpen = useResultsOpen();
@@ -47,9 +50,9 @@ export function SideNav(props: { path: string; scanId: string | null; onLogout: 
 
   useEffect(() => {
     setScan(null);
-    if (!props.scanId) return;
+    if (!props.scanId || props.demo) return;
     api<{ scans: Scan[] }>("/api/scans").then((r) => setScan(r.scans.find((x) => x.id === props.scanId) ?? null)).catch(() => {});
-  }, [props.scanId]);
+  }, [props.scanId, props.demo]);
 
   useEffect(() => {   // the popover closes on Escape (focus returns to its button) and on a click outside it
     if (!pop) return;
@@ -84,6 +87,7 @@ export function SideNav(props: { path: string; scanId: string | null; onLogout: 
   const group = GROUP[tab];
   const showSecs = !!props.scanId && resultsOpen;
   const wide = layout !== "rail" || rail === "pinned";
+  const pill = props.demo ? (props.demoScan ? { root_domain: props.demoScan.domain, created_at: props.demoScan.date } : null) : scan;
   const linkOn = (to: string) => (to === "/" ? props.path === "/" : props.path.startsWith(to));
 
   return (
@@ -119,25 +123,29 @@ export function SideNav(props: { path: string; scanId: string | null; onLogout: 
         <div className="rail-cap">Workspace</div>
         <ul>
           <li><Link to="/scans/new" className={`rail-link${linkOn("/scans/new") ? " active" : ""}`} title="New scan"><span className="rail-ico">{I(ICON.add)}</span><span className="rail-txt"><span className="rail-name">New scan</span></span></Link></li>
-          <li><button className="rail-link" onClick={() => window.dispatchEvent(new Event("cmdk-open"))} title="Command palette"><span className="rail-ico">{I(ICON.search)}</span><span className="rail-txt"><span className="rail-name">Search</span><small>⌘K</small></span></button></li>
-          <li><Link to="/about" className={`rail-link${linkOn("/about") ? " active" : ""}`} title="About"><span className="rail-ico">{I(ICON.info)}</span><span className="rail-txt"><span className="rail-name">About</span></span></Link></li>
-          <li><Link to="/demo" className={`rail-link${linkOn("/demo") ? " active" : ""}`} title="Demo"><span className="rail-ico">{I(ICON.demo)}</span><span className="rail-txt"><span className="rail-name">Demo</span></span></Link></li>
+          {!props.demo && (
+            <>
+              <li><button className="rail-link" onClick={() => window.dispatchEvent(new Event("cmdk-open"))} title="Command palette"><span className="rail-ico">{I(ICON.search)}</span><span className="rail-txt"><span className="rail-name">Search</span><small>⌘K</small></span></button></li>
+              <li><Link to="/about" className={`rail-link${linkOn("/about") ? " active" : ""}`} title="About"><span className="rail-ico">{I(ICON.info)}</span><span className="rail-txt"><span className="rail-name">About</span></span></Link></li>
+              <li><Link to="/demo" className={`rail-link${linkOn("/demo") ? " active" : ""}`} title="Demo"><span className="rail-ico">{I(ICON.demo)}</span><span className="rail-txt"><span className="rail-name">Demo</span></span></Link></li>
+            </>
+          )}
         </ul>
       </div>
       <div className="rail-foot">
         <Link to="/" className={`rail-scan${props.path === "/" ? " active" : ""}`} title="All scans, and start a new one">
           <span className="rail-ico">{I(ICON.scans)}</span>
           <span className="rail-txt">
-            <span className="rail-name">{scan ? scan.root_domain : "All scans"}</span>
-            <small>{scan ? `${shortDate(scan.created_at)} · all scans` : "History and new scans"}</small>
+            <span className="rail-name">{pill ? pill.root_domain : "All scans"}</span>
+            <small>{pill ? `${shortDate(pill.created_at)} · all scans` : "History and new scans"}</small>
           </span>
         </Link>
         <div className="rail-icons">
           <Link to="/settings" className={`rail-icon${linkOn("/settings") ? " active" : ""}`} title="Settings" aria-label="Settings">{I(ICON.gear)}</Link>
           <button ref={popBtn} className="rail-icon" title="Theme" aria-label="Theme" aria-expanded={pop} aria-controls="theme-pop" onClick={() => setPop((v) => !v)}>{I(ICON.theme)}</button>
-          <button className="rail-icon" title="Sign out" aria-label="Sign out" onClick={props.onLogout}>{I(ICON.out)}</button>
+          {props.onLogout && <button className="rail-icon" title="Sign out" aria-label="Sign out" onClick={props.onLogout}>{I(ICON.out)}</button>}
         </div>
-        <div className="rail-ai">{props.ai}</div>
+        {props.ai && <div className="rail-ai">{props.ai}</div>}
       </div>
       {pop && (
         <div ref={popRef} id="theme-pop" className="theme-pop" role="dialog" aria-label="Theme">

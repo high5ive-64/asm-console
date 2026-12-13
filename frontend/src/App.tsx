@@ -5,6 +5,7 @@ import { ScanList } from "./components/ScanList";
 import { DesignPicker } from "./components/DesignPicker";
 import { setPrefs, usePrefs } from "./designs";
 import { SideNav } from "./components/SideNav";
+import { useColorMode } from "./colorMode";
 import { SectionsCtx } from "./pages/results/shared";
 import { CommandPalette } from "./components/CommandPalette";
 import { match, navigate, usePath } from "./router";
@@ -42,19 +43,7 @@ function AiChip({ path }: { path: string }) {
 export function App() {
   const path = usePath();
   const [authed, setAuthed] = useState<boolean | null>(null);
-  const [theme, setTheme] = useState<"auto" | "light" | "dark">(
-    () => (localStorage.getItem("asm-theme") as "auto" | "light" | "dark" | null) || "auto"
-  );
-  useEffect(() => {
-    const el = document.documentElement;
-    if (theme === "auto") {
-      el.removeAttribute("data-theme");
-      localStorage.removeItem("asm-theme");
-    } else {
-      el.setAttribute("data-theme", theme);
-      localStorage.setItem("asm-theme", theme);
-    }
-  }, [theme]);
+  const [theme, setTheme] = useColorMode();
   const { layout, color: design } = usePrefs();
   const cycleTheme = () => setTheme((t) => (t === "auto" ? "light" : t === "light" ? "dark" : "auto"));
 

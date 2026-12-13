@@ -1,0 +1,79 @@
+import { expect, test } from "@playwright/test";
+
+// The static public demo (#185): built and served with no backend by e2e/demo-server.mjs. It is GitHub Pages' situation, so
+// routes live in the hash and the data is fetched as plain files.
+test.use({ baseURL: `http://127.0.0.1:${process.env.ASM_E2E_DEMO_PORT || "8491"}`, storageState: { cookies: [], origins: [] } });
+
+const html = (page: import("@playwright/test").Page) => page.locator("html");
+const nav = (page: import("@playwright/test").Page) => page.getByRole("navigation", { name: "Main" });
+const COMPANIES = [["Acme", "acme.com"], ["Brightlane", "brightlane.example"], ["Kestrel Health", "kestrel-health.example"], ["Quarry Bank", "quarry-bank.example"], ["Lumen Logistics", "lumen-logistics.example"]];
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.removeItem("asm-theme-prefs"));
+});
+
+test("the demo opens on a scans list with the Amber rail and five invented companies", async ({ page }) => {
+  await page.goto("/index.html");
+  await expect(html(page)).toHaveAttribute("data-layout", "rail");
+  await expect(html(page)).toHaveAttribute("data-design", "amber");
+  await expect(nav(page)).toBeVisible();
+  for (const [label, domain] of COMPANIES) {
+    await expect(page.getByRole("heading", { name: new RegExp(`${label}\\s+${domain.replace(".", "\\.")}`) })).toBeVisible();
+    await expect(page.getByRole("heading", { name: new RegExp(domain.replace(".", "\\.")) })).toHaveCount(1);
+  }
+  expect(COMPANIES.slice(1).every(([, d]) => d.endsWith(".example"))).toBe(true);
+});
+
+test("each company shows its own scan history, and the ratings differ", async ({ page }) => {
+  await page.goto("/index.html");
+  const rows = (domain: string) => page.locator("section.card", { has: page.getByRole("heading", { name: new RegExp(domain.replace(".", "\\.")) }) }).locator("tbody tr");
+  expect(await rows("brightlane.example").count()).toBeGreaterThanOrEqual(5);
+  expect(await rows("quarry-bank.example").count()).toBeGreaterThanOrEqual(4);
+  const latest = async (domain: string) => (await rows(domain).first().locator(".rag-pill").textContent())?.trim();
+  expect(await latest("quarry-bank.example")).toBe("green");
+  expect(await latest("kestrel-health.example")).toBe("red");
+  expect(await latest("brightlane.example")).toBe("amber");
+});
+
+test("a company opens in the hash route; its sections, scan button and reload follow it", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })));   // expanded, so the scan button's text is on screen
+  await page.goto("/index.html");
+  await page.locator("section.card", { has: page.getByRole("heading", { name: /Kestrel Health/ }) }).getByRole("button", { name: "Open latest scan" }).click();
+  await expect(page).toHaveURL(/#\/c\/kestrel$/);
+  await expect(page.getByRole("heading", { level: 1, name: "kestrel-health.example" })).toBeVisible();
+  await expect(nav(page).getByRole("link", { name: /kestrel-health\.example/ })).toBeVisible();   // the scan button names the open company
+  await nav(page).getByRole("button", { name: /^Exposure/ }).click();
+  await expect(page).toHaveURL(/\?sec=exposure#\/c\/kestrel$/);   // the query keeps the section, the hash keeps the company
+  await expect(page.getByText("Exposed services", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "kestrel-health.example" })).toBeVisible();
+  await expect(page.getByText("Exposed services", { exact: true })).toBeVisible();
+});
+
+test("switching company loads that company's data, not the last one's", async ({ page }) => {
+  await page.goto("/index.html#/c/kestrel");
+  await expect(page.getByRole("heading", { level: 1, name: "kestrel-health.example" })).toBeVisible();
+  await page.getByRole("link", { name: "All scans", exact: false }).first().click();
+  await page.locator("section.card", { has: page.getByRole("heading", { name: /Quarry Bank/ }) }).getByRole("button", { name: "Open latest scan" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "quarry-bank.example" })).toBeVisible();
+  await expect(page.getByText("kestrel-health.example")).toHaveCount(0);   // nothing of the company that was open before
+  await nav(page).getByRole("button", { name: /^Hygiene/ }).click();
+  await expect(page).toHaveURL(/\?sec=hygiene#\/c\/quarry$/);
+  await expect(page.getByText("Email security posture", { exact: true })).toBeVisible();
+});
+
+test("Settings offers only Appearance; Original isn't a choice, and the layout changes", async ({ page }) => {
+  await page.goto("/index.html#/settings");
+  await expect(page.getByRole("radio", { name: /^Original/ })).toHaveCount(0);
+  await page.getByRole("radio", { name: /^Sidebar/ }).click();
+  await expect(html(page)).toHaveAttribute("data-layout", "sidebar");
+  await expect(nav(page).getByText("Workspace")).toBeVisible();
+});
+
+test("a saved Original layout opens as the Rail; New scan explains itself", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "violet", rail: "hover" })));
+  await page.goto("/index.html#/scans/new");
+  await expect(html(page)).toHaveAttribute("data-layout", "rail");
+  await expect(html(page)).toHaveAttribute("data-design", "violet");
+  await expect(page.getByText(/needs the full app/)).toBeVisible();
+});
