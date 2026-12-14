@@ -33,11 +33,12 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
 // `<screen>/<theme>/<axe rule id>`: violations accepted for now, each with the issue that tracks it.
 const KNOWN: Record<string, string> = {};
 
-// #177, #181: the three alternative designs are dark-only; each is checked on the screens that exercise every shared component,
+// #177, #181, #201: the three alternative designs are dark by default and light when the light / dark button says so (pinned here
+// through asm-theme, as the button does); each is checked on the screens that exercise every shared component,
 // in the Original shell and in the new layouts (the Settings → Appearance page is new).
 const DESIGN_SCREENS = ["home", "new-scan", "run", "settings", "ticket-panel", "results-overview", "results-assets", "results-findings", "results-triage"];
 const LAYOUT_SCREENS = ["home", "settings", "settings-appearance", "results-overview", "results-findings"];
-type Mode = { theme: string; scheme: "light" | "dark"; layout: string; design: string; screens: typeof SCREENS };
+type Mode = { theme: string; scheme: "light" | "dark"; layout: string; design: string; screens: typeof SCREENS; pin?: boolean };
 const pick = (names: string[]) => SCREENS.filter((s) => names.includes(s.name));
 const MODES: Mode[] = [
   { theme: "light", scheme: "light", layout: "original", design: "classic", screens: SCREENS },
@@ -49,13 +50,20 @@ const MODES: Mode[] = [
   { theme: "rail-emerald", scheme: "dark", layout: "rail", design: "emerald", screens: pick(LAYOUT_SCREENS) },
   { theme: "sidebar-violet", scheme: "dark", layout: "sidebar", design: "violet", screens: pick(LAYOUT_SCREENS) },
   { theme: "chapters-amber", scheme: "dark", layout: "chapters", design: "amber", screens: pick(LAYOUT_SCREENS) },
+  ...["emerald", "violet", "amber"].flatMap((d) => [
+    { theme: `${d}-light`, scheme: "light" as const, layout: "original", design: d, screens: pick(DESIGN_SCREENS), pin: true },
+    { theme: `rail-${d}-light`, scheme: "light" as const, layout: "rail", design: d, screens: pick(LAYOUT_SCREENS), pin: true },
+  ]),
+  { theme: "sidebar-violet-light", scheme: "light", layout: "sidebar", design: "violet", screens: pick(LAYOUT_SCREENS), pin: true },
+  { theme: "chapters-emerald-light", scheme: "light", layout: "chapters", design: "emerald", screens: pick(LAYOUT_SCREENS), pin: true },
 ];
 
-for (const { theme, scheme, layout, design, screens } of MODES) {
+for (const { theme, scheme, layout, design, screens, pin } of MODES) {
   test.describe(`a11y ${theme}`, () => {
     test.use({ colorScheme: scheme });
     test.beforeEach(async ({ page }) => {
       await page.addInitScript((j) => localStorage.setItem("asm-theme-prefs", j), JSON.stringify({ layout, color: design, rail: "hover" }));
+      if (pin) await page.addInitScript(() => localStorage.setItem("asm-theme", "light"));
     });
     for (const s of screens) {
       test(`axe: ${s.name}`, async ({ page }) => {

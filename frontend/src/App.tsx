@@ -45,7 +45,7 @@ export function App() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [theme, setTheme] = useColorMode();
   const { layout, color: design, theme: installedTheme } = usePrefs();
-  const cycleTheme = () => setTheme((t) => (t === "auto" ? "light" : t === "light" ? "dark" : "auto"));
+  const cycleTheme = () => setTheme((t) => (design === "classic" ? (t === "auto" ? "light" : t === "light" ? "dark" : "auto") : t === "light" ? "dark" : "light"));   // the other colours have no Auto (#201)
 
   useEffect(() => {
     setUnauthorisedHandler(() => {
@@ -123,8 +123,8 @@ export function App() {
             <button className="foot-btn" onClick={() => window.dispatchEvent(new Event("cmdk-open"))} title="Command palette">
               <span>Search</span><span className="kbd">⌘K</span>
             </button>
-            <button className="foot-btn foot-btn-icon" onClick={cycleTheme} disabled={design !== "classic" || !!installedTheme} title={installedTheme ? "An installed theme sets its own light or dark" : design !== "classic" ? "The Emerald, Violet and Amber designs are dark-only" : `Theme: ${theme} (click to change)`} aria-label={`Theme: ${theme}`}>
-              {theme === "auto" ? "◐" : theme === "light" ? "☀" : "☾"}
+            <button className="foot-btn foot-btn-icon" onClick={cycleTheme} disabled={!!installedTheme} title={installedTheme ? "An installed theme sets its own light or dark" : `Theme: ${theme === "auto" && design !== "classic" ? "dark" : theme} (click to change)`} aria-label={`Theme: ${theme}`}>
+              {theme === "light" ? "☀" : theme === "dark" || design !== "classic" ? "☾" : "◐"}
             </button>
           </div>
           <AiChip path={path} />

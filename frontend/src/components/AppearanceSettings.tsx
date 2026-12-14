@@ -32,7 +32,7 @@ export function AppearanceTab({ demo }: { demo?: boolean } = {}) {
         </div>
       </Card>
       <Card title="Colour">
-        <p className="muted small mt-0">{p.theme ? "An installed theme is in use; choose a colour to leave it" : COLORS.find((c) => c.id === p.color)?.blurb}. Emerald, Violet and Amber are dark only; Classic follows the light / dark / auto button in the original layout.</p>
+        <p className="muted small mt-0">{p.theme ? "An installed theme is in use; choose a colour to leave it" : COLORS.find((c) => c.id === p.color)?.blurb}. Every colour has a light and a dark version: the light / dark button (Theme menu, or the sidebar footer in Original) switches it, and Classic also has Auto.</p>
         <DesignPicker value={p.theme ? null : p.color} onChange={(color) => setPrefs({ color })} label />
       </Card>
       <Card title="Sidebar">

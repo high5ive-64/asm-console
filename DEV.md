@@ -30,7 +30,7 @@ React/TSX bundled by esbuild via `frontend/build.mjs` (esbuild only, no tsc).
 Lint: `npm run lint` (`eslint.config.mjs`; the React hook rules, and `fetch` only in `src/api.ts`
 and the demo). A reviewed exception gets `// eslint-disable-next-line <rule>` with the reason above it.
 
-Browser checks: `npm run e2e` includes `e2e/a11y.e2e.ts` (axe, WCAG 2.1 AA, light and dark, each alternative colour, and the Rail, Sidebar and Chapters layouts). A new
+Browser checks: `npm run e2e` includes `e2e/a11y.e2e.ts` (axe, WCAG 2.1 AA, light and dark for every colour, and the Rail, Sidebar and Chapters layouts). A new
 serious or critical violation fails it; fix it rather than adding to its `KNOWN` list unless an issue tracks it.
 
 Visual snapshots need Docker: `npm run e2e:visual` compares, `npm run e2e:update-snapshots` rewrites the baselines
@@ -61,8 +61,13 @@ components; `src/designs.css` holds the Emerald, Violet and Amber colour skins (
 `:root[data-layout="…"]`. `<html data-design>` is always the colour, `data-layout` and `data-rail` are set only outside
 the Original layout. All three files are concatenated into the one hashed stylesheet by `build.mjs` and `build-demo.mjs`
 (the CSP allows no inline styles). A new component or state needs a check in each: `localStorage.setItem("asm-theme-prefs",
-JSON.stringify({layout:"rail",color:"violet",rail:"hover"}))` and reload. The three colours are dark-only and pin their own
-tokens, so a new colour goes in as a token, not a literal; layouts.css only uses tokens. Use system fonts only. To add a
+JSON.stringify({layout:"rail",color:"violet",rail:"hover"}))` and reload. Light and dark (#201): every colour has both. Each skin sets
+`color-scheme: dark` by default (so the look people already have does not change, even on a light OS) and every colour-valued token and surface in
+`designs.css` is `light-dark(light, dark)`; the light / dark button pins it with `data-theme="light"`, and an installed theme sets `color-scheme`
+inline. Never write `rgba(255,255,255,…)` or `rgba(0,0,0,…)` in `designs.css`: use `color-mix(in srgb, var(--ov) N%, transparent)` for a hairline or
+wash and `var(--sh)` for a shadow (`--ov` and `--sh` are the ink and shadow colour of each scheme), and wrap any other hard-coded surface in
+`light-dark()`. The run log and file preview stay a dark terminal in both, as in Classic. `light-dark()` takes colours only, so gradient *stops* can
+use it but not the gradient itself. A new colour goes in as a token, not a literal; layouts.css only uses tokens. Use system fonts only. To add a
 theme, add its entry to the registry and its tokens to CSS; the pages that read the choice don't change.
 Each colour also sets `--well` and `--well-border` (a recessed chart well and the logo pill, #184); `--well-shadow` is shared. `light-dark()` takes colours only, so keep it inside a shadow, never around one. The tab icon colours live in `src/favicon.ts`.
 The sidebar (`components/SideNav.tsx`) drives the Overview sections through `src/viewState.ts` (the open tab, filters and
