@@ -672,6 +672,24 @@ export interface FindingDetail {
   members: { id: number; severity: string; title: string; host: string | null; evidence_ref: string | null }[];
 }
 
+/** Where a host is in the Work order, how urgent it is and its SLA clock (#205). Worked out on the server, never stored. */
+export type WorkStage = "identify" | "owner" | "escalate" | "waiting" | "closed";
+export interface HostWork {
+  stage: WorkStage;
+  /** P1 to P4; null for a host that is not ours. */
+  priority: "P1" | "P2" | "P3" | "P4" | null;
+  why: string[];
+  /** The crown jewels this host shares a server or an attack path with. */
+  crown_links: string[];
+  first_seen: string | null;
+  sla: { target_days: number; age_days: number; left_days: number; overdue: boolean; due: string } | null;
+}
+export interface BriefWork extends HostWork {
+  suggested_owners: { owner: string | null; team: string | null; why: string }[];
+  /** What the owner is asked to do: one line per distinct fix, then the reply-by line. */
+  actions: { text: string; closes: string[] }[];
+}
+
 export interface TriageHost {
   host: string;
   group: string;
@@ -693,6 +711,7 @@ export interface TriageHost {
   /** The linked ticket's last state seen ("open" / "closed"); a change resolves or reopens findings (#31). */
   ticket_state?: string | null;
   criticality?: string | null;
+  work?: HostWork;
   suggestion?: { decision: string; confidence: "high" | "medium" | "low"; reasons: string[] };
   detail?: HostEvidence;
 }
@@ -735,6 +754,7 @@ export interface Brief {
   paths: { title: string; category: string; severity: string; likelihood: string; steps: { technique: string; description: string }[]; recommendation: string }[];
   co_hosted: { host: string; counts: Record<string, number> }[];
   risk: { score: number; band: string; reasons: string[] };
+  work?: BriefWork;
 }
 
 /** The scan evidence about one host: the same payload in Triage's Evidence and Inventory's asset detail (#99). */

@@ -96,6 +96,11 @@ def _sla_days(db: DB) -> dict[str, int]:
     return Settings.model_validate(db.get_setting("app", {})).sla_days
 
 
+def _priority_sla(db: DB) -> dict[str, int]:
+    from ..settings_model import Settings
+    return Settings.model_validate(db.get_setting("app", {})).priority_sla_days
+
+
 def sla_status(severity: str, first_seen: str | None, status: str | None, sla: dict[str, int]) -> dict:
     """Age against the severity's remediation target (#28). Overdue only past the target day, never for info
     findings, false positives or a finding with no first-seen date. Derived at read time: no stored state."""

@@ -38,6 +38,7 @@ DEFAULT_TIMEOUTS = {
 
 # remediation targets per severity, in days from first seen (#28); info findings have no target
 DEFAULT_SLA = {"critical": 7, "high": 30, "medium": 90, "low": 180}
+DEFAULT_PRIORITY_SLA = {"P1": 7, "P2": 14, "P3": 30, "P4": 90}   # days to remediate a host by Work priority (#205)
 
 
 # risk-score weights (#30): every table value in risk.py, defaults from risk.DEFAULT_WEIGHTS
@@ -125,6 +126,7 @@ class Settings(BaseModel):
     third_party_providers: list[str] = Field(default_factory=lambda: list(DEFAULT_THIRD_PARTY))
     large_scope_warning: int = Field(500, ge=10, le=100000)
     sla_days: dict[str, int] = Field(default_factory=lambda: dict(DEFAULT_SLA))
+    priority_sla_days: dict[str, int] = Field(default_factory=lambda: dict(DEFAULT_PRIORITY_SLA))
     risk_weights: RiskWeights = Field(default_factory=RiskWeights)
 
     @field_validator("user_agent", "company_name")
@@ -150,6 +152,18 @@ class Settings(BaseModel):
         if unknown:
             raise ValueError(f"unknown severity: {', '.join(sorted(unknown))}")
         v = {**DEFAULT_SLA, **v}
+        for k, d in v.items():
+            if not 1 <= int(d) <= 3650:
+                raise ValueError(f"SLA for {k} must be 1-3650 days")
+        return v
+
+    @field_validator("priority_sla_days")
+    @classmethod
+    def sane_priority_sla(cls, v: dict[str, int]) -> dict[str, int]:
+        unknown = set(v) - set(DEFAULT_PRIORITY_SLA)
+        if unknown:
+            raise ValueError(f"unknown priority: {', '.join(sorted(unknown))}")
+        v = {**DEFAULT_PRIORITY_SLA, **v}
         for k, d in v.items():
             if not 1 <= int(d) <= 3650:
                 raise ValueError(f"SLA for {k} must be 1-3650 days")

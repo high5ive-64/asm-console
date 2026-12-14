@@ -1,0 +1,114 @@
+"""The Work tab's logic (#205): which step each host is at, how urgent it is, and what the owner is asked to do.
+
+Everything here is derived at read time from what is already stored (the triage decision, owner and ticket, the asset
+score, the attack paths), so nothing new is written and the list and the brief always agree.
+
+Order of work for a host: identify (is it ours?) -> find the owner -> escalate (ticket with the facts) -> wait on the owner.
+Priority is the asset's risk band (P1 = critical .. P4 = low), then moved by what we know about the host:
+  - not yet identified (no decision, or "investigating"): never below P3, so an unknown host is not buried
+  - connected to a crown jewel (shares its server, or sits on an attack path with it): one band up
+  - "not ours": out of the queue; "shouldn't exist": a decommission, not a patch
+"""
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+from .age import _age_days
+
+PRIORITIES = ("P1", "P2", "P3", "P4")
+_BAND_INDEX = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+UNIDENTIFIED = (None, "", "investigating")
+
+
+def stage_of(decision: str | None, owner: str | None, team: str | None, ticket: str | None) -> str:
+    """identify | owner | escalate | waiting | closed, from what the analyst has set so far."""
+    if decision == "not_ours":
+        return "closed"
+    if decision in UNIDENTIFIED:
+        return "identify"
+    if not (owner or team):
+        return "owner"
+    return "waiting" if ticket else "escalate"
+
+
+def priority_of(*, band: str, decision: str | None, open_issues: int, crown_linked: bool, is_crown: bool) -> tuple[str | None, list[str]]:
+    """(P1..P4 or None, the reasons). None only for a host that is not ours."""
+    if decision == "not_ours":
+        return None, ["not ours, so it is out of the queue"]
+    i = _BAND_INDEX.get(band, 3)
+    why = [f"asset risk is {band}"]
+    if not open_issues:
+        i = 3
+        why = ["no open issues"]
+    if is_crown:
+        why.append("crown jewel")
+    elif crown_linked and i > 0:
+        i -= 1
+        why.append("connected to a crown jewel")
+    if decision in UNIDENTIFIED and i > 2:
+        i = 2
+        why.append("not identified yet, so it is not left at the bottom")
+    if decision == "should_not_exist":
+        why.append("should not exist: decommission it")
+    return PRIORITIES[i], why
+
+
+def sla_of(priority: str | None, first_seen: str | None, sla: dict[str, int]) -> dict | None:
+    """The clock: target days for the priority, age since first seen, days left (negative once overdue) and the due date."""
+    age = _age_days(first_seen)
+    target = sla.get(priority or "")
+    if priority is None or target is None or age is None:
+        return None
+    due = (datetime.now(UTC) - timedelta(days=age) + timedelta(days=target)).date().isoformat()
+    return {"target_days": target, "age_days": age, "left_days": target - age, "overdue": age > target, "due": due}
+
+
+def crown_links(crowns: set[str], paths: list[list[str]], co_hosted: dict[str, list[str]]) -> dict[str, list[str]]:
+    """host -> the crown jewels it is connected to, through a shared server or a shared attack path."""
+    out: dict[str, set[str]] = {}
+    for c in crowns:
+        for h in co_hosted.get(c, []):
+            out.setdefault(h, set()).add(c)
+    for nodes in paths:
+        hit = [n for n in nodes if n in crowns]
+        for n in nodes:
+            for c in hit:
+                if n != c:
+                    out.setdefault(n, set()).add(c)
+    return {h: sorted(v) for h, v in out.items()}
+
+
+def owner_suggestions(host: str, owners: dict[str, dict], co_hosted: list[str]) -> list[dict]:
+    """Owners already set on hosts that share this one's server or parent domain. Suggestions only: never applied."""
+    parent = host.split(".", 1)[1] if host.count(".") >= 2 else host
+    seen: dict[str, dict] = {}
+    for other, who in owners.items():
+        if other == host or not (who.get("owner") or who.get("team")):
+            continue
+        if other in co_hosted:
+            why = f"{other} shares its server"
+        elif other.split(".", 1)[-1] == parent or other == parent or host.endswith("." + other):
+            why = f"{other} is on the same domain"
+        else:
+            continue
+        key = who.get("owner") or who.get("team") or ""
+        seen.setdefault(key, {"owner": who.get("owner"), "team": who.get("team"), "why": why})
+    return list(seen.values())[:3]
+
+
+def owner_actions(issues: list[dict], *, decision: str | None, due: str | None) -> list[dict]:
+    """What the owner is asked to do: one line per distinct fix, worst first, then the reply-by line."""
+    out: list[dict] = []
+    if decision == "should_not_exist":
+        out.append({"text": "Decommission this host and remove its DNS record", "closes": [i["title"] for i in issues]})
+    else:
+        seen: dict[str, int] = {}
+        for i in issues:
+            fix = (i.get("guidance") or {}).get("fix") or f"Review and fix: {i['title']}"
+            if fix in seen:
+                out[seen[fix]]["closes"].append(i["title"])
+                continue
+            seen[fix] = len(out)
+            out.append({"text": fix, "closes": [i["title"]]})
+    out.append({"text": f"Reply by {due} to confirm it is done or give a date" if due else "Reply to confirm it is done or give a date", "closes": []})
+    return out

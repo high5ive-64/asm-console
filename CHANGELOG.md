@@ -22,6 +22,15 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   phone header and drew a small dark disc behind the name (from #184).
 
 ### Added
+- **Work tab data: stage, priority, SLA clock and owner actions** (#205, part 1 of 2; the screens follow in part 2). Every host in the Triage list
+  (`GET /triage`, field `work`) and its brief (`GET /triage/brief`, field `work`) now says where it is in the order *identify, find the owner, escalate,
+  wait on the owner* (`identify | owner | escalate | waiting | closed`), a priority **P1 to P4** with its reasons, and an SLA clock. Priority starts from
+  the asset's risk band and is moved by what is known: a host that isn't identified yet is never below P3, a host connected to a crown jewel (sharing
+  its server, or on an attack path with it) goes up one band, "not ours" leaves the queue and "shouldn't exist" is a decommission. The clock counts from
+  the earliest first-seen date against a new setting, `priority_sla_days` (default P1 7, P2 14, P3 30, P4 90), and gives days left, overdue and the due
+  date. The brief adds owners to suggest (from hosts sharing the server or domain; never applied) and the actions expected from the owner, one per
+  distinct fix plus a reply-by line. All of it is worked out at read time from what is already stored, so the list and the brief agree. The public demo
+  data carries it.
 - **Light versions of Emerald, Violet and Amber** (#201). Every colour now has a light and a dark look. The light / dark button in the Theme menu (and the
   sidebar footer in the Original layout) switches it; Classic also keeps Auto, the other three are dark unless light is chosen, so nobody's current look
   changes, not even on a light OS. Light is dark-for-dark pixel-identical underneath: every colour and surface in `designs.css` is now `light-dark()`,

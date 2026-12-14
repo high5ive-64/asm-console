@@ -20,7 +20,8 @@ from ..evidence import build_evidence
 from ..findings import CLOSED_STATUSES, exploit_tag
 from ..findings import STATUSES as FINDING_STATUSES
 from ..surface import classify_host
-from .age import _sla_days, scan_row, sla_status
+from .age import _priority_sla, _sla_days, scan_row, sla_status
+from . import work as wk
 from .model import ScanView
 
 TRIAGE_DECISIONS = {
@@ -589,6 +590,49 @@ def build_export_view(db: DB, sid: str) -> dict:
     return payload
 
 
+def host_work(db: DB, sid: str, view: ScanView, hosts: list[str]) -> dict[str, dict]:
+    """Stage, priority, SLA clock and crown-jewel links for each host (#205), derived from what is stored.
+    shortcut: scores every host's findings like the Assets list does; cache it with the overview if Work gets slow."""
+    from .. import attackpaths
+    from ..graph import build_graph
+    weights, sla = _risk_weights(db), _priority_sla(db)
+    tri = {r["host"]: r for r in db.all("SELECT * FROM triage WHERE scan_id = ?", sid)}
+    crit = {h: r["criticality"] for h, r in tri.items()}
+    abh = {a["host"]: a for a in view.assets}
+    risky, takeover = view.risky_ports_by_host(), view.hosts_tagged("takeover")
+    worst: dict[str, int] = {}
+    first: dict[str, str] = {}
+    opens: dict[str, int] = {}
+    for r in view.open:
+        for h in r["hosts"] or [r["host"]]:
+            ep, er = _exposure(abh, risky, takeover, h, weights)
+            sc = risk.score_finding(severity=r["severity"], exploit=exploit_tag(r), exposure_pts=ep, exposure_reasons=er,
+                                    criticality=crit.get(h), age_days=_age_days(r["first_seen"]), w=weights)["score"]
+            worst[h] = max(worst.get(h, 0), sc)
+            opens[h] = opens.get(h, 0) + 1
+            if r.get("first_seen") and (h not in first or r["first_seen"] < first[h]):
+                first[h] = r["first_seen"]
+    crowns = {h for h, c in crit.items() if c == "crown_jewel"}
+    links: dict[str, list[str]] = {}
+    if crowns:
+        g = build_graph(db, sid)
+        paths = [p["nodes"] for p in attackpaths.simulate(db, sid)["paths"]]
+        links = wk.crown_links(crowns, paths, {c: attackpaths.co_hosting_for(g, c) for c in crowns})
+    out = {}
+    for h in hosts:
+        t = tri.get(h)
+        dec, owner, team, ticket = (t["decision"], t["owner"], t["team"], t["ticket"]) if t else (None, None, None, None)
+        ep, er = _exposure(abh, risky, takeover, h, weights)
+        band = risk.score_asset(exposure_pts=ep, exposure_reasons=er, criticality=crit.get(h),
+                                worst_finding_score=worst.get(h, 0), w=weights)["band"]
+        pri, why = wk.priority_of(band=band, decision=dec, open_issues=opens.get(h, 0),
+                                  crown_linked=bool(links.get(h)), is_crown=h in crowns)
+        out[h] = {"stage": wk.stage_of(dec, owner, team, ticket), "priority": pri, "why": why,
+                  "crown_links": links.get(h, []), "first_seen": first.get(h),
+                  "sla": wk.sla_of(pri, first.get(h), sla)}
+    return out
+
+
 def build_triage_view(db: DB, sid: str) -> dict:
     """Every in-scope host with its triage decision, ticket, evidence and a suggested category. Raises LookupError when the scan is missing."""
     scan = scan_row(db, sid)
@@ -606,6 +650,7 @@ def build_triage_view(db: DB, sid: str) -> dict:
     takeover = view.hosts_tagged("takeover")
     evidence = _evidence_inputs(db, sid)
     hosts = sorted(set(items) | {scan["root_domain"]})
+    work = host_work(db, sid, view, hosts)
     out = []
     for h in hosts:
         a = assets.get(h)
@@ -621,7 +666,7 @@ def build_triage_view(db: DB, sid: str) -> dict:
             "cdn": bool(a and a["cdn"]), "in_cmdb": cmdb, "issues": fcount.get(h, 0),
             "decision": d["decision"] if d else None, "note": d["note"] if d else None, "decided_at": d["decided_at"] if d else None,
             "owner": d["owner"] if d else None, "team": d["team"] if d else None, "ticket": d["ticket"] if d else None, "ticket_state": d["ticket_state"] if d else None,
-            "criticality": d["criticality"] if d else None,
+            "criticality": d["criticality"] if d else None, "work": work[h],
             "suggestion": None if cmdb else suggest_triage(a, h in takeover),
             "detail": _host_evidence(dict(a) if a else {}, h, evidence),
         })
