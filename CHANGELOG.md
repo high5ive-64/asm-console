@@ -19,6 +19,9 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   phone header and drew a small dark disc behind the name (from #184).
 
 ### Added
+- **The Pages deploy now checks itself** (#191). After deploying, a `verify` job fetches every built file from the live site (cache bypassed) and fails the
+  workflow if any is the wrong size, so a file GitHub published as 0 bytes (it has happened three times, #188, #190) turns the run red instead of leaving a blank
+  demo. The check is `.github/scripts/verify-pages.sh`, retried a few times for slow publishes. DEV.md now also says the Pages source must stay "GitHub Actions".
 - **The Work tab in two stages** (#194). *Identify*: Triage shows "N of M hosts identified" (an asset status, an owner and a criticality) and what each row
   still needs; **Identify ▸** opens criticality, owner and team on any host, not only an Investigating one. *Brief*: **Brief ›** opens a remediation brief
   (`GET /api/scans/{id}/triage/brief?host=`): the priority score and why, issues worst first with exploitability, attack paths, the ATT&CK kill chain, the
