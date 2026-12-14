@@ -109,6 +109,7 @@ export function EntityDrawer(props: {
   const goNext = () => { if (sibs && sidx >= 0 && sidx < sibs.length - 1) props.onNav(sibs[sidx + 1]); };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector("aside.drawer-wide")) return;   // the ticket panel is on top and handles its own Escape (it asks before discarding)
       if (e.key === "Escape") { props.onClose(); return; }
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;

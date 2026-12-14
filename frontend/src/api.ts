@@ -756,6 +756,7 @@ export interface Brief {
   co_hosted: { host: string; counts: Record<string, number> }[];
   risk: { score: number; band: string; reasons: string[] };
   work?: BriefWork;
+  ticket?: { url: string | null; state: string | null };
 }
 
 /** The scan evidence about one host: the same payload in Triage's Evidence and Inventory's asset detail (#99). */

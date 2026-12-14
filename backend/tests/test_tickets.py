@@ -440,7 +440,9 @@ def test_work_stage_priority_and_actions_follow_the_triage_state(authed, tools, 
     assert row()["work"]["stage"] == "escalate"
     assert client.put(base, json={"hosts": ["acme.com"], "ticket": "OPS-9"}, headers=h).status_code == 200
     assert row()["work"]["stage"] == "waiting"
-    b = client.get(f"{base}/brief?host=acme.com", headers=h).json()["work"]
+    full = client.get(f"{base}/brief?host=acme.com", headers=h).json()
+    assert full["ticket"] == {"url": "OPS-9", "state": None}      # the card's Create / Manage ticket button reads this
+    b = full["work"]
     assert b["stage"] == "waiting" and b["priority"] == row()["work"]["priority"]
     assert b["actions"][-1]["text"].startswith("Reply") and len(b["actions"]) >= 2
     assert client.put(base, json={"hosts": ["acme.com"], "decision": "not_ours"}, headers=h).status_code == 200

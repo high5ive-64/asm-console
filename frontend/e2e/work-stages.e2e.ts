@@ -87,3 +87,18 @@ test("the brief is three steps ending in what the owner must do, and copies as a
   const text = await page.evaluate(() => navigator.clipboard.readText());
   expect(text).toMatch(/priority/); expect(text).toContain("What we need from you:"); expect(text).toMatch(/\n1\. /);
 });
+
+// #208: the card can start (or manage) the ticket itself. Nothing is created here, the panel is only opened and closed.
+test("the escalation card opens the ticket panel on top, and Escape closes the panel but not the brief", async ({ page }) => {
+  await page.locator(".brief-link").filter({ hasText: /./ }).first().getByRole("button", { name: /^(Brief|Escalate)/ }).click();
+  const d = page.getByRole("dialog", { name: "Detail" });
+  const s3 = d.getByRole("region", { name: /^Step 3/ });
+  await s3.getByRole("button", { name: /^(Create ticket|Manage ticket)/ }).click();
+  const panel = page.getByRole("dialog", { name: /^(New ticket|Ticket) · / });
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("j");                                         // the brief underneath must not move to the next host
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(d.getByRole("region", { name: /^Step 3/ })).toBeVisible();   // the brief is still open
+});
