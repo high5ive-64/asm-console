@@ -128,12 +128,13 @@ test("the posture card explains its rating in the demo too (#193)", async ({ pag
 test("the Work tab shows identification progress and a host's brief in the demo, AI steps off (#194)", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })));
   await page.goto("/index.html#/c/kestrel");
+  await expect(page.locator(".kpibig").first()).toBeVisible();   // the company has loaded; a click before that is lost on a slow runner
   await page.locator("nav button", { hasText: /^Work/ }).first().click();
   await page.getByRole("tab", { name: "Triage" }).click();
   await expect(page.getByRole("group", { name: "Identification progress" })).toContainText(/\d+ of \d+ hosts identified/);
-  await page.locator(".brief-link").first().getByRole("button", { name: /^Brief/ }).click();
+  await page.locator(".brief-link").first().getByRole("button", { name: /^(Brief|Escalate)/ }).click();
   const drawer = page.getByRole("dialog", { name: "Detail" });
   await expect(drawer.locator(".brief-score")).toContainText(/\d+\/100/);
-  await expect(drawer.getByRole("heading", { name: "Recommended remediation" })).toBeVisible();
+  await expect(drawer.getByRole("region", { name: /^Step 3/ })).toBeVisible();   // identify, owner, escalate
   await expect(drawer.getByRole("button", { name: "Suggest steps with AI" })).toBeDisabled();   // no model in the demo
 });

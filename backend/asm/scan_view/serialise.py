@@ -622,12 +622,13 @@ def host_work(db: DB, sid: str, view: ScanView, hosts: list[str]) -> dict[str, d
     for h in hosts:
         t = tri.get(h)
         dec, owner, team, ticket = (t["decision"], t["owner"], t["team"], t["ticket"]) if t else (None, None, None, None)
+        in_cmdb = bool(abh.get(h) and abh[h]["in_cmdb"])
         ep, er = _exposure(abh, risky, takeover, h, weights)
         band = risk.score_asset(exposure_pts=ep, exposure_reasons=er, criticality=crit.get(h),
                                 worst_finding_score=worst.get(h, 0), w=weights)["band"]
         pri, why = wk.priority_of(band=band, decision=dec, open_issues=opens.get(h, 0),
-                                  crown_linked=bool(links.get(h)), is_crown=h in crowns)
-        out[h] = {"stage": wk.stage_of(dec, owner, team, ticket), "priority": pri, "why": why,
+                                  crown_linked=bool(links.get(h)), is_crown=h in crowns, in_cmdb=in_cmdb)
+        out[h] = {"stage": wk.stage_of(dec, owner, team, ticket, in_cmdb), "priority": pri, "why": why,
                   "crown_links": links.get(h, []), "first_seen": first.get(h),
                   "sla": wk.sla_of(pri, first.get(h), sla)}
     return out

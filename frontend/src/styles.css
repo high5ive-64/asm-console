@@ -92,7 +92,8 @@ p a, li a, .banner a, .field-hint a { text-decoration: underline; }   /* links i
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .grid-2 > .card + .card { margin-top: 0; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
-@media (max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); } .shell { grid-template-columns: minmax(0, 1fr); background: var(--bg); } .sidebar { position: static; height: auto; background: var(--panel); border-bottom: 1px solid var(--border); } }
+.grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; }
+@media (max-width: 900px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: minmax(0, 1fr); } .shell { grid-template-columns: minmax(0, 1fr); background: var(--bg); } .sidebar { position: static; height: auto; background: var(--panel); border-bottom: 1px solid var(--border); } }
 
 /* forms */
 .field { display: grid; gap: 4px; margin-bottom: 12px; align-content: start; }
@@ -1291,3 +1292,25 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .brief-ai-out { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border); }
 .brief-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .sev-dot.sev-none { background: var(--border); }
+
+/* The Work tab's order of work, priority and escalation card (#205). Tokens only, so every colour and light/dark follows. */
+.stage-strip { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.stage-overdue { margin-left: 4px; }
+.stage-next { margin-bottom: 2px; }
+.pri-cell { white-space: nowrap; }
+.sla-over { color: var(--bad); font-weight: 600; }
+.brief-pri { font-size: 13px; padding: 2px 9px; }
+.wk-steps { display: grid; gap: 8px; margin: 8px 0 12px; }
+.wk-step { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--panel); }
+.wk-step.wk-now { border-color: var(--accent); }
+.wk-step.wk-todo { opacity: .85; }
+.wk-step-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wk-right { margin-left: auto; color: var(--muted); }
+.wk-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 10px 0; }
+.wk-kv > div { background: var(--panel-2); border-radius: 8px; padding: 6px 9px; }
+.wk-kv b { display: block; font-weight: 600; }
+.wk-kv .lab, .wk-actions .lab { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.wk-actions ol { margin: 4px 0 8px; padding-left: 20px; }
+.wk-actions li { margin: 4px 0; }
+.wk-why { margin: 6px 0; }
+.wk-sug { margin-right: 10px; white-space: nowrap; }

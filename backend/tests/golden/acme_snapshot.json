@@ -8294,7 +8294,7 @@
        "overdue": false,
        "target_days": 30
       },
-      "stage": "identify",
+      "stage": "owner",
       "why": [
        "asset risk is low",
        "connected to a crown jewel"
@@ -8566,7 +8566,7 @@
        "overdue": true,
        "target_days": 7
       },
-      "stage": "identify",
+      "stage": "waiting",
       "why": [
        "asset risk is critical",
        "crown jewel"
@@ -8687,12 +8687,11 @@
      "work": {
       "crown_links": [],
       "first_seen": null,
-      "priority": "P3",
+      "priority": "P4",
       "sla": null,
-      "stage": "identify",
+      "stage": "owner",
       "why": [
-       "no open issues",
-       "not identified yet, so it is not left at the bottom"
+       "no open issues"
       ]
      }
     },
@@ -8788,7 +8787,7 @@
        "overdue": true,
        "target_days": 7
       },
-      "stage": "identify",
+      "stage": "owner",
       "why": [
        "asset risk is high",
        "connected to a crown jewel"
@@ -8972,7 +8971,7 @@
        "overdue": true,
        "target_days": 7
       },
-      "stage": "identify",
+      "stage": "owner",
       "why": [
        "asset risk is critical"
       ]
@@ -9040,18 +9039,17 @@
      "work": {
       "crown_links": [],
       "first_seen": "2026-11-16T09:41:12+00:00",
-      "priority": "P3",
+      "priority": "P4",
       "sla": {
        "age_days": 26,
-       "due": "2026-12-16",
-       "left_days": 4,
+       "due": "2027-02-14",
+       "left_days": 64,
        "overdue": false,
-       "target_days": 30
+       "target_days": 90
       },
-      "stage": "identify",
+      "stage": "owner",
       "why": [
-       "asset risk is low",
-       "not identified yet, so it is not left at the bottom"
+       "asset risk is low"
       ]
      }
     }
@@ -9617,7 +9615,7 @@
      "overdue": false,
      "target_days": 30
     },
-    "stage": "identify",
+    "stage": "owner",
     "suggested_owners": [
      {
       "owner": "Lena Fischer",
@@ -10937,7 +10935,7 @@
      "overdue": true,
      "target_days": 7
     },
-    "stage": "identify",
+    "stage": "waiting",
     "suggested_owners": [
      {
       "owner": "Lena Fischer",
@@ -11239,9 +11237,9 @@
     ],
     "crown_links": [],
     "first_seen": null,
-    "priority": "P3",
+    "priority": "P4",
     "sla": null,
-    "stage": "identify",
+    "stage": "owner",
     "suggested_owners": [
      {
       "owner": "Lena Fischer",
@@ -11260,8 +11258,7 @@
      }
     ],
     "why": [
-     "no open issues",
-     "not identified yet, so it is not left at the bottom"
+     "no open issues"
     ]
    }
   },
@@ -11948,7 +11945,7 @@
      "overdue": true,
      "target_days": 7
     },
-    "stage": "identify",
+    "stage": "owner",
     "suggested_owners": [
      {
       "owner": "Lena Fischer",
@@ -12822,7 +12819,7 @@
      "overdue": true,
      "target_days": 7
     },
-    "stage": "identify",
+    "stage": "owner",
     "suggested_owners": [
      {
       "owner": "Lena Fischer",
@@ -12993,20 +12990,20 @@
      },
      {
       "closes": [],
-      "text": "Reply by 2026-12-16 to confirm it is done or give a date"
+      "text": "Reply by 2027-02-14 to confirm it is done or give a date"
      }
     ],
     "crown_links": [],
     "first_seen": "2026-11-16T09:41:12+00:00",
-    "priority": "P3",
+    "priority": "P4",
     "sla": {
      "age_days": 26,
-     "due": "2026-12-16",
-     "left_days": 4,
+     "due": "2027-02-14",
+     "left_days": 64,
      "overdue": false,
-     "target_days": 30
+     "target_days": 90
     },
-    "stage": "identify",
+    "stage": "owner",
     "suggested_owners": [
      {
       "owner": "Lena Fischer",
@@ -13025,8 +13022,7 @@
      }
     ],
     "why": [
-     "asset risk is low",
-     "not identified yet, so it is not left at the bottom"
+     "asset risk is low"
     ]
    }
   },

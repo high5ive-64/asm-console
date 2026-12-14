@@ -1,5 +1,6 @@
 // Pure display transforms over what the server sends: no fetching, no React. The server owns every derived
 // fact (issues, tags, counts); these only shape it for drawing.
+import type { HostWork, WorkStage } from "./api";
 import type { Asset, BriefIssue, Finding, Issue } from "./api";
 
 export const SEVS = ["critical", "high", "medium", "low", "info"];
@@ -89,3 +90,17 @@ export function fixPlan(issues: BriefIssue[]): { fix: string; titles: string[]; 
  *  Not `.sg-dot`: its "high" is green, because that class was made for AI-suggestion confidence (#195). */
 export const sevDotClass = (sev?: string | null): string =>
   sev ? `sev-dot sev-${sev === "critical" || sev === "high" ? "bad" : sev === "medium" ? "warn" : "low"}` : "sev-dot sev-none";
+
+// ---- the Work tab's order of work (#205) ----
+/** identify -> find the owner -> escalate -> wait on the owner; closed is "not ours". */
+export const WORK_STAGES: { id: WorkStage; label: string; next: string }[] = [
+  { id: "identify", label: "Identify", next: "Is it ours?" },
+  { id: "owner", label: "Find owner", next: "Who owns it?" },
+  { id: "escalate", label: "Escalate", next: "Send it to the owner" },
+  { id: "waiting", label: "Waiting on owner", next: "Follow up on the ticket" },
+  { id: "closed", label: "Closed", next: "Not ours" },
+];
+export const priorityRank = (p: string | null | undefined): number => (p ? Number(p.slice(1)) : 9);
+export const priorityTone = (p: string | null | undefined): "bad" | "warn" | "muted" => (p === "P1" ? "bad" : p === "P2" ? "warn" : "muted");
+export const slaText = (s: HostWork["sla"] | undefined): string =>
+  !s ? "no clock yet" : s.overdue ? `overdue ${-s.left_days} d` : `${s.left_days} d left of ${s.target_days}`;

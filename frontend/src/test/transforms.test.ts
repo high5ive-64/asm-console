@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Finding, Issue } from "../api";
-import { fmtHosts, hostsOf, inClass, overdueText, rankIssues, sevDotClass, tilesOf, withConfidence, withTechnique, worstFirst } from "../transforms";
+import { fmtHosts, hostsOf, inClass, overdueText, priorityRank, priorityTone, rankIssues, sevDotClass, slaText, tilesOf, WORK_STAGES, withConfidence, withTechnique, worstFirst } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -73,5 +73,25 @@ describe("severity dots (#195)", () => {
     expect(sevDotClass("info")).toBe("sev-dot sev-low");
     expect(sevDotClass(null)).toBe("sev-dot sev-none");
     for (const v of ["critical", "high", "medium", "low", undefined]) expect(sevDotClass(v)).not.toMatch(/sg-/);
+  });
+});
+
+describe("the Work tab's order of work (#205)", () => {
+  it("orders stages identify, owner, escalate, waiting, closed", () => {
+    expect(WORK_STAGES.map((x) => x.id)).toEqual(["identify", "owner", "escalate", "waiting", "closed"]);
+  });
+  it("ranks P1 first and a host with no priority last", () => {
+    expect(["P3", null, "P1", "P4", "P2"].map(priorityRank)).toEqual([3, 9, 1, 4, 2]);
+    expect(priorityRank(undefined)).toBe(9);
+  });
+  it("tones P1 bad, P2 warn and the rest muted", () => {
+    expect(["P1", "P2", "P3", "P4", null].map(priorityTone)).toEqual(["bad", "warn", "muted", "muted", "muted"]);
+  });
+  it("says how much time is left, or how overdue", () => {
+    const sla = { target_days: 7, age_days: 4, left_days: 3, overdue: false, due: "2026-12-17" };
+    expect(slaText(sla)).toBe("3 d left of 7");
+    expect(slaText({ ...sla, age_days: 10, left_days: -3, overdue: true })).toBe("overdue 3 d");
+    expect(slaText(null)).toBe("no clock yet");
+    expect(slaText(undefined)).toBe("no clock yet");
   });
 });
