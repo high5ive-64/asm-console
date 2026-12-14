@@ -35,6 +35,8 @@ def build_brief(db: DB, sid: str, host: str) -> dict:
     tri = out["triage"]
     owners = {r["host"]: {"owner": r["owner"], "team": r["team"]}
               for r in db.all("SELECT host, owner, team FROM triage WHERE scan_id = ?", sid) if r["host"] != host}
+    tk = db.one("SELECT ticket, ticket_state FROM triage WHERE scan_id = ? AND host = ?", sid, host)
+    out["ticket"] = {"url": tk["ticket"] if tk and tk["ticket"] else None, "state": tk["ticket_state"] if tk else None}   # the card's Create / Manage ticket button
     due = (w["sla"] or {}).get("due")
     out["work"] = {**w,
                    "suggested_owners": wk.owner_suggestions(host, owners, [c["host"] for c in out["co_hosted"]]),

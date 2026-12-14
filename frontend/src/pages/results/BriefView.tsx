@@ -3,10 +3,12 @@
 // exploitability, the attack paths and kill chain through it, who else shares its servers, and the fix. Read-only: the
 // server owns every fact (GET /triage/brief); the only thing written here is the optional AI suggestion, which is advisory.
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { api, ApiError, Brief, BriefWork, capabilities, NavLink } from "../../api";
 import { AiMark, Button, Chip, Empty, LoadError } from "../../components/ui";
 import { fixPlan, fmtHosts, missingIdentity, priorityTone, sevDotClass, slaText } from "../../transforms";
-import { TicketMarkdown } from "./TicketPanel";
+import { invalidateScan } from "../../scanData";
+import { TicketMarkdown, TicketPanel, ticketLabel } from "./TicketPanel";
 import { CRIT_LABEL, OpenEntity, useCardData } from "./shared";
 
 const DECISION_LABEL: Record<string, string> = {
@@ -38,6 +40,7 @@ export function BriefView(props: { scanId: string; host: string; go: (l: NavLink
   const [ai, setAi] = useState<{ busy: boolean; text: string | null; err: string | null }>({ busy: false, text: null, err: null });
   const [copied, setCopied] = useState(false);
   const [saveErr, setSaveErr] = useState<string | null>(null);
+  const [ticketOpen, setTicketOpen] = useState(false);
   if (err) return <LoadError what="the brief" error={err} onRetry={retry} compact />;
   if (!b) return <Empty>Building the brief…</Empty>;
   const missing = missingIdentity({ decision: b.triage.decision, in_cmdb: b.asset?.in_cmdb, owner: b.triage.owner, criticality: b.triage.criticality });
@@ -126,6 +129,7 @@ export function BriefView(props: { scanId: string; host: string; go: (l: NavLink
             </div>
             <div className="brief-ai">
               <Button small onClick={copy}>{copied ? "Copied" : "Copy as message"}</Button>{" "}
+              <Button small onClick={() => setTicketOpen(true)}>{b.ticket?.url ? `Manage ticket ${ticketLabel(b.ticket.url)}` : "Create ticket"}</Button>{" "}
               <span title={capabilities().generate ? "Ask your local model for concrete steps (advisory)" : "Not available in the demo"}>
                 <Button small disabled={!capabilities().generate || ai.busy} onClick={suggest}>{ai.busy ? "Thinking…" : "Suggest steps with AI"}</Button>
               </span>
@@ -201,6 +205,10 @@ export function BriefView(props: { scanId: string; host: string; go: (l: NavLink
         <Button small onClick={() => props.onEntity("host", b.host)}>Open host</Button>
         <Button small onClick={() => props.go({ tab: "findings", filter: { q: b.host } })}>All findings for this host</Button>
       </div>
+      {ticketOpen && createPortal(   // to the body: the brief's drawer slides in, and a transformed parent would trap a fixed panel
+        <TicketPanel scanId={props.scanId} host={b.host} ticket={b.ticket?.url ?? null} ticketLabel={b.ticket?.url ? ticketLabel(b.ticket.url) : ""}
+          ticketState={b.ticket?.state} onCreated={() => { invalidateScan(props.scanId); retry(); }}
+          onChanged={() => { invalidateScan(props.scanId); retry(); }} onClose={() => setTicketOpen(false)} />, document.body)}
     </div>
   );
 }

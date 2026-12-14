@@ -22,6 +22,10 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   phone header and drew a small dark disc behind the name (from #184).
 
 ### Added
+- **Create ticket from the escalation card** (#208). Step 3 of a host's brief has **Create ticket** (or **Manage ticket KEY** once one is linked),
+  which opens the same ticket panel as the Triage row on top of the brief; the brief refreshes when a ticket is created or changed. While the panel is
+  open the brief underneath ignores its keys, so Escape closes only the panel (which still asks before discarding) and j/k don't move to another host.
+  `GET /triage/brief` returns `ticket: {url, state}`. In the public demo the panel opens and the demo refuses the write, as it does from Triage.
 - **The Work tab follows the order of work** (#205, part 2 of 2). Work → Triage now has an **order-of-work strip** (1 Identify, 2 Find owner,
   3 Escalate, Waiting on owner, Closed, each with a count and a filter, and how many hosts are overdue), a **Priority** column (P1 to P4 and the time left
   on its SLA, or how many days overdue) and each row says its next step. The list is most urgent first: priority, then the least time left, then the most

@@ -136,6 +136,7 @@ redirects, 64 KB, 10 seconds. It does not judge the theme; the browser does.
 | `backend/asm/tickets/draft.py` | A host's ticket draft: the Description, Triage and Remediation sections |
 | `backend/asm/tickets/compose.py` | The ticket Markdown subset, rendered as Markdown (GitHub), ADF (Jira) or plain text (ServiceNow); escapes scan values |
 | `backend/asm/scan_view/ticket.py` | One host's ticket facts from the read model: issues with risk, kill chain, attack paths, co-hosted hosts |
+| `backend/asm/scan_view/brief.py` | One host's remediation brief (`GET /triage/brief`): the ticket facts plus risk, the Work stage, priority and SLA clock, owner suggestions and actions, and the host's linked `ticket` (`url`, `state`) for the card's Create / Manage ticket button |
 | `backend/asm/ticket_poller.py` | Background re-check of linked tickets |
 | `backend/asm/scheduler.py` | Re-scans targets on their cadence |
 | `backend/asm/web.py` | Request/response helpers (`err`, `body`, `validation_response`) shared by `app.py` and the route modules |

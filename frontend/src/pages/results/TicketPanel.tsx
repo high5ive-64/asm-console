@@ -265,6 +265,10 @@ function LinkedTicket(props: { scanId: string; host: string; ticket: string; lab
   );
 }
 
+/** A ticket's short name: its key (Jira, ServiceNow) or owner/repo#n (GitHub). */
+export const ticketLabel = (t: string) => t.match(/(?:\/browse\/|sysparm_query=number=)([^/&]+)$/)?.[1]
+  ?? t.replace("https://github.com/", "").replace("https://www.github.com/", "");
+
 export function TicketPanel(props: { scanId: string; host: string; ticket: string | null; ticketLabel: string; ticketState?: string | null;
   onCreated: (ticket: string) => void; onChanged: () => void; onClose: () => void }) {
   const [dirty, setDirty] = useState(false);

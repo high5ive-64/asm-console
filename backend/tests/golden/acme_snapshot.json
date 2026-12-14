@@ -9559,6 +9559,10 @@
     "id": "acme000000000004",
     "root_domain": "acme.com"
    },
+   "ticket": {
+    "state": null,
+    "url": null
+   },
    "triage": {
     "criticality": null,
     "decision": null,
@@ -10089,6 +10093,10 @@
     "id": "acme000000000004",
     "root_domain": "acme.com"
    },
+   "ticket": {
+    "state": "open",
+    "url": "https://tickets.acme.example/browse/ACME-497"
+   },
    "triage": {
     "criticality": null,
     "decision": "investigating",
@@ -10253,6 +10261,10 @@
     "finished_at": "2026-12-04T15:03:47+00:00",
     "id": "acme000000000004",
     "root_domain": "acme.com"
+   },
+   "ticket": {
+    "state": "closed",
+    "url": "https://tickets.acme.example/browse/ACME-502"
    },
    "triage": {
     "criticality": null,
@@ -10886,6 +10898,10 @@
     "id": "acme000000000004",
     "root_domain": "acme.com"
    },
+   "ticket": {
+    "state": null,
+    "url": "ACME-482"
+   },
    "triage": {
     "criticality": "crown_jewel",
     "decision": null,
@@ -11131,6 +11147,10 @@
     "id": "acme000000000004",
     "root_domain": "acme.com"
    },
+   "ticket": {
+    "state": null,
+    "url": "ACME-471"
+   },
    "triage": {
     "criticality": "low",
     "decision": "should_not_exist",
@@ -11220,6 +11240,10 @@
     "finished_at": "2026-12-04T15:03:47+00:00",
     "id": "acme000000000004",
     "root_domain": "acme.com"
+   },
+   "ticket": {
+    "state": null,
+    "url": null
    },
    "triage": {
     "criticality": null,
@@ -11893,6 +11917,10 @@
     "id": "acme000000000004",
     "root_domain": "acme.com"
    },
+   "ticket": {
+    "state": null,
+    "url": null
+   },
    "triage": {
     "criticality": null,
     "decision": null,
@@ -12385,6 +12413,10 @@
     "id": "acme000000000004",
     "root_domain": "acme.com"
    },
+   "ticket": {
+    "state": null,
+    "url": "ACME-490"
+   },
    "triage": {
     "criticality": null,
     "decision": "ours_unrecorded",
@@ -12781,6 +12813,10 @@
     "id": "acme000000000004",
     "root_domain": "acme.com"
    },
+   "ticket": {
+    "state": null,
+    "url": null
+   },
    "triage": {
     "criticality": null,
     "decision": null,
@@ -12972,6 +13008,10 @@
     "finished_at": "2026-12-04T15:03:47+00:00",
     "id": "acme000000000004",
     "root_domain": "acme.com"
+   },
+   "ticket": {
+    "state": null,
+    "url": null
    },
    "triage": {
     "criticality": null,
