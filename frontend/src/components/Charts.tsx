@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { CSSProperties } from "react";
 import { BANDS, Band, Seg, arcPath, bandRange, needleAngle, polar, ringDashes, sparkPoints } from "../chartGeometry";
 
@@ -76,7 +76,8 @@ export function StackedBars({ bars, height = 150 }: { bars: StackBar[]; height?:
 }
 
 /** Radar / spider chart over N categorical axes (>=3). Values normalised to the max axis value. */
-export function Radar({ axes, size = 260 }: { axes: { label: string; value: number }[]; size?: number }) {
+export function Radar({ axes, size = 260, onPick }: { axes: { label: string; value: number; hint?: string }[]; size?: number; onPick?: (i: number) => void }) {
+  const [tip, setTip] = useState<number | null>(null);   // the corner being pointed at or focused
   const n = axes.length;
   if (n < 3) return null;
   const cx = size / 2;
@@ -98,12 +99,36 @@ export function Radar({ axes, size = 260 }: { axes: { label: string; value: numb
     const cut = [...label].reduce((best, c, i) => (c === " " && Math.abs(i - mid) < Math.abs(best - mid) ? i : best), -1);
     return [label.slice(0, cut), label.slice(cut + 1)];
   };
+  // a role="img" svg hides its children from assistive tech, so with clickable corners it is a group
   return (
-    <svg className="radar" viewBox={`${-pad} 0 ${size + 2 * pad} ${size}`} style={{ width: "100%", height: "auto", maxWidth: size + 2 * pad, display: "block", margin: "0 auto" }} role="img" aria-label="radar chart">
+    <svg className="radar" viewBox={`${-pad} 0 ${size + 2 * pad} ${size}`} style={{ width: "100%", height: "auto", maxWidth: size + 2 * pad, display: "block", margin: "0 auto" }} role={onPick ? "group" : "img"} aria-label="radar chart">
       {rings.map((pts, i) => <polygon key={i} points={pts} className="radar-ring" />)}
       {axes.map((_, i) => { const [x, y] = pt(i, R); return <line key={i} x1={cx} y1={cy} x2={x} y2={y} className="radar-spoke" />; })}
       <polygon points={poly} className="radar-area" />
-      {axes.map((a, i) => { const [x, y] = pt(i, (a.value / hi) * R); return <circle key={i} cx={x} cy={y} r="2.6" className="radar-dot" />; })}
+      {axes.map((a, i) => { const [x, y] = pt(i, (a.value / hi) * R); return <circle key={i} cx={x} cy={y} r={tip === i ? 4.2 : 2.6} className="radar-dot" />; })}
+      {axes.map((a, i) => {
+        const [x, y] = pt(i, (a.value / hi) * R);
+        const act = onPick ? () => onPick(i) : undefined;
+        return (
+          <circle key={`hit${i}`} cx={x} cy={y} r="11" className="radar-hit" tabIndex={0} role={onPick ? "button" : "img"} aria-label={`${a.label}: ${a.value}${a.hint ? `, ${a.hint}` : ""}`}
+            onMouseEnter={() => setTip(i)} onMouseLeave={() => setTip((t) => (t === i ? null : t))} onFocus={() => setTip(i)} onBlur={() => setTip((t) => (t === i ? null : t))}
+            onClick={act} onKeyDown={(e) => { if (act && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); act(); } }} />
+        );
+      })}
+      {tip !== null && (() => {
+        const a = axes[tip];
+        const [x, y] = pt(tip, (a.value / hi) * R);
+        const lines = [`${a.label}: ${a.value}`, ...(a.hint ? [a.hint] : [])];
+        const w = Math.max(...lines.map((l) => l.length)) * 6.4 + 16;
+        const left = Math.min(Math.max(x - w / 2, -pad + 2), size + pad - w - 2);
+        const top = y > cy ? y - 14 - lines.length * 15 - 8 : y + 14;
+        return (
+          <g className="radar-tip" pointerEvents="none">
+            <rect x={left} y={top} width={w} height={lines.length * 15 + 10} rx="8" />
+            {lines.map((l, j) => <text key={j} x={left + 8} y={top + 16 + j * 15} className={j === 0 ? "radar-tip-t" : "radar-tip-s"}>{l}</text>)}
+          </g>
+        );
+      })()}
       {axes.map((a, i) => {
         const [x, y] = pt(i, R + 14);
         const anchor = x < cx - 2 ? "end" : x > cx + 2 ? "start" : "middle";

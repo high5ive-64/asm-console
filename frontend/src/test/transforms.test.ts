@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Finding, Issue } from "../api";
-import { fmtHosts, hostsOf, overdueText, rankIssues, tilesOf } from "../transforms";
+import { fmtHosts, hostsOf, inClass, overdueText, rankIssues, tilesOf, withConfidence, withTechnique, worstFirst } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -38,5 +38,28 @@ describe("overdue chip (#28)", () => {
     expect(overdueText({ overdue: false, age_days: 3, sla_days: 7 })).toBeNull();
     expect(overdueText({})).toBeNull();
     expect(overdueText({ overdue: true, age_days: null, sla_days: 7 })).toBeNull();
+  });
+});
+
+describe("Overview slide-out filters (#192)", () => {
+  const f = (over: Partial<Finding>): Finding => ({ id: 1, area: "vulns", severity: "high", title: "t", group: "g", host: "a.test", ...over } as Finding);
+
+  it("puts a host in the classes the card counts it in, a third-party host behind a CDN in two", () => {
+    expect(inClass({ third_party: false, cdn: false }, "own")).toBe(true);
+    expect(inClass({ third_party: true, cdn: true }, "own")).toBe(false);
+    expect(inClass({ third_party: true, cdn: true }, "third")).toBe(true);
+    expect(inClass({ third_party: true, cdn: true }, "cdn")).toBe(true);
+  });
+
+  it("picks the findings of one technique, and of one confidence (and severity) from the CVE matrix", () => {
+    const fs = [f({ id: 1, attack: ["T1190"] }), f({ id: 2, attack: ["T1595"] }), f({ id: 3, version_confidence: "confirmed", severity: "critical" }), f({ id: 4, version_confidence: "confirmed" }), f({ id: 5, area: "web", version_confidence: "confirmed" })];
+    expect(withTechnique(fs, "T1190").map((x) => x.id)).toEqual([1]);
+    expect(withConfidence(fs, "confirmed").map((x) => x.id)).toEqual([3, 4]);   // only the vulns area, as the matrix counts
+    expect(withConfidence(fs, "confirmed", "critical").map((x) => x.id)).toEqual([3]);
+  });
+
+  it("orders worst first, then by risk score", () => {
+    const fs = [f({ id: 1, severity: "medium", risk: 90 }), f({ id: 2, severity: "high", risk: 10 }), f({ id: 3, severity: "high", risk: 50 })];
+    expect([...fs].sort(worstFirst).map((x) => x.id)).toEqual([3, 2, 1]);
   });
 });

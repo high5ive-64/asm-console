@@ -88,3 +88,16 @@ test("an empty stylesheet and an empty data file from the CDN don't break the pa
   await expect(html(page)).toHaveAttribute("data-layout", "rail");
   expect(css).toBeGreaterThanOrEqual(2);
 });
+
+test("the Overview slide-outs work in the demo too, on the data it carries (#192)", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })));
+  await page.goto("/index.html?sec=exposure#/c/kestrel");
+  await page.getByRole("button", { name: /^Own hosts/ }).click();
+  const drawer = page.getByRole("dialog", { name: "Detail" });
+  await expect(drawer.getByText(/^Own hosts · \d+$/)).toBeVisible();
+  await expect(drawer.locator(".reflink").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.goto("/index.html?sec=threats#/c/kestrel");
+  await page.locator(".radar-hit").first().click();
+  await expect(drawer.locator(".dtype", { hasText: "ATT&CK tactic" })).toBeVisible();
+});

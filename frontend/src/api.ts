@@ -372,6 +372,11 @@ export interface ZapInfo {
 }
 
 export type NavLink = { tab: ResultsTab; filter: Record<string, string | boolean> };
+/** The ATT&CK coverage the server sends: tactics with their techniques and how many findings map to each. */
+export type MitreTechnique = { id: string; name: string; count: number; url: string };
+export type MitreTactic = { id: string; name: string; count: number; url: string; techniques: MitreTechnique[] };
+export type MitreCoverage = { tactics: MitreTactic[]; total: number; unmapped: number };
+
 export type ResultsTab = "overview" | "ai" | "changes" | "assets" | "ips" | "paths" | "findings" | "triage" | "dns" | "files" | "reports";
 
 export interface ReportKind {

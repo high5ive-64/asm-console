@@ -42,7 +42,10 @@ bumping the image tag in `package.json`, `visual.sh`'s comment and `ci.yml`, the
 Import rules: `npm run depcruise` (`.dependency-cruiser.cjs`; no cycles, components never import pages,
 the data layer never imports UI). The Results page is a shell (`pages/Results.tsx`) over one file per tab in
 `pages/results/`. Tabs never import each other: code two tabs need goes in `results/shared.tsx` or a panel
-(`EntityDrawer`, `SurfaceMap`, `AiCards`), and those never import a tab.
+(`EntityDrawer`, `SurfaceMap`, `AiCards`), and those never import a tab. `EntityDrawer` opens one pane per entity kind
+(finding, host, path, tech, port, step, and, from the Overview cards, asset `class`, ATT&CK `tactic` and `technique`, CVE
+`vconf`); the last four are in `OverviewDrawers.tsx` and only filter data the page already loaded (#192). To make another card
+open a slide-out: add a kind to `EntityKind` in `shared.tsx`, a view, and a case in `EntityDrawer`.
 
 Looks (#177, #181): a **colour** and a **layout**, both registry entries in `src/designs.ts` (`COLORS`, `LAYOUTS`; the saved choice is
 `asm-theme-prefs`, read before the first paint by `initTheme()`). `src/styles.css` is the Classic theme and the shared
