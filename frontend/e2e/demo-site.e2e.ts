@@ -70,6 +70,20 @@ test("Settings offers only Appearance; Original isn't a choice, and the layout c
   await expect(nav(page).getByText("Workspace")).toBeVisible();
 });
 
+test("the demo installs a pasted theme but has no address field, because it has no server to fetch it (#182)", async ({ page }) => {
+  await page.goto("/index.html#/settings");
+  await expect(page.getByLabel("Or an https address")).toHaveCount(0);
+  const t = { format: 1, id: "midnight", label: "Midnight", version: "1.0.0", scheme: "dark", base: "violet",
+    tokens: { "--bg": "#0b0d14", "--panel": "#171a24", "--panel-2": "#1d2130", "--text": "#eceef6", "--muted": "#9ba1b6", "--border": "#262a3a", "--accent": "#00c2a8", "--accent-ink": "#04140a" } };
+  await page.getByLabel("Paste a theme").fill(JSON.stringify(t));
+  await page.getByRole("button", { name: "Review pasted theme" }).click();
+  await page.getByRole("button", { name: "Install" }).click();
+  await page.getByRole("button", { name: "Use Midnight" }).click();
+  await expect(html(page)).toHaveAttribute("data-design", "violet");
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim())).toBe("#00c2a8");
+  await expect(page.getByRole("button", { name: /Check Midnight/ })).toHaveCount(0);
+});
+
 test("a saved Original layout opens as the Rail; New scan explains itself", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "violet", rail: "hover" })));
   await page.goto("/index.html#/scans/new");

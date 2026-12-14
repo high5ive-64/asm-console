@@ -107,3 +107,21 @@
   .theme-pop, :root[data-layout="rail"][data-rail="hover"] .theme-pop { left: 12px; right: 12px; width: auto; bottom: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .rail { transition: none; } }
+
+/* ---- installable themes (#182): Settings → Appearance ---- */
+.thm-form { display: grid; gap: 8px; }
+.thm-text { width: 100%; font: 12.5px/1.45 var(--mono, ui-monospace, monospace); background: var(--well, var(--panel-2)); color: var(--text); border: 1px solid var(--border-strong); border-radius: 12px; padding: 10px 12px; resize: vertical; }
+.thm-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.thm-actions input[type="url"] { flex: 1 1 260px; min-width: 0; }
+.thm-file { position: relative; cursor: pointer; }
+.thm-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.thm-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.thm-errors { margin-top: 10px; padding: 10px 14px; border-radius: 12px; background: var(--bad-bg); color: var(--text); border: 1px solid var(--bad); font-size: 13px; }
+.thm-errors ul { margin: 6px 0 0; padding-left: 18px; }
+.thm-review, .thm-row { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--well, var(--panel-2)); margin-top: 10px; }
+.thm-list { list-style: none; margin: 0; padding: 0; }
+.thm-info { display: grid; gap: 2px; flex: 1 1 220px; min-width: 0; }
+.thm-info small { color: var(--muted); font-weight: 400; }
+.thm-strip { display: inline-flex; border-radius: 10px; overflow: hidden; border: 1px solid var(--border-strong); flex: none; }
+.thm-strip i { width: 22px; height: 28px; display: block; }
+.thm-use { font-size: 12px; font-weight: 600; color: var(--accent); padding: 0 6px; }

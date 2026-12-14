@@ -39,7 +39,7 @@ const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, {
 export function SideNav(props: { path: string; scanId: string | null; onLogout?: () => void; ai?: React.ReactNode; mode: Mode; onMode: (m: Mode) => void;
   /** The static demo (#185): no search, About or Demo links, no sign out, and the scan button shows `demoScan` instead of asking the API. */
   demo?: boolean; demoScan?: { domain: string; date: string } | null }) {
-  const { layout, rail, color } = usePrefs();
+  const { layout, rail, color, theme } = usePrefs();
   const { tab, sec } = useViewParams(props.path);
   const resultsOpen = useResultsOpen();
   const [scan, setScan] = useState<Scan | null>(null);
@@ -150,8 +150,8 @@ export function SideNav(props: { path: string; scanId: string | null; onLogout?:
       {pop && (
         <div ref={popRef} id="theme-pop" className="theme-pop" role="dialog" aria-label="Theme">
           <div className="tp-h">Colour</div>
-          <DesignPicker value={color} onChange={(color) => setPrefs({ color })} label />
-          {color === "classic" && (
+          <DesignPicker value={theme ? null : color} onChange={(color) => setPrefs({ color })} label />
+          {color === "classic" && !theme && (
             <>
               <div className="tp-h">Mode</div>
               <div className="seg" role="radiogroup" aria-label="Light or dark">

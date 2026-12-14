@@ -48,6 +48,12 @@ the data layer never imports UI). The Results page is a shell (`pages/Results.ts
 reads the `rules` and `what_if` the overview now carries, so a new rating rule is added once in `scan_view/model.py` with its `label` (#193). To make another card
 open a slide-out: add a kind to `EntityKind` in `shared.tsx`, a view, and a case in `EntityDrawer`.
 
+Installable themes (#182): `src/themeFormat.ts` is the format and its validator (an allowlist of token names and value shapes, plus a contrast
+check; it imports nothing, and a unit test keeps its base and layout lists equal to `COLORS` and `LAYOUTS`), `src/themes.ts` is the installed list
+(`asm-themes`, re-validated on every read), and `designs.ts` applies a theme's tokens to `<html>` with `style.setProperty`, which the strict CSP
+allows (it forbids style attributes in markup, not the style API). Never widen the allowlist with a value type that can carry a URL, a quote or a
+brace. `POST /api/themes/fetch` is the one outbound request the UI can trigger: keep it on `safe_http` and keep its limits.
+
 Looks (#177, #181): a **colour** and a **layout**, both registry entries in `src/designs.ts` (`COLORS`, `LAYOUTS`; the saved choice is
 `asm-theme-prefs`, read before the first paint by `initTheme()`). `src/styles.css` is the Classic theme and the shared
 components; `src/designs.css` holds the Emerald, Violet and Amber colour skins (tokens plus component rules) under

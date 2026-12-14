@@ -87,3 +87,82 @@ describe("the tab icon (#184)", () => {
     expect(faviconSvg("neon")).toContain('fill="#2f5bea"');
   });
 });
+
+describe("installed themes (#182)", () => {
+  let props: Record<string, string>;
+  const theme = {
+    format: 1, id: "midnight", label: "Midnight", version: "1.0.0", scheme: "dark", base: "violet", layout: "sidebar",
+    tokens: { "--bg": "#0b0d14", "--panel": "#171a24", "--panel-2": "#1d2130", "--text": "#eceef6", "--muted": "#9ba1b6", "--border": "#262a3a", "--accent": "#ffa24b", "--accent-ink": "#1a1006" },
+  };
+  beforeEach(() => {
+    props = {};
+    vi.stubGlobal("document", {
+      documentElement: {
+        setAttribute: (k: string, v: string) => { attrs[k] = v; }, removeAttribute: (k: string) => { delete attrs[k]; },
+        style: { setProperty: (k: string, v: string) => { props[k] = v; }, removeProperty: (k: string) => { delete props[k]; } },
+      },
+    });
+  });
+  const install = async () => {
+    const { installTheme } = await import("../designs");
+    const { validateTheme } = await import("../themeFormat");
+    const v = validateTheme(theme);
+    if (!v.ok) throw new Error(v.errors.join());
+    return installTheme(v.theme, "https://themes.example/midnight.json");
+  };
+
+  it("applies an installed theme's tokens and base skin, and removes exactly those when leaving it", async () => {
+    initTheme();
+    expect((await install()).ok).toBe(true);
+    const { selectTheme } = await import("../designs");
+    selectTheme("midnight");
+    expect(attrs["data-design"]).toBe("violet");
+    expect(attrs["data-layout"]).toBe("sidebar");
+    expect(props["--accent"]).toBe("#ffa24b");
+    expect(props["color-scheme"]).toBe("dark");
+    expect(getPrefs()).toMatchObject({ theme: "midnight", color: "violet", layout: "sidebar" });
+    setPrefs({ color: "emerald" });                       // a built-in colour leaves the theme
+    expect(getPrefs().theme).toBeUndefined();
+    expect(props).toEqual({});
+    expect(attrs["data-design"]).toBe("emerald");
+  });
+
+  it("is remembered, and survives a reload", async () => {
+    initTheme(); await install();
+    const { selectTheme } = await import("../designs");
+    selectTheme("midnight");
+    initTheme();
+    expect(getPrefs().theme).toBe("midnight");
+    expect(props["--bg"]).toBe("#0b0d14");
+  });
+
+  it("falls back to Amber when the theme is gone, damaged or no longer valid", async () => {
+    initTheme(); await install();
+    const { selectTheme } = await import("../designs");
+    selectTheme("midnight");
+    store["asm-themes"] = JSON.stringify([{ theme: { ...theme, tokens: { ...theme.tokens, "--accent": "url(https://evil.example/x)" } } }]);
+    initTheme();
+    expect(getPrefs().theme).toBeUndefined();
+    expect(getPrefs().color).toBe("amber");
+    expect(props).toEqual({});
+    store["asm-themes"] = "not json";
+    initTheme();
+    expect(getPrefs().color).toBe("amber");
+  });
+
+  it("removing the theme in use returns to Amber", async () => {
+    initTheme(); await install();
+    const { selectTheme, removeTheme, getInstalled } = await import("../designs");
+    selectTheme("midnight");
+    removeTheme("midnight");
+    expect(getInstalled()).toEqual([]);
+    expect(getPrefs()).toMatchObject({ color: "amber" });
+    expect(getPrefs().theme).toBeUndefined();
+    expect(props).toEqual({});
+    expect(JSON.parse(store["asm-themes"])).toEqual([]);
+  });
+
+  it("the tab icon takes the theme's accent", () => {
+    expect(faviconSvg("violet", ["#ffa24b", "#1a1006"])).toContain('fill="#ffa24b"');
+  });
+});

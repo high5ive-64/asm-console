@@ -5,6 +5,8 @@
 // here plus its tokens in CSS, with no change to the pages that read the choice.
 import { useSyncExternalStore } from "react";
 import { setFavicon } from "./favicon";
+import { Installed, addTheme, readInstalled, writeInstalled } from "./themes";
+import { Theme } from "./themeFormat";
 
 export const COLORS = [
   { id: "classic", label: "Classic", blurb: "The original blue, with light, dark and auto" },
@@ -23,7 +25,7 @@ export const LAYOUTS = [
 export type LayoutId = (typeof LAYOUTS)[number]["id"];
 
 export type RailMode = "hover" | "pinned";
-export interface Prefs { layout: LayoutId; color: ColorId; rail: RailMode }
+export interface Prefs { layout: LayoutId; color: ColorId; rail: RailMode; theme?: string }   // theme: the id of an installed theme (#182); color is then its base skin
 
 export const DEFAULT_PREFS: Prefs = { layout: "rail", color: "amber", rail: "hover" };
 export const PREFS_KEY = "asm-theme-prefs";
@@ -39,11 +41,17 @@ export function readPrefs(): Prefs {
     const raw = localStorage.getItem(PREFS_KEY);
     if (raw) {
       const o = JSON.parse(raw) as Partial<Prefs> | null;
-      return {
+      const p: Prefs = {
         layout: isLayout(o?.layout) ? o.layout : DEFAULT_PREFS.layout,
         color: isColor(o?.color) ? o.color : DEFAULT_PREFS.color,
         rail: o?.rail === "pinned" ? "pinned" : "hover",
       };
+      if (typeof o?.theme === "string") {
+        const t = readInstalled().find((i) => i.theme.id === o.theme);
+        if (t) { p.theme = t.theme.id; p.color = t.theme.base; }
+        else p.color = DEFAULT_PREFS.color;          // a theme that is gone or no longer valid falls back to Amber (#182)
+      }
+      return p;
     }
     const old = localStorage.getItem(LEGACY_KEY);
     if (isColor(old)) return { ...DEFAULT_PREFS, color: old };
@@ -57,8 +65,10 @@ export function readPrefs(): Prefs {
  *  the other layouts add data-layout and data-rail, and layouts.css replaces only the shell. Classic's skin is the base theme. */
 export function applyPrefs(p: Prefs): void {
   const el = document.documentElement;
-  el.setAttribute("data-design", p.color);
-  setFavicon(p.color);
+  const t = p.theme ? installed.find((i) => i.theme.id === p.theme)?.theme : undefined;
+  el.setAttribute("data-design", t ? t.base : p.color);
+  applyTokens(el, t);
+  setFavicon(p.color, t && t.tokens["--accent"] && t.tokens["--accent-ink"] ? [t.tokens["--accent"], t.tokens["--accent-ink"]] : undefined);
   if (p.layout === "original") {
     el.removeAttribute("data-layout");
     el.removeAttribute("data-rail");
@@ -68,11 +78,27 @@ export function applyPrefs(p: Prefs): void {
   }
 }
 
+// An installed theme is its base skin plus a few validated tokens, set on <html> through the style API (the CSP forbids style
+// attributes in markup, not this). Switching away removes exactly what was set, so nothing leaks into the next look.
+let installed: Installed[] = [];
+let applied: string[] = [];
+function applyTokens(el: HTMLElement, t?: Theme): void {
+  const s = el.style;
+  if (!s) return;
+  applied.forEach((k) => s.removeProperty(k));
+  applied = [];
+  s.removeProperty("color-scheme");
+  if (!t) return;
+  s.setProperty("color-scheme", t.scheme);
+  for (const [k, v] of Object.entries(t.tokens)) { s.setProperty(k, v); applied.push(k); }
+}
+
 let current: Prefs = DEFAULT_PREFS;
 const listeners = new Set<() => void>();
 
 /** Read the saved choice and show it. Called before the first render, so a saved look never flashes the default. */
 export function initTheme(): void {
+  installed = readInstalled();
   current = readPrefs();
   applyPrefs(current);
 }
@@ -82,6 +108,7 @@ export const getPrefs = (): Prefs => current;
 /** Change part of the choice: shown now, remembered in this browser, and every `usePrefs` reader updates. */
 export function setPrefs(patch: Partial<Prefs>): void {
   current = { ...current, ...patch };
+  if ("color" in patch && !("theme" in patch)) delete current.theme;    // choosing a built-in colour leaves any installed theme
   applyPrefs(current);
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify(current));
@@ -94,4 +121,34 @@ export function setPrefs(patch: Partial<Prefs>): void {
 
 export function usePrefs(): Prefs {
   return useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, getPrefs, getPrefs);
+}
+
+export const getInstalled = (): Installed[] => installed;
+export function useInstalled(): Installed[] {
+  return useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, getInstalled, getInstalled);
+}
+
+/** Add or update a theme the caller has already validated. An update to the theme in use shows at once. */
+export function installTheme(theme: Theme, source?: string): { ok: true; updated: boolean } | { ok: false; error: string } {
+  const r = addTheme(installed, theme, source);
+  if (!r.ok) return r;
+  installed = r.list;
+  writeInstalled(installed);
+  applyPrefs(current);
+  listeners.forEach((l) => l());
+  return { ok: true, updated: r.updated };
+}
+
+/** Remove a theme; if it was in use, the look falls back to Amber, the default colour. */
+export function removeTheme(id: string): void {
+  installed = installed.filter((i) => i.theme.id !== id);
+  writeInstalled(installed);
+  if (current.theme === id) setPrefs({ color: DEFAULT_PREFS.color });
+  else listeners.forEach((l) => l());
+}
+
+/** Use an installed theme: its base skin, and its layout when it names one. */
+export function selectTheme(id: string): void {
+  const t = installed.find((i) => i.theme.id === id)?.theme;
+  if (t) setPrefs({ color: t.base, theme: t.id, ...(t.layout ? { layout: t.layout } : {}) });
 }

@@ -63,7 +63,7 @@ type = "layers"
 layers = [
   "asm.__main__",
   "asm.app",
-  "asm.api_ai | asm.api_results | asm.api_run | asm.api_scans",
+  "asm.api_ai | asm.api_results | asm.api_run | asm.api_scans | asm.api_themes",
   "asm.web",
 ]
 
@@ -71,7 +71,7 @@ layers = [
 name = "The scan pipeline, the read model, ticketing and background jobs never reach into the HTTP layer"
 type = "forbidden"
 source_modules = ["asm.scan_run", "asm.scan_view", "asm.tickets", "asm.ticket_poller", "asm.scheduler", "asm.notifier", "asm.runner"]
-forbidden_modules = ["asm.app", "asm.api_ai", "asm.api_results", "asm.api_run", "asm.api_scans", "asm.web"]
+forbidden_modules = ["asm.app", "asm.api_ai", "asm.api_results", "asm.api_run", "asm.api_scans", "asm.api_themes", "asm.web"]
 
 # Mutation testing (weekly, advisory: .github/workflows/mutation.yml). Mutates the security- and scoring-critical
 # pure modules; a surviving mutant is a change to them that no test noticed.
