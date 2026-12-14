@@ -18,6 +18,8 @@ def build_brief(db: DB, sid: str, host: str) -> dict:
     """One host's brief. Raises LookupError when the scan is missing."""
     out = build_ticket_context(db, sid, host)
     view = ScanView.load(db, sid)
+    if view is None:
+        raise LookupError("scan not found")
     crit = {r["host"]: r["criticality"] for r in db.all("SELECT host, criticality FROM triage WHERE scan_id = ?", sid)}
     weights = _risk_weights(db)
     abh = {a["host"]: a for a in view.assets}
