@@ -101,3 +101,12 @@ test("the Overview slide-outs work in the demo too, on the data it carries (#192
   await page.locator(".radar-hit").first().click();
   await expect(drawer.locator(".dtype", { hasText: "ATT&CK tactic" })).toBeVisible();
 });
+
+test("the posture card explains its rating in the demo too (#193)", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })));
+  await page.goto("/index.html#/c/kestrel");
+  await page.locator(".kpibig", { hasText: "Security posture" }).click();
+  const drawer = page.getByRole("dialog", { name: "Detail" });
+  await expect(drawer.getByRole("heading", { name: /^Red rules · \d+ of \d+ fired$/ })).toBeVisible();
+  await expect(drawer.getByText(/Close the \d+ red rules?/)).toBeVisible();
+});

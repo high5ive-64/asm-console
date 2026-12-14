@@ -214,6 +214,8 @@ The verdict is rule-based, with every reason shown — never a black-box score.
 - **Amber** if any of: hosts not in your CMDB and not yet triaged, a KEV-listed CVE matched to a version (verify), regressions, SPF over the 10-lookup limit, a lookalike domain with a live page, a domain without DMARC reject, medium ZAP alerts, a certificate expiring within 30 days, or an exposed AI-agent / MCP host.
 - **Green** only when none of the above fire.
 
+Click the **Security posture** card on the Overview to see the rating explain itself: every red and amber rule, fired or clear, a fired rule linking to its findings; what closing the rules that set the rating would change (red to amber, amber to green); and how far to trust it (the change since the last scan, how many sources ran, and what wasn't collected). A clear rule means nothing was found by the sources that ran, not that nothing exists.
+
 ### Architecture
 
 ```mermaid

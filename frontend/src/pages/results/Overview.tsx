@@ -461,7 +461,7 @@ function HeatmapCard({ findings, go }: { findings: Finding[] | null; go: (l: Nav
   );
 }
 
-function KpiCards({ o, series, scanId, go }: { o: Overview; series: SeriesPoint[] | null; scanId: string; go: (l: NavLink) => void }) {
+function KpiCards({ o, series, scanId, go, onEntity }: { o: Overview; series: SeriesPoint[] | null; scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const paths = useScan<AttackPathsResponse>(scanId, "/attack-paths").data ?? null;
   const v = o.values || {};
   const sev = o.severity || {};
@@ -480,8 +480,8 @@ function KpiCards({ o, series, scanId, go }: { o: Overview; series: SeriesPoint[
   const inScope = v.hosts_in_scope ?? 0;
   const pathSegs = [["breach", "var(--bad)", "breach"], ["phishing", "var(--warn)", "phishing"], ["ddos", "var(--info)", "denial of service"]].map(([key, color, label]) => ({ key, color, label, value: bc[key] ?? 0 }));
   const totals = (series ?? []).map((sp) => sp.high_critical + sp.medium + sp.low);
-  const cards: { ico: string; title: string; big: string | React.JSX.Element; up: boolean; trend: string; rows: KRow[]; viz?: React.JSX.Element; tab?: ResultsTab }[] = [
-    { ico: "◎", title: "Security posture", big: <span className={`rag-text-${o.rag}`}>{ragLabel[o.rag] ?? o.rag}</span>, up: false, trend: ragReason[o.rag] ?? o.rag.toUpperCase(),
+  const cards: { ico: string; title: string; big: string | React.JSX.Element; up: boolean; trend: string; rows: KRow[]; viz?: React.JSX.Element; tab?: ResultsTab; rating?: boolean }[] = [
+    { ico: "◎", rating: true, title: "Security posture", big: <span className={`rag-text-${o.rag}`}>{ragLabel[o.rag] ?? o.rag}</span>, up: false, trend: ragReason[o.rag] ?? o.rag.toUpperCase(),
       rows: [["High / critical", (sev.critical ?? 0) + (sev.high ?? 0)], ["KEV CVEs", v.kev_cves ?? 0], ["Risky services", v.risky_services ?? 0]],
       viz: <Gauge band={o.rag} label={`Security posture gauge: ${ragLabel[o.rag] ?? o.rag}`} /> },
     { ico: "⚑", title: "Findings", big: total.toLocaleString(), up: true, trend: `${newDelta >= 0 ? "+" : ""}${newDelta.toLocaleString()} new vs last scan`,
@@ -497,7 +497,8 @@ function KpiCards({ o, series, scanId, go }: { o: Overview; series: SeriesPoint[
   return (
     <div className="kpigrid">
       {cards.map((c) => (
-        <button key={c.title} className={`kpibig${c.tab ? "" : " kpibig-static"}`} onClick={() => c.tab && go({ tab: c.tab, filter: {} })}>
+        <button key={c.title} className={`kpibig${c.tab || c.rating ? "" : " kpibig-static"}`} onClick={() => c.rating ? onEntity("rating", "posture") : c.tab && go({ tab: c.tab, filter: {} })}
+          title={c.rating ? "Why is it rated this way?" : undefined}>
           <div className="kh"><span className="kico">{c.ico}</span><span className="kt">{c.title}</span></div>
           <div className="kmain">
             <div>
@@ -636,7 +637,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
       posture: (
         <>
           <AiOverviewTeaser scanId={props.scanId} go={props.go} />
-          <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} />
+          <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} onEntity={props.onEntity} />
           <Worklist o={o} issues={issues} go={props.go} onEntity={props.onEntity} />
           {glance}
         </>
@@ -698,7 +699,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
       {banner}
       <AiOverviewTeaser scanId={props.scanId} go={props.go} />
       {filterbar}
-      <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} />
+      <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} onEntity={props.onEntity} />
 
       {/* Attack surface: full-width map above the worklist */}
       <SurfaceMap scanId={props.scanId} issues={issues} go={props.go} onEntity={props.onEntity} />

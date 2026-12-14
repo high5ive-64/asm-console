@@ -1265,3 +1265,9 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .sev-dot.sev-bad { background: var(--bad); }
 .sev-dot.sev-warn { background: var(--warn); }
 .chip.mitre.chip-btn::after { content: none; }   /* these open a slide-out now; the MITRE page is linked inside it */
+
+/* #193: the "why this rating" slide-out */
+.sev-dot.sev-clear { background: var(--good); }
+.rule-clear { color: var(--muted); cursor: default; }
+.rating-trust { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.rating-whatif p { margin: 4px 0 0; }
