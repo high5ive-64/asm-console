@@ -25,7 +25,7 @@ test("a remediation SLA saves and survives a reload (#28)", async ({ page }) => 
 
 test("the Work priority SLA saves, survives a reload and refuses a bad value (#205)", async ({ page }) => {
   await openDefaults(page);
-  const p1 = () => card(page, "Work priority SLA (days)").getByLabel("P1");
+  const p1 = () => card(page, "Work priority SLA (days)").locator("input").first();   // P1; a refused value puts its error in every label, so not by label
   await expect(p1()).toHaveValue("7");                                   // the default
   await p1().fill("5");
   await save(page, "Settings saved");
