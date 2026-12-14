@@ -7621,6 +7621,176 @@
      "text": "1 AI-agent / MCP host exposed (review auth and rate limits)"
     }
    ],
+   "rules": [
+    {
+     "count": 1,
+     "label": "Risky services exposed (RDP, databases, SSH\u2026)",
+     "level": "red",
+     "link": {
+      "filter": {
+       "tag": "risky_service"
+      },
+      "tab": "findings"
+     },
+     "text": "1 risky service exposed (RDP, databases, SSH\u2026)"
+    },
+    {
+     "count": 1,
+     "label": "Dangling DNS records (possible subdomain takeover)",
+     "level": "red",
+     "link": {
+      "filter": {
+       "tag": "takeover"
+      },
+      "tab": "findings"
+     },
+     "text": "1 dangling DNS record (possible subdomain takeover)"
+    },
+    {
+     "count": 0,
+     "label": "High-severity leaks (LeakIX / SpiderFoot)",
+     "level": "red",
+     "link": {
+      "filter": {
+       "tag": "leak"
+      },
+      "tab": "findings"
+     },
+     "text": null
+    },
+    {
+     "count": 0,
+     "label": "Expired certificates",
+     "level": "red",
+     "link": {
+      "filter": {
+       "tag": "cert_expired"
+      },
+      "tab": "findings"
+     },
+     "text": null
+    },
+    {
+     "count": 0,
+     "label": "High-risk web alerts (ZAP)",
+     "level": "red",
+     "link": {
+      "filter": {
+       "tag": "zap_high"
+      },
+      "tab": "findings"
+     },
+     "text": null
+    },
+    {
+     "count": 1,
+     "label": "Regressions (resolved before, found again)",
+     "level": "amber",
+     "link": {
+      "filter": {
+       "tag": "regression"
+      },
+      "tab": "findings"
+     },
+     "text": "1 regression: resolved before, found again"
+    },
+    {
+     "count": 2,
+     "label": "Hosts not in the CMDB and not yet triaged",
+     "level": "amber",
+     "link": {
+      "filter": {
+       "decision": "undecided"
+      },
+      "tab": "triage"
+     },
+     "text": "2 hosts not in the CMDB and not yet triaged"
+    },
+    {
+     "count": 4,
+     "label": "Known-exploited CVEs (CISA KEV) matched to service versions",
+     "level": "amber",
+     "link": {
+      "filter": {
+       "tag": "kev"
+      },
+      "tab": "findings"
+     },
+     "text": "4 known-exploited CVEs (CISA KEV) matched to your service versions: verify"
+    },
+    {
+     "count": 1,
+     "label": "Domains with SPF over the 10-lookup limit",
+     "level": "amber",
+     "link": {
+      "filter": {
+       "tag": "spf_broken"
+      },
+      "tab": "findings"
+     },
+     "text": "1 domain with SPF over the 10-lookup limit"
+    },
+    {
+     "count": 1,
+     "label": "Lookalike domains with live pages",
+     "level": "amber",
+     "link": {
+      "filter": {
+       "tag": "live_lookalike"
+      },
+      "tab": "findings"
+     },
+     "text": "1 lookalike domain with live pages (phishing risk)"
+    },
+    {
+     "count": 1,
+     "label": "Domains without DMARC reject",
+     "level": "amber",
+     "link": {
+      "filter": {
+       "tag": "dmarc_weak"
+      },
+      "tab": "findings"
+     },
+     "text": "1 domain without DMARC reject"
+    },
+    {
+     "count": 4,
+     "label": "Medium web alerts (ZAP)",
+     "level": "amber",
+     "link": {
+      "filter": {
+       "tag": "zap_medium"
+      },
+      "tab": "findings"
+     },
+     "text": "4 medium web alerts from ZAP"
+    },
+    {
+     "count": 1,
+     "label": "Certificates expiring within 30 days",
+     "level": "amber",
+     "link": {
+      "filter": {
+       "tag": "cert_expiring"
+      },
+      "tab": "findings"
+     },
+     "text": "1 certificate expiring within 30 days"
+    },
+    {
+     "count": 1,
+     "label": "AI-agent / MCP hosts exposed",
+     "level": "amber",
+     "link": {
+      "filter": {
+       "tag": "agent"
+      },
+      "tab": "assets"
+     },
+     "text": "1 AI-agent / MCP host exposed (review auth and rate limits)"
+    }
+   ],
    "severity": {
     "critical": 1,
     "high": 9,
@@ -7902,6 +8072,12 @@
      "probable",
      "unconfirmed"
     ]
+   },
+   "what_if": {
+    "becomes": "amber",
+    "findings": 2,
+    "level": "red",
+    "rules": 2
    }
   },
   "/report/preview?kind=master": {

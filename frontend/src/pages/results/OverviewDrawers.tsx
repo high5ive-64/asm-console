@@ -1,7 +1,7 @@
 // The slide-outs the Overview cards open (#192): the assets of one class, one ATT&CK tactic or technique, and the CVEs of one
 // confidence. They only filter data the Results page already has; the server stays the owner of every derived fact.
 import { useMemo, useState } from "react";
-import type { Finding, MitreCoverage, NavLink } from "../../api";
+import type { Finding, MitreCoverage, NavLink, Overview } from "../../api";
 import { useScan } from "../../scanData";
 import { AssetClass, CLASS_LABEL, cveOf, fmtHosts, hostsOf, inClass, withConfidence, withTechnique, worstFirst } from "../../transforms";
 import { Empty } from "../../components/ui";
@@ -156,6 +156,62 @@ export function VconfView(props: { scanId: string; id: string; go: (l: NavLink) 
       <div className="dsec"><h4>CVEs, worst first ({fs.length})</h4>{fs.length ? <FindingRows fs={fs} onEntity={props.onEntity} /> : <Empty>None of these are open any more.</Empty>}</div>
       <div className="dsec"><h4>Hosts behind them ({hosts.length})</h4><HostRows hosts={hosts} onEntity={props.onEntity} /></div>
       <div className="dsec"><button className="linklike" onClick={() => props.go({ tab: "findings", filter: { area: "vulns", confidence: conf, ...(sev ? { severity: sev } : {}) } })}>Open all in Findings →</button></div>
+    </div>
+  );
+}
+
+const RATING_WORD: Record<string, string> = { red: "At risk", amber: "Needs attention", green: "Looks clear" };
+
+/** "Why is it rated this way?": every rule the rating checks, what fired, what would change it, and how far to trust it (#193). */
+export function RatingView(props: { scanId: string; go: (l: NavLink) => void }) {
+  const o = useScan<Overview>(props.scanId, "/overview").data ?? null;
+  if (!o) return <Empty>Loading…</Empty>;
+  const rules = o.rules ?? [];
+  const notRun = (o.sources ?? []).filter((s) => !s.ok);
+  const group = (level: "red" | "amber") => rules.filter((r) => r.level === level).sort((a, b) => b.count - a.count);
+  const RuleList = ({ level, title }: { level: "red" | "amber"; title: string }) => {
+    const rs = group(level);
+    return (
+      <div className="dsec">
+        <h4>{title} · {rs.filter((r) => r.count).length} of {rs.length} fired</h4>
+        <div className="reflist">
+          {rs.map((r) => r.count ? (
+            <button key={r.label} className="reflink linklike ta-left" onClick={() => props.go(r.link)} title="Open these in the Findings tab">
+              <span className={`sev-dot sev-${level === "red" ? "bad" : "warn"}`} aria-hidden="true" />
+              <span>{r.text}</span>
+            </button>
+          ) : (
+            <span key={r.label} className="reflink ta-left rule-clear"><span className="sev-dot sev-clear" aria-hidden="true" /><span>{r.label}: clear</span></span>
+          ))}
+        </div>
+      </div>
+    );
+  };
+  return (
+    <div>
+      <div className="dtype">Security posture</div>
+      <div className="dtitle"><span className={`rag-text-${o.rag}`}>{RATING_WORD[o.rag] ?? o.rag}</span></div>
+      <p className="muted small mt-4">
+        The rating is rule-based. <b>At risk</b> if any red rule fires. <b>Needs attention</b> if an amber rule fires and no red one does. <b>Looks clear</b> if none do.
+      </p>
+      {o.what_if && (
+        <div className="dsec rating-whatif">
+          <h4>What would change it</h4>
+          <p className="small">Close the {o.what_if.rules} {o.what_if.level} rule{o.what_if.rules === 1 ? "" : "s"} that fired ({o.what_if.findings} item{o.what_if.findings === 1 ? "" : "s"}) and this becomes <b>{RATING_WORD[o.what_if.becomes]}</b>.</p>
+        </div>
+      )}
+      <RuleList level="red" title="Red rules" />
+      <RuleList level="amber" title="Amber rules" />
+      <div className="dsec">
+        <h4>How far to trust it</h4>
+        <ul className="small rating-trust">
+          {o.previous && <li>Last scan: <b>{RATING_WORD[o.previous.rag] ?? o.previous.rag}</b>{o.previous.rag === o.rag ? ", unchanged." : `, now ${RATING_WORD[o.rag]}.`}</li>}
+          <li>{(o.sources ?? []).length - notRun.length} of {(o.sources ?? []).length} sources ran{notRun.length ? `; not run: ${notRun.map((s) => s.short).join(", ")}` : "."}</li>
+          {o.partial && <li>This scan finished with errors{o.failed_stages?.length ? ` (${o.failed_stages.join(", ")})` : ""}, so a clear rule may be clear only because its source didn't finish.</li>}
+          <li>A clear rule means nothing was found by the sources that ran, not that nothing exists.</li>
+          {o.not_collected.map((n) => <li key={n}>Not collected: {n}.</li>)}
+        </ul>
+      </div>
     </div>
   );
 }

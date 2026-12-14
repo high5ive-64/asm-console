@@ -285,6 +285,13 @@ def test_new_stages_end_to_end(authed, xtools, monkeypatch):
     texts = " ".join(r["text"] for r in o["reasons"])
     assert "known-exploited" in texts and "10-lookup" in texts and "LeakIX" in texts
     assert o["values"]["kev_cves"] == 1
+    # the rating explains itself (#193): every rule is listed, fired or clear, and the what-if names what would change it
+    assert len(o["rules"]) == 14 and all(r["label"] for r in o["rules"])
+    fired = [r for r in o["rules"] if r["count"]]
+    assert [(r["level"], r["count"], r["text"]) for r in fired] == [(r["level"], r["count"], r["text"]) for r in o["reasons"]]
+    assert all(r["text"] is None for r in o["rules"] if not r["count"])
+    top = "red" if o["rag"] == "red" else "amber"
+    assert o["what_if"]["level"] == top and o["what_if"]["rules"] == sum(1 for r in o["reasons"] if r["level"] == top)
 
 
 def test_nvd_parse_and_version_range():

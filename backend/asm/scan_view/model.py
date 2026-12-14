@@ -189,29 +189,36 @@ def _overview(v: ScanView) -> dict:
 
     F = lambda **kw: {"tab": "findings", "filter": kw}
     reasons = []
-    def reason(level, n, text, link):
+    rules = []          # every rule, fired or clear: the "why this rating" view shows what was checked, not just what tripped
+    def reason(level, n, text, link, label):
+        rules.append({"level": level, "count": n, "label": label, "text": text if n else None, "link": link})
         if n:
             reasons.append({"level": level, "count": n, "text": text, "link": link})
-    reason("red", risky, f"{risky} risky service{'s' if risky != 1 else ''} exposed (RDP, databases, SSH…)", F(tag="risky_service"))
-    reason("red", takeover, f"{takeover} dangling DNS record{'s' if takeover != 1 else ''} (possible subdomain takeover)", F(tag="takeover"))
-    reason("red", leaks, f"{leaks} high-severity leak{'s' if leaks != 1 else ''} reported by LeakIX / SpiderFoot", F(tag="leak"))
-    reason("red", expired, f"{expired} expired certificate{'s' if expired != 1 else ''}", F(tag="cert_expired"))
-    reason("red", zap_high, f"{zap_high} high-risk web alert{'s' if zap_high != 1 else ''} from ZAP", F(tag="zap_high"))
+    reason("red", risky, f"{risky} risky service{'s' if risky != 1 else ''} exposed (RDP, databases, SSH…)", F(tag="risky_service"), "Risky services exposed (RDP, databases, SSH…)")
+    reason("red", takeover, f"{takeover} dangling DNS record{'s' if takeover != 1 else ''} (possible subdomain takeover)", F(tag="takeover"), "Dangling DNS records (possible subdomain takeover)")
+    reason("red", leaks, f"{leaks} high-severity leak{'s' if leaks != 1 else ''} reported by LeakIX / SpiderFoot", F(tag="leak"), "High-severity leaks (LeakIX / SpiderFoot)")
+    reason("red", expired, f"{expired} expired certificate{'s' if expired != 1 else ''}", F(tag="cert_expired"), "Expired certificates")
+    reason("red", zap_high, f"{zap_high} high-risk web alert{'s' if zap_high != 1 else ''} from ZAP", F(tag="zap_high"), "High-risk web alerts (ZAP)")
     reason("amber", regressions, f"{regressions} regression{'s' if regressions != 1 else ''}: resolved before, found again",
-           F(tag="regression"))
+           F(tag="regression"), "Regressions (resolved before, found again)")
     reason("amber", len(unknown_hosts), f"{len(unknown_hosts)} host{'s' if len(unknown_hosts) != 1 else ''} not in the CMDB and not yet triaged",
-           {"tab": "triage", "filter": {"decision": "undecided"}})
+           {"tab": "triage", "filter": {"decision": "undecided"}}, "Hosts not in the CMDB and not yet triaged")
     reason("amber", kev, f"{kev} known-exploited CVE{'s' if kev != 1 else ''} (CISA KEV) matched to your service versions: verify",
-           F(tag="kev"))
-    reason("amber", spf_broken, f"{spf_broken} domain{'s' if spf_broken != 1 else ''} with SPF over the 10-lookup limit", F(tag="spf_broken"))
+           F(tag="kev"), "Known-exploited CVEs (CISA KEV) matched to service versions")
+    reason("amber", spf_broken, f"{spf_broken} domain{'s' if spf_broken != 1 else ''} with SPF over the 10-lookup limit", F(tag="spf_broken"), "Domains with SPF over the 10-lookup limit")
     reason("amber", live_lookalikes, f"{live_lookalikes} lookalike domain{'s' if live_lookalikes != 1 else ''} with live pages (phishing risk)",
-           F(tag="live_lookalike"))
-    reason("amber", dmarc, f"{dmarc} domain{'s' if dmarc != 1 else ''} without DMARC reject", F(tag="dmarc_weak"))
-    reason("amber", zap_med, f"{zap_med} medium web alerts from ZAP", F(tag="zap_medium"))
-    reason("amber", expiring, f"{expiring} certificate{'s' if expiring != 1 else ''} expiring within 30 days", F(tag="cert_expiring"))
+           F(tag="live_lookalike"), "Lookalike domains with live pages")
+    reason("amber", dmarc, f"{dmarc} domain{'s' if dmarc != 1 else ''} without DMARC reject", F(tag="dmarc_weak"), "Domains without DMARC reject")
+    reason("amber", zap_med, f"{zap_med} medium web alerts from ZAP", F(tag="zap_medium"), "Medium web alerts (ZAP)")
+    reason("amber", expiring, f"{expiring} certificate{'s' if expiring != 1 else ''} expiring within 30 days", F(tag="cert_expiring"), "Certificates expiring within 30 days")
     reason("amber", len(agent_hosts), f"{len(agent_hosts)} AI-agent / MCP host{'s' if len(agent_hosts) != 1 else ''} exposed (review auth and rate limits)",
-           {"tab": "assets", "filter": {"tag": "agent"}})
+           {"tab": "assets", "filter": {"tag": "agent"}}, "AI-agent / MCP hosts exposed")
     rag = "red" if any(r["level"] == "red" for r in reasons) else "amber" if reasons else "green"
+    # what closing the rules that set the rating would change: red goes to amber (or green), amber to green
+    top_level = "red" if rag == "red" else "amber"
+    setting = [r for r in reasons if r["level"] == top_level]
+    below = "amber" if rag == "red" and any(r["level"] == "amber" for r in reasons) else "green"
+    what_if = {"level": top_level, "rules": len(setting), "findings": sum(r["count"] for r in setting), "becomes": below} if rag != "green" else None
     not_collected = []
     if not ran("hibp"):
         not_collected.append("breach exposure (XposedOrNot / HIBP)")
@@ -245,7 +252,7 @@ def _overview(v: ScanView) -> dict:
             "fid": i["fid"], "issue": i["key"], "link": F(issue=i["key"])} for i in sorted(material, key=risk_weight)[:6]]
     failed_stages = sorted(k for k, r in stages.items() if r["status"] == "failed")
     partial = bool(failed_stages) or scan["status"] == "completed_with_errors"
-    return {"rag": rag, "reasons": reasons, "values": values, "top_risks": top, "not_collected": not_collected,
+    return {"rag": rag, "reasons": reasons, "rules": rules, "what_if": what_if, "values": values, "top_risks": top, "not_collected": not_collected,
             "partial": partial, "failed_stages": failed_stages,
             "sources": [{"name": n, "short": sh, "ok": ran(k), "active": act, "detail": det} for k, n, sh, act, det in SOURCE_DEFS],
             "severity": sev, "status": scan["status"], "finished_at": scan["finished_at"],

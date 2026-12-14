@@ -491,6 +491,10 @@ export interface SearchResponse {
 export interface Overview {
   rag: "red" | "amber" | "green";
   reasons: { level: "red" | "amber"; count: number; text: string; link: NavLink }[];
+  /** Every rating rule, fired or clear (#193); `text` is null when the rule is clear. */
+  rules?: { level: "red" | "amber"; count: number; label: string; text: string | null; link: NavLink }[];
+  /** What closing the rules that set the rating would change; null when it is already green. */
+  what_if?: { level: "red" | "amber"; rules: number; findings: number; becomes: "amber" | "green" } | null;
   cards: { key: string; label: string; value: number; previous: number | null; trend: "better" | "worse" | "changed" | null; link: NavLink }[];
   top_risks: { severity: string; title: string; area: string; tool: string; hosts: string[]; link: NavLink; fid?: number }[];
   not_collected: string[];

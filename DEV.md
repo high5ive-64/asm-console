@@ -44,7 +44,8 @@ the data layer never imports UI). The Results page is a shell (`pages/Results.ts
 `pages/results/`. Tabs never import each other: code two tabs need goes in `results/shared.tsx` or a panel
 (`EntityDrawer`, `SurfaceMap`, `AiCards`), and those never import a tab. `EntityDrawer` opens one pane per entity kind
 (finding, host, path, tech, port, step, and, from the Overview cards, asset `class`, ATT&CK `tactic` and `technique`, CVE
-`vconf`); the last four are in `OverviewDrawers.tsx` and only filter data the page already loaded (#192). To make another card
+`vconf`, and the posture `rating`); those are in `OverviewDrawers.tsx`. The first four only filter data the page already loaded (#192); `rating`
+reads the `rules` and `what_if` the overview now carries, so a new rating rule is added once in `scan_view/model.py` with its `label` (#193). To make another card
 open a slide-out: add a kind to `EntityKind` in `shared.tsx`, a view, and a case in `EntityDrawer`.
 
 Looks (#177, #181): a **colour** and a **layout**, both registry entries in `src/designs.ts` (`COLORS`, `LAYOUTS`; the saved choice is

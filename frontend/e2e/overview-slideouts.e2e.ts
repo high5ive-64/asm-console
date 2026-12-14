@@ -48,3 +48,17 @@ test("a CVE confidence cell lists the CVEs and hosts behind it", async ({ page }
   await drawer(page).getByRole("button", { name: "Open all in Findings →" }).click();
   await expect(page).toHaveURL(/tab=findings/);
 });
+
+// #193: the posture card says why it is rated this way
+test("the Security posture card opens the rules behind the rating, what would change it, and how far to trust it", async ({ page }) => {
+  await page.locator(".kpibig", { hasText: "Security posture" }).click();
+  const d = drawer(page);
+  await expect(d.locator(".dtype", { hasText: "Security posture" })).toBeVisible();
+  await expect(d.getByRole("heading", { name: /^Red rules · \d+ of \d+ fired$/ })).toBeVisible();
+  await expect(d.getByRole("heading", { name: /^Amber rules · \d+ of \d+ fired$/ })).toBeVisible();
+  await expect(d.getByRole("heading", { name: "What would change it" })).toBeVisible();
+  await expect(d.getByText(/sources ran/)).toBeVisible();
+  await expect(d.locator(".rule-clear").first()).toContainText("clear");   // the rules that did not fire are listed too
+  await d.locator("button.reflink").first().click();                         // a fired rule opens its findings
+  await expect(page.getByRole("tab", { name: /^Findings/ })).toHaveAttribute("aria-selected", "true");
+});
