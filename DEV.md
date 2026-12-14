@@ -146,6 +146,14 @@ The CDN can serve a bad copy (a 0-byte 200 happened after #187, #188), and brows
 re-fetches the stylesheet if no style applied. If a deploy looks broken, compare the live file sizes with the `github-pages`
 artifact of the run, and re-run the deploy before changing code.
 
+**Keep the repository's Pages source on "GitHub Actions"** (Settings → Pages → Build and deployment). With "Deploy from a
+branch" GitHub also publishes the committed `docs/` folder on every push; the two publishers race and the stale one can win
+(#190). `docs/` is build output and stays out of commits. The workflow's `verify` job (#191) runs
+`.github/scripts/verify-pages.sh` after each deploy: it fetches every built file from the live site, bypassing the cache, and
+fails the run if any is the wrong size, so a 0-byte file shows up as a red run instead of a blank demo. When it fails, re-run
+the workflow (it retries 6 times, 30 seconds apart, before it fails). To try the script by hand, build with `DEMO_OUT=<dir> node build-demo.mjs`, write `<path> <bytes>` lines for the
+files in it, and run `bash .github/scripts/verify-pages.sh <site url> <manifest> 1 1`.
+
 The static demo is its own small app (`src/main-demo.tsx` → `src/pages/DemoSite.tsx`): the same `SideNav` as the
 live app, a Scans page listing the companies and their histories, and `DemoView` for the open company. GitHub
 Pages can't serve deep links, so routes live in the hash (`#/c/kestrel`, `enableHashRoutes()` in `src/router.ts`)
