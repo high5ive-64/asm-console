@@ -265,3 +265,58 @@ test("on a phone the logo pill is a full pill beside its name, not the collapsed
   expect(box!.height).toBeLessThan(70);
   await expect(page.locator(".rail-brand .brand-name")).toBeVisible();
 });
+
+// #201: Emerald, Violet and Amber have a light version. Dark stays the default, even on a light OS.
+const lum = (rgb: string) => { const [r, g, b] = rgb.match(/\d+/g)!.map(Number); return (r + g + b) / 3; };
+const cardBg = (page: Page) => page.locator(".card, .kpibig").first().evaluate((el) => getComputedStyle(el).backgroundColor);
+const scheme = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+
+for (const color of ["emerald", "violet", "amber"]) {
+  test(`${color} is dark by default, even when the OS prefers light, and light when asked (#201)`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript((c) => { if (!sessionStorage.getItem("seen")) { sessionStorage.setItem("seen", "1"); localStorage.clear(); localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: c, rail: "hover" })); } }, color);
+    await page.goto("/settings");
+    expect(await scheme(page)).toBe("dark");
+    await expect(html(page)).not.toHaveAttribute("data-theme", /.+/);
+    expect(lum(await cardBg(page))).toBeLessThan(90);
+    await theme(page).click();
+    const pop = page.getByRole("dialog", { name: "Theme" });
+    await expect(pop.getByRole("radio", { name: "Auto" })).toHaveCount(0);       // only Classic follows the OS
+    await expect(pop.getByRole("radio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
+    await pop.getByRole("radio", { name: "Light" }).click();
+    await expect(html(page)).toHaveAttribute("data-theme", "light");
+    expect(await scheme(page)).toBe("light");
+    await page.waitForFunction(() => document.getAnimations().length === 0);
+    expect(lum(await cardBg(page))).toBeGreaterThan(200);
+    await page.reload();                                                          // remembered
+    expect(await scheme(page)).toBe("light");
+    await theme(page).click();
+    await page.getByRole("dialog", { name: "Theme" }).getByRole("radio", { name: "Dark" }).click();
+    expect(await scheme(page)).toBe("dark");
+  });
+}
+
+test("Classic keeps Auto, and the mode is kept when the colour changes (#201)", async ({ page }) => {
+  await saved(page, prefs("rail", "classic"));
+  await page.goto("/");
+  await theme(page).click();
+  const pop = page.getByRole("dialog", { name: "Theme" });
+  await expect(pop.getByRole("radio", { name: "Auto" })).toBeVisible();
+  await pop.getByRole("radio", { name: "Light" }).click();
+  await page.getByRole("dialog", { name: "Theme" }).getByRole("radio", { name: "Amber" }).click();
+  await expect(html(page)).toHaveAttribute("data-design", "amber");
+  await expect(html(page)).toHaveAttribute("data-theme", "light");                // light stays light
+  await expect(page.getByRole("dialog", { name: "Theme" }).getByRole("radio", { name: "Light" })).toHaveAttribute("aria-checked", "true");
+});
+
+test("in the Original layout the footer button switches a new colour between light and dark (#201)", async ({ page }) => {
+  await saved(page, prefs("original", "violet"));
+  await page.addInitScript(() => localStorage.removeItem("asm-theme"));
+  await page.goto("/");
+  const btn = page.getByRole("button", { name: /^Theme: / });
+  await expect(btn).toBeEnabled();
+  await btn.click();
+  await expect(html(page)).toHaveAttribute("data-theme", "light");
+  await btn.click();
+  await expect(html(page)).toHaveAttribute("data-theme", "dark");
+});

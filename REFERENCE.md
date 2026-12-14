@@ -100,7 +100,7 @@ format is refused, with the reasons listed, and nothing is stored until you have
 | `label`, `blurb`, `author` | Plain text (no `<`, `>` or control characters), at most 32, 120 and 40 characters; `blurb` and `author` are optional |
 | `version` | `x.y.z`; an install of the same id needs a newer version |
 | `scheme` | `dark` or `light`, set as the page's `color-scheme` |
-| `base` | Optional built-in skin to start from (`classic`, `emerald`, `violet`, `amber`); defaults to `amber` for dark and `classic` for light. Tokens you leave out come from it |
+| `base` | Optional built-in skin to start from (`classic`, `emerald`, `violet`, `amber`); defaults to `amber` for dark and `classic` for light. Tokens you leave out come from it, in the version that matches `scheme` |
 | `layout` | Optional `rail`, `sidebar`, `chapters` or `original`, applied when the theme is chosen |
 | `tokens` | Only the names listed in `COLOR_TOKENS`, `RADIUS_TOKENS` and `SHADOW_TOKENS` in `frontend/src/themeFormat.ts`. Colours are `#hex`, `rgb()` or `hsl()`; radii are `Npx` up to 40px; shadows are `none` or a plain shadow. `--bg`, `--panel`, `--panel-2`, `--text`, `--muted`, `--border`, `--accent` and `--accent-ink` are required |
 | Readability | `--text` on `--bg` needs a contrast of at least 4.5:1 and `--accent-ink` on `--accent` at least 3:1 |

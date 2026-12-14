@@ -151,13 +151,14 @@ export function SideNav(props: { path: string; scanId: string | null; onLogout?:
         <div ref={popRef} id="theme-pop" className="theme-pop" role="dialog" aria-label="Theme">
           <div className="tp-h">Colour</div>
           <DesignPicker value={theme ? null : color} onChange={(color) => setPrefs({ color })} label />
-          {color === "classic" && !theme && (
+          {!theme && (
             <>
               <div className="tp-h">Mode</div>
               <div className="seg" role="radiogroup" aria-label="Light or dark">
-                {(["auto", "light", "dark"] as const).map((m) => (
-                  <button key={m} role="radio" aria-checked={props.mode === m} className={props.mode === m ? "on" : ""} onClick={() => props.onMode(m)}>{m[0].toUpperCase() + m.slice(1)}</button>
-                ))}
+                {(color === "classic" ? (["auto", "light", "dark"] as const) : (["light", "dark"] as const)).map((m) => {
+                  const on = props.mode === m || (m === "dark" && props.mode === "auto" && color !== "classic");   // the other colours are dark unless light is chosen (#201)
+                  return <button key={m} role="radio" aria-checked={on} className={on ? "on" : ""} onClick={() => props.onMode(m)}>{m[0].toUpperCase() + m.slice(1)}</button>;
+                })}
               </div>
             </>
           )}

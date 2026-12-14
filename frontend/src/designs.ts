@@ -10,9 +10,9 @@ import { Theme } from "./themeFormat";
 
 export const COLORS = [
   { id: "classic", label: "Classic", blurb: "The original blue, with light, dark and auto" },
-  { id: "emerald", label: "Emerald", blurb: "Green-black glass, one glowing green accent" },
-  { id: "violet", label: "Violet", blurb: "Charcoal and violet, soft lifted panels" },
-  { id: "amber", label: "Amber", blurb: "Navy and amber, recessed chart wells" },
+  { id: "emerald", label: "Emerald", blurb: "Green glass with one glowing green accent" },
+  { id: "violet", label: "Violet", blurb: "Violet accent, soft lifted panels" },
+  { id: "amber", label: "Amber", blurb: "Warm amber accent, recessed chart wells" },
 ] as const;
 export type ColorId = (typeof COLORS)[number]["id"];
 

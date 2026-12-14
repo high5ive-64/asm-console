@@ -22,6 +22,13 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   phone header and drew a small dark disc behind the name (from #184).
 
 ### Added
+- **Light versions of Emerald, Violet and Amber** (#201). Every colour now has a light and a dark look. The light / dark button in the Theme menu (and the
+  sidebar footer in the Original layout) switches it; Classic also keeps Auto, the other three are dark unless light is chosen, so nobody's current look
+  changes, not even on a light OS. Light is dark-for-dark pixel-identical underneath: every colour and surface in `designs.css` is now `light-dark()`,
+  and the hard-coded white overlays and black shadows are two tokens (`--ov`, `--sh`), so the dark screens are unchanged (checked pixel-by-pixel on all
+  three colours in the Rail and Original layouts). The light palettes pass axe (WCAG 2.1 AA) on every screen the dark ones do. An installed theme that
+  starts from one of these colours and says `"scheme": "light"` now gets its light version for anything it doesn't set itself. The run log and file
+  preview stay a dark terminal, as in Classic. An online theme catalog is tracked in #203.
 - **Installable themes** (#182). **Settings → Appearance** can install a theme from pasted text, a `.json` file or an https address, list it beside
   the built-in colours, switch to it, check an address-installed one for a newer version, and remove it. A theme is data, never code: a name, a
   light or dark scheme, an optional base skin and layout, and colour, radius and shadow tokens from a fixed allowlist (format in REFERENCE.md).
@@ -69,7 +76,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   - Tests: favicon and migration unit tests; `e2e/designs.e2e.ts` for the tab icon, the collapsing logo, and wells, segments and the matrix lift in each colour.
 - **Orbit rail layout, quick theme controls and Settings → Appearance** (#181). The look of the app is now a **layout** and a **colour**, chosen independently:
   - **Layouts:** **Rail** (the new default: an icon strip that slides out over the page when you point at it or focus it, or stays expanded), **Sidebar** (always open, each section with a short description), **Chapters** (the same sidebar, numbered; the Overview reads as one scroll and the sidebar highlights where you are) and **Original** (each colour's own shell, exactly as released in #177).
-  - **Colours:** Classic, Emerald, Violet and Amber in every layout. Classic keeps light, dark and auto (a Mode control in the theme popover); the other three are dark only. Amber is still the default.
+  - **Colours:** Classic, Emerald, Violet and Amber in every layout. Classic keeps light, dark and auto (a Mode control in the theme popover); the other three were dark only at that point (light versions: #201). Amber is still the default.
   - **Overview sections:** in Rail, Sidebar and Chapters the sidebar splits a scan's Overview into five sections (Posture, Exposure, Threats, Change, Hygiene) and lists Inventory, Risk, Work and Outputs under "Dig deeper". The open section is in the URL (`?sec=exposure`), so reload, Back and copied links work. The existing cards are only regrouped; nothing is removed.
   - **Bottom of the sidebar:** a **Scans** button (shows the open scan, e.g. acme.com · Dec 4) that opens the scans list and New scan; a **Settings** cog; an expandable **Theme** button (colour, slide-out or expanded, Classic's mode, and a link to more settings); and Sign out.
   - **Settings → Appearance** (new tab, also `/settings/appearance`): pick the layout from a sketch of each, the colour, and the Rail's behaviour. A **More themes** card marks where downloaded and marketplace themes will go; layouts and colours are entries in one registry (`src/designs.ts`), so adding one is data, not new plumbing. No marketplace is built yet.
