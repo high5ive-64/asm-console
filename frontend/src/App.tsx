@@ -44,7 +44,7 @@ export function App() {
   const path = usePath();
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [theme, setTheme] = useColorMode();
-  const { layout, color: design } = usePrefs();
+  const { layout, color: design, theme: installedTheme } = usePrefs();
   const cycleTheme = () => setTheme((t) => (t === "auto" ? "light" : t === "light" ? "dark" : "auto"));
 
   useEffect(() => {
@@ -118,12 +118,12 @@ export function App() {
         </ul>
         <ScanList path={path} />
         <div className="sidebar-foot">
-          <DesignPicker value={design} onChange={(color) => setPrefs({ color })} />
+          <DesignPicker value={installedTheme ? null : design} onChange={(color) => setPrefs({ color })} />
           <div className="foot-tools">
             <button className="foot-btn" onClick={() => window.dispatchEvent(new Event("cmdk-open"))} title="Command palette">
               <span>Search</span><span className="kbd">⌘K</span>
             </button>
-            <button className="foot-btn foot-btn-icon" onClick={cycleTheme} disabled={design !== "classic"} title={design !== "classic" ? "The Emerald, Violet and Amber designs are dark-only" : `Theme: ${theme} (click to change)`} aria-label={`Theme: ${theme}`}>
+            <button className="foot-btn foot-btn-icon" onClick={cycleTheme} disabled={design !== "classic" || !!installedTheme} title={installedTheme ? "An installed theme sets its own light or dark" : design !== "classic" ? "The Emerald, Violet and Amber designs are dark-only" : `Theme: ${theme} (click to change)`} aria-label={`Theme: ${theme}`}>
               {theme === "auto" ? "◐" : theme === "light" ? "☀" : "☾"}
             </button>
           </div>

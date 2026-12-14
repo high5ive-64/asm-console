@@ -81,6 +81,35 @@ disk under `data/runs/<date>-<id>/`. Schema changes are numbered migrations in
 Because each finding references its raw evidence file, every number on the dashboard traces back to
 the tool output that produced it.
 
+## Themes
+
+**Settings → Appearance** installs a theme from pasted text, a file or an https address. A theme is one JSON object; anything outside this
+format is refused, with the reasons listed, and nothing is stored until you have reviewed it.
+
+```json
+{ "format": 1, "id": "midnight", "label": "Midnight", "blurb": "Deep blue", "author": "Sam", "version": "1.0.0",
+  "scheme": "dark", "base": "amber", "layout": "rail",
+  "tokens": { "--bg": "#0b0d14", "--panel": "#171a24", "--panel-2": "#1d2130", "--text": "#eceef6", "--muted": "#9ba1b6",
+              "--border": "rgba(255,255,255,.06)", "--accent": "#ffa24b", "--accent-ink": "#1a1006", "--radius": "12px" } }
+```
+
+| Field | Rule |
+| --- | --- |
+| `format` | `1` |
+| `id` | 2 to 32 characters of `a-z`, `0-9`, `-`; not the id of a built-in colour; the same id again is an update |
+| `label`, `blurb`, `author` | Plain text (no `<`, `>` or control characters), at most 32, 120 and 40 characters; `blurb` and `author` are optional |
+| `version` | `x.y.z`; an install of the same id needs a newer version |
+| `scheme` | `dark` or `light`, set as the page's `color-scheme` |
+| `base` | Optional built-in skin to start from (`classic`, `emerald`, `violet`, `amber`); defaults to `amber` for dark and `classic` for light. Tokens you leave out come from it |
+| `layout` | Optional `rail`, `sidebar`, `chapters` or `original`, applied when the theme is chosen |
+| `tokens` | Only the names listed in `COLOR_TOKENS`, `RADIUS_TOKENS` and `SHADOW_TOKENS` in `frontend/src/themeFormat.ts`. Colours are `#hex`, `rgb()` or `hsl()`; radii are `Npx` up to 40px; shadows are `none` or a plain shadow. `--bg`, `--panel`, `--panel-2`, `--text`, `--muted`, `--border`, `--accent` and `--accent-ink` are required |
+| Readability | `--text` on `--bg` needs a contrast of at least 4.5:1 and `--accent-ink` on `--accent` at least 3:1 |
+
+Up to 20 themes are kept, in this browser's storage (`asm-themes`); the chosen one is part of `asm-theme-prefs`. If a saved theme is missing or no
+longer validates, the app opens on Amber. `POST /api/themes/fetch` `{ "url": "https://…" }` (signed in, with the CSRF header) returns `{ "theme": {…} }`
+for the Appearance installer: https only, port 443, no credentials in the URL, public addresses only and pinned (see `safe_http.py`), no
+redirects, 64 KB, 10 seconds. It does not judge the theme; the browser does.
+
 ## What's where
 
 | Path | Purpose |
@@ -95,6 +124,7 @@ the tool output that produced it.
 | `backend/asm/scan_run/run.py` | `run_scan()`: the parallel scheduler and whole-scan helpers |
 | `backend/asm/scan_run/stages/` | One module per stage body |
 | `backend/asm/scan_view/` | The scan read model (#39): `grouping` (issues, tags, tech names), `age` (first seen, previous scan, SLA), `model` (`ScanView`: overview counts and links, compare-with-previous) and `serialise` (one `build_*_view` per results endpoint). Callers import the package, never a submodule; `risk.py` stays the scoring policy it calls |
+| `backend/asm/api_themes.py` | `POST /api/themes/fetch`: fetch a theme file from a public https address for the Appearance installer (#182) |
 | `backend/asm/api_results.py` | The results HTTP routes: read the request, call a `build_*_view`, return JSON |
 | `backend/asm/attackpaths.py` | Kill-chain attack paths (MITRE ATT&CK / ATLAS); theoretical, sends no traffic |
 | `backend/asm/risk.py` | The 0–100 business-risk score and its plain-English explanation |

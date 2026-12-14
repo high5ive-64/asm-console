@@ -103,8 +103,8 @@ test("More theme settings opens Settings → Appearance, where layout and colour
   await page.getByRole("radio", { name: /^Original/ }).click();
   await expect(html(page)).not.toHaveAttribute("data-layout", /.+/);
   await expect(page.locator("nav.sidebar")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "More themes" })).toBeVisible();
-  await expect(page.getByText("Coming soon")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Install a theme" })).toBeVisible();   // #182 replaced the placeholder
+  await expect(page.getByText("Marketplace · coming soon")).toBeVisible();
 });
 
 test("the Settings tabs still work, and Appearance is reachable by its tab (#181)", async ({ page }) => {

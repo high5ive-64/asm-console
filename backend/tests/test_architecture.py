@@ -11,7 +11,7 @@ from starlette.routing import Mount, Route
 from asm.security import PUBLIC_PATHS
 from asm.stages import STAGES
 
-HTTP_LAYER = {"asm.app", "asm.api_ai", "asm.api_results", "asm.api_run", "asm.api_scans", "asm.web", "asm.__main__"}
+HTTP_LAYER = {"asm.app", "asm.api_ai", "asm.api_results", "asm.api_run", "asm.api_scans", "asm.api_themes", "asm.web", "asm.__main__"}
 # a known cycle broken by a late import inside a function (runner.py: StageSkip); no other cycle may appear
 KNOWN_CYCLES = {frozenset({"asm.runner", "asm.scan_run.context"})}
 

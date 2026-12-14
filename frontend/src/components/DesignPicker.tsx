@@ -1,8 +1,9 @@
 import { useRef } from "react";
 import { COLORS, ColorId } from "../designs";
 
-/** Radio group of colour swatches (#177, #181). Arrow keys move between them, as in any radio group. */
-export function DesignPicker(props: { value: ColorId; onChange: (id: ColorId) => void; floating?: boolean; label?: boolean }) {
+/** Radio group of colour swatches (#177, #181). Arrow keys move between them, as in any radio group. `value` is null while an
+ *  installed theme is in use (#182): none of the built-in colours is then the chosen one. */
+export function DesignPicker(props: { value: ColorId | null; onChange: (id: ColorId) => void; floating?: boolean; label?: boolean }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   // roving tabindex: the chosen swatch is the one in the tab order, so focus has to move with the choice
   const move = (i: number, step: number) => {
@@ -23,7 +24,7 @@ export function DesignPicker(props: { value: ColorId; onChange: (id: ColorId) =>
             aria-checked={on}
             aria-label={d.label}
             title={`${d.label}`}
-            tabIndex={on ? 0 : -1}
+            tabIndex={on || (props.value === null && i === 0) ? 0 : -1}
             className={props.label ? (on ? "dpill on" : "dpill") : on ? "dswatch dswatch-" + d.id + " on" : "dswatch dswatch-" + d.id}
             onClick={() => props.onChange(d.id)}
             onKeyDown={(e) => {

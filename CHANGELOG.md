@@ -22,6 +22,14 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   phone header and drew a small dark disc behind the name (from #184).
 
 ### Added
+- **Installable themes** (#182). **Settings → Appearance** can install a theme from pasted text, a `.json` file or an https address, list it beside
+  the built-in colours, switch to it, check an address-installed one for a newer version, and remove it. A theme is data, never code: a name, a
+  light or dark scheme, an optional base skin and layout, and colour, radius and shadow tokens from a fixed allowlist (format in REFERENCE.md).
+  Every theme is validated in the browser before it is shown for review, and again each time it is read back from storage, so a damaged or hostile
+  entry is dropped and the look falls back to Amber. The tokens are set through the DOM style API, so the strict CSP (no inline styles, no remote CSS)
+  is unchanged. An address is fetched by the server (`POST /api/themes/fetch`: https only, port 443, no credentials in the URL, public addresses only
+  and pinned against DNS rebinding, no redirects, 64 KB, 10 s), because the page itself can't reach other sites. The public demo installs pasted
+  or file themes but has no address field, as it has no server. Light variants of Emerald, Violet and Amber and an online catalog are tracked in #201.
 - **The Pages deploy now checks itself** (#191). After deploying, a `verify` job fetches every built file from the live site (cache bypassed) and fails the
   workflow if any is the wrong size, so a file GitHub published as 0 bytes (it has happened three times, #188, #190) turns the run red instead of leaving a blank
   demo. The check is `.github/scripts/verify-pages.sh`, retried a few times for slow publishes. DEV.md now also says the Pages source must stay "GitHub Actions".
