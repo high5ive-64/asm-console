@@ -5,11 +5,10 @@
 import { useState } from "react";
 import { api, ApiError, Brief, capabilities, NavLink } from "../../api";
 import { AiMark, Button, Chip, Empty, LoadError } from "../../components/ui";
-import { fixPlan, fmtHosts, missingIdentity } from "../../transforms";
+import { fixPlan, fmtHosts, missingIdentity, sevDotClass } from "../../transforms";
 import { TicketMarkdown } from "./TicketPanel";
 import { CRIT_LABEL, OpenEntity, useCardData } from "./shared";
 
-const sevDot = (s: string) => `sev-dot sev-${s === "critical" || s === "high" ? "bad" : s === "medium" ? "warn" : "low"}`;
 const EXPLOIT_LABEL: Record<string, string> = { act_now: "act now", verify: "verify" };
 
 function Sec(props: { title: string; children: React.ReactNode }) {
@@ -60,7 +59,7 @@ export function BriefView(props: { scanId: string; host: string; go: (l: NavLink
             <div className="reflist">
               {b.issues.map((i) => (
                 <button key={i.fid} className="reflink linklike ta-left" onClick={() => props.onEntity("finding", i.fid, b.issues.map((x) => x.fid))} title="Open the finding">
-                  <span className={sevDot(i.severity)} aria-hidden="true" />
+                  <span className={sevDotClass(i.severity)} aria-hidden="true" />
                   <span>
                     {i.title}
                     {i.kev && <span className="exposed-flag" style={{ marginLeft: 6 }}>KEV</span>}

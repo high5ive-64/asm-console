@@ -62,3 +62,18 @@ test("the Security posture card opens the rules behind the rating, what would ch
   await d.locator("button.reflink").first().click();                         // a fired rule opens its findings
   await expect(page.getByRole("tab", { name: /^Findings/ })).toHaveAttribute("aria-selected", "true");
 });
+
+// #195: a high-severity host in the technology and port drawers gets a red dot, not the green of the AI-confidence dots
+test("the technology drawer never colours a host green for severity", async ({ page }) => {
+  await page.locator("details.secondary-detail summary", { hasText: "Technologies" }).click();
+  await page.locator("button.techbar-btn").first().click();
+  await expect(drawer(page).locator(".sev-dot").first()).toBeVisible();
+  await expect(drawer(page).locator(".sg-dot.sg-high")).toHaveCount(0);
+});
+
+test("the port drawer never colours a host green for severity", async ({ page }) => {
+  await page.locator("button.mcard-c", { hasText: /open ports/i }).first().click();   // the exposed services drawer
+  await drawer(page).locator("button.exposed-row").first().click();                  // then one port
+  await expect(drawer(page).locator(".sev-dot").first()).toBeVisible();
+  await expect(drawer(page).locator(".sg-dot.sg-high")).toHaveCount(0);
+});

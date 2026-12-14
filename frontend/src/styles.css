@@ -1290,3 +1290,4 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .brief-ai { margin-top: 10px; }
 .brief-ai-out { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border); }
 .brief-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sev-dot.sev-none { background: var(--border); }

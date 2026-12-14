@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Finding, Issue } from "../api";
-import { fmtHosts, hostsOf, inClass, overdueText, rankIssues, tilesOf, withConfidence, withTechnique, worstFirst } from "../transforms";
+import { fmtHosts, hostsOf, inClass, overdueText, rankIssues, sevDotClass, tilesOf, withConfidence, withTechnique, worstFirst } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -61,5 +61,17 @@ describe("Overview slide-out filters (#192)", () => {
   it("orders worst first, then by risk score", () => {
     const fs = [f({ id: 1, severity: "medium", risk: 90 }), f({ id: 2, severity: "high", risk: 10 }), f({ id: 3, severity: "high", risk: 50 })];
     expect([...fs].sort(worstFirst).map((x) => x.id)).toEqual([3, 2, 1]);
+  });
+});
+
+describe("severity dots (#195)", () => {
+  it("is red for critical and high, amber for medium, grey for the rest, never the green of .sg-dot", () => {
+    expect(sevDotClass("critical")).toBe("sev-dot sev-bad");
+    expect(sevDotClass("high")).toBe("sev-dot sev-bad");
+    expect(sevDotClass("medium")).toBe("sev-dot sev-warn");
+    expect(sevDotClass("low")).toBe("sev-dot sev-low");
+    expect(sevDotClass("info")).toBe("sev-dot sev-low");
+    expect(sevDotClass(null)).toBe("sev-dot sev-none");
+    for (const v of ["critical", "high", "medium", "low", undefined]) expect(sevDotClass(v)).not.toMatch(/sg-/);
   });
 });

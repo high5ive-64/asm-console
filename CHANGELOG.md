@@ -9,6 +9,9 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Fixed
+- **High-severity hosts no longer get a green dot in the port and technology slide-outs** (#195). Those two lists reused `.sg-dot`, whose "high" is green
+  because it was made for AI-suggestion confidence, so the worst hosts looked fine. All four severity lists now use one helper, `sevDotClass` in
+  `transforms.ts` (red for critical and high, amber for medium, grey otherwise), with a unit test and a browser test for each drawer.
 - **The live demo no longer stays blank or unstyled when the CDN serves an empty file** (#188). Minutes after #187 merged,
   GitHub's CDN answered 200 with a 0-byte body for the stylesheet and two company files, though the deployed artifact held
   them at full size. Browsers kept those copies for up to 10 minutes, so desktop showed "The demo data didn't load" and a phone
@@ -32,7 +35,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   the last scan, how many sources ran, and what was not collected. The overview payload gains `rules` (all 14, with a label) and `what_if`; `reasons` is unchanged.
   The public demo carries them too. A clear rule means nothing was found by the sources that ran, and the slide-out says so.
 - **Three Overview cards open a slide-out** (#192). Click a row of **Exposure by asset class** for the hosts in it (most issues first, live-only filter; a host opens the host drawer). The **ATT&CK radar** shows the tactic's count on hover or keyboard focus, and a corner, a tactic row or a technique chip opens a slide-out (techniques, findings worst first, hosts, links to Findings and MITRE); these chips no longer jump to the Findings tab, and no longer show the "↗". **CVE confidence** cells (and the row's badge) open the CVEs of that confidence with KEV, EPSS and CVSS, and the hosts behind them. All of it filters data the page already has, so the public demo gets it too.
-  - New severity dots (`.sev-dot`) for these lists: the `.sg-dot` "high" colour is green because it was made for AI-suggestion confidence, so the port and technology drawers show high-severity hosts in green (raised separately).
+  - New severity dots (`.sev-dot`) for these lists: the `.sg-dot` "high" colour is green because it was made for AI-suggestion confidence, so the port and technology drawers showed high-severity hosts in green (fixed in #195, below).
 - **The public demo gets the sidebar and several invented companies** (#185). The GitHub Pages demo now has the same Rail
   sidebar as the app (Rail, Sidebar and Chapters; Settings → Appearance works) and a Scans page listing five fictional
   companies, each with its own history: `brightlane.example` (improving), `kestrel-health.example` (worsening),
