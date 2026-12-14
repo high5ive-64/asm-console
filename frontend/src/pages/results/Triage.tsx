@@ -6,7 +6,8 @@ import { Chip, Button, Empty, LoadError, SortTh, useToast } from "../../componen
 import { Sort, sortRows } from "../../tableSort";
 import { AiTriageHints } from "./AiCards";
 import { TicketPanel } from "./TicketPanel";
-import { CRIT_LABEL, HostEvidencePanel, NoteBox, parseTriageHints, useUrlFilter } from "./shared";
+import { missingIdentity } from "../../transforms";
+import { CRIT_LABEL, HostEvidencePanel, NoteBox, OpenEntity, parseTriageHints, useUrlFilter } from "./shared";
 
 function WfInput(props: { label: string; value: string; placeholder: string; onSave: (v: string) => void }) {
   const [v, setV] = useState(props.value);
@@ -54,6 +55,57 @@ function TicketField({ ticket, state }: { ticket: string; state: string | null |
           : <span className="mono">{ticket}</span>}
         <TicketState state={state} />
       </span>
+    </div>
+  );
+}
+
+/** Stage 1 of the Work tab (#194): how many hosts have a status, an owner and a criticality. */
+function IdentifyProgress({ hosts }: { hosts: TriageHost[] }) {
+  const done = hosts.filter((h) => missingIdentity(h).length === 0).length;
+  const pct = hosts.length ? Math.round((done / hosts.length) * 100) : 0;
+  return (
+    <div className="identify-progress" role="group" aria-label="Identification progress">
+      <div className="ip-head"><b>{done} of {hosts.length}</b> hosts identified <span className="muted small">· status, owner and criticality set; then each opens a remediation brief</span></div>
+      <div className="ip-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${pct}% identified`}><span style={{ width: `${pct}%` }} /></div>
+    </div>
+  );
+}
+
+/** Per row: open the brief once identified; until then say what is missing, with a way to fill it in and a "brief anyway". */
+function BriefLink({ h, onBrief, onIdentify, identifying }: { h: TriageHost; onBrief: () => void; onIdentify: () => void; identifying: boolean }) {
+  const missing = missingIdentity(h);
+  return (
+    <div className="brief-link small">
+      {missing.length === 0 ? (
+        <button className="linklike" onClick={onBrief} title="Open the remediation brief for this host">Brief ›</button>
+      ) : (
+        <>
+          <span className="muted" title={`Needs ${missing.join(", ")}`}>Needs {missing.join(", ")}</span>{" "}
+          <button className="linklike" onClick={onBrief} title="Open the brief before it is identified">Brief anyway</button>
+        </>
+      )}
+      {" · "}
+      <button className="linklike" aria-expanded={identifying} onClick={onIdentify}>{identifying ? "Hide identify" : "Identify ▸"}</button>
+    </div>
+  );
+}
+
+/** Criticality, owner and team for any host, not only an Investigating one (that stays where it was). */
+function IdentifyFields({ h, save }: { h: TriageHost; save: (hs: string[], body: { owner?: string; team?: string; criticality?: string }) => void }) {
+  return (
+    <div className="triage-wf identify-fields">
+      <label className="wf-field">
+        <span className="wf-label">Criticality</span>
+        <select className="wf-input" value={h.criticality ?? ""} aria-label={`Criticality for ${h.host}`} onChange={(e) => e.target.value && save([h.host], { criticality: e.target.value })}>
+          <option value="">Not set</option>
+          <option value="crown_jewel">Crown jewel</option>
+          <option value="standard">Standard</option>
+          <option value="low">Low</option>
+        </select>
+      </label>
+      <WfInput label="Owner" value={h.owner ?? ""} placeholder="name / email" onSave={(v) => save([h.host], { owner: v })} />
+      <WfInput label="Team" value={h.team ?? ""} placeholder="team" onSave={(v) => save([h.host], { team: v })} />
+      <span className="muted small">Asset status is the column to the right.</span>
     </div>
   );
 }
@@ -128,7 +180,7 @@ function TriageWorkflow({ h, save, openTicket, scanId, onTicketChange }: { h: Tr
   );
 }
 
-export function TriageTab(props: { scanId: string; initial: Record<string, string | boolean> }) {
+export function TriageTab(props: { scanId: string; initial: Record<string, string | boolean>; onEntity: OpenEntity }) {
   const [hosts, setHosts] = useState<TriageHost[] | null>(null);
   const [decisions, setDecisions] = useState<Record<string, string>>({});
   const [show, setShow] = useUrlFilter("decision", typeof props.initial.decision === "string" ? props.initial.decision : "all");
@@ -144,6 +196,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
   // one host needs no confirmation; several get "Set N hosts to …?" first
   const ask = (text: string, run: () => void) => (sel.size > 1 ? setPending({ text, run }) : run());
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [ident, setIdent] = useState<Set<string>>(new Set());   // rows whose identify fields (criticality, owner, team) are open (#194)
   const toast = useToast();
   const load = useCallback(
     () =>
@@ -255,6 +308,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
           <span className="muted small">You can still change any of them afterwards.</span>
         </div>
       )}
+      <IdentifyProgress hosts={hosts} />
       <div className="toolbar wrap">
         <input className="search" placeholder="Filter" aria-label="Filter hosts" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="chips">
@@ -350,6 +404,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
                 <td data-label="Host">
                   <span className="mono">{h.host}</span>{h.in_cmdb && <> <Chip tone="good">in CMDB</Chip></>}
                   <div className="muted small">{h.reasons.slice(0, 2).join(" · ")}</div>
+                  <BriefLink h={h} onBrief={() => props.onEntity("brief", h.host)} onIdentify={() => setIdent((cur) => { const n = new Set(cur); if (n.has(h.host)) n.delete(h.host); else n.add(h.host); return n; })} identifying={ident.has(h.host)} />
                   {h.detail && (
                     <button className="linklike small triage-toggle" onClick={() => setOpen((cur) => { const n = new Set(cur); if (n.has(h.host)) n.delete(h.host); else n.add(h.host); return n; })}>
                       {open.has(h.host) ? "Hide evidence" : "Evidence ▸"}
@@ -412,6 +467,12 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
                     )}
                 </td>
               </tr>
+              {ident.has(h.host) && (
+                <tr className="triage-detail-row">
+                  <td />
+                  <td colSpan={5}><IdentifyFields h={h} save={save} /></td>
+                </tr>
+              )}
               {open.has(h.host) && h.detail && (
                 <tr className="triage-detail-row">
                   <td />

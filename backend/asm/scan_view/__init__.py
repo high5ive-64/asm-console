@@ -7,6 +7,7 @@ not from the submodules:
 - model: ScanView, the overview and what changed
 - serialise: the build_*_view functions each results endpoint serves
 - ticket: one host's facts for an enriched ticket (#169)
+- brief: a host's remediation brief, the ticket facts plus its priority score (#194)
 """
 from __future__ import annotations
 
@@ -18,10 +19,11 @@ from .serialise import (
     build_findings_view, build_ips_view, build_triage_view, compute_ips, overview_summary, port_severity,
     suggest_triage, tech_severity,
 )
+from .brief import build_brief
 from .ticket import build_ticket_context
 
 __all__ = [
-    "SCREENSHOT_EXT", "build_assets_view", "build_export_view", "build_finding_view", "build_findings_view",
+    "SCREENSHOT_EXT", "build_brief", "build_assets_view", "build_export_view", "build_finding_view", "build_findings_view",
     "build_ips_view", "build_ticket_context", "build_triage_view", "overview_summary",
     "SEV_ORDER", "SEV_RANK", "TRIAGE_DECISIONS", "ScanView", "previous_scan", "build_issues", "compute_changes",
     "compute_ips", "compute_overview", "group_title", "issue_key", "load_with_previous", "member_facts",

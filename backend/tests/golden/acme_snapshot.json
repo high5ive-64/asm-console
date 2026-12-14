@@ -8882,6 +8882,3421 @@
     }
    ]
   },
+  "/triage/brief?host=acme.com": {
+   "asset": {
+    "cdn": false,
+    "http_status": 200,
+    "in_cmdb": true,
+    "ips": [
+     "203.0.113.10"
+    ],
+    "is_live": true,
+    "ports": [
+     80,
+     443
+    ],
+    "tech": [
+     "Nginx 1.24.0",
+     "HSTS",
+     "HTTP/2"
+    ],
+    "third_party": false,
+    "web_url": "https://acme.com"
+   },
+   "co_hosted": [],
+   "counts": {
+    "info": 1,
+    "low": 2,
+    "medium": 2
+   },
+   "host": "acme.com",
+   "issues": [
+    {
+     "area": "tls",
+     "attack": [
+      {
+       "id": "T1557",
+       "name": "Adversary-in-the-Middle",
+       "tactic": "TA0006",
+       "tactic_name": "Credential Access",
+       "url": "https://attack.mitre.org/techniques/T1557/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [],
+     "exploit": null,
+     "fid": 83,
+     "first_seen": "2026-11-16T09:41:12+00:00",
+     "guidance": {
+      "fix": "Add the missing headers: HSTS with a long max-age, frame-ancestors/X-Frame-Options, and Secure/HttpOnly/SameSite cookie flags.",
+      "what": "A security-hardening response header (HSTS, X-Frame-Options/frame-ancestors, cookie flags, etc.) is missing or weak.",
+      "why": "Missing hardening headers leave the app exposed to downgrade, clickjacking or cookie theft that a correct header would prevent."
+     },
+     "kev": false,
+     "other_hosts": [
+      "api.acme.com",
+      "billing.acme.com",
+      "portal.acme.com"
+     ],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-8: Transmission Confidentiality and Integrity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-8/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SC-23: Session Authenticity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-23/"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-693",
+       "url": "https://cwe.mitre.org/data/definitions/693.html"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-1021",
+       "url": "https://cwe.mitre.org/data/definitions/1021.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A05:2021 Security Misconfiguration",
+       "url": "https://owasp.org/Top10/A05_2021-Security_Misconfiguration/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1557: Adversary-in-the-Middle",
+       "url": "https://attack.mitre.org/techniques/T1557/"
+      },
+      {
+       "kind": "ref",
+       "label": "OWASP Secure Headers Project",
+       "url": "https://owasp.org/www-project-secure-headers/"
+      }
+     ],
+     "regression": false,
+     "risk": 27,
+     "risk_band": "medium",
+     "risk_reasons": [
+      "low severity",
+      "risky open port",
+      "crown-jewel asset"
+     ],
+     "severity": "low",
+     "title": "TLS (HSTS): not offered",
+     "tool": "testssl"
+    },
+    {
+     "area": "email",
+     "attack": [
+      {
+       "id": "T1566",
+       "name": "Phishing",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1566/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [],
+     "exploit": null,
+     "fid": 84,
+     "first_seen": "2026-11-30T10:12:05+00:00",
+     "guidance": {
+      "fix": "After confirming SPF/DKIM alignment for all legitimate senders, raise the policy to p=reject (pct=100).",
+      "what": "A DMARC record exists but is set to p=none or p=quarantine rather than p=reject, so spoofed mail is still delivered or only foldered.",
+      "why": "A non-reject policy leaves the domain practically spoofable; p=none provides reporting only, no enforcement."
+     },
+     "kev": false,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-8: Transmission Confidentiality and Integrity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-8/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SI-8: Spam Protection",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/si/si-8/"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-290",
+       "url": "https://cwe.mitre.org/data/definitions/290.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A07:2021 Identification and Authentication Failures",
+       "url": "https://owasp.org/Top10/A07_2021-Identification_and_Authentication_Failures/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1566: Phishing",
+       "url": "https://attack.mitre.org/techniques/T1566/"
+      },
+      {
+       "kind": "ref",
+       "label": "RFC 7489 (DMARC)",
+       "url": "https://datatracker.ietf.org/doc/html/rfc7489"
+      }
+     ],
+     "regression": false,
+     "risk": 23,
+     "risk_band": "low",
+     "risk_reasons": [
+      "medium severity"
+     ],
+     "severity": "medium",
+     "title": "DMARC policy is p=none: spoofed mail is not blocked",
+     "tool": "checkdmarc"
+    },
+    {
+     "area": "email",
+     "attack": [
+      {
+       "id": "T1566",
+       "name": "Phishing",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1566/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [],
+     "exploit": null,
+     "fid": 85,
+     "first_seen": "2026-11-23T10:48:31+00:00",
+     "guidance": {
+      "fix": "Flatten or consolidate includes to stay under 10 lookups; remove unused senders; validate with an SPF checker.",
+      "what": "The domain's SPF record is broken or exceeds the 10 DNS-lookup limit, so SPF evaluation may fail (permerror) for legitimate senders.",
+      "why": "A failing SPF weakens DMARC enforcement and can cause legitimate mail to be rejected while still leaving room for spoofing."
+     },
+     "kev": false,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-8: Transmission Confidentiality and Integrity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-8/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SI-8: Spam Protection",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/si/si-8/"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-290",
+       "url": "https://cwe.mitre.org/data/definitions/290.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A07:2021 Identification and Authentication Failures",
+       "url": "https://owasp.org/Top10/A07_2021-Identification_and_Authentication_Failures/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1566: Phishing",
+       "url": "https://attack.mitre.org/techniques/T1566/"
+      },
+      {
+       "kind": "ref",
+       "label": "RFC 7208 (SPF)",
+       "url": "https://datatracker.ietf.org/doc/html/rfc7208"
+      }
+     ],
+     "regression": false,
+     "risk": 23,
+     "risk_band": "low",
+     "risk_reasons": [
+      "medium severity"
+     ],
+     "severity": "medium",
+     "title": "SPF needs flattening: 12 DNS lookups (limit 10)",
+     "tool": "checkdmarc"
+    },
+    {
+     "area": "email",
+     "attack": [
+      {
+       "id": "T1557",
+       "name": "Adversary-in-the-Middle",
+       "tactic": "TA0006",
+       "tactic_name": "Credential Access",
+       "url": "https://attack.mitre.org/techniques/T1557/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [],
+     "exploit": null,
+     "fid": 86,
+     "first_seen": "2026-11-16T09:41:12+00:00",
+     "guidance": {
+      "fix": "",
+      "what": "",
+      "why": ""
+     },
+     "kev": false,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-8: Transmission Confidentiality and Integrity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-8/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SI-8: Spam Protection",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/si/si-8/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1557: Adversary-in-the-Middle",
+       "url": "https://attack.mitre.org/techniques/T1557/"
+      }
+     ],
+     "regression": false,
+     "risk": 13,
+     "risk_band": "low",
+     "risk_reasons": [
+      "low severity"
+     ],
+     "severity": "low",
+     "title": "No valid MTA-STS policy: mail to you can be downgraded to plaintext",
+     "tool": "checkdmarc"
+    },
+    {
+     "area": "email",
+     "attack": [
+      {
+       "id": "T1566",
+       "name": "Phishing",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1566/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [],
+     "exploit": null,
+     "fid": 87,
+     "first_seen": "2026-11-16T09:41:12+00:00",
+     "guidance": {
+      "fix": "",
+      "what": "",
+      "why": ""
+     },
+     "kev": false,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-8: Transmission Confidentiality and Integrity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-8/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SI-8: Spam Protection",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/si/si-8/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1566: Phishing",
+       "url": "https://attack.mitre.org/techniques/T1566/"
+      }
+     ],
+     "regression": false,
+     "risk": 7,
+     "risk_band": "low",
+     "risk_reasons": [
+      "informational"
+     ],
+     "severity": "info",
+     "title": "No TLS-RPT record (SMTP TLS failure reports)",
+     "tool": "checkdmarc"
+    }
+   ],
+   "kill_chain": [
+    {
+     "count": 3,
+     "id": "TA0001",
+     "name": "Initial Access",
+     "techniques": [
+      {
+       "count": 3,
+       "id": "T1566",
+       "name": "Phishing",
+       "url": "https://attack.mitre.org/techniques/T1566/"
+      }
+     ],
+     "url": "https://attack.mitre.org/tactics/TA0001/"
+    },
+    {
+     "count": 2,
+     "id": "TA0006",
+     "name": "Credential Access",
+     "techniques": [
+      {
+       "count": 2,
+       "id": "T1557",
+       "name": "Adversary-in-the-Middle",
+       "url": "https://attack.mitre.org/techniques/T1557/"
+      }
+     ],
+     "url": "https://attack.mitre.org/tactics/TA0006/"
+    }
+   ],
+   "more_issues": 0,
+   "paths": [
+    {
+     "category": "phishing",
+     "impact": "Credential theft and business-email-compromise against staff, customers and suppliers; a lookalike can also feed poisoned content to agents.",
+     "likelihood": "observed",
+     "likelihood_reason": "The enabling weakness was directly observed in this scan's evidence.",
+     "precondition": "The domain is spoofable (no DMARC reject) or a lookalike is registered, giving an attacker a credible sender or site.",
+     "recommendation": "Set DMARC to p=reject on all sending domains; monitor the lookalikes; sandbox any agent that ingests email and never let it act on unverified message content.",
+     "references": [
+      {
+       "label": "APWG",
+       "url": "https://apwg.org/"
+      }
+     ],
+     "severity": "medium",
+     "steps": [
+      {
+       "description": "DMARC policy is p=none: spoofed mail is not blocked",
+       "mitre": [
+        {
+         "id": "T1656",
+         "url": "https://attack.mitre.org/techniques/T1656/"
+        },
+        {
+         "id": "T1585.002",
+         "url": "https://attack.mitre.org/techniques/T1585/002/"
+        }
+       ],
+       "technique": "Spoof a domain that doesn't enforce DMARC"
+      },
+      {
+       "description": "Lookalike with mail servers: acrne-corp.example",
+       "mitre": [
+        {
+         "id": "T1583.001",
+         "url": "https://attack.mitre.org/techniques/T1583/001/"
+        }
+       ],
+       "technique": "Or send from a registered lookalike with live mail"
+      },
+      {
+       "description": "If an AI agent reads inbound mail, crafted content becomes injected instructions it may act on.",
+       "mitre": [
+        {
+         "id": "T1566",
+         "url": "https://attack.mitre.org/techniques/T1566/"
+        },
+        {
+         "id": "T1598",
+         "url": "https://attack.mitre.org/techniques/T1598/"
+        }
+       ],
+       "technique": "Deliver a phishing payload to staff or to an AI mail/agent workflow"
+      }
+     ],
+     "title": "Email spoofing / lookalike into a phishing or agent-injection attack"
+    },
+    {
+     "category": "ddos",
+     "impact": "Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks.",
+     "likelihood": "plausible",
+     "likelihood_reason": "The enabling weaknesses were observed individually; the chain is a realistic composition of them.",
+     "precondition": "An origin is reachable directly, bypassing the CDN/WAF that is meant to front it.",
+     "recommendation": "Force all traffic through the CDN/WAF, keep origin IPs private, and rate-limit agent/inference endpoints.",
+     "references": [
+      {
+       "label": "CISA DDoS guidance",
+       "url": "https://www.cisa.gov/news-events/news/understanding-and-responding-distributed-denial-service-attacks"
+      }
+     ],
+     "severity": "medium",
+     "steps": [
+      {
+       "description": "7 live host(s) answer on your own IPs, outside a CDN.",
+       "mitre": [
+        {
+         "id": "T1595",
+         "url": "https://attack.mitre.org/techniques/T1595/"
+        }
+       ],
+       "technique": "Identify origins reachable without the CDN/WAF"
+      },
+      {
+       "description": "Traffic aimed at the origin bypasses CDN absorption and rate limiting.",
+       "mitre": [
+        {
+         "id": "T1498",
+         "url": "https://attack.mitre.org/techniques/T1498/"
+        },
+        {
+         "id": "T1499",
+         "url": "https://attack.mitre.org/techniques/T1499/"
+        }
+       ],
+       "technique": "Exhaust the origin directly"
+      },
+      {
+       "description": "1 of these are agent/model endpoints, where each request is costly.",
+       "mitre": [
+        {
+         "id": "T1499.003",
+         "url": "https://attack.mitre.org/techniques/T1499/003/"
+        }
+       ],
+       "technique": "Prefer expensive agent/inference endpoints"
+      }
+     ],
+     "title": "Direct-to-origin denial of service"
+    }
+   ],
+   "risk": {
+    "band": "low",
+    "reasons": [
+     "worst finding scores 23"
+    ],
+    "score": 23
+   },
+   "scan": {
+    "finished_at": "2026-12-04T15:03:47+00:00",
+    "id": "acme000000000004",
+    "root_domain": "acme.com"
+   },
+   "triage": {
+    "criticality": null,
+    "decision": null,
+    "note": null,
+    "owner": null,
+    "team": null
+   }
+  },
+  "/triage/brief?host=agent.acme.com": {
+   "asset": {
+    "cdn": false,
+    "http_status": 200,
+    "in_cmdb": false,
+    "ips": [
+     "203.0.113.60"
+    ],
+    "is_live": true,
+    "ports": [
+     443
+    ],
+    "tech": [
+     "Node.js",
+     "Express"
+    ],
+    "third_party": false,
+    "web_url": "https://agent.acme.com"
+   },
+   "co_hosted": [],
+   "counts": {
+    "high": 2,
+    "low": 1,
+    "medium": 1
+   },
+   "host": "agent.acme.com",
+   "issues": [
+    {
+     "area": "exposure",
+     "attack": [
+      {
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [
+      "An unauthenticated MCP initialize and tools/list on /mcp succeeded (acme-agent). Tools: read_ticket, search_docs, fetch_url, run_report. No tool was called."
+     ],
+     "exploit": null,
+     "fid": 95,
+     "first_seen": "2026-11-30T10:12:05+00:00",
+     "guidance": {
+      "fix": "Enforce consistent authentication on every region/replica, apply per-caller tool authorisation (e.g. Okta Cross-App-Access), rate-limit, and treat any ingested external content as untrusted input.",
+      "what": "An AI-agent / MCP / model-serving endpoint is exposed, with authentication that is missing or inconsistent across regions.",
+      "why": "Agent and MCP endpoints expose tools and data to callers. Inconsistent or missing auth enables prompt injection, tool poisoning, confused-deputy abuse and excessive-agency actions under a trusted identity."
+     },
+     "kev": false,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST AC-3: Access Enforcement",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/ac/ac-3/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST AC-6: Least Privilege",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/ac/ac-6/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST IA-9: Service Identification and Authentication",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/ia/ia-9/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST AC-4: Information Flow Enforcement",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/ac/ac-4/"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-284",
+       "url": "https://cwe.mitre.org/data/definitions/284.html"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-862",
+       "url": "https://cwe.mitre.org/data/definitions/862.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A01:2021 Broken Access Control",
+       "url": "https://owasp.org/Top10/A01_2021-Broken_Access_Control/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1190: Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      },
+      {
+       "kind": "ref",
+       "label": "OWASP Top 10 for LLM Applications",
+       "url": "https://genai.owasp.org/llm-top-10/"
+      },
+      {
+       "kind": "ref",
+       "label": "MITRE ATLAS",
+       "url": "https://atlas.mitre.org/"
+      }
+     ],
+     "regression": false,
+     "risk": 41,
+     "risk_band": "medium",
+     "risk_reasons": [
+      "high severity",
+      "agent/MCP surface"
+     ],
+     "severity": "high",
+     "title": "MCP server lists its tools without authentication (4 tools)",
+     "tool": "agent-probe"
+    },
+    {
+     "area": "web",
+     "attack": [
+      {
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [
+      "https://agent.acme.com/tools/fetch?url="
+     ],
+     "exploit": null,
+     "fid": 93,
+     "first_seen": "2026-11-30T10:12:05+00:00",
+     "guidance": {
+      "fix": "Block requests to link-local/metadata and RFC1918 ranges, enforce an allowlist of fetchable destinations, require IMDSv2, and isolate transform workers.",
+      "what": "A server-side request forgery condition, or a transform/convert service (image/SVG/document rendering) prone to SSRF, was identified.",
+      "why": "SSRF lets an attacker make the server fetch internal URLs \u2014 cloud metadata (IMDS), internal admin panels, and east-west services \u2014 a classic pivot to cloud credential theft."
+     },
+     "kev": false,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-7: Boundary Protection",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST AC-4: Information Flow Enforcement",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/ac/ac-4/"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-918",
+       "url": "https://cwe.mitre.org/data/definitions/918.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A10:2021 Server-Side Request Forgery (SSRF)",
+       "url": "https://owasp.org/Top10/A10_2021-Server-Side_Request_Forgery_%28SSRF%29/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1190: Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      },
+      {
+       "kind": "ref",
+       "label": "OWASP SSRF Prevention",
+       "url": "https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html"
+      }
+     ],
+     "regression": false,
+     "risk": 41,
+     "risk_band": "medium",
+     "risk_reasons": [
+      "high severity",
+      "agent/MCP surface"
+     ],
+     "severity": "high",
+     "title": "Server-Side Request Forgery (OOB Interaction) Type: [GETPARAM] Parameter Name: [url] Probe: [http://] Interaction: [dns]",
+     "tool": "bbot:lightfuzz"
+    },
+    {
+     "area": "web",
+     "attack": [
+      {
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [],
+     "exploit": null,
+     "fid": 94,
+     "first_seen": "2026-11-30T10:12:05+00:00",
+     "guidance": {
+      "fix": "",
+      "what": "",
+      "why": ""
+     },
+     "kev": false,
+     "other_hosts": [
+      "staging.acme.com"
+     ],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SI-10: Information Input Validation",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/si/si-10/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SC-7: Boundary Protection",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1190: Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "regression": false,
+     "risk": 29,
+     "risk_band": "medium",
+     "risk_reasons": [
+      "medium severity",
+      "agent/MCP surface"
+     ],
+     "severity": "medium",
+     "title": "Application Error Disclosure",
+     "tool": "zap"
+    },
+    {
+     "area": "web",
+     "attack": [
+      {
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [],
+     "exploit": null,
+     "fid": 81,
+     "first_seen": "2026-12-04T15:03:47+00:00",
+     "guidance": {
+      "fix": "Add the missing headers: HSTS with a long max-age, frame-ancestors/X-Frame-Options, and Secure/HttpOnly/SameSite cookie flags.",
+      "what": "A security-hardening response header (HSTS, X-Frame-Options/frame-ancestors, cookie flags, etc.) is missing or weak.",
+      "why": "Missing hardening headers leave the app exposed to downgrade, clickjacking or cookie theft that a correct header would prevent."
+     },
+     "kev": false,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-8: Transmission Confidentiality and Integrity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-8/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SC-23: Session Authenticity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-23/"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-693",
+       "url": "https://cwe.mitre.org/data/definitions/693.html"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-1021",
+       "url": "https://cwe.mitre.org/data/definitions/1021.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A05:2021 Security Misconfiguration",
+       "url": "https://owasp.org/Top10/A05_2021-Security_Misconfiguration/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1190: Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      },
+      {
+       "kind": "ref",
+       "label": "OWASP Secure Headers Project",
+       "url": "https://owasp.org/www-project-secure-headers/"
+      }
+     ],
+     "regression": false,
+     "risk": 19,
+     "risk_band": "low",
+     "risk_reasons": [
+      "low severity",
+      "agent/MCP surface"
+     ],
+     "severity": "low",
+     "title": "Cookie Without Secure Flag",
+     "tool": "zap"
+    }
+   ],
+   "kill_chain": [
+    {
+     "count": 4,
+     "id": "TA0001",
+     "name": "Initial Access",
+     "techniques": [
+      {
+       "count": 4,
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "url": "https://attack.mitre.org/tactics/TA0001/"
+    }
+   ],
+   "more_issues": 0,
+   "paths": [
+    {
+     "category": "agent-abuse",
+     "impact": "An attacker acts through a trusted agent identity: data exfiltration via agent tools, actions taken on behalf of the organisation, and lateral movement into systems the agent can reach.",
+     "likelihood": "plausible",
+     "likelihood_reason": "The enabling weaknesses were observed individually; the chain is a realistic composition of them.",
+     "precondition": "An AI-agent / MCP endpoint is reachable, and its authentication is missing or inconsistent, or it ingests content from a source an attacker can influence.",
+     "recommendation": "Put the endpoint behind authentication and verify tool-call authorisation per caller.",
+     "references": [
+      {
+       "label": "OWASP LLM Top 10",
+       "url": "https://genai.owasp.org/llm-top-10/"
+      },
+      {
+       "label": "MITRE ATLAS",
+       "url": "https://atlas.mitre.org/"
+      }
+     ],
+     "severity": "high",
+     "steps": [
+      {
+       "description": "'agent' answers 200 with no auth challenge.",
+       "mitre": [
+        {
+         "id": "T1590",
+         "url": "https://attack.mitre.org/techniques/T1590/"
+        },
+        {
+         "id": "T1133",
+         "url": "https://attack.mitre.org/techniques/T1133/"
+        }
+       ],
+       "technique": "Discover the agent/MCP endpoint"
+      },
+      {
+       "description": "An open MCP/agent endpoint can be driven directly, or seeded with poisoned tool definitions.",
+       "mitre": [
+        {
+         "id": "T1213",
+         "url": "https://attack.mitre.org/techniques/T1213/"
+        }
+       ],
+       "technique": "Invoke tools / read context without authorisation"
+      }
+     ],
+     "title": "Open agent/MCP endpoint: agent"
+    },
+    {
+     "category": "ddos",
+     "impact": "Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks.",
+     "likelihood": "plausible",
+     "likelihood_reason": "The enabling weaknesses were observed individually; the chain is a realistic composition of them.",
+     "precondition": "An origin is reachable directly, bypassing the CDN/WAF that is meant to front it.",
+     "recommendation": "Force all traffic through the CDN/WAF, keep origin IPs private, and rate-limit agent/inference endpoints.",
+     "references": [
+      {
+       "label": "CISA DDoS guidance",
+       "url": "https://www.cisa.gov/news-events/news/understanding-and-responding-distributed-denial-service-attacks"
+      }
+     ],
+     "severity": "medium",
+     "steps": [
+      {
+       "description": "7 live host(s) answer on your own IPs, outside a CDN.",
+       "mitre": [
+        {
+         "id": "T1595",
+         "url": "https://attack.mitre.org/techniques/T1595/"
+        }
+       ],
+       "technique": "Identify origins reachable without the CDN/WAF"
+      },
+      {
+       "description": "Traffic aimed at the origin bypasses CDN absorption and rate limiting.",
+       "mitre": [
+        {
+         "id": "T1498",
+         "url": "https://attack.mitre.org/techniques/T1498/"
+        },
+        {
+         "id": "T1499",
+         "url": "https://attack.mitre.org/techniques/T1499/"
+        }
+       ],
+       "technique": "Exhaust the origin directly"
+      },
+      {
+       "description": "1 of these are agent/model endpoints, where each request is costly.",
+       "mitre": [
+        {
+         "id": "T1499.003",
+         "url": "https://attack.mitre.org/techniques/T1499/003/"
+        }
+       ],
+       "technique": "Prefer expensive agent/inference endpoints"
+      }
+     ],
+     "title": "Direct-to-origin denial of service"
+    }
+   ],
+   "risk": {
+    "band": "medium",
+    "reasons": [
+     "agent/MCP surface",
+     "worst finding scores 41"
+    ],
+    "score": 41
+   },
+   "scan": {
+    "finished_at": "2026-12-04T15:03:47+00:00",
+    "id": "acme000000000004",
+    "root_domain": "acme.com"
+   },
+   "triage": {
+    "criticality": null,
+    "decision": "investigating",
+    "note": "New MCP gateway: confirm authentication and rate limits.",
+    "owner": "Lena Fischer",
+    "team": "AI Platform"
+   }
+  },
+  "/triage/brief?host=api.acme.com": {
+   "asset": {
+    "cdn": false,
+    "http_status": 200,
+    "in_cmdb": false,
+    "ips": [
+     "203.0.113.40"
+    ],
+    "is_live": true,
+    "ports": [
+     443
+    ],
+    "tech": [
+     "Nginx 1.18.0",
+     "Swagger UI"
+    ],
+    "third_party": false,
+    "web_url": "https://api.acme.com"
+   },
+   "co_hosted": [],
+   "counts": {},
+   "host": "api.acme.com",
+   "issues": [],
+   "kill_chain": [],
+   "more_issues": 0,
+   "paths": [
+    {
+     "category": "ddos",
+     "impact": "Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks.",
+     "likelihood": "plausible",
+     "likelihood_reason": "The enabling weaknesses were observed individually; the chain is a realistic composition of them.",
+     "precondition": "An origin is reachable directly, bypassing the CDN/WAF that is meant to front it.",
+     "recommendation": "Force all traffic through the CDN/WAF, keep origin IPs private, and rate-limit agent/inference endpoints.",
+     "references": [
+      {
+       "label": "CISA DDoS guidance",
+       "url": "https://www.cisa.gov/news-events/news/understanding-and-responding-distributed-denial-service-attacks"
+      }
+     ],
+     "severity": "medium",
+     "steps": [
+      {
+       "description": "7 live host(s) answer on your own IPs, outside a CDN.",
+       "mitre": [
+        {
+         "id": "T1595",
+         "url": "https://attack.mitre.org/techniques/T1595/"
+        }
+       ],
+       "technique": "Identify origins reachable without the CDN/WAF"
+      },
+      {
+       "description": "Traffic aimed at the origin bypasses CDN absorption and rate limiting.",
+       "mitre": [
+        {
+         "id": "T1498",
+         "url": "https://attack.mitre.org/techniques/T1498/"
+        },
+        {
+         "id": "T1499",
+         "url": "https://attack.mitre.org/techniques/T1499/"
+        }
+       ],
+       "technique": "Exhaust the origin directly"
+      },
+      {
+       "description": "1 of these are agent/model endpoints, where each request is costly.",
+       "mitre": [
+        {
+         "id": "T1499.003",
+         "url": "https://attack.mitre.org/techniques/T1499/003/"
+        }
+       ],
+       "technique": "Prefer expensive agent/inference endpoints"
+      }
+     ],
+     "title": "Direct-to-origin denial of service"
+    }
+   ],
+   "risk": {
+    "band": "low",
+    "reasons": [
+     "worst finding scores 23"
+    ],
+    "score": 23
+   },
+   "scan": {
+    "finished_at": "2026-12-04T15:03:47+00:00",
+    "id": "acme000000000004",
+    "root_domain": "acme.com"
+   },
+   "triage": {
+    "criticality": null,
+    "decision": "investigating",
+    "note": "Upgrade nginx on the API gateway.",
+    "owner": "Ana Costa",
+    "team": "API Platform"
+   }
+  },
+  "/triage/brief?host=billing.acme.com": {
+   "asset": {
+    "cdn": false,
+    "http_status": 200,
+    "in_cmdb": true,
+    "ips": [
+     "203.0.113.30"
+    ],
+    "is_live": true,
+    "ports": [
+     443,
+     5432
+    ],
+    "tech": [
+     "Spring Framework 5.3.17",
+     "Apache Tomcat 9.0.30",
+     "Nginx 1.24.0"
+    ],
+    "third_party": false,
+    "web_url": "https://billing.acme.com"
+   },
+   "co_hosted": [],
+   "counts": {
+    "high": 2,
+    "low": 1,
+    "medium": 2
+   },
+   "host": "billing.acme.com",
+   "issues": [
+    {
+     "area": "vulns",
+     "attack": [
+      {
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "confidence": "probable",
+     "cves": [
+      "CVE-2022-22965"
+     ],
+     "cvss": 9.8,
+     "epss": 0.97,
+     "evidence": [
+      "203.0.113.30:443"
+     ],
+     "exploit": "act_now",
+     "fid": 71,
+     "first_seen": "2026-10-21T09:00:00+00:00",
+     "guidance": {
+      "fix": "Confirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change.",
+      "what": "A service or product version on this asset matches a CVE on CISA's Known Exploited Vulnerabilities (KEV) catalogue \u2014 a vulnerability with confirmed in-the-wild exploitation.",
+      "why": "KEV entries are actively exploited now, not theoretically. If the version match is real, this is a direct, high-probability breach entry point."
+     },
+     "kev": true,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "cve",
+       "label": "CVE-2022-22965",
+       "url": "https://nvd.nist.gov/vuln/detail/CVE-2022-22965"
+      },
+      {
+       "kind": "kev",
+       "label": "CISA KEV catalogue",
+       "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+      },
+      {
+       "kind": "epss",
+       "label": "FIRST EPSS",
+       "url": "https://www.first.org/epss/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST RA-5: Vulnerability Monitoring and Scanning",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/ra/ra-5/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SI-2: Flaw Remediation",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/si/si-2/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST CM-8: System Component Inventory",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-8/"
+      },
+      {
+       "kind": "owasp",
+       "label": "A06:2021 Vulnerable and Outdated Components",
+       "url": "https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1190: Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "regression": false,
+     "risk": 100,
+     "risk_band": "critical",
+     "risk_reasons": [
+      "high severity",
+      "act-now exploitability",
+      "risky open port",
+      "open 52d",
+      "crown-jewel asset"
+     ],
+     "severity": "high",
+     "title": "Known-exploited vulnerability for vmware spring_framework 5.3.17: CVE-2022-22965",
+     "tool": "intel-cve"
+    },
+    {
+     "area": "exposure",
+     "attack": [
+      {
+       "id": "T1589.001",
+       "name": "Gather Victim Identity Information: Credentials",
+       "tactic": "TA0043",
+       "tactic_name": "Reconnaissance",
+       "url": "https://attack.mitre.org/techniques/T1589/001/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [
+      "203.0.113.30:5432"
+     ],
+     "exploit": null,
+     "fid": 76,
+     "first_seen": "2026-11-16T09:41:12+00:00",
+     "guidance": {
+      "fix": "Put the service behind a VPN/ZTNA or IP allowlist, disable internet exposure, and ensure strong authentication and patching.",
+      "what": "A sensitive service (remote access, database or admin protocol) is reachable from the internet.",
+      "why": "Internet-exposed management and data services are prime targets for credential-stuffing, known-exploit and ransomware intrusion."
+     },
+     "kev": false,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-7: Boundary Protection",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST CM-7: Least Functionality",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST AC-3: Access Enforcement",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/ac/ac-3/"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-284",
+       "url": "https://cwe.mitre.org/data/definitions/284.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A05:2021 Security Misconfiguration",
+       "url": "https://owasp.org/Top10/A05_2021-Security_Misconfiguration/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1589.001: Gather Victim Identity Information: Credentials",
+       "url": "https://attack.mitre.org/techniques/T1589/001/"
+      },
+      {
+       "kind": "ref",
+       "label": "CISA: reduce internet-exposed management interfaces",
+       "url": "https://www.cisa.gov/news-events/directives/bod-23-02-mitigating-risk-internet-exposed-management-interfaces"
+      }
+     ],
+     "regression": false,
+     "risk": 56,
+     "risk_band": "high",
+     "risk_reasons": [
+      "high severity",
+      "risky open port",
+      "crown-jewel asset"
+     ],
+     "severity": "high",
+     "title": "PostgreSQL exposed on port 5432",
+     "tool": "internetdb"
+    },
+    {
+     "area": "web",
+     "attack": [
+      {
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [],
+     "exploit": null,
+     "fid": 88,
+     "first_seen": "2026-11-16T09:41:12+00:00",
+     "guidance": {
+      "fix": "Define and roll out a restrictive CSP (start report-only), eliminating inline script where possible.",
+      "what": "No Content-Security-Policy header is set on the response.",
+      "why": "CSP is the main defence-in-depth control against cross-site scripting and data injection; without it, an XSS flaw has no secondary containment."
+     },
+     "kev": false,
+     "other_hosts": [
+      "api.acme.com",
+      "portal.acme.com",
+      "www.acme.com"
+     ],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-18: Mobile Code",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-18/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SI-10: Information Input Validation",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/si/si-10/"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-693",
+       "url": "https://cwe.mitre.org/data/definitions/693.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A05:2021 Security Misconfiguration",
+       "url": "https://owasp.org/Top10/A05_2021-Security_Misconfiguration/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1190: Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      },
+      {
+       "kind": "ref",
+       "label": "MDN: CSP",
+       "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP"
+      }
+     ],
+     "regression": false,
+     "risk": 40,
+     "risk_band": "medium",
+     "risk_reasons": [
+      "medium severity",
+      "risky open port",
+      "crown-jewel asset"
+     ],
+     "severity": "medium",
+     "title": "Content Security Policy (CSP) Header Not Set",
+     "tool": "zap"
+    },
+    {
+     "area": "web",
+     "attack": [
+      {
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [],
+     "exploit": null,
+     "fid": 89,
+     "first_seen": "2026-11-16T09:41:12+00:00",
+     "guidance": {
+      "fix": "Add the missing headers: HSTS with a long max-age, frame-ancestors/X-Frame-Options, and Secure/HttpOnly/SameSite cookie flags.",
+      "what": "A security-hardening response header (HSTS, X-Frame-Options/frame-ancestors, cookie flags, etc.) is missing or weak.",
+      "why": "Missing hardening headers leave the app exposed to downgrade, clickjacking or cookie theft that a correct header would prevent."
+     },
+     "kev": false,
+     "other_hosts": [
+      "portal.acme.com"
+     ],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-8: Transmission Confidentiality and Integrity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-8/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SC-23: Session Authenticity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-23/"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-693",
+       "url": "https://cwe.mitre.org/data/definitions/693.html"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-1021",
+       "url": "https://cwe.mitre.org/data/definitions/1021.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A05:2021 Security Misconfiguration",
+       "url": "https://owasp.org/Top10/A05_2021-Security_Misconfiguration/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1190: Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      },
+      {
+       "kind": "ref",
+       "label": "OWASP Secure Headers Project",
+       "url": "https://owasp.org/www-project-secure-headers/"
+      }
+     ],
+     "regression": true,
+     "risk": 40,
+     "risk_band": "medium",
+     "risk_reasons": [
+      "medium severity",
+      "risky open port",
+      "crown-jewel asset"
+     ],
+     "severity": "medium",
+     "title": "Missing Anti-clickjacking Header",
+     "tool": "zap"
+    },
+    {
+     "area": "tls",
+     "attack": [
+      {
+       "id": "T1557",
+       "name": "Adversary-in-the-Middle",
+       "tactic": "TA0006",
+       "tactic_name": "Credential Access",
+       "url": "https://attack.mitre.org/techniques/T1557/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [],
+     "exploit": null,
+     "fid": 83,
+     "first_seen": "2026-11-16T09:41:12+00:00",
+     "guidance": {
+      "fix": "Add the missing headers: HSTS with a long max-age, frame-ancestors/X-Frame-Options, and Secure/HttpOnly/SameSite cookie flags.",
+      "what": "A security-hardening response header (HSTS, X-Frame-Options/frame-ancestors, cookie flags, etc.) is missing or weak.",
+      "why": "Missing hardening headers leave the app exposed to downgrade, clickjacking or cookie theft that a correct header would prevent."
+     },
+     "kev": false,
+     "other_hosts": [
+      "acme.com",
+      "api.acme.com",
+      "portal.acme.com"
+     ],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-8: Transmission Confidentiality and Integrity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-8/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SC-23: Session Authenticity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-23/"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-693",
+       "url": "https://cwe.mitre.org/data/definitions/693.html"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-1021",
+       "url": "https://cwe.mitre.org/data/definitions/1021.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A05:2021 Security Misconfiguration",
+       "url": "https://owasp.org/Top10/A05_2021-Security_Misconfiguration/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1557: Adversary-in-the-Middle",
+       "url": "https://attack.mitre.org/techniques/T1557/"
+      },
+      {
+       "kind": "ref",
+       "label": "OWASP Secure Headers Project",
+       "url": "https://owasp.org/www-project-secure-headers/"
+      }
+     ],
+     "regression": false,
+     "risk": 27,
+     "risk_band": "medium",
+     "risk_reasons": [
+      "low severity",
+      "risky open port",
+      "crown-jewel asset"
+     ],
+     "severity": "low",
+     "title": "TLS (HSTS): not offered",
+     "tool": "testssl"
+    }
+   ],
+   "kill_chain": [
+    {
+     "count": 1,
+     "id": "TA0043",
+     "name": "Reconnaissance",
+     "techniques": [
+      {
+       "count": 1,
+       "id": "T1589.001",
+       "name": "Gather Victim Identity Information: Credentials",
+       "url": "https://attack.mitre.org/techniques/T1589/001/"
+      }
+     ],
+     "url": "https://attack.mitre.org/tactics/TA0043/"
+    },
+    {
+     "count": 3,
+     "id": "TA0001",
+     "name": "Initial Access",
+     "techniques": [
+      {
+       "count": 3,
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "url": "https://attack.mitre.org/tactics/TA0001/"
+    },
+    {
+     "count": 1,
+     "id": "TA0006",
+     "name": "Credential Access",
+     "techniques": [
+      {
+       "count": 1,
+       "id": "T1557",
+       "name": "Adversary-in-the-Middle",
+       "url": "https://attack.mitre.org/techniques/T1557/"
+      }
+     ],
+     "url": "https://attack.mitre.org/tactics/TA0006/"
+    }
+   ],
+   "more_issues": 0,
+   "paths": [
+    {
+     "category": "breach",
+     "impact": "Initial access to the environment, from which an attacker can escalate and move laterally toward sensitive data.",
+     "likelihood": "observed",
+     "likelihood_reason": "The enabling weakness was directly observed in this scan's evidence.",
+     "precondition": "An exposed service carries a known-exploited or likely-exploited vulnerability, or a weak authentication boundary.",
+     "recommendation": "Verify the running version, patch or virtually-patch, and confirm the host is segmented from the rest.",
+     "references": [
+      {
+       "label": "CISA KEV catalogue",
+       "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+      }
+     ],
+     "severity": "high",
+     "steps": [
+      {
+       "description": "Known-exploited vulnerability for vmware spring_framework 5.3.17: CVE-2022-22965",
+       "mitre": [
+        {
+         "id": "T1595",
+         "url": "https://attack.mitre.org/techniques/T1595/"
+        },
+        {
+         "id": "T1592",
+         "url": "https://attack.mitre.org/techniques/T1592/"
+        }
+       ],
+       "technique": "Match an exposed service to a known-exploited CVE"
+      },
+      {
+       "description": "CVE-2022-22965 is on CISA's Known-Exploited list (verify the version match first).",
+       "mitre": [
+        {
+         "id": "T1190",
+         "url": "https://attack.mitre.org/techniques/T1190/"
+        },
+        {
+         "id": "T1210",
+         "url": "https://attack.mitre.org/techniques/T1210/"
+        }
+       ],
+       "technique": "Exploit the public-facing service"
+      }
+     ],
+     "title": "Known-exploited CVE as a breach entry point (billing.acme.com)"
+    },
+    {
+     "category": "ddos",
+     "impact": "Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks.",
+     "likelihood": "plausible",
+     "likelihood_reason": "The enabling weaknesses were observed individually; the chain is a realistic composition of them.",
+     "precondition": "An origin is reachable directly, bypassing the CDN/WAF that is meant to front it.",
+     "recommendation": "Force all traffic through the CDN/WAF, keep origin IPs private, and rate-limit agent/inference endpoints.",
+     "references": [
+      {
+       "label": "CISA DDoS guidance",
+       "url": "https://www.cisa.gov/news-events/news/understanding-and-responding-distributed-denial-service-attacks"
+      }
+     ],
+     "severity": "medium",
+     "steps": [
+      {
+       "description": "7 live host(s) answer on your own IPs, outside a CDN.",
+       "mitre": [
+        {
+         "id": "T1595",
+         "url": "https://attack.mitre.org/techniques/T1595/"
+        }
+       ],
+       "technique": "Identify origins reachable without the CDN/WAF"
+      },
+      {
+       "description": "Traffic aimed at the origin bypasses CDN absorption and rate limiting.",
+       "mitre": [
+        {
+         "id": "T1498",
+         "url": "https://attack.mitre.org/techniques/T1498/"
+        },
+        {
+         "id": "T1499",
+         "url": "https://attack.mitre.org/techniques/T1499/"
+        }
+       ],
+       "technique": "Exhaust the origin directly"
+      },
+      {
+       "description": "1 of these are agent/model endpoints, where each request is costly.",
+       "mitre": [
+        {
+         "id": "T1499.003",
+         "url": "https://attack.mitre.org/techniques/T1499/003/"
+        }
+       ],
+       "technique": "Prefer expensive agent/inference endpoints"
+      }
+     ],
+     "title": "Direct-to-origin denial of service"
+    }
+   ],
+   "risk": {
+    "band": "critical",
+    "reasons": [
+     "risky open port",
+     "crown-jewel asset",
+     "worst finding scores 100"
+    ],
+    "score": 100
+   },
+   "scan": {
+    "finished_at": "2026-12-04T15:03:47+00:00",
+    "id": "acme000000000004",
+    "root_domain": "acme.com"
+   },
+   "triage": {
+    "criticality": "crown_jewel",
+    "decision": null,
+    "note": "Patch Spring and take the database port off the internet.",
+    "owner": "Priya Shah",
+    "team": "Payments Platform"
+   }
+  },
+  "/triage/brief?host=legacy.acme.com": {
+   "asset": {
+    "cdn": false,
+    "http_status": null,
+    "in_cmdb": false,
+    "ips": [],
+    "is_live": false,
+    "ports": [],
+    "tech": [],
+    "third_party": true,
+    "web_url": null
+   },
+   "co_hosted": [],
+   "counts": {
+    "high": 1
+   },
+   "host": "legacy.acme.com",
+   "issues": [
+    {
+     "area": "exposure",
+     "attack": [
+      {
+       "id": "T1584.001",
+       "name": "Compromise Infrastructure: Domains",
+       "tactic": "TA0042",
+       "tactic_name": "Resource Development",
+       "url": "https://attack.mitre.org/techniques/T1584/001/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [
+      "legacy.acme.com CNAME acme-legacy.herokuapp.com"
+     ],
+     "exploit": null,
+     "fid": 79,
+     "first_seen": "2026-10-06T09:00:00+00:00",
+     "guidance": {
+      "fix": "Remove the dangling DNS record, or re-claim the target at the provider. Add dangling-record detection to DNS change control.",
+      "what": "A DNS record (usually a CNAME) points at a third-party service target that is no longer claimed, so an attacker can register the target and serve content under your name.",
+      "why": "Subdomain takeover gives an attacker a trusted hostname: phishing, cookie theft on the parent domain, OAuth redirect abuse, and \u2014 for an AI-agent estate \u2014 a trusted source an agent may ingest as instructions."
+     },
+     "kev": false,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST CM-8: System Component Inventory",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-8/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SC-7: Boundary Protection",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SC-20: Secure Name/Address Resolution Service (Authoritative Source)",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-20/"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-350",
+       "url": "https://cwe.mitre.org/data/definitions/350.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A05:2021 Security Misconfiguration",
+       "url": "https://owasp.org/Top10/A05_2021-Security_Misconfiguration/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1584.001: Compromise Infrastructure: Domains",
+       "url": "https://attack.mitre.org/techniques/T1584/001/"
+      },
+      {
+       "kind": "ref",
+       "label": "OWASP: Subdomain takeover",
+       "url": "https://owasp.org/www-community/attacks/Subdomain_takeover"
+      }
+     ],
+     "regression": false,
+     "risk": 27,
+     "risk_band": "medium",
+     "risk_reasons": [
+      "high severity",
+      "takeover-prone",
+      "open 67d",
+      "low-value asset"
+     ],
+     "severity": "high",
+     "title": "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover",
+     "tool": "bbot:baddns"
+    }
+   ],
+   "kill_chain": [
+    {
+     "count": 1,
+     "id": "TA0042",
+     "name": "Resource Development",
+     "techniques": [
+      {
+       "count": 1,
+       "id": "T1584.001",
+       "name": "Compromise Infrastructure: Domains",
+       "url": "https://attack.mitre.org/techniques/T1584/001/"
+      }
+     ],
+     "url": "https://attack.mitre.org/tactics/TA0042/"
+    }
+   ],
+   "more_issues": 0,
+   "paths": [
+    {
+     "category": "phishing",
+     "impact": "Credential theft and business-email-compromise against staff, customers and suppliers; a lookalike can also feed poisoned content to agents.",
+     "likelihood": "observed",
+     "likelihood_reason": "The enabling weakness was directly observed in this scan's evidence.",
+     "precondition": "The domain is spoofable (no DMARC reject) or a lookalike is registered, giving an attacker a credible sender or site.",
+     "recommendation": "Remove the dangling record or reclaim the target; agents should not treat subdomain content as trusted input.",
+     "references": [
+      {
+       "label": "APWG",
+       "url": "https://apwg.org/"
+      }
+     ],
+     "severity": "high",
+     "steps": [
+      {
+       "description": "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover",
+       "mitre": [
+        {
+         "id": "T1590.002",
+         "url": "https://attack.mitre.org/techniques/T1590/002/"
+        }
+       ],
+       "technique": "Find a dangling DNS record"
+      },
+      {
+       "description": "legacy.acme.com resolves to an unclaimed third-party target an attacker can register.",
+       "mitre": [
+        {
+         "id": "T1584.001",
+         "url": "https://attack.mitre.org/techniques/T1584/001/"
+        },
+        {
+         "id": "T1656",
+         "url": "https://attack.mitre.org/techniques/T1656/"
+        }
+       ],
+       "technique": "Claim the abandoned target and serve content from a trusted name"
+      }
+     ],
+     "title": "Subdomain takeover of a trusted name (legacy.acme.com)"
+    }
+   ],
+   "risk": {
+    "band": "medium",
+    "reasons": [
+     "takeover-prone",
+     "low-value asset",
+     "worst finding scores 27"
+    ],
+    "score": 27
+   },
+   "scan": {
+    "finished_at": "2026-12-04T15:03:47+00:00",
+    "id": "acme000000000004",
+    "root_domain": "acme.com"
+   },
+   "triage": {
+    "criticality": "low",
+    "decision": "should_not_exist",
+    "note": "Decommission the Heroku app and remove the CNAME.",
+    "owner": "Marcus Webb",
+    "team": "Web Engineering"
+   }
+  },
+  "/triage/brief?host=mail.acme.com": {
+   "asset": {
+    "cdn": false,
+    "http_status": null,
+    "in_cmdb": true,
+    "ips": [
+     "203.0.113.90"
+    ],
+    "is_live": false,
+    "ports": [
+     25,
+     587
+    ],
+    "tech": [
+     "Postfix"
+    ],
+    "third_party": false,
+    "web_url": null
+   },
+   "co_hosted": [],
+   "counts": {},
+   "host": "mail.acme.com",
+   "issues": [],
+   "kill_chain": [],
+   "more_issues": 0,
+   "paths": [],
+   "risk": {
+    "band": "low",
+    "reasons": [],
+    "score": 0
+   },
+   "scan": {
+    "finished_at": "2026-12-04T15:03:47+00:00",
+    "id": "acme000000000004",
+    "root_domain": "acme.com"
+   },
+   "triage": {
+    "criticality": null,
+    "decision": null,
+    "note": null,
+    "owner": null,
+    "team": null
+   }
+  },
+  "/triage/brief?host=portal.acme.com": {
+   "asset": {
+    "cdn": false,
+    "http_status": 200,
+    "in_cmdb": true,
+    "ips": [
+     "203.0.113.20"
+    ],
+    "is_live": true,
+    "ports": [
+     80,
+     443
+    ],
+    "tech": [
+     "Citrix NetScaler 13.1",
+     "jQuery 3.4.1"
+    ],
+    "third_party": false,
+    "web_url": "https://portal.acme.com"
+   },
+   "co_hosted": [],
+   "counts": {
+    "high": 1,
+    "low": 2,
+    "medium": 3
+   },
+   "host": "portal.acme.com",
+   "issues": [
+    {
+     "area": "vulns",
+     "attack": [
+      {
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "confidence": "confirmed",
+     "cves": [
+      "CVE-2023-4966"
+     ],
+     "cvss": 9.4,
+     "epss": 0.94,
+     "evidence": [
+      "203.0.113.20:443"
+     ],
+     "exploit": "act_now",
+     "fid": 70,
+     "first_seen": "2026-11-16T09:41:12+00:00",
+     "guidance": {
+      "fix": "Confirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change.",
+      "what": "A service or product version on this asset matches a CVE on CISA's Known Exploited Vulnerabilities (KEV) catalogue \u2014 a vulnerability with confirmed in-the-wild exploitation.",
+      "why": "KEV entries are actively exploited now, not theoretically. If the version match is real, this is a direct, high-probability breach entry point."
+     },
+     "kev": true,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "cve",
+       "label": "CVE-2023-4966",
+       "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-4966"
+      },
+      {
+       "kind": "kev",
+       "label": "CISA KEV catalogue",
+       "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+      },
+      {
+       "kind": "epss",
+       "label": "FIRST EPSS",
+       "url": "https://www.first.org/epss/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST RA-5: Vulnerability Monitoring and Scanning",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/ra/ra-5/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SI-2: Flaw Remediation",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/si/si-2/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST CM-8: System Component Inventory",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-8/"
+      },
+      {
+       "kind": "owasp",
+       "label": "A06:2021 Vulnerable and Outdated Components",
+       "url": "https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1190: Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "regression": false,
+     "risk": 65,
+     "risk_band": "high",
+     "risk_reasons": [
+      "high severity",
+      "act-now exploitability"
+     ],
+     "severity": "high",
+     "title": "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966",
+     "tool": "intel-cve"
+    },
+    {
+     "area": "web",
+     "attack": [
+      {
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [],
+     "exploit": null,
+     "fid": 88,
+     "first_seen": "2026-11-16T09:41:12+00:00",
+     "guidance": {
+      "fix": "Define and roll out a restrictive CSP (start report-only), eliminating inline script where possible.",
+      "what": "No Content-Security-Policy header is set on the response.",
+      "why": "CSP is the main defence-in-depth control against cross-site scripting and data injection; without it, an XSS flaw has no secondary containment."
+     },
+     "kev": false,
+     "other_hosts": [
+      "api.acme.com",
+      "billing.acme.com",
+      "www.acme.com"
+     ],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-18: Mobile Code",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-18/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SI-10: Information Input Validation",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/si/si-10/"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-693",
+       "url": "https://cwe.mitre.org/data/definitions/693.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A05:2021 Security Misconfiguration",
+       "url": "https://owasp.org/Top10/A05_2021-Security_Misconfiguration/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1190: Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      },
+      {
+       "kind": "ref",
+       "label": "MDN: CSP",
+       "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP"
+      }
+     ],
+     "regression": false,
+     "risk": 40,
+     "risk_band": "medium",
+     "risk_reasons": [
+      "medium severity",
+      "risky open port",
+      "crown-jewel asset"
+     ],
+     "severity": "medium",
+     "title": "Content Security Policy (CSP) Header Not Set",
+     "tool": "zap"
+    },
+    {
+     "area": "web",
+     "attack": [
+      {
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [],
+     "exploit": null,
+     "fid": 89,
+     "first_seen": "2026-11-16T09:41:12+00:00",
+     "guidance": {
+      "fix": "Add the missing headers: HSTS with a long max-age, frame-ancestors/X-Frame-Options, and Secure/HttpOnly/SameSite cookie flags.",
+      "what": "A security-hardening response header (HSTS, X-Frame-Options/frame-ancestors, cookie flags, etc.) is missing or weak.",
+      "why": "Missing hardening headers leave the app exposed to downgrade, clickjacking or cookie theft that a correct header would prevent."
+     },
+     "kev": false,
+     "other_hosts": [
+      "billing.acme.com"
+     ],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-8: Transmission Confidentiality and Integrity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-8/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SC-23: Session Authenticity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-23/"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-693",
+       "url": "https://cwe.mitre.org/data/definitions/693.html"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-1021",
+       "url": "https://cwe.mitre.org/data/definitions/1021.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A05:2021 Security Misconfiguration",
+       "url": "https://owasp.org/Top10/A05_2021-Security_Misconfiguration/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1190: Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      },
+      {
+       "kind": "ref",
+       "label": "OWASP Secure Headers Project",
+       "url": "https://owasp.org/www-project-secure-headers/"
+      }
+     ],
+     "regression": true,
+     "risk": 40,
+     "risk_band": "medium",
+     "risk_reasons": [
+      "medium severity",
+      "risky open port",
+      "crown-jewel asset"
+     ],
+     "severity": "medium",
+     "title": "Missing Anti-clickjacking Header",
+     "tool": "zap"
+    },
+    {
+     "area": "vulns",
+     "attack": [
+      {
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "confidence": "probable",
+     "cves": [
+      "CVE-2020-11022"
+     ],
+     "cvss": 6.1,
+     "epss": 0.12,
+     "evidence": [
+      "jQuery 3.4.1"
+     ],
+     "exploit": "verify",
+     "fid": 73,
+     "first_seen": "2026-11-16T09:41:12+00:00",
+     "guidance": {
+      "fix": "Verify the version, prioritise patching above routine CVEs, and monitor whether the CVE is later added to KEV.",
+      "what": "A CVE with a high EPSS score (FIRST's model-estimated probability of exploitation in the next 30 days) matches a version banner on this asset.",
+      "why": "High EPSS means exploitation is probable even though it is not yet on the KEV list. Worth remediating ahead of the long tail of low-EPSS CVEs."
+     },
+     "kev": false,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "cve",
+       "label": "CVE-2020-11022",
+       "url": "https://nvd.nist.gov/vuln/detail/CVE-2020-11022"
+      },
+      {
+       "kind": "epss",
+       "label": "FIRST EPSS",
+       "url": "https://www.first.org/epss/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST RA-5: Vulnerability Monitoring and Scanning",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/ra/ra-5/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SI-2: Flaw Remediation",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/si/si-2/"
+      },
+      {
+       "kind": "owasp",
+       "label": "A06:2021 Vulnerable and Outdated Components",
+       "url": "https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1190: Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "regression": false,
+     "risk": 35,
+     "risk_band": "medium",
+     "risk_reasons": [
+      "medium severity",
+      "exploitability to verify"
+     ],
+     "severity": "medium",
+     "title": "Likely-exploited vulnerability reported: CVE-2020-11022",
+     "tool": "intel-cve"
+    },
+    {
+     "area": "tls",
+     "attack": [
+      {
+       "id": "T1557",
+       "name": "Adversary-in-the-Middle",
+       "tactic": "TA0006",
+       "tactic_name": "Credential Access",
+       "url": "https://attack.mitre.org/techniques/T1557/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [],
+     "exploit": null,
+     "fid": 83,
+     "first_seen": "2026-11-16T09:41:12+00:00",
+     "guidance": {
+      "fix": "Add the missing headers: HSTS with a long max-age, frame-ancestors/X-Frame-Options, and Secure/HttpOnly/SameSite cookie flags.",
+      "what": "A security-hardening response header (HSTS, X-Frame-Options/frame-ancestors, cookie flags, etc.) is missing or weak.",
+      "why": "Missing hardening headers leave the app exposed to downgrade, clickjacking or cookie theft that a correct header would prevent."
+     },
+     "kev": false,
+     "other_hosts": [
+      "acme.com",
+      "api.acme.com",
+      "billing.acme.com"
+     ],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-8: Transmission Confidentiality and Integrity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-8/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SC-23: Session Authenticity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-23/"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-693",
+       "url": "https://cwe.mitre.org/data/definitions/693.html"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-1021",
+       "url": "https://cwe.mitre.org/data/definitions/1021.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A05:2021 Security Misconfiguration",
+       "url": "https://owasp.org/Top10/A05_2021-Security_Misconfiguration/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1557: Adversary-in-the-Middle",
+       "url": "https://attack.mitre.org/techniques/T1557/"
+      },
+      {
+       "kind": "ref",
+       "label": "OWASP Secure Headers Project",
+       "url": "https://owasp.org/www-project-secure-headers/"
+      }
+     ],
+     "regression": false,
+     "risk": 27,
+     "risk_band": "medium",
+     "risk_reasons": [
+      "low severity",
+      "risky open port",
+      "crown-jewel asset"
+     ],
+     "severity": "low",
+     "title": "TLS (HSTS): not offered",
+     "tool": "testssl"
+    },
+    {
+     "area": "web",
+     "attack": [
+      {
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [],
+     "exploit": null,
+     "fid": 90,
+     "first_seen": "2026-11-16T09:41:12+00:00",
+     "guidance": {
+      "fix": "Add the missing headers: HSTS with a long max-age, frame-ancestors/X-Frame-Options, and Secure/HttpOnly/SameSite cookie flags.",
+      "what": "A security-hardening response header (HSTS, X-Frame-Options/frame-ancestors, cookie flags, etc.) is missing or weak.",
+      "why": "Missing hardening headers leave the app exposed to downgrade, clickjacking or cookie theft that a correct header would prevent."
+     },
+     "kev": false,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-8: Transmission Confidentiality and Integrity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-8/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SC-23: Session Authenticity",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-23/"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-693",
+       "url": "https://cwe.mitre.org/data/definitions/693.html"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-1021",
+       "url": "https://cwe.mitre.org/data/definitions/1021.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A05:2021 Security Misconfiguration",
+       "url": "https://owasp.org/Top10/A05_2021-Security_Misconfiguration/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1190: Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      },
+      {
+       "kind": "ref",
+       "label": "OWASP Secure Headers Project",
+       "url": "https://owasp.org/www-project-secure-headers/"
+      }
+     ],
+     "regression": false,
+     "risk": 13,
+     "risk_band": "low",
+     "risk_reasons": [
+      "low severity"
+     ],
+     "severity": "low",
+     "title": "Cookie No HttpOnly Flag",
+     "tool": "zap"
+    }
+   ],
+   "kill_chain": [
+    {
+     "count": 5,
+     "id": "TA0001",
+     "name": "Initial Access",
+     "techniques": [
+      {
+       "count": 5,
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "url": "https://attack.mitre.org/tactics/TA0001/"
+    },
+    {
+     "count": 1,
+     "id": "TA0006",
+     "name": "Credential Access",
+     "techniques": [
+      {
+       "count": 1,
+       "id": "T1557",
+       "name": "Adversary-in-the-Middle",
+       "url": "https://attack.mitre.org/techniques/T1557/"
+      }
+     ],
+     "url": "https://attack.mitre.org/tactics/TA0006/"
+    }
+   ],
+   "more_issues": 0,
+   "paths": [
+    {
+     "category": "breach",
+     "impact": "Initial access to the environment, from which an attacker can escalate and move laterally toward sensitive data.",
+     "likelihood": "observed",
+     "likelihood_reason": "The enabling weakness was directly observed in this scan's evidence.",
+     "precondition": "An exposed service carries a known-exploited or likely-exploited vulnerability, or a weak authentication boundary.",
+     "recommendation": "Verify the running version, patch or virtually-patch, and confirm the host is segmented from the rest.",
+     "references": [
+      {
+       "label": "CISA KEV catalogue",
+       "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+      }
+     ],
+     "severity": "high",
+     "steps": [
+      {
+       "description": "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966",
+       "mitre": [
+        {
+         "id": "T1595",
+         "url": "https://attack.mitre.org/techniques/T1595/"
+        },
+        {
+         "id": "T1592",
+         "url": "https://attack.mitre.org/techniques/T1592/"
+        }
+       ],
+       "technique": "Match an exposed service to a known-exploited CVE"
+      },
+      {
+       "description": "CVE-2023-4966 is on CISA's Known-Exploited list (verify the version match first).",
+       "mitre": [
+        {
+         "id": "T1190",
+         "url": "https://attack.mitre.org/techniques/T1190/"
+        },
+        {
+         "id": "T1210",
+         "url": "https://attack.mitre.org/techniques/T1210/"
+        }
+       ],
+       "technique": "Exploit the public-facing service"
+      }
+     ],
+     "title": "Known-exploited CVE as a breach entry point (portal.acme.com)"
+    },
+    {
+     "category": "ddos",
+     "impact": "Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks.",
+     "likelihood": "plausible",
+     "likelihood_reason": "The enabling weaknesses were observed individually; the chain is a realistic composition of them.",
+     "precondition": "An origin is reachable directly, bypassing the CDN/WAF that is meant to front it.",
+     "recommendation": "Force all traffic through the CDN/WAF, keep origin IPs private, and rate-limit agent/inference endpoints.",
+     "references": [
+      {
+       "label": "CISA DDoS guidance",
+       "url": "https://www.cisa.gov/news-events/news/understanding-and-responding-distributed-denial-service-attacks"
+      }
+     ],
+     "severity": "medium",
+     "steps": [
+      {
+       "description": "7 live host(s) answer on your own IPs, outside a CDN.",
+       "mitre": [
+        {
+         "id": "T1595",
+         "url": "https://attack.mitre.org/techniques/T1595/"
+        }
+       ],
+       "technique": "Identify origins reachable without the CDN/WAF"
+      },
+      {
+       "description": "Traffic aimed at the origin bypasses CDN absorption and rate limiting.",
+       "mitre": [
+        {
+         "id": "T1498",
+         "url": "https://attack.mitre.org/techniques/T1498/"
+        },
+        {
+         "id": "T1499",
+         "url": "https://attack.mitre.org/techniques/T1499/"
+        }
+       ],
+       "technique": "Exhaust the origin directly"
+      },
+      {
+       "description": "1 of these are agent/model endpoints, where each request is costly.",
+       "mitre": [
+        {
+         "id": "T1499.003",
+         "url": "https://attack.mitre.org/techniques/T1499/003/"
+        }
+       ],
+       "technique": "Prefer expensive agent/inference endpoints"
+      }
+     ],
+     "title": "Direct-to-origin denial of service"
+    }
+   ],
+   "risk": {
+    "band": "high",
+    "reasons": [
+     "worst finding scores 65"
+    ],
+    "score": 65
+   },
+   "scan": {
+    "finished_at": "2026-12-04T15:03:47+00:00",
+    "id": "acme000000000004",
+    "root_domain": "acme.com"
+   },
+   "triage": {
+    "criticality": null,
+    "decision": null,
+    "note": null,
+    "owner": null,
+    "team": null
+   }
+  },
+  "/triage/brief?host=staging.acme.com": {
+   "asset": {
+    "cdn": false,
+    "http_status": 200,
+    "in_cmdb": false,
+    "ips": [
+     "203.0.113.70"
+    ],
+    "is_live": true,
+    "ports": [
+     22,
+     80
+    ],
+    "tech": [
+     "Apache 2.4.25",
+     "PHP 7.4"
+    ],
+    "third_party": false,
+    "web_url": "http://staging.acme.com"
+   },
+   "co_hosted": [],
+   "counts": {
+    "high": 3,
+    "medium": 1
+   },
+   "host": "staging.acme.com",
+   "issues": [
+    {
+     "area": "vulns",
+     "attack": [
+      {
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "confidence": "confirmed",
+     "cves": [
+      "CVE-2019-0211"
+     ],
+     "cvss": 7.8,
+     "epss": 0.86,
+     "evidence": [
+      "203.0.113.70:80"
+     ],
+     "exploit": "act_now",
+     "fid": 72,
+     "first_seen": "2026-11-23T10:48:31+00:00",
+     "guidance": {
+      "fix": "Confirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change.",
+      "what": "A service or product version on this asset matches a CVE on CISA's Known Exploited Vulnerabilities (KEV) catalogue \u2014 a vulnerability with confirmed in-the-wild exploitation.",
+      "why": "KEV entries are actively exploited now, not theoretically. If the version match is real, this is a direct, high-probability breach entry point."
+     },
+     "kev": true,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "cve",
+       "label": "CVE-2019-0211",
+       "url": "https://nvd.nist.gov/vuln/detail/CVE-2019-0211"
+      },
+      {
+       "kind": "kev",
+       "label": "CISA KEV catalogue",
+       "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+      },
+      {
+       "kind": "epss",
+       "label": "FIRST EPSS",
+       "url": "https://www.first.org/epss/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST RA-5: Vulnerability Monitoring and Scanning",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/ra/ra-5/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SI-2: Flaw Remediation",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/si/si-2/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST CM-8: System Component Inventory",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-8/"
+      },
+      {
+       "kind": "owasp",
+       "label": "A06:2021 Vulnerable and Outdated Components",
+       "url": "https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1190: Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "regression": false,
+     "risk": 69,
+     "risk_band": "high",
+     "risk_reasons": [
+      "high severity",
+      "act-now exploitability",
+      "no TLS"
+     ],
+     "severity": "high",
+     "title": "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211",
+     "tool": "intel-cve"
+    },
+    {
+     "area": "exposure",
+     "attack": [
+      {
+       "id": "T1133",
+       "name": "External Remote Services",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1133/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [
+      "http://staging.acme.com/.git/config"
+     ],
+     "exploit": null,
+     "fid": 77,
+     "first_seen": "2026-11-23T10:48:31+00:00",
+     "guidance": {
+      "fix": "",
+      "what": "",
+      "why": ""
+     },
+     "kev": false,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-7: Boundary Protection",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST CM-7: Least Functionality",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1133: External Remote Services",
+       "url": "https://attack.mitre.org/techniques/T1133/"
+      }
+     ],
+     "regression": false,
+     "risk": 39,
+     "risk_band": "medium",
+     "risk_reasons": [
+      "high severity",
+      "no TLS"
+     ],
+     "severity": "high",
+     "title": "Exposed Git repository config",
+     "tool": "webfiles"
+    },
+    {
+     "area": "exposure",
+     "attack": [
+      {
+       "id": "T1133",
+       "name": "External Remote Services",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1133/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [
+      "http://staging.acme.com/.env (variables: DB_HOST, DB_PASSWORD, STRIPE_SECRET_KEY, JWT_SECRET)"
+     ],
+     "exploit": null,
+     "fid": 78,
+     "first_seen": "2026-11-30T10:12:05+00:00",
+     "guidance": {
+      "fix": "",
+      "what": "",
+      "why": ""
+     },
+     "kev": false,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-7: Boundary Protection",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST CM-7: Least Functionality",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1133: External Remote Services",
+       "url": "https://attack.mitre.org/techniques/T1133/"
+      }
+     ],
+     "regression": false,
+     "risk": 39,
+     "risk_band": "medium",
+     "risk_reasons": [
+      "high severity",
+      "no TLS"
+     ],
+     "severity": "high",
+     "title": "Exposed environment file (.env)",
+     "tool": "webfiles"
+    },
+    {
+     "area": "web",
+     "attack": [
+      {
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [],
+     "exploit": null,
+     "fid": 91,
+     "first_seen": "2026-11-23T10:48:31+00:00",
+     "guidance": {
+      "fix": "",
+      "what": "",
+      "why": ""
+     },
+     "kev": false,
+     "other_hosts": [
+      "agent.acme.com"
+     ],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SI-10: Information Input Validation",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/si/si-10/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SC-7: Boundary Protection",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1190: Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "regression": false,
+     "risk": 29,
+     "risk_band": "medium",
+     "risk_reasons": [
+      "medium severity",
+      "agent/MCP surface"
+     ],
+     "severity": "medium",
+     "title": "Application Error Disclosure",
+     "tool": "zap"
+    }
+   ],
+   "kill_chain": [
+    {
+     "count": 4,
+     "id": "TA0001",
+     "name": "Initial Access",
+     "techniques": [
+      {
+       "count": 2,
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      },
+      {
+       "count": 2,
+       "id": "T1133",
+       "name": "External Remote Services",
+       "url": "https://attack.mitre.org/techniques/T1133/"
+      }
+     ],
+     "url": "https://attack.mitre.org/tactics/TA0001/"
+    }
+   ],
+   "more_issues": 0,
+   "paths": [
+    {
+     "category": "breach",
+     "impact": "Initial access to the environment, from which an attacker can escalate and move laterally toward sensitive data.",
+     "likelihood": "observed",
+     "likelihood_reason": "The enabling weakness was directly observed in this scan's evidence.",
+     "precondition": "An exposed service carries a known-exploited or likely-exploited vulnerability, or a weak authentication boundary.",
+     "recommendation": "Verify the running version, patch or virtually-patch, and confirm the host is segmented from the rest.",
+     "references": [
+      {
+       "label": "CISA KEV catalogue",
+       "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+      }
+     ],
+     "severity": "high",
+     "steps": [
+      {
+       "description": "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211",
+       "mitre": [
+        {
+         "id": "T1595",
+         "url": "https://attack.mitre.org/techniques/T1595/"
+        },
+        {
+         "id": "T1592",
+         "url": "https://attack.mitre.org/techniques/T1592/"
+        }
+       ],
+       "technique": "Match an exposed service to a known-exploited CVE"
+      },
+      {
+       "description": "CVE-2019-0211 is on CISA's Known-Exploited list (verify the version match first).",
+       "mitre": [
+        {
+         "id": "T1190",
+         "url": "https://attack.mitre.org/techniques/T1190/"
+        },
+        {
+         "id": "T1210",
+         "url": "https://attack.mitre.org/techniques/T1210/"
+        }
+       ],
+       "technique": "Exploit the public-facing service"
+      }
+     ],
+     "title": "Known-exploited CVE as a breach entry point (staging.acme.com)"
+    },
+    {
+     "category": "ddos",
+     "impact": "Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks.",
+     "likelihood": "plausible",
+     "likelihood_reason": "The enabling weaknesses were observed individually; the chain is a realistic composition of them.",
+     "precondition": "An origin is reachable directly, bypassing the CDN/WAF that is meant to front it.",
+     "recommendation": "Force all traffic through the CDN/WAF, keep origin IPs private, and rate-limit agent/inference endpoints.",
+     "references": [
+      {
+       "label": "CISA DDoS guidance",
+       "url": "https://www.cisa.gov/news-events/news/understanding-and-responding-distributed-denial-service-attacks"
+      }
+     ],
+     "severity": "medium",
+     "steps": [
+      {
+       "description": "7 live host(s) answer on your own IPs, outside a CDN.",
+       "mitre": [
+        {
+         "id": "T1595",
+         "url": "https://attack.mitre.org/techniques/T1595/"
+        }
+       ],
+       "technique": "Identify origins reachable without the CDN/WAF"
+      },
+      {
+       "description": "Traffic aimed at the origin bypasses CDN absorption and rate limiting.",
+       "mitre": [
+        {
+         "id": "T1498",
+         "url": "https://attack.mitre.org/techniques/T1498/"
+        },
+        {
+         "id": "T1499",
+         "url": "https://attack.mitre.org/techniques/T1499/"
+        }
+       ],
+       "technique": "Exhaust the origin directly"
+      },
+      {
+       "description": "1 of these are agent/model endpoints, where each request is costly.",
+       "mitre": [
+        {
+         "id": "T1499.003",
+         "url": "https://attack.mitre.org/techniques/T1499/003/"
+        }
+       ],
+       "technique": "Prefer expensive agent/inference endpoints"
+      }
+     ],
+     "title": "Direct-to-origin denial of service"
+    }
+   ],
+   "risk": {
+    "band": "high",
+    "reasons": [
+     "no TLS",
+     "worst finding scores 69"
+    ],
+    "score": 69
+   },
+   "scan": {
+    "finished_at": "2026-12-04T15:03:47+00:00",
+    "id": "acme000000000004",
+    "root_domain": "acme.com"
+   },
+   "triage": {
+    "criticality": null,
+    "decision": "ours_unrecorded",
+    "note": "Remove the .git and .env files and restrict SSH.",
+    "owner": "Dev Patel",
+    "team": "Platform Engineering"
+   }
+  },
+  "/triage/brief?host=vpn.acme.com": {
+   "asset": {
+    "cdn": false,
+    "http_status": 200,
+    "in_cmdb": true,
+    "ips": [
+     "203.0.113.100"
+    ],
+    "is_live": true,
+    "ports": [
+     443
+    ],
+    "tech": [
+     "Palo Alto GlobalProtect"
+    ],
+    "third_party": false,
+    "web_url": "https://vpn.acme.com"
+   },
+   "co_hosted": [],
+   "counts": {
+    "critical": 1,
+    "medium": 1
+   },
+   "host": "vpn.acme.com",
+   "issues": [
+    {
+     "area": "vulns",
+     "attack": [
+      {
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "confidence": "probable",
+     "cves": [
+      "CVE-2024-3400"
+     ],
+     "cvss": 10.0,
+     "epss": 0.95,
+     "evidence": [
+      "203.0.113.100:443"
+     ],
+     "exploit": "act_now",
+     "fid": 80,
+     "first_seen": "2026-11-30T10:12:05+00:00",
+     "guidance": {
+      "fix": "Confirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change.",
+      "what": "A service or product version on this asset matches a CVE on CISA's Known Exploited Vulnerabilities (KEV) catalogue \u2014 a vulnerability with confirmed in-the-wild exploitation.",
+      "why": "KEV entries are actively exploited now, not theoretically. If the version match is real, this is a direct, high-probability breach entry point."
+     },
+     "kev": true,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "cve",
+       "label": "CVE-2024-3400",
+       "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-3400"
+      },
+      {
+       "kind": "kev",
+       "label": "CISA KEV catalogue",
+       "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+      },
+      {
+       "kind": "epss",
+       "label": "FIRST EPSS",
+       "url": "https://www.first.org/epss/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST RA-5: Vulnerability Monitoring and Scanning",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/ra/ra-5/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SI-2: Flaw Remediation",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/si/si-2/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST CM-8: System Component Inventory",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-8/"
+      },
+      {
+       "kind": "owasp",
+       "label": "A06:2021 Vulnerable and Outdated Components",
+       "url": "https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1190: Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "regression": false,
+     "risk": 75,
+     "risk_band": "critical",
+     "risk_reasons": [
+      "critical severity",
+      "act-now exploitability"
+     ],
+     "severity": "critical",
+     "title": "Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400",
+     "tool": "intel-cve"
+    },
+    {
+     "area": "tls",
+     "attack": [
+      {
+       "id": "T1557",
+       "name": "Adversary-in-the-Middle",
+       "tactic": "TA0006",
+       "tactic_name": "Credential Access",
+       "url": "https://attack.mitre.org/techniques/T1557/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [
+      "vpn.acme.com:443 notAfter 2026-12-21"
+     ],
+     "exploit": null,
+     "fid": 82,
+     "first_seen": "2026-11-30T10:12:05+00:00",
+     "guidance": {
+      "fix": "Renew now and automate renewal; add expiry monitoring to the certificate inventory.",
+      "what": "A TLS certificate will expire within 30 days.",
+      "why": "Impending outage and the same click-through risk as an expired certificate if renewal is missed."
+     },
+     "kev": false,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-12: Cryptographic Key Establishment and Management",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-12/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SC-17: Public Key Infrastructure Certificates",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-17/"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-298",
+       "url": "https://cwe.mitre.org/data/definitions/298.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A02:2021 Cryptographic Failures",
+       "url": "https://owasp.org/Top10/A02_2021-Cryptographic_Failures/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1557: Adversary-in-the-Middle",
+       "url": "https://attack.mitre.org/techniques/T1557/"
+      },
+      {
+       "kind": "ref",
+       "label": "Mozilla TLS guidance",
+       "url": "https://wiki.mozilla.org/Security/Server_Side_TLS"
+      }
+     ],
+     "regression": false,
+     "risk": 23,
+     "risk_band": "low",
+     "risk_reasons": [
+      "medium severity"
+     ],
+     "severity": "medium",
+     "title": "TLS certificate expires within 30 days",
+     "tool": "tlsx"
+    }
+   ],
+   "kill_chain": [
+    {
+     "count": 1,
+     "id": "TA0001",
+     "name": "Initial Access",
+     "techniques": [
+      {
+       "count": 1,
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "url": "https://attack.mitre.org/tactics/TA0001/"
+    },
+    {
+     "count": 1,
+     "id": "TA0006",
+     "name": "Credential Access",
+     "techniques": [
+      {
+       "count": 1,
+       "id": "T1557",
+       "name": "Adversary-in-the-Middle",
+       "url": "https://attack.mitre.org/techniques/T1557/"
+      }
+     ],
+     "url": "https://attack.mitre.org/tactics/TA0006/"
+    }
+   ],
+   "more_issues": 0,
+   "paths": [
+    {
+     "category": "breach",
+     "impact": "Initial access to the environment, from which an attacker can escalate and move laterally toward sensitive data.",
+     "likelihood": "observed",
+     "likelihood_reason": "The enabling weakness was directly observed in this scan's evidence.",
+     "precondition": "An exposed service carries a known-exploited or likely-exploited vulnerability, or a weak authentication boundary.",
+     "recommendation": "Verify the running version, patch or virtually-patch, and confirm the host is segmented from the rest.",
+     "references": [
+      {
+       "label": "CISA KEV catalogue",
+       "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+      }
+     ],
+     "severity": "high",
+     "steps": [
+      {
+       "description": "Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400",
+       "mitre": [
+        {
+         "id": "T1595",
+         "url": "https://attack.mitre.org/techniques/T1595/"
+        },
+        {
+         "id": "T1592",
+         "url": "https://attack.mitre.org/techniques/T1592/"
+        }
+       ],
+       "technique": "Match an exposed service to a known-exploited CVE"
+      },
+      {
+       "description": "CVE-2024-3400 is on CISA's Known-Exploited list (verify the version match first).",
+       "mitre": [
+        {
+         "id": "T1190",
+         "url": "https://attack.mitre.org/techniques/T1190/"
+        },
+        {
+         "id": "T1210",
+         "url": "https://attack.mitre.org/techniques/T1210/"
+        }
+       ],
+       "technique": "Exploit the public-facing service"
+      }
+     ],
+     "title": "Known-exploited CVE as a breach entry point (vpn.acme.com)"
+    },
+    {
+     "category": "ddos",
+     "impact": "Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks.",
+     "likelihood": "plausible",
+     "likelihood_reason": "The enabling weaknesses were observed individually; the chain is a realistic composition of them.",
+     "precondition": "An origin is reachable directly, bypassing the CDN/WAF that is meant to front it.",
+     "recommendation": "Force all traffic through the CDN/WAF, keep origin IPs private, and rate-limit agent/inference endpoints.",
+     "references": [
+      {
+       "label": "CISA DDoS guidance",
+       "url": "https://www.cisa.gov/news-events/news/understanding-and-responding-distributed-denial-service-attacks"
+      }
+     ],
+     "severity": "medium",
+     "steps": [
+      {
+       "description": "7 live host(s) answer on your own IPs, outside a CDN.",
+       "mitre": [
+        {
+         "id": "T1595",
+         "url": "https://attack.mitre.org/techniques/T1595/"
+        }
+       ],
+       "technique": "Identify origins reachable without the CDN/WAF"
+      },
+      {
+       "description": "Traffic aimed at the origin bypasses CDN absorption and rate limiting.",
+       "mitre": [
+        {
+         "id": "T1498",
+         "url": "https://attack.mitre.org/techniques/T1498/"
+        },
+        {
+         "id": "T1499",
+         "url": "https://attack.mitre.org/techniques/T1499/"
+        }
+       ],
+       "technique": "Exhaust the origin directly"
+      },
+      {
+       "description": "1 of these are agent/model endpoints, where each request is costly.",
+       "mitre": [
+        {
+         "id": "T1499.003",
+         "url": "https://attack.mitre.org/techniques/T1499/003/"
+        }
+       ],
+       "technique": "Prefer expensive agent/inference endpoints"
+      }
+     ],
+     "title": "Direct-to-origin denial of service"
+    }
+   ],
+   "risk": {
+    "band": "critical",
+    "reasons": [
+     "worst finding scores 75"
+    ],
+    "score": 75
+   },
+   "scan": {
+    "finished_at": "2026-12-04T15:03:47+00:00",
+    "id": "acme000000000004",
+    "root_domain": "acme.com"
+   },
+   "triage": {
+    "criticality": null,
+    "decision": null,
+    "note": null,
+    "owner": null,
+    "team": null
+   }
+  },
+  "/triage/brief?host=www.acme.com": {
+   "asset": {
+    "cdn": true,
+    "http_status": 200,
+    "in_cmdb": true,
+    "ips": [
+     "198.51.100.50"
+    ],
+    "is_live": true,
+    "ports": [
+     80,
+     443
+    ],
+    "tech": [
+     "Cloudflare",
+     "HTTP/3"
+    ],
+    "third_party": false,
+    "web_url": "https://www.acme.com"
+   },
+   "co_hosted": [],
+   "counts": {
+    "medium": 1
+   },
+   "host": "www.acme.com",
+   "issues": [
+    {
+     "area": "web",
+     "attack": [
+      {
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [],
+     "exploit": null,
+     "fid": 88,
+     "first_seen": "2026-11-16T09:41:12+00:00",
+     "guidance": {
+      "fix": "Define and roll out a restrictive CSP (start report-only), eliminating inline script where possible.",
+      "what": "No Content-Security-Policy header is set on the response.",
+      "why": "CSP is the main defence-in-depth control against cross-site scripting and data injection; without it, an XSS flaw has no secondary containment."
+     },
+     "kev": false,
+     "other_hosts": [
+      "api.acme.com",
+      "billing.acme.com",
+      "portal.acme.com"
+     ],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-18: Mobile Code",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-18/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST SI-10: Information Input Validation",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/si/si-10/"
+      },
+      {
+       "kind": "cwe",
+       "label": "CWE-693",
+       "url": "https://cwe.mitre.org/data/definitions/693.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A05:2021 Security Misconfiguration",
+       "url": "https://owasp.org/Top10/A05_2021-Security_Misconfiguration/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1190: Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      },
+      {
+       "kind": "ref",
+       "label": "MDN: CSP",
+       "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP"
+      }
+     ],
+     "regression": false,
+     "risk": 40,
+     "risk_band": "medium",
+     "risk_reasons": [
+      "medium severity",
+      "risky open port",
+      "crown-jewel asset"
+     ],
+     "severity": "medium",
+     "title": "Content Security Policy (CSP) Header Not Set",
+     "tool": "zap"
+    }
+   ],
+   "kill_chain": [
+    {
+     "count": 1,
+     "id": "TA0001",
+     "name": "Initial Access",
+     "techniques": [
+      {
+       "count": 1,
+       "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      }
+     ],
+     "url": "https://attack.mitre.org/tactics/TA0001/"
+    }
+   ],
+   "more_issues": 0,
+   "paths": [],
+   "risk": {
+    "band": "low",
+    "reasons": [
+     "worst finding scores 23"
+    ],
+    "score": 23
+   },
+   "scan": {
+    "finished_at": "2026-12-04T15:03:47+00:00",
+    "id": "acme000000000004",
+    "root_domain": "acme.com"
+   },
+   "triage": {
+    "criticality": null,
+    "decision": null,
+    "note": null,
+    "owner": null,
+    "team": null
+   }
+  },
   "/triage/ticket-draft?host=acme.com": {
    "host": "acme.com",
    "limits": {

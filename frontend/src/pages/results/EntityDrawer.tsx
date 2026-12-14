@@ -4,6 +4,7 @@ import { api, capabilities, ApiError, AttackPath, Asset, EndpointsResponse, EolI
 import { toolLabel } from "../../stages";
 import { invalidateScan, useScan } from "../../scanData";
 import { AssetClass, CLASS_LABEL, cveOf, fmtHosts, hostsOf, overdueText, rankIssues, tilesOf } from "../../transforms";
+import { BriefView } from "./BriefView";
 import { ClassView, RatingView, TacticView, TechniqueView, VconfView } from "./OverviewDrawers";
 import { AiMark, Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
 import { AREA_LABEL, CAT_LABEL, CRIT_LABEL, ConfBadge, Entity, RiskChip, Md, NONE, OpenEntity, PORT_SVC, RISKY_PORTS, SEVS, SEV_TONE, SMAP_CAP, agePhrase, fileUrl, hostSeverity, isClosed, parseVer, pickAssets, pickFindings, pickIssues, pickPaths, portGroups } from "./shared";
@@ -83,6 +84,7 @@ function entityLabel(e: Entity): string {
   if (e.kind === "technique") return e.id;
   if (e.kind === "vconf") return "CVE confidence";
   if (e.kind === "rating") return "Security posture";
+  if (e.kind === "brief") return "Remediation brief";
   if (e.kind === "step") { const i = e.id.lastIndexOf("::"); return "step " + (i >= 0 ? Number(e.id.slice(i + 2)) + 1 : ""); }
   return "finding";
 }
@@ -152,6 +154,7 @@ export function EntityDrawer(props: {
           {top.kind === "class" && <ClassView scanId={props.scanId} cls={top.id as AssetClass} go={props.go} onEntity={props.onEntity} />}
           {top.kind === "tactic" && <TacticView scanId={props.scanId} id={top.id} go={props.go} onEntity={props.onEntity} />}
           {top.kind === "technique" && <TechniqueView scanId={props.scanId} id={top.id} go={props.go} onEntity={props.onEntity} />}
+          {top.kind === "brief" && <BriefView scanId={props.scanId} host={top.id} go={props.go} onEntity={props.onEntity} />}
           {top.kind === "rating" && <RatingView scanId={props.scanId} go={props.go} />}
           {top.kind === "vconf" && <VconfView scanId={props.scanId} id={top.id} go={props.go} onEntity={props.onEntity} />}
           {top.kind === "step" && <StepDetailView scanId={props.scanId} id={top.id} go={props.go} onEntity={props.onEntity} />}

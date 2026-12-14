@@ -714,6 +714,29 @@ export interface TicketDraft {
   limits: { title: number; section: number; note: number; links: number };
 }
 
+/** GET /triage/brief: one host's remediation brief (#194): its issues, kill chain, attack paths and shared servers, with its priority score. */
+export interface BriefIssue {
+  fid: number; title: string; area: string; tool: string; severity: string;
+  risk: number; risk_band: string; risk_reasons: string[];
+  cves: string[]; kev: boolean; epss: number | null; cvss: number | null; exploit: string | null; confidence: string | null;
+  first_seen: string | null; regression: boolean; evidence: string[];
+  attack: { id: string; name: string; tactic: string; tactic_name: string; url: string }[];
+  guidance: { what: string; why: string; fix: string };
+  other_hosts: string[];
+}
+export interface Brief {
+  host: string;
+  asset: { is_live: boolean; http_status: number | null; web_url: string | null; ips: string[]; ports: (number | string | { port: number })[]; tech: string[]; cdn: boolean; third_party: boolean; in_cmdb: boolean } | null;
+  triage: { decision: string | null; owner: string | null; team: string | null; criticality: string | null; note: string | null };
+  counts: Record<string, number>;
+  issues: BriefIssue[];
+  more_issues: number;
+  kill_chain: { id: string; name: string; count: number; techniques: { id: string; name: string; count: number }[] }[];
+  paths: { title: string; category: string; severity: string; likelihood: string; steps: { technique: string; description: string }[]; recommendation: string }[];
+  co_hosted: { host: string; counts: Record<string, number> }[];
+  risk: { score: number; band: string; reasons: string[] };
+}
+
 /** The scan evidence about one host: the same payload in Triage's Evidence and Inventory's asset detail (#99). */
 export interface HostEvidence {
   ips: string[];

@@ -413,3 +413,14 @@ def test_ai_suggests_escaped_advisory_steps(authed, tools, monkeypatch):  # noqa
     seen["reply"] = "I can't help with that."
     r = client.post(url, json={"host": "acme.com"}, headers=h)
     assert r.status_code == 502 and "numbered steps" in r.text
+
+
+def test_brief_endpoint(authed, tools, http):  # noqa: F811
+    """The remediation brief (#194): the ticket facts plus the host's priority score (the golden test checks it matches Assets)."""
+    client, h, sid = ready_scan(authed, tools)
+    _finding(sid, "Open admin panel", severity="critical")
+    assert client.get(f"/api/scans/{sid}/triage/brief?host=evil.example", headers=h).status_code == 422
+    assert client.get(f"/api/scans/{sid}/triage/brief", headers=h).status_code == 422
+    b = client.get(f"/api/scans/{sid}/triage/brief?host=acme.com", headers=h).json()
+    assert b["host"] == "acme.com" and b["counts"] == {"critical": 1} and set(b["issues"][0]["guidance"]) == {"what", "why", "fix"}
+    assert 0 < b["risk"]["score"] <= 100 and b["risk"]["band"] in ("critical", "high", "medium", "low")
