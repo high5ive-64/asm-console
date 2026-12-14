@@ -32,10 +32,58 @@ test("a brief opens with why it ranks there, the issues, the fix and what shares
   const d = page.getByRole("dialog", { name: "Detail" });
   await expect(d.locator(".dtype", { hasText: "Remediation brief" })).toBeVisible();
   await expect(d.locator(".brief-score")).toContainText(/\d+\/100/);
-  for (const h of ["Why it ranks here", /^Issues · \d+/, "Recommended remediation"]) await expect(d.getByRole("heading", { name: h })).toBeVisible();
+  await expect(d.getByRole("heading", { name: /^Issues · \d+/ })).toBeVisible();
+  for (const n of [1, 2, 3]) await expect(d.getByRole("region", { name: new RegExp(`^Step ${n}`) })).toBeVisible();   // #205: identify, owner, escalate
   const issue = d.locator("button.reflink").first();
   if (await issue.count()) {                       // an issue opens its finding on top of the brief, and Back returns
     await issue.click();
     await expect(d.getByText("Back")).toBeVisible();
   }
+});
+
+// #205: the order of work (identify, find owner, escalate, wait), a priority and SLA clock per host, and the escalation card.
+test("the stage strip counts hosts per step and filters the list", async ({ page }) => {
+  const strip = page.getByRole("group", { name: "Order of work" });
+  const all = await strip.getByRole("button", { name: /^Any step/ }).locator(".chip-n").innerText();
+  let total = 0;
+  for (const label of ["Identify", "Find owner", "Escalate", "Waiting on owner", "Closed"]) {
+    total += Number(await strip.getByRole("button", { name: new RegExp(`${label} \\d+$`) }).locator(".chip-n").innerText());
+  }
+  expect(total).toBe(Number(all));                                       // every host is at exactly one step
+  const identify = strip.getByRole("button", { name: /Identify \d+$/ });
+  const n = Number(await identify.locator(".chip-n").innerText());
+  await identify.click();
+  await expect(identify).toHaveClass(/on/);
+  await expect(page.locator("tbody tr", { has: page.locator(".brief-link") })).toHaveCount(n);
+  await expect(page.locator(".stage-next").first()).toContainText("Identify");
+  await identify.click();                                                // clicking again shows every step
+  await expect(strip.getByRole("button", { name: /^Any step/ })).toHaveClass(/on/);
+});
+
+test("the list is most urgent first, with a priority and the time left on its SLA", async ({ page }) => {
+  await expect(page.locator("td.pri-cell .tag").first()).toBeVisible();   // the list has loaded
+  const pris = await page.locator("td.pri-cell .tag").allInnerTexts();
+  expect(pris.length).toBeGreaterThan(1);
+  const rank = pris.map((p) => Number(p.slice(1)));
+  expect(rank).toEqual([...rank].sort((a, b) => a - b));               // P1 before P2 before P3 before P4
+  await expect(page.locator("td.pri-cell").first()).toContainText(/(\d+ d left of \d+|overdue \d+ d|no clock yet)/);
+});
+
+test("the brief is three steps ending in what the owner must do, and copies as a message", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.locator(".brief-link").filter({ hasText: /./ }).first().getByRole("button", { name: /^(Brief|Escalate)/ }).click();
+  const d = page.getByRole("dialog", { name: "Detail" });
+  await expect(d.locator(".brief-pri")).toHaveText(/^P[1-4]$/);
+  const s1 = d.getByRole("region", { name: /^Step 1: Is it ours/ });
+  const s2 = d.getByRole("region", { name: /^Step 2: Who owns it/ });
+  const s3 = d.getByRole("region", { name: /^Step 3/ });
+  await expect(s1).toBeVisible(); await expect(s2).toBeVisible(); await expect(s3).toBeVisible();
+  for (const k of ["Risk", "Exploitability", "Criticality", "Exposure"]) await expect(s3.locator(".wk-kv .lab", { hasText: k })).toBeVisible();
+  const actions = s3.locator(".wk-actions li");
+  expect(await actions.count()).toBeGreaterThanOrEqual(2);
+  await expect(actions.last()).toContainText(/^Reply/);                  // always ends with the reply-by line
+  await s3.getByRole("button", { name: "Copy as message" }).click();
+  await expect(s3.getByRole("button", { name: "Copied" })).toBeVisible();
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toMatch(/priority/); expect(text).toContain("What we need from you:"); expect(text).toMatch(/\n1\. /);
 });

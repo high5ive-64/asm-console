@@ -23,6 +23,21 @@ test("a remediation SLA saves and survives a reload (#28)", async ({ page }) => 
   await save(page, "Settings saved");
 });
 
+test("the Work priority SLA saves, survives a reload and refuses a bad value (#205)", async ({ page }) => {
+  await openDefaults(page);
+  const p1 = () => card(page, "Work priority SLA (days)").getByLabel("P1");
+  await expect(p1()).toHaveValue("7");                                   // the default
+  await p1().fill("5");
+  await save(page, "Settings saved");
+  await openDefaults(page);
+  await expect(p1()).toHaveValue("5");
+  await p1().fill("0");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Settings saved")).toHaveCount(0);        // 0 days is refused
+  await p1().fill("7");
+  await save(page, "Settings saved");
+});
+
 test("risk weights save, refuse an out-of-order value, and reset (#30)", async ({ page }) => {
   await openDefaults(page);
   const weights = card(page, "Risk score weights");

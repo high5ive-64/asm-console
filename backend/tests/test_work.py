@@ -16,6 +16,8 @@ def test_stage_follows_identify_owner_escalate_wait():
     assert wk.stage_of("third_party_ours", "a@x", None, None) == "escalate"
     assert wk.stage_of("ours_unrecorded", "a@x", None, "OPS-1") == "waiting"
     assert wk.stage_of("not_ours", "a@x", None, "OPS-1") == "closed"
+    assert wk.stage_of(None, None, None, None, in_cmdb=True) == "owner"          # a CMDB host is already known
+    assert wk.stage_of("investigating", None, None, None, in_cmdb=True) == "identify"   # but Investigating still means unsure
 
 
 def test_priority_is_the_band_moved_by_status_and_crown_jewel_links():
@@ -26,6 +28,7 @@ def test_priority_is_the_band_moved_by_status_and_crown_jewel_links():
     assert p(band="low", decision=None) == "P3"                       # an unidentified host is not buried
     assert p(band="low", decision="investigating") == "P3"
     assert p(band="low", decision="ours_unrecorded") == "P4"
+    assert p(band="low", decision=None, in_cmdb=True) == "P4"          # known through the CMDB, so not floored
     assert p(band="critical", decision="not_ours") is None
     assert p(open_issues=0, band="critical", decision="ours_unrecorded") == "P4"
     assert p(band="high", is_crown=True, crown_linked=True) == "P2"   # a crown jewel is not bumped for being near itself

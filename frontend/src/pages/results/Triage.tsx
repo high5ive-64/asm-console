@@ -6,7 +6,7 @@ import { Chip, Button, Empty, LoadError, SortTh, useToast } from "../../componen
 import { Sort, sortRows } from "../../tableSort";
 import { AiTriageHints } from "./AiCards";
 import { TicketPanel } from "./TicketPanel";
-import { missingIdentity } from "../../transforms";
+import { missingIdentity, priorityRank, priorityTone, slaText, WORK_STAGES } from "../../transforms";
 import { CRIT_LABEL, HostEvidencePanel, NoteBox, OpenEntity, parseTriageHints, useUrlFilter } from "./shared";
 
 function WfInput(props: { label: string; value: string; placeholder: string; onSave: (v: string) => void }) {
@@ -71,13 +71,32 @@ function IdentifyProgress({ hosts }: { hosts: TriageHost[] }) {
   );
 }
 
+/** The order of work (#205): how many hosts are at each step. A step is a filter; overdue is counted from the SLA clock. */
+function StageStrip({ hosts, stage, onStage }: { hosts: TriageHost[]; stage: string; onStage: (s: string) => void }) {
+  const n = (s: string) => hosts.filter((h) => h.work?.stage === s).length;
+  const overdue = hosts.filter((h) => h.work?.sla?.overdue && h.work.stage !== "closed").length;
+  return (
+    <div className="stage-strip" role="group" aria-label="Order of work">
+      <button type="button" className={`chip ${stage === "all" ? "on" : ""}`} onClick={() => onStage("all")}>Any step <span className="chip-n">{hosts.length}</span></button>
+      {WORK_STAGES.map((s, i) => (
+        <button key={s.id} type="button" className={`chip ${stage === s.id ? "on" : ""}`} onClick={() => onStage(stage === s.id ? "all" : s.id)} title={s.next}>
+          {s.id !== "closed" && s.id !== "waiting" ? `${i + 1} ` : ""}{s.label} <span className="chip-n">{n(s.id)}</span>
+        </button>
+      ))}
+      {overdue > 0 && <span className="tag tag-bad stage-overdue" title="Past the SLA for their priority">{overdue} overdue</span>}
+    </div>
+  );
+}
+
 /** Per row: open the brief once identified; until then say what is missing, with a way to fill it in and a "brief anyway". */
 function BriefLink({ h, onBrief, onIdentify, identifying }: { h: TriageHost; onBrief: () => void; onIdentify: () => void; identifying: boolean }) {
   const missing = missingIdentity(h);
+  const step = WORK_STAGES.find((s) => s.id === h.work?.stage);
   return (
     <div className="brief-link small">
+      {step && <div className="stage-next">Next: <b>{step.label}</b> <span className="muted">· {step.next}</span></div>}
       {missing.length === 0 ? (
-        <button className="linklike" onClick={onBrief} title="Open the remediation brief for this host">Brief ›</button>
+        <button className="linklike" onClick={onBrief} title="Open the remediation brief for this host">{h.work?.stage === "escalate" ? "Escalate ›" : "Brief ›"}</button>
       ) : (
         <>
           <span className="muted" title={`Needs ${missing.join(", ")}`}>Needs {missing.join(", ")}</span>{" "}
@@ -187,7 +206,8 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
   const [q, setQ] = useUrlFilter("q", typeof props.initial.q === "string" ? props.initial.q : "");
   const [liveOnly, setLiveOnly] = useState(false);
   const [hideCmdb, setHideCmdb] = useState(false);
-  const [sort, setSort] = useState<Sort<"host" | "issues" | "status"> | null>(null); // null: most issues first (#109)
+  const [stage, setStage] = useState<string>("all");
+  const [sort, setSort] = useState<Sort<"host" | "issues" | "status" | "priority"> | null>(null); // null: most issues first (#109)
   const [ticketF, setTicketF] = useUrlFilter("ticket", typeof props.initial.ticket === "string" ? props.initial.ticket : "");   // "" any, or open / closed
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [ticketHost, setTicketHost] = useState<string | null>(null);   // the host whose ticket panel is open (#169)
@@ -243,13 +263,17 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
     const ql = q.trim().toLowerCase();
     return hosts
       .filter((h) => (show === "all" ? true : show === "undecided" ? isUndecided(h) : h.decision === show))
+      .filter((h) => stage === "all" || h.work?.stage === stage)
       .filter((h) => !liveOnly || h.is_live)
       .filter((h) => !hideCmdb || !h.in_cmdb)
       .filter((h) => !ticketF || h.ticket_state === ticketF)
       .filter((h) => !ql || h.host.includes(ql))
-      .sort((a, b) => b.issues - a.issues || Number(b.is_live) - Number(a.is_live) || a.host.localeCompare(b.host));
-  }, [hosts, show, q, liveOnly, hideCmdb, ticketF]);
-  const sorted = sortRows(rows, sort, { host: (h) => h.host, issues: (h) => h.issues, status: (h) => h.decision ?? (h.in_cmdb ? "In CMDB" : "Needs review") });
+      // most urgent first (#205): priority, then the least time left on its SLA, then the most issues
+      .sort((a, b) => priorityRank(a.work?.priority) - priorityRank(b.work?.priority)
+        || (a.work?.sla?.left_days ?? 9999) - (b.work?.sla?.left_days ?? 9999)
+        || b.issues - a.issues || Number(b.is_live) - Number(a.is_live) || a.host.localeCompare(b.host));
+  }, [hosts, show, stage, q, liveOnly, hideCmdb, ticketF]);
+  const sorted = sortRows(rows, sort, { host: (h) => h.host, issues: (h) => h.issues, priority: (h) => priorityRank(h.work?.priority), status: (h) => h.decision ?? (h.in_cmdb ? "In CMDB" : "Needs review") });
   if (!hosts) return err ? <LoadError what="the hosts to triage" error={err} onRetry={load} /> : <Empty>Loading…</Empty>;
 
   const save = async (hs: string[], body: { decision?: string | null; note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => {
@@ -309,6 +333,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
         </div>
       )}
       <IdentifyProgress hosts={hosts} />
+      <StageStrip hosts={hosts} stage={stage} onStage={setStage} />
       <div className="toolbar wrap">
         <input className="search" placeholder="Filter" aria-label="Filter hosts" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="chips">
@@ -377,6 +402,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
                   onChange={(e) => setSel(e.target.checked ? new Set([...sel, ...rows.map((r) => r.host)]) : new Set([...sel].filter((h) => !rows.some((r) => r.host === h))))}
                 />
               </th>
+              <SortTh k="priority" sort={sort} onSort={setSort}>Priority</SortTh>
               <SortTh k="host" sort={sort} onSort={setSort}>Host</SortTh>
               <th>Seen as</th>
               <SortTh k="issues" sort={sort} onSort={setSort} first="desc">Issues</SortTh>
@@ -400,6 +426,14 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
                     }}
                     aria-label={`Select ${h.host}`}
                   />
+                </td>
+                <td data-label="Priority" className="pri-cell">
+                  {h.work?.priority ? (
+                    <>
+                      <span className={`tag tag-${priorityTone(h.work.priority)} tag-strong`} title={h.work.why.join(" · ")}>{h.work.priority}</span>
+                      <div className={`small ${h.work.sla?.overdue ? "sla-over" : "muted"}`}>{slaText(h.work.sla)}</div>
+                    </>
+                  ) : <span className="muted small">{h.work?.stage === "closed" ? "out of queue" : ""}</span>}
                 </td>
                 <td data-label="Host">
                   <span className="mono">{h.host}</span>{h.in_cmdb && <> <Chip tone="good">in CMDB</Chip></>}
@@ -470,13 +504,13 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
               {ident.has(h.host) && (
                 <tr className="triage-detail-row">
                   <td />
-                  <td colSpan={5}><IdentifyFields h={h} save={save} /></td>
+                  <td colSpan={6}><IdentifyFields h={h} save={save} /></td>
                 </tr>
               )}
               {open.has(h.host) && h.detail && (
                 <tr className="triage-detail-row">
                   <td />
-                  <td colSpan={5}><HostEvidencePanel d={h.detail} /></td>
+                  <td colSpan={6}><HostEvidencePanel d={h.detail} /></td>
                 </tr>
               )}
               </Fragment>

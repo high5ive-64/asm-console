@@ -496,6 +496,20 @@ function DefaultsTab() {
           ))}
         </div>
       </Card>
+      <Card title="Work priority SLA (days)">
+        <p className="muted small">
+          How long a host may wait on its owner, by the priority the Work tab gives it (P1 is the most urgent), counted from the
+          first time one of its findings was seen. The Work list shows the days left, or how many it is overdue.
+        </p>
+        <div className="grid-4">
+          {(["P1", "P2", "P3", "P4"] as const).map((pri) => (
+            <Field key={pri} label={pri} error={errors.priority_sla_days}>
+              <input type="number" min={1} max={3650} value={s.priority_sla_days?.[pri] ?? ""}
+                onChange={(e) => set("priority_sla_days", { ...s.priority_sla_days, [pri]: Number(e.target.value) })} />
+            </Field>
+          ))}
+        </div>
+      </Card>
       <Card
         title="Risk score weights"
         actions={<Button small kind="ghost" onClick={() => set("risk_weights", DEFAULT_RISK_WEIGHTS)}>Reset to defaults</Button>}

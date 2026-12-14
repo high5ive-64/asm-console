@@ -20,18 +20,23 @@ _BAND_INDEX = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 UNIDENTIFIED = (None, "", "investigating")
 
 
-def stage_of(decision: str | None, owner: str | None, team: str | None, ticket: str | None) -> str:
+def _unidentified(decision: str | None, in_cmdb: bool) -> bool:
+    """No verdict yet. A host already in the CMDB is known, so it needs no status of its own (as the identify progress counts it)."""
+    return decision in UNIDENTIFIED and not (not decision and in_cmdb)
+
+
+def stage_of(decision: str | None, owner: str | None, team: str | None, ticket: str | None, in_cmdb: bool = False) -> str:
     """identify | owner | escalate | waiting | closed, from what the analyst has set so far."""
     if decision == "not_ours":
         return "closed"
-    if decision in UNIDENTIFIED:
+    if _unidentified(decision, in_cmdb):
         return "identify"
     if not (owner or team):
         return "owner"
     return "waiting" if ticket else "escalate"
 
 
-def priority_of(*, band: str, decision: str | None, open_issues: int, crown_linked: bool, is_crown: bool) -> tuple[str | None, list[str]]:
+def priority_of(*, band: str, decision: str | None, open_issues: int, crown_linked: bool, is_crown: bool, in_cmdb: bool = False) -> tuple[str | None, list[str]]:
     """(P1..P4 or None, the reasons). None only for a host that is not ours."""
     if decision == "not_ours":
         return None, ["not ours, so it is out of the queue"]
@@ -45,7 +50,7 @@ def priority_of(*, band: str, decision: str | None, open_issues: int, crown_link
     elif crown_linked and i > 0:
         i -= 1
         why.append("connected to a crown jewel")
-    if decision in UNIDENTIFIED and i > 2:
+    if _unidentified(decision, in_cmdb) and i > 2:
         i = 2
         why.append("not identified yet, so it is not left at the bottom")
     if decision == "should_not_exist":

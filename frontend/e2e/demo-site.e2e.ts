@@ -134,6 +134,6 @@ test("the Work tab shows identification progress and a host's brief in the demo,
   await page.locator(".brief-link").first().getByRole("button", { name: /^Brief/ }).click();
   const drawer = page.getByRole("dialog", { name: "Detail" });
   await expect(drawer.locator(".brief-score")).toContainText(/\d+\/100/);
-  await expect(drawer.getByRole("heading", { name: "Recommended remediation" })).toBeVisible();
+  await expect(drawer.getByRole("region", { name: /^Step 3/ })).toBeVisible();   // identify, owner, escalate
   await expect(drawer.getByRole("button", { name: "Suggest steps with AI" })).toBeDisabled();   // no model in the demo
 });

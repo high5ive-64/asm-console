@@ -22,7 +22,15 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   phone header and drew a small dark disc behind the name (from #184).
 
 ### Added
-- **Work tab data: stage, priority, SLA clock and owner actions** (#205, part 1 of 2; the screens follow in part 2). Every host in the Triage list
+- **The Work tab follows the order of work** (#205, part 2 of 2). Work → Triage now has an **order-of-work strip** (1 Identify, 2 Find owner,
+  3 Escalate, Waiting on owner, Closed, each with a count and a filter, and how many hosts are overdue), a **Priority** column (P1 to P4 and the time left
+  on its SLA, or how many days overdue) and each row says its next step. The list is most urgent first: priority, then the least time left, then the most
+  issues. A host's brief is now **three steps**: *Is it ours?* (status and the evidence), *Who owns it?* (the owner, or owners suggested from related hosts
+  with a one-click Use) and *Escalate to the owner*: risk, exploitability, criticality and what it sits next to, why it has this priority, the kill chain,
+  the actions expected from the owner (one per distinct fix, ending with the reply-by date), **Copy as message** and the optional AI steps. Settings →
+  Defaults gets **Work priority SLA (days)**. A host already in the CMDB counts as identified, so it isn't left at step 1. The old "Recommended
+  remediation" section is the actions list in step 3.
+- **Work tab data: stage, priority, SLA clock and owner actions** (#205, part 1 of 2). Every host in the Triage list
   (`GET /triage`, field `work`) and its brief (`GET /triage/brief`, field `work`) now says where it is in the order *identify, find the owner, escalate,
   wait on the owner* (`identify | owner | escalate | waiting | closed`), a priority **P1 to P4** with its reasons, and an SLA clock. Priority starts from
   the asset's risk band and is moved by what is known: a host that isn't identified yet is never below P3, a host connected to a crown jewel (sharing
