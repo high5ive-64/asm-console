@@ -120,7 +120,7 @@ export function Results(props: { scan: Scan }) {
       {tab === "ips" && <IpsTab key={nav} scanId={props.scan.id} go={go} initial={filter} />}
       {tab === "paths" && <AttackPathsTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "findings" && <FindingsTab key={nav} scanId={props.scan.id} initial={filter} onOpen={openFinding} onEntity={openEntity} go={go} />}
-      {tab === "triage" && <TriageTab key={nav} scanId={props.scan.id} initial={filter} />}
+      {tab === "triage" && <TriageTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
       {tab === "dns" && <DnsTab key={nav} scanId={props.scan.id} />}
       {tab === "files" && <FilesTab key={nav} scanId={props.scan.id} initial={filter} />}
       {tab === "reports" && <ReportsTab key={nav} scanId={props.scan.id} />}

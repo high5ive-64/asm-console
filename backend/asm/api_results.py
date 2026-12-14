@@ -461,6 +461,21 @@ def routes(state) -> list[Route]:
                              "statuses": list(provider.STATUSES) if provider else [],
                              "limits": {"title": MAX_TITLE, "section": MAX_SECTION, "note": MAX_NOTE, "links": MAX_LINKS}})
 
+    async def triage_brief(request: Request) -> Response:
+        """A host's remediation brief (#194): the issues, exploitability, attack paths, shared servers and fix, with the
+        host's priority score. Read-only; the Work tab shows it once the host is identified."""
+        from .scan_view import build_brief
+        sid, host = request.path_params["id"], request.query_params.get("host")
+        db = state.db()
+        try:
+            bad = _ticket_host(db, sid, host)
+            if bad:
+                return bad
+            out = await run_in_threadpool(build_brief, db, sid, host)
+        finally:
+            db.close()
+        return JSONResponse(out)
+
     async def create_ticket(request: Request) -> Response:
         """Mobilize: open a ticket (GitHub, Jira or ServiceNow) for a host and link it on triage.ticket. The body is
         the reviewed draft when the request carries `sections` (and optional `title`, `note`, `links`), else the
@@ -1099,6 +1114,7 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/triage", triage_put, methods=["PUT"]),
         Route("/api/scans/{id:str}/triage/cmdb", triage_cmdb, methods=["POST"]),
         Route("/api/scans/{id:str}/triage/ticket", create_ticket, methods=["POST"]),
+        Route("/api/scans/{id:str}/triage/brief", triage_brief, methods=["GET"]),
         Route("/api/scans/{id:str}/triage/ticket-draft", ticket_draft, methods=["GET"]),
         Route("/api/scans/{id:str}/triage/ticket-comment", ticket_comment, methods=["POST"]),
         Route("/api/scans/{id:str}/triage/ticket-state", ticket_state, methods=["POST"]),

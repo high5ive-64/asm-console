@@ -46,7 +46,7 @@ export const pickSeries = (r: { series: SeriesPoint[] }) => r.series;
 // run-folder file URLs come from the data source (null where it can't serve files, e.g. a snapshot)
 export const fileUrl = (scanId: string, path: string, download = false) => scanFileUrl(scanId, path, download) ?? undefined;
 
-export type EntityKind = "finding" | "host" | "path" | "more" | "tech" | "port" | "exposed" | "step" | "rating" | "class" | "tactic" | "technique" | "vconf";
+export type EntityKind = "finding" | "host" | "path" | "more" | "tech" | "port" | "exposed" | "step" | "rating" | "brief" | "class" | "tactic" | "technique" | "vconf";
 
 export interface Entity { kind: EntityKind; id: string; sibs?: string[] }
 

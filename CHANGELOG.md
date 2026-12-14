@@ -19,6 +19,11 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   phone header and drew a small dark disc behind the name (from #184).
 
 ### Added
+- **The Work tab in two stages** (#194). *Identify*: Triage shows "N of M hosts identified" (an asset status, an owner and a criticality) and what each row
+  still needs; **Identify ▸** opens criticality, owner and team on any host, not only an Investigating one. *Brief*: **Brief ›** opens a remediation brief
+  (`GET /api/scans/{id}/triage/brief?host=`): the priority score and why, issues worst first with exploitability, attack paths, the ATT&CK kill chain, the
+  fix plan, hosts sharing its servers and an optional AI suggestion. The score is the Assets list's score (a golden test checks they agree), so no new
+  score exists. A host that isn't identified opens with **Brief anyway**: a soft gate, nothing is locked. The public demo carries the briefs.
 - **The Security posture card explains its rating** (#193). Click it for a slide-out with every red and amber rule, fired or clear (a fired rule opens its findings),
   what closing the rules that set the rating would change ("close the 2 red rules and this becomes Needs attention"), and how far to trust it: the change since
   the last scan, how many sources ran, and what was not collected. The overview payload gains `rules` (all 14, with a label) and `what_if`; `reasons` is unchanged.

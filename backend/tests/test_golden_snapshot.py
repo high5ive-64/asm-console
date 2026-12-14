@@ -48,3 +48,13 @@ def test_read_model_matches_golden(tmp_path, monkeypatch):
         # one endpoint at a time, so a failure names the endpoint that moved
         assert snap["endpoints"][ep] == golden["endpoints"][ep], f"{ep} differs from golden/acme_snapshot.json"
     assert snap == golden
+
+
+def test_brief_score_matches_the_assets_list(tmp_path, monkeypatch):
+    """The Work tab's brief (#194) and the Assets list score a host the same way, so they must agree."""
+    eps = _export(tmp_path, monkeypatch)["endpoints"]
+    assets = eps["/assets"]["assets"]
+    assert assets
+    for a in assets:
+        brief = eps[f"/triage/brief?host={a['host']}"]
+        assert (brief["risk"]["score"], brief["risk"]["band"]) == (a["risk"], a["risk_band"]), a["host"]

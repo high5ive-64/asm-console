@@ -19,7 +19,8 @@
   ],
   "per_asset": [
     "/endpoints?host={host}",
-    "/triage/ticket-draft?host={host}"
+    "/triage/ticket-draft?host={host}",
+    "/triage/brief?host={host}"
   ],
   "per_finding": [
     "/findings/{id}",

@@ -1271,3 +1271,22 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .rule-clear { color: var(--muted); cursor: default; }
 .rating-trust { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 .rating-whatif p { margin: 4px 0 0; }
+
+/* #194: the Work tab in two stages: identify, then a brief */
+.identify-progress { display: grid; gap: 6px; }
+.ip-bar { height: 8px; border-radius: 999px; background: var(--border); overflow: hidden; }
+.ip-bar span { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .2s; }
+@media (prefers-reduced-motion: reduce) { .ip-bar span { transition: none; } }
+.brief-link { margin-top: 4px; }
+.identify-fields { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.brief-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 4px 0 8px; }
+.brief-score { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.brief-score small { font-size: 12px; font-weight: 500; margin-left: 6px; color: var(--muted); }
+.brief-score.band-critical, .brief-score.band-high { color: var(--bad); }
+.brief-score.band-medium { color: var(--warn); }
+.brief-gate { padding: 8px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
+.brief-paths, .brief-fix { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 8px; }
+.brief-tactic { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.brief-ai { margin-top: 10px; }
+.brief-ai-out { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border); }
+.brief-actions { display: flex; gap: 8px; flex-wrap: wrap; }

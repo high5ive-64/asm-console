@@ -1,6 +1,6 @@
 // Pure display transforms over what the server sends: no fetching, no React. The server owns every derived
 // fact (issues, tags, counts); these only shape it for drawing.
-import type { Asset, Finding, Issue } from "./api";
+import type { Asset, BriefIssue, Finding, Issue } from "./api";
 
 export const SEVS = ["critical", "high", "medium", "low", "info"];
 const SEV_BOOST: Record<string, number> = { critical: 100, high: 40, medium: 12, low: 3, info: 1 };
@@ -58,4 +58,29 @@ export function rankIssues(issues: Tile[], minSev: number, cap: number): { head:
 export function overdueText(f: { overdue?: boolean; age_days?: number | null; sla_days?: number | null }): string | null {
   if (!f.overdue || f.age_days == null || f.sla_days == null) return null;
   return `Overdue · open ${f.age_days}d (SLA ${f.sla_days}d)`;
+}
+
+// ---- the Work tab's two stages (#194) ----
+const FALLBACK_FIX = "Review the evidence, then remove the exposure, restrict access to it, or patch it; re-scan to confirm.";
+
+/** What is missing before this host counts as identified; the same rule the Work tab's progress uses. */
+export function missingIdentity(h: { decision?: string | null; in_cmdb?: boolean; owner?: string | null; criticality?: string | null }): string[] {
+  const m: string[] = [];
+  if (!h.decision && !h.in_cmdb) m.push("asset status");
+  if (!h.owner) m.push("owner");
+  if (!h.criticality) m.push("criticality");
+  return m;
+}
+
+/** The fixes in priority order, one per distinct instruction, each naming the issues it closes. */
+export function fixPlan(issues: BriefIssue[]): { fix: string; titles: string[]; worst: string; hosts: number }[] {
+  const plan = new Map<string, { fix: string; titles: string[]; worst: string; hosts: number }>();
+  for (const i of issues) {                       // issues arrive worst-risk first
+    const fix = i.guidance.fix.trim() || FALLBACK_FIX;
+    const e = plan.get(fix) ?? { fix, titles: [], worst: i.severity, hosts: 0 };
+    e.titles.push(i.title);
+    e.hosts = Math.max(e.hosts, i.other_hosts.length);
+    plan.set(fix, e);
+  }
+  return [...plan.values()];
 }
