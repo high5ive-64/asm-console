@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, capabilities, ApiError, AttackPath, Asset, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, MitreLink, NavLink, RefLink } from "../../api";
 import { toolLabel } from "../../stages";
 import { invalidateScan, useScan } from "../../scanData";
-import { AssetClass, CLASS_LABEL, cveOf, fmtHosts, hostsOf, overdueText, rankIssues, tilesOf } from "../../transforms";
+import { AssetClass, CLASS_LABEL, cveOf, fmtHosts, hostsOf, overdueText, rankIssues, tilesOf, sevDotClass } from "../../transforms";
 import { BriefView } from "./BriefView";
 import { ClassView, RatingView, TacticView, TechniqueView, VconfView } from "./OverviewDrawers";
 import { AiMark, Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
@@ -600,7 +600,7 @@ function PortView(props: { scanId: string; port: number; onEntity: OpenEntity })
         <div className="reflist">
           {hosts.slice(0, 80).map(({ a, sev }) => (
             <button key={a.host} className="reflink linklike ta-left" onClick={() => props.onEntity("host", a.host, hosts.slice(0, 80).map((y) => y.a.host))} title="Open host">
-              {sev ? <span className={`sg-dot sg-${sev === "critical" || sev === "high" ? "high" : sev === "medium" ? "medium" : "low"}`} aria-hidden="true" /> : <span className="sg-dot" style={{ background: "var(--border2, var(--border))" }} />}
+              <span className={sevDotClass(sev)} aria-hidden="true" />
               <span className="mono small">{a.host}</span>
               {a.cdn ? <span className="muted small"> · CDN</span> : a.edge?.cloud ? <span className="muted small"> · {a.edge.cloud}</span> : null}
             </button>
@@ -725,7 +725,7 @@ function TechView(props: { scanId: string; tech: string; go: (l: NavLink) => voi
         <div className="reflist">
           {hits.slice(0, 60).map((x) => (
             <button key={x.host} className="reflink linklike ta-left" onClick={() => props.onEntity("host", x.host, hits.slice(0, 60).map((y) => y.host))} title="Open host">
-              {x.sev ? <span className={`sg-dot sg-${x.sev === "critical" || x.sev === "high" ? "high" : x.sev === "medium" ? "medium" : "low"}`} aria-hidden="true" /> : <span className="sg-dot" style={{ background: "var(--border2, var(--border))" }} />}
+              <span className={sevDotClass(x.sev)} aria-hidden="true" />
               <span className="mono small">{x.host}</span>
               <span className="muted small">{x.version ? ` · v${x.version}` : " · version n/a"}</span>
             </button>

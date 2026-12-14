@@ -3,12 +3,9 @@
 import { useMemo, useState } from "react";
 import type { Finding, MitreCoverage, NavLink, Overview } from "../../api";
 import { useScan } from "../../scanData";
-import { AssetClass, CLASS_LABEL, cveOf, fmtHosts, hostsOf, inClass, withConfidence, withTechnique, worstFirst } from "../../transforms";
+import { AssetClass, CLASS_LABEL, cveOf, fmtHosts, hostsOf, inClass, withConfidence, withTechnique, worstFirst, sevDotClass } from "../../transforms";
 import { Empty } from "../../components/ui";
 import { ConfBadge, NONE, OpenEntity, VCONF_LABEL, VCONF_SUB, hostSeverity, isClosed, pickAssets, pickFindings, useCardData } from "./shared";
-
-// not .sg-dot: its "high" is green, because it was made for AI-suggestion confidence
-const dotClass = (sev: string) => `sev-dot sev-${sev === "critical" || sev === "high" ? "bad" : sev === "medium" ? "warn" : "low"}`;
 
 function FindingRows({ fs, onEntity, cap = 30 }: { fs: Finding[]; onEntity: OpenEntity; cap?: number }) {
   const shown = fs.slice(0, cap);
@@ -72,7 +69,7 @@ export function ClassView(props: { scanId: string; cls: AssetClass; go: (l: NavL
           <div className="reflist mt-8">
             {rows.slice(0, 80).map(({ a, sev, issues }) => (
               <button key={a.host} className="reflink linklike ta-left" onClick={() => props.onEntity("host", a.host, rows.slice(0, 80).map((r) => r.a.host))} title="Open host">
-                <span className={dotClass(sev)} aria-hidden="true" />
+                <span className={sevDotClass(sev)} aria-hidden="true" />
                 <span className="mono small">{a.host}</span>
                 <span className="muted small"> · {issues} issue{issues === 1 ? "" : "s"}{a.is_live ? "" : " · not live"}</span>
               </button>

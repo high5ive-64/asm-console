@@ -84,3 +84,8 @@ export function fixPlan(issues: BriefIssue[]): { fix: string; titles: string[]; 
   }
   return [...plan.values()];
 }
+
+/** The dot for a severity: red for critical and high, amber for medium, grey otherwise (none at all is a faint dot).
+ *  Not `.sg-dot`: its "high" is green, because that class was made for AI-suggestion confidence (#195). */
+export const sevDotClass = (sev?: string | null): string =>
+  sev ? `sev-dot sev-${sev === "critical" || sev === "high" ? "bad" : sev === "medium" ? "warn" : "low"}` : "sev-dot sev-none";
