@@ -45,7 +45,7 @@ the data layer never imports UI). The Results page is a shell (`pages/Results.ts
 (`EntityDrawer`, `SurfaceMap`, `AiCards`), and those never import a tab. `EntityDrawer` opens one pane per entity kind
 (finding, host, path, tech, port, step, and, from the Overview cards, asset `class`, ATT&CK `tactic` and `technique`, CVE
 `vconf`, the posture `rating`, and a host's remediation `brief`, #194); those are in `OverviewDrawers.tsx`. The first four only filter data the page already loaded (#192); `rating`
-reads the `rules` and `what_if` the overview now carries, so a new rating rule is added once in `scan_view/model.py` with its `label` (#193). To make another card
+reads the `rules` and `what_if` the overview now carries, so a new rating rule is added once in `scan_view/model.py` with its `label` (#193). The Work tab's stage, priority and SLA clock (#205) come from `scan_view/work.py` through `host_work()` in `serialise.py`, which both the Triage list and the brief call, so they can't disagree; the priority SLA days are the `priority_sla_days` setting. To make another card
 open a slide-out: add a kind to `EntityKind` in `shared.tsx`, a view, and a case in `EntityDrawer`.
 
 Installable themes (#182): `src/themeFormat.ts` is the format and its validator (an allowlist of token names and value shapes, plus a contrast

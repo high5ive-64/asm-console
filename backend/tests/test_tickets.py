@@ -424,3 +424,24 @@ def test_brief_endpoint(authed, tools, http):  # noqa: F811
     b = client.get(f"/api/scans/{sid}/triage/brief?host=acme.com", headers=h).json()
     assert b["host"] == "acme.com" and b["counts"] == {"critical": 1} and set(b["issues"][0]["guidance"]) == {"what", "why", "fix"}
     assert 0 < b["risk"]["score"] <= 100 and b["risk"]["band"] in ("critical", "high", "medium", "low")
+
+
+def test_work_stage_priority_and_actions_follow_the_triage_state(authed, tools, http):  # noqa: F811
+    """#205: the triage list and the brief carry the same stage, priority and SLA clock, and they move as the analyst works."""
+    client, h, sid = ready_scan(authed, tools)
+    _finding(sid, "Open admin panel", severity="critical")
+    base = f"/api/scans/{sid}/triage"
+    row = lambda: next(x for x in client.get(base, headers=h).json()["hosts"] if x["host"] == "acme.com")  # noqa: E731
+    w = row()["work"]
+    assert w["stage"] == "identify" and w["priority"] in ("P1", "P2", "P3")          # unidentified is never buried
+    assert client.put(base, json={"hosts": ["acme.com"], "decision": "ours_unrecorded"}, headers=h).status_code == 200
+    assert row()["work"]["stage"] == "owner"
+    assert client.put(base, json={"hosts": ["acme.com"], "owner": "a@example.com"}, headers=h).status_code == 200
+    assert row()["work"]["stage"] == "escalate"
+    assert client.put(base, json={"hosts": ["acme.com"], "ticket": "OPS-9"}, headers=h).status_code == 200
+    assert row()["work"]["stage"] == "waiting"
+    b = client.get(f"{base}/brief?host=acme.com", headers=h).json()["work"]
+    assert b["stage"] == "waiting" and b["priority"] == row()["work"]["priority"]
+    assert b["actions"][-1]["text"].startswith("Reply") and len(b["actions"]) >= 2
+    assert client.put(base, json={"hosts": ["acme.com"], "decision": "not_ours"}, headers=h).status_code == 200
+    assert row()["work"]["stage"] == "closed" and row()["work"]["priority"] is None

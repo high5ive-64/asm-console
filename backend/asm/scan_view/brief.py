@@ -10,7 +10,8 @@ from .. import risk
 from ..db import DB
 from ..findings import exploit_tag
 from .model import ScanView
-from .serialise import _age_days, _exposure, _risk_weights
+from .serialise import _age_days, _exposure, _risk_weights, host_work
+from . import work as wk
 from .ticket import build_ticket_context
 
 
@@ -30,5 +31,13 @@ def build_brief(db: DB, sid: str, host: str) -> dict:
                  for f in view.open if host in f["hosts"]), default=0)
     out["risk"] = risk.score_asset(exposure_pts=ep, exposure_reasons=er, criticality=crit.get(host),
                                    worst_finding_score=worst, w=weights)
+    w = host_work(db, sid, view, [host])[host]                   # the same stage, priority and clock the Work list shows
+    tri = out["triage"]
+    owners = {r["host"]: {"owner": r["owner"], "team": r["team"]}
+              for r in db.all("SELECT host, owner, team FROM triage WHERE scan_id = ?", sid) if r["host"] != host}
+    due = (w["sla"] or {}).get("due")
+    out["work"] = {**w,
+                   "suggested_owners": wk.owner_suggestions(host, owners, [c["host"] for c in out["co_hosted"]]),
+                   "actions": wk.owner_actions(out["issues"], decision=tri["decision"], due=due)}
     return out
 

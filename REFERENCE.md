@@ -123,7 +123,7 @@ redirects, 64 KB, 10 seconds. It does not judge the theme; the browser does.
 | `backend/asm/stages.py` | The stage registry: every stage's tier, dependencies, switches, tools and folders (served at `GET /api/stages`) |
 | `backend/asm/scan_run/run.py` | `run_scan()`: the parallel scheduler and whole-scan helpers |
 | `backend/asm/scan_run/stages/` | One module per stage body |
-| `backend/asm/scan_view/` | The scan read model (#39): `grouping` (issues, tags, tech names), `age` (first seen, previous scan, SLA), `model` (`ScanView`: overview counts and links, compare-with-previous) and `serialise` (one `build_*_view` per results endpoint). Callers import the package, never a submodule; `risk.py` stays the scoring policy it calls |
+| `backend/asm/scan_view/` | The scan read model (#39): `grouping` (issues, tags, tech names), `age` (first seen, previous scan, SLA), `model` (`ScanView`: overview counts and links, compare-with-previous) and `serialise` (one `build_*_view` per results endpoint), `work` (the Work tab's stage, priority, SLA clock, crown-jewel links, owner suggestions and owner actions, #205). Callers import the package, never a submodule; `risk.py` stays the scoring policy it calls |
 | `backend/asm/api_themes.py` | `POST /api/themes/fetch`: fetch a theme file from a public https address for the Appearance installer (#182) |
 | `backend/asm/api_results.py` | The results HTTP routes: read the request, call a `build_*_view`, return JSON |
 | `backend/asm/attackpaths.py` | Kill-chain attack paths (MITRE ATT&CK / ATLAS); theoretical, sends no traffic |
