@@ -22,6 +22,12 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   phone header and drew a small dark disc behind the name (from #184).
 
 ### Added
+- **A Work dashboard** (#215). Work now opens on **Dashboard** (beside Triage and Changes): six headline numbers (in the queue, overdue with the oldest
+  in days, due in 3 days, no owner, waiting on owner, findings fixed since the last scan), the order of work as bars with the bottleneck tagged,
+  SLA health per priority (on track, due soon, overdue), the five hosts to **do next** in the Triage order with a button to each brief, and workload
+  by owner with a highlighted **No owner** row and an Assign action. Every tile opens Triage already filtered; the filter shows as a clearable chip.
+  It is all counted in the browser from the Triage list (`workDashboard()` in `transforms.ts`, unit-tested), so there is no new endpoint and the
+  public demo has it too. "Fixed since last scan" is the number of resolved findings `/changes` already returns, blank when there is no earlier scan.
 - **The Work queue and card restyled to the mock-up** (#210). Each Triage row reads **Priority · Host and why · Next step · SLA**: the reasons (crown jewel,
   KEV, risky port) sit under the host instead of in a tooltip; the next step is a coloured pill with a real **Brief / Brief anyway / Escalate** button (it used to
   run into the "Needs owner, criticality" text and read as a sentence); the SLA has a bar (red when overdue or P1, amber for P2). The strip is labelled **Work**.

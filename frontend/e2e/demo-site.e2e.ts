@@ -138,3 +138,15 @@ test("the Work tab shows identification progress and a host's brief in the demo,
   await expect(drawer.getByRole("region", { name: /^Step 3/ })).toBeVisible();   // identify, owner, escalate
   await expect(drawer.getByRole("button", { name: "Suggest steps with AI" })).toBeDisabled();   // no model in the demo
 });
+
+test("Work opens on the dashboard in the demo, and a tile opens the filtered queue (#215)", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })));
+  await page.goto("/index.html#/c/kestrel");
+  await expect(page.locator(".kpibig").first()).toBeVisible();
+  await page.locator("nav button", { hasText: /^Work/ }).first().click();
+  await expect(page.getByRole("tab", { name: "Dashboard", selected: true })).toBeVisible();
+  const n = Number(await page.locator('[data-kpi="queue"] .wd-kpi-n').innerText());
+  expect(n).toBeGreaterThan(0);
+  await page.locator('[data-kpi="queue"]').click();
+  await expect(page.locator("table.triage tbody tr:not(.triage-detail-row)")).toHaveCount(n);
+});

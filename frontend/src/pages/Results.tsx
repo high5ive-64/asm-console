@@ -14,13 +14,14 @@ import { IpsTab } from "./results/Ips";
 import { OverviewTab, ScheduleControl } from "./results/Overview";
 import { ReportsTab } from "./results/Reports";
 import { TriageTab } from "./results/Triage";
+import { WorkDashboard } from "./results/WorkDashboard";
 import { Entity, EntityKind, OvSec, SEV_TONE, readView, setResultsOpen, tabLabel, viewUrl } from "./results/shared";
 
 const SECTIONS: { key: string; label: string; tabs: ResultsTab[] }[] = [
   { key: "overview", label: "Overview", tabs: ["overview"] },
   { key: "inventory", label: "Inventory", tabs: ["assets", "ips", "dns"] },
   { key: "risk", label: "Risk", tabs: ["findings", "paths"] },
-  { key: "work", label: "Work", tabs: ["triage", "changes"] },
+  { key: "work", label: "Work", tabs: ["dashboard", "triage", "changes"] },
   { key: "outputs", label: "Outputs", tabs: ["ai", "reports", "files"] },
 ];
 
@@ -120,6 +121,7 @@ export function Results(props: { scan: Scan }) {
       {tab === "ips" && <IpsTab key={nav} scanId={props.scan.id} go={go} initial={filter} />}
       {tab === "paths" && <AttackPathsTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "findings" && <FindingsTab key={nav} scanId={props.scan.id} initial={filter} onOpen={openFinding} onEntity={openEntity} go={go} />}
+      {tab === "dashboard" && <WorkDashboard key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
       {tab === "triage" && <TriageTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
       {tab === "dns" && <DnsTab key={nav} scanId={props.scan.id} />}
       {tab === "files" && <FilesTab key={nav} scanId={props.scan.id} initial={filter} />}
