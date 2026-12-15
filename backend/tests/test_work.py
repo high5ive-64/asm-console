@@ -1,6 +1,8 @@
 """The Work tab's logic (#205): stage, priority, SLA clock, crown-jewel links, owner suggestions and owner actions."""
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from asm.scan_view import work as wk
 
 
@@ -69,3 +71,85 @@ def test_owner_actions_group_issues_that_share_a_fix_and_end_with_a_reply_by_lin
     assert a[0]["closes"] == ["A", "B"]
     d = wk.owner_actions(issues, decision="should_not_exist", due=None)
     assert d[0]["text"].startswith("Decommission") and d[-1]["text"].startswith("Reply to confirm")
+
+
+# ---- outcome and history (#212) ----------------------------------------------------------------------------------
+
+K1, K2 = ("web", "a", "h"), ("web", "b", "h")
+
+
+def test_outcome_needs_a_closed_ticket_and_something_to_confirm():
+    assert wk.outcome_of("closed", {K1}, set()) == "verified"
+    assert wk.outcome_of("closed", {K1, K2}, {K2}) == "reopened"
+    assert wk.outcome_of("closed", {K1}, {K1, ("web", "new", "h")}) == "reopened"
+    assert wk.outcome_of("closed", set(), {K1}) is None          # no previous scan or nothing covered: nothing to confirm
+    assert wk.outcome_of("open", {K1}, set()) is None
+    assert wk.outcome_of(None, {K1}, set()) is None
+
+
+def test_history_is_new_and_fixed_against_the_scan_before_keeping_the_last_four():
+    scans = [("s0", "d0", {K1}), ("s1", "d1", {K1, K2}), ("s2", "d2", {K2}), ("s3", "d3", set()), ("s4", "d4", {K1})]
+    assert wk.history_of(scans) == [
+        {"scan_id": "s1", "date": "d1", "new": 1, "fixed": 0, "open": 2},
+        {"scan_id": "s2", "date": "d2", "new": 0, "fixed": 1, "open": 1},
+        {"scan_id": "s3", "date": "d3", "new": 0, "fixed": 1, "open": 0},
+        {"scan_id": "s4", "date": "d4", "new": 1, "fixed": 0, "open": 1}]
+    assert wk.history_of(scans[:1]) == [{"scan_id": "s0", "date": "d0", "new": 1, "fixed": 0, "open": 1}]
+
+
+def _scan(db, sid, n, finds, ticket_state="closed", resolved_by_ticket=()):
+    """One scan of acme.com with findings on host h.acme.com (title -> status) and a triage row for it."""
+    db.run("INSERT INTO scans (id, root_domain, status, created_at, finished_at, run_dir) VALUES (?,?,?,?,?,?)",
+           sid, "acme.com", "completed", f"2026-01-0{n}T00:00:00Z", f"2026-01-0{n}T01:00:00Z", sid)
+    db.run("INSERT INTO metrics (scan_id, metrics) VALUES (?, '{}')", sid)
+    db.run("INSERT INTO assets (scan_id,host,ips,in_cmdb,is_live,web_url,tech,tls,ports,cdn,third_party,http_status,edge,found_by) "
+           "VALUES (?,?,'[]',0,1,NULL,'[]','{}','[]',0,0,200,'{}','[]')", sid, "h.acme.com")
+    for title, status in finds.items():
+        db.run("INSERT INTO findings (scan_id,area,severity,title,host,source_tool,status,resolved_by) VALUES (?,?,?,?,?,?,?,?)",
+               sid, "web", "high", title, "h.acme.com", "t", status, "ticket" if title in resolved_by_ticket else None)
+    if ticket_state is not None:
+        db.run("INSERT INTO triage (scan_id, host, decision, owner, ticket, ticket_state) VALUES (?,?,?,?,?,?)",
+               sid, "h.acme.com", "ours_unrecorded", "o", "https://t/1", ticket_state)
+
+
+def _outcome(authed, prev, cur, **kw):
+    from asm.app import state
+    from asm.scan_view import ScanView
+    from asm.scan_view.serialise import host_work
+    db = state.db()
+    try:
+        _scan(db, "p", 1, prev, ticket_state="closed", resolved_by_ticket=tuple(prev))
+        if cur is not None:
+            _scan(db, "c", 2, cur, **kw)
+        sid = "c" if cur is not None else "p"
+        return host_work(db, sid, ScanView.load(db, sid), ["h.acme.com"])["h.acme.com"]["outcome"]
+    finally:
+        db.close()
+
+
+def test_outcome_verified_when_the_findings_the_ticket_closed_are_gone(authed):
+    assert _outcome(authed, {"a": "resolved", "b": "resolved"}, {"c": "observation"}) == "verified"
+
+
+def test_outcome_reopened_when_one_it_covered_is_still_open(authed):
+    assert _outcome(authed, {"a": "resolved", "b": "resolved"}, {"a": "observation"}) == "reopened"
+
+
+@pytest.mark.parametrize("cur,kw", [({"a": "observation"}, {"ticket_state": "open"}), ({"a": "observation"}, {"ticket_state": None}),
+                                    (None, {})])   # the last: the first scan has no one before it
+def test_outcome_none_without_a_closed_ticket_a_ticket_or_a_previous_scan(authed, cur, kw):
+    assert _outcome(authed, {"a": "resolved"}, cur, **kw) is None
+
+
+def test_scan_history_counts_new_and_fixed_for_the_last_four_scans(authed):
+    from asm.app import state
+    from asm.scan_view import scan_history, scan_row
+    db = state.db()
+    try:
+        _scan(db, "p", 1, {"a": "observation"}, None)
+        _scan(db, "c", 2, {"b": "observation", "z": "false_positive"}, None)
+        out = scan_history(db, dict(scan_row(db, "c")))
+    finally:
+        db.close()
+    assert [(r["scan_id"], r["new"], r["fixed"], r["open"]) for r in out] == [("p", 1, 0, 1), ("c", 1, 1, 1)]
+    assert out[1]["date"] == "2026-01-02T01:00:00Z"

@@ -489,6 +489,8 @@ export interface SearchResponse {
   more?: { hosts: number; ips: number; findings: number };
 }
 
+export interface ScanHistoryPoint { scan_id: string; date: string | null; new: number; fixed: number; open: number }
+
 export interface Overview {
   rag: "red" | "amber" | "green";
   reasons: { level: "red" | "amber"; count: number; text: string; link: NavLink }[];
@@ -505,6 +507,8 @@ export interface Overview {
   severity: Record<string, number>;
   values: Record<string, number>;
   previous: { id: string; rag: string; finished_at: string | null } | null;
+  /** The last four scans of this target, oldest first: findings new in each, fixed since the one before, and open at its end. */
+  history?: ScanHistoryPoint[];
   status: string;
   finished_at: string | null;
   tech: TechCount[];
@@ -684,6 +688,8 @@ export interface HostWork {
   crown_links: string[];
   first_seen: string | null;
   sla: { target_days: number; age_days: number; left_days: number; overdue: boolean; due: string } | null;
+  /** The next scan's verdict on a closed ticket: "verified" (the findings it covered are gone), "reopened" (one is still open), else null. */
+  outcome?: "verified" | "reopened" | null;
 }
 export interface BriefWork extends HostWork {
   suggested_owners: { owner: string | null; team: string | null; why: string }[];

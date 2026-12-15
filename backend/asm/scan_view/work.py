@@ -117,3 +117,26 @@ def owner_actions(issues: list[dict], *, decision: str | None, due: str | None) 
             out.append({"text": fix, "closes": [i["title"]]})
     out.append({"text": f"Reply by {due} to confirm it is done or give a date" if due else "Reply to confirm it is done or give a date", "closes": []})
     return out
+
+
+def outcome_of(ticket_state: str | None, covered: set, still_open: set) -> str | None:
+    """Did the next scan confirm the fix? Only for a host whose ticket is closed and that had findings to confirm.
+
+    covered: keys of the findings the ticket covered (open, or resolved by the ticket, in the previous scan).
+    still_open: keys open in this scan. verified: none of covered is; reopened: at least one is; else None."""
+    if ticket_state != "closed" or not covered:
+        return None
+    return "reopened" if covered & still_open else "verified"
+
+
+def history_of(scans: list[tuple[str, str | None, set]], keep: int = 4) -> list[dict]:
+    """New versus fixed per scan, from (scan_id, date, open finding keys) oldest first; the last `keep` rows.
+
+    new: open here and not open in the scan before; fixed: open in the scan before and gone here. The first scan
+    has nothing before it, so all of its findings count as new."""
+    out = []
+    prev: set = set()
+    for sid, date, keys in scans:
+        out.append({"scan_id": sid, "date": date, "new": len(keys - prev), "fixed": len(prev - keys), "open": len(keys)})
+        prev = keys
+    return out[-keep:]

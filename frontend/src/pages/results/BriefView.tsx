@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { api, ApiError, Brief, BriefWork, capabilities, NavLink } from "../../api";
-import { AiMark, Button, Chip, Empty, LoadError } from "../../components/ui";
+import { AiMark, Button, Chip, Empty, LoadError, OutcomeChip } from "../../components/ui";
 import { fixPlan, fmtHosts, missingIdentity, priorityTone, sevDotClass, slaText } from "../../transforms";
 import { invalidateScan } from "../../scanData";
 import { TicketMarkdown, TicketPanel, ticketLabel } from "./TicketPanel";
@@ -84,6 +84,7 @@ export function BriefView(props: { scanId: string; host: string; go: (l: NavLink
         {w?.priority && <span className={`tag tag-${priorityTone(w.priority)} tag-strong brief-pri`} title={w.why.join(" · ")}>{w.priority}</span>}
         <span className={`brief-score band-${b.risk.band}`} title="Risk score, 0 to 100">{b.risk.score}<small>/100 · {b.risk.band}</small></span>
         {w?.sla && <span className="muted small">first seen {w.sla.age_days} d ago</span>}
+        <OutcomeChip outcome={w?.outcome} />
         {w?.stage === "escalate" && <Chip tone="good">Ready to escalate</Chip>}
         {w?.stage === "waiting" && <Chip tone="warn">Waiting on the owner</Chip>}
         <span className="muted small brief-id">
