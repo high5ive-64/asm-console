@@ -265,6 +265,13 @@ function LinkedTicket(props: { scanId: string; host: string; ticket: string; lab
   );
 }
 
+/** The last state seen for a linked ticket, as a chip. */
+export function TicketState({ state }: { state: string | null | undefined }) {
+  if (state === "open") return <Chip tone="warn">open</Chip>;
+  if (state === "closed") return <Chip tone="good">closed</Chip>;
+  return state && state !== "none" ? <Chip tone="muted">{state}</Chip> : null;
+}
+
 /** A ticket's short name: its key (Jira, ServiceNow) or owner/repo#n (GitHub). */
 export const ticketLabel = (t: string) => t.match(/(?:\/browse\/|sysparm_query=number=)([^/&]+)$/)?.[1]
   ?? t.replace("https://github.com/", "").replace("https://www.github.com/", "");
