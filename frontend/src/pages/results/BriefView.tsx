@@ -84,6 +84,8 @@ export function BriefView(props: { scanId: string; host: string; go: (l: NavLink
         {w?.priority && <span className={`tag tag-${priorityTone(w.priority)} tag-strong brief-pri`} title={w.why.join(" · ")}>{w.priority}</span>}
         <span className={`brief-score band-${b.risk.band}`} title="Risk score, 0 to 100">{b.risk.score}<small>/100 · {b.risk.band}</small></span>
         {w?.sla && <span className="muted small">first seen {w.sla.age_days} d ago</span>}
+        {w?.stage === "escalate" && <Chip tone="good">Ready to escalate</Chip>}
+        {w?.stage === "waiting" && <Chip tone="warn">Waiting on the owner</Chip>}
         <span className="muted small brief-id">
           {[b.triage.criticality ? CRIT_LABEL[b.triage.criticality] : null, b.triage.owner, b.triage.team].filter(Boolean).join(" · ") || "Not identified yet"}
         </span>
@@ -121,15 +123,16 @@ export function BriefView(props: { scanId: string; host: string; go: (l: NavLink
             {b.kill_chain.length > 0 && <p className="small"><span className="lab">Kill chain</span> {b.kill_chain.map((t) => t.name).join(" → ")}{w.crown_links.length > 0 ? `, reaching ${w.crown_links.join(", ")} (crown jewel)` : ""}</p>}
             <div className="wk-actions">
               <span className="lab">Actions expected from the owner</span>
-              <ol className="small">
+              <ul className="small wk-check">
                 {actionLines.map((a) => (
                   <li key={a.text}>{a.text}{a.closes.length > 0 && <div className="muted">Closes: {a.closes.slice(0, 3).join(", ")}{a.closes.length > 3 ? ` and ${a.closes.length - 3} more` : ""}{a.extra ? ` · ${a.extra}` : ""}</div>}</li>
                 ))}
-              </ol>
+              </ul>
             </div>
             <div className="brief-ai">
               <Button small onClick={copy}>{copied ? "Copied" : "Copy as message"}</Button>{" "}
-              <Button small onClick={() => setTicketOpen(true)}>{b.ticket?.url ? `Manage ticket ${ticketLabel(b.ticket.url)}` : "Create ticket"}</Button>{" "}
+              <Button small kind={b.ticket?.url ? "secondary" : "primary"} onClick={() => setTicketOpen(true)}>{b.ticket?.url ? `Manage ticket ${ticketLabel(b.ticket.url)}` : "+ Create ticket"}</Button>{" "}
+              {b.ticket?.url && b.ticket.state && <Chip tone={b.ticket.state === "closed" ? "good" : "warn"}>{b.ticket.state}</Chip>}{" "}
               <span title={capabilities().generate ? "Ask your local model for concrete steps (advisory)" : "Not available in the demo"}>
                 <Button small disabled={!capabilities().generate || ai.busy} onClick={suggest}>{ai.busy ? "Thinking…" : "Suggest steps with AI"}</Button>
               </span>

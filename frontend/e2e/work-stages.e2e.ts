@@ -55,7 +55,7 @@ test("the stage strip counts hosts per step and filters the list", async ({ page
   await identify.click();
   await expect(identify).toHaveClass(/on/);
   await expect(page.locator("tbody tr", { has: page.locator(".brief-link") })).toHaveCount(n);
-  await expect(page.locator(".stage-next").first()).toContainText("Identify");
+  await expect(page.locator(".step-pill").first()).toContainText("Identify");
   await identify.click();                                                // clicking again shows every step
   await expect(strip.getByRole("button", { name: /^Any step/ })).toHaveClass(/on/);
 });
@@ -66,7 +66,7 @@ test("the list is most urgent first, with a priority and the time left on its SL
   expect(pris.length).toBeGreaterThan(1);
   const rank = pris.map((p) => Number(p.slice(1)));
   expect(rank).toEqual([...rank].sort((a, b) => a - b));               // P1 before P2 before P3 before P4
-  await expect(page.locator("td.pri-cell").first()).toContainText(/(\d+ d left of \d+|overdue \d+ d|no clock yet)/);
+  await expect(page.locator("td.sla-cell").first()).toContainText(/(\d+ d left of \d+|overdue \d+ d|no clock yet)/);
 });
 
 test("the brief is three steps ending in what the owner must do, and copies as a message", async ({ page, context }) => {
@@ -101,4 +101,22 @@ test("the escalation card opens the ticket panel on top, and Escape closes the p
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect(d.getByRole("region", { name: /^Step 3/ })).toBeVisible();   // the brief is still open
+});
+
+// #210: the restyle. Each row reads Priority, Host and why, Next step, SLA; the next step is a pill with a real button.
+test("a row shows why it ranks, its next step as a pill with a button, and an SLA bar", async ({ page }) => {
+  await expect(page.getByRole("group", { name: "Order of work" })).toContainText("Work");
+  const row = page.locator("tbody tr", { has: page.locator(".step-pill") }).first();
+  await expect(row.locator(".host-why")).not.toBeEmpty();                  // the reasons under the host, not only a tooltip
+  await expect(row.locator(".step-pill")).toContainText(/Identify|Find owner|Escalate|Waiting on owner|Closed/);
+  await expect(row.locator(".next-step").getByRole("button", { name: /^(Brief|Escalate)/ })).toBeVisible();   // a button, not a phrase in a sentence
+  await expect(row.locator("td.sla-cell")).toContainText(/(\d+ d left of \d+|overdue \d+ d|no clock yet)/);
+  if (await row.locator(".sla-bar").count()) await expect(row.locator(".sla-bar")).toHaveAttribute("aria-label", /\d+% of the \d+-day SLA used/);
+});
+
+test("the card marks what is ready and lists the owner's actions as a checklist", async ({ page }) => {
+  await page.locator(".brief-link").filter({ hasText: /./ }).first().getByRole("button", { name: /^(Brief|Escalate)/ }).click();
+  const s3 = page.getByRole("dialog", { name: "Detail" }).getByRole("region", { name: /^Step 3/ });
+  await expect(s3.locator(".wk-check li").first()).toBeVisible();
+  await expect(s3.getByRole("button", { name: /^(\+ Create ticket|Manage ticket)/ })).toBeVisible();
 });
