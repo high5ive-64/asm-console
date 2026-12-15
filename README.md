@@ -86,6 +86,7 @@ A finished scan opens on **eleven tabs**, grouped into five sections (Overview /
 | **Assets** | Every in-scope host: status, IPs, technologies and versions (a chip is coloured by the CVE that matched it), TLS expiry, ports, CMDB / third-party / CDN flags, issue counts, risk score, screenshots. |
 | **IPs** | Resolved IPs, their services and the hosts sharing each one. Sortable by address, host count or netblock. |
 | **DNS** | Every resolved record (A/AAAA, CNAME, NS/MX, TXT, CAA), sortable by host, type or value. |
+| **Dashboard** (Risk) | Why the rating is what it is: its rules and what would change it, where the score comes from, whether there is a clear attack path, crown jewels at risk, findings past their SLA and regressions. The Security posture card opens it. |
 | **Attack paths** | Kill chains with precondition, impact, assets, MITRE ATT&CK/ATLAS links, agent-risk tags, likelihood and remediation. Theoretical only. |
 | **Findings** | Grouped by issue, each with structured per-tool evidence, authoritative references, its ATT&CK technique and the kill chains it belongs to. See [Findings and triage](#findings-and-triage). |
 | **Triage** | Hosts not in your CMDB, with the evidence needed to decide what each is. See [Findings and triage](#findings-and-triage). |
@@ -272,7 +273,7 @@ The verdict is rule-based, with every reason shown — never a black-box score.
 - **Amber** if any of: hosts not in your CMDB and not yet triaged, a KEV-listed CVE matched to a version (verify), regressions, SPF over the 10-lookup limit, a lookalike domain with a live page, a domain without DMARC reject, medium ZAP alerts, a certificate expiring within 30 days, or an exposed AI-agent / MCP host.
 - **Green** only when none of the above fire.
 
-Click the **Security posture** card on the Overview to see the rating explain itself: every red and amber rule, fired or clear, a fired rule linking to its findings; what closing the rules that set the rating would change (red to amber, amber to green); and how far to trust it (the change since the last scan, how many sources ran, and what wasn't collected). A clear rule means nothing was found by the sources that ran, not that nothing exists.
+Click the **Security posture** card on the Overview to open the Risk dashboard, whose first panel explains the rating: every red and amber rule, fired or clear, a fired rule linking to its findings; what closing the rules that set the rating would change (red to amber, amber to green); and how far to trust it (the change since the last scan, how many sources ran, and what wasn't collected). A clear rule means nothing was found by the sources that ran, not that nothing exists.
 
 ### Architecture
 

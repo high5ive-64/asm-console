@@ -120,9 +120,9 @@ test("the posture card explains its rating in the demo too (#193)", async ({ pag
   await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })));
   await page.goto("/index.html#/c/kestrel");
   await page.locator(".kpibig", { hasText: "Security posture" }).click();
-  const drawer = page.getByRole("dialog", { name: "Detail" });
-  await expect(drawer.getByRole("heading", { name: /^Red rules · \d+ of \d+ fired$/ })).toBeVisible();
-  await expect(drawer.getByText(/Close the \d+ red rules?/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Red rules · \d+ of \d+ fired$/ })).toBeVisible();
+  await expect(page.getByText(/Close the \d+ red rules?/)).toBeVisible();
+  await expect(page.getByTestId("risk-dashboard")).toBeVisible();
 });
 
 test("the Work tab shows identification progress and a host's brief in the demo, AI steps off (#194)", async ({ page }) => {

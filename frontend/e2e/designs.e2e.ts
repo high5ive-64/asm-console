@@ -143,7 +143,7 @@ test("the sidebar splits the Overview into sections, and the URL keeps the open 
   await page.goBack();
   await expect(page.getByText("Needs attention")).toBeVisible();
   await nav.getByRole("button", { name: /^Risk/ }).click();   // Dig deeper reaches the other pages
-  await expect(page).toHaveURL(/tab=findings/);
+  await expect(page).toHaveURL(/tab=risk/);
   await expect(nav.getByRole("button", { name: /^Risk/ })).toHaveAttribute("aria-current", "true");
 });
 
