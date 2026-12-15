@@ -101,6 +101,14 @@ export function Chip(props: { tone?: Tone; size?: "sm" | "md"; strong?: boolean;
   return <span className={cls} title={props.title}>{props.children}</span>;
 }
 
+/** The next scan's verdict on a closed ticket (work.outcome): Verified in success tone, Reopened in danger tone; nothing otherwise. */
+export function OutcomeChip({ outcome }: { outcome?: "verified" | "reopened" | null }) {
+  if (!outcome) return null;
+  return outcome === "verified"
+    ? <Chip tone="good" title="The next scan no longer finds what the closed ticket covered">Verified</Chip>
+    : <Chip tone="bad" title="The ticket is closed but the next scan still finds something it covered">Reopened</Chip>;
+}
+
 /** A column header that sorts its table: a button inside the th, aria-sort on the th (#109). */
 export function SortTh<K extends string>(props: { k: K; sort: Sort<K> | null; onSort: (s: Sort<K>) => void; first?: "asc" | "desc"; children: ReactNode }) {
   const dir = props.sort?.key === props.k ? props.sort.dir : null;

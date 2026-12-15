@@ -29,7 +29,7 @@ from . import risk
 from .scan_view import (
     SCREENSHOT_EXT, SEV_ORDER, TRIAGE_DECISIONS, ScanView, build_assets_view, build_export_view, build_finding_view,
     build_findings_view, build_ips_view, build_triage_view, compute_changes, load_with_previous,
-    group_title, overview_summary, previous_scan, scan_row,
+    group_title, overview_summary, previous_scan, scan_history, scan_row,
 )
 from . import eol as eolmod
 
@@ -143,7 +143,7 @@ def routes(state) -> list[Route]:
             view, prev = load_with_previous(db, sid)
             if view is None:
                 return err(404, "scan not found")
-            return JSONResponse(view.headline(prev))
+            return JSONResponse({**view.headline(prev), "history": scan_history(db, view.scan)})
         finally:
             db.close()
 

@@ -47,6 +47,10 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   Fixed and Verified are greyed for now (Fixed follows the ticket closing; Verified waits for #212). The server adds a `work` summary to each issue in
   `GET /findings` and to `GET /findings/{id}`, computed in one pass, and the demo data carries it. Tests: `backend/tests/test_work_summary.py`, the rail
   in `src/test/transforms.test.ts`, `e2e/work-state-chips.e2e.ts`, and an axe screen for the finding drawer.
+- **Verified and Reopened: did the next scan confirm the fix?** (#212). A host whose ticket is closed now carries `work.outcome` in the Triage list and the brief:
+  **Verified** when none of the findings the ticket covered is open in the next scan, **Reopened** when one still is (a chip in the Next step cell and the brief head);
+  null otherwise. The overview also carries `history`, the last four scans as new versus fixed. `stage` and `priority` are unchanged. Tests: `backend/tests/test_work.py`,
+  `frontend/e2e/work-verified.e2e.ts`. The "New versus fixed" tile in the Work dashboard follows the dashboard.
 - **The Work queue and card restyled to the mock-up** (#210). Each Triage row reads **Priority · Host and why · Next step · SLA**: the reasons (crown jewel,
   KEV, risky port) sit under the host instead of in a tooltip; the next step is a coloured pill with a real **Brief / Brief anyway / Escalate** button (it used to
   run into the "Needs owner, criticality" text and read as a sentence); the SLA has a bar (red when overdue or P1, amber for P2). The strip is labelled **Work**.
