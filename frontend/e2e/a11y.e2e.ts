@@ -46,8 +46,8 @@ const KNOWN: Record<string, string> = {};
 // #177, #181, #201: the three alternative designs are dark by default and light when the light / dark button says so (pinned here
 // through asm-theme, as the button does); each is checked on the screens that exercise every shared component,
 // in the Original shell and in the new layouts (the Settings → Appearance page is new).
-const DESIGN_SCREENS = ["home", "new-scan", "run", "settings", "ticket-panel", "results-overview", "results-assets", "results-findings", "results-triage", "results-triage-by-fix", "finding-work"];
-const LAYOUT_SCREENS = ["home", "settings", "settings-appearance", "results-overview", "results-findings"];
+const DESIGN_SCREENS = ["home", "new-scan", "run", "settings", "ticket-panel", "results-overview", "results-risk", "results-assets", "results-findings", "results-triage", "results-triage-by-fix", "finding-work"];
+const LAYOUT_SCREENS = ["home", "settings", "settings-appearance", "results-overview", "results-risk", "results-findings"];
 type Mode = { theme: string; scheme: "light" | "dark"; layout: string; design: string; screens: typeof SCREENS; pin?: boolean };
 const pick = (names: string[]) => SCREENS.filter((s) => names.includes(s.name));
 const MODES: Mode[] = [

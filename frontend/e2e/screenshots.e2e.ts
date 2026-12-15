@@ -11,6 +11,7 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
   { name: "findings", open: async (p) => {
     await p.goto(`/scans/${LATEST}`);
     await p.locator("nav button.section", { hasText: "Risk" }).click();
+    await p.getByRole("tab", { name: "Findings" }).click();
     await p.locator("button.fgroup-head", { hasText: /pan-os/i }).click();
   } },
   { name: "assets", open: async (p) => { await p.goto(`/scans/${LATEST}`); await p.locator("nav button.section", { hasText: "Inventory" }).click(); } },
