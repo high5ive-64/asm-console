@@ -1,7 +1,7 @@
 // Helpers, chips and types used by more than one Results tab or panel. Tabs never import each other;
 // what two of them need lives here.
 import { useCallback, useEffect, useState } from "react";
-import { api, capabilities, scanFileUrl, AttackPathsResponse, Asset, EmailPostureResponse, Finding, FindingsResponse, HostEvidence, NavLink } from "../../api";
+import { api, capabilities, scanFileUrl, AttackPathsResponse, Asset, EmailPostureResponse, Finding, FindingsResponse, HostEvidence, NavLink, TriageHost } from "../../api";
 import { SEVS, hostsOf } from "../../transforms";
 import { Button, Card, Chip, LoadError, Tone } from "../../components/ui";
 // the open view of a scan (tab, filters, Overview section) lives in ../../viewState so the sidebar can use it too
@@ -33,6 +33,7 @@ export const isClosed = (f: Finding) => f.status === "false_positive" || f.statu
 // shared scan resources (scanData.ts): one cached request each, read by every tab and drawer
 export const NONE: never[] = [];
 
+export const pickTriage = (r: { hosts: TriageHost[] }) => r.hosts;
 export const pickAssets = (r: { assets: Asset[] }) => r.assets;
 
 export const pickFindings = (r: FindingsResponse) => r.findings;

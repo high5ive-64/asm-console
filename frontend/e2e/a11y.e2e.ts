@@ -27,6 +27,11 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
     await panel.getByRole("region", { name: "Triage" }).getByRole("button", { name: "Edit" }).click();
     await panel.getByRole("button", { name: "+ Add link" }).click();
   } },
+  { name: "finding-work", open: async (p) => {   // #214: a finding's drawer with the lifecycle rail and the per-host table
+    await p.goto(`/scans/${LATEST}?tab=overview`);
+    await p.locator(".wl-row", { has: p.locator(".step-pill", { hasText: "Waiting" }) }).first().click();
+    await expect(p.locator(".work-table")).toBeVisible();
+  } },
   ...TABS.map((t) => ({ name: `results-${t}`, open: async (p: Page) => { await p.goto(`/scans/${LATEST}?tab=${t}`); } })),
 ];
 
@@ -36,7 +41,7 @@ const KNOWN: Record<string, string> = {};
 // #177, #181, #201: the three alternative designs are dark by default and light when the light / dark button says so (pinned here
 // through asm-theme, as the button does); each is checked on the screens that exercise every shared component,
 // in the Original shell and in the new layouts (the Settings → Appearance page is new).
-const DESIGN_SCREENS = ["home", "new-scan", "run", "settings", "ticket-panel", "results-overview", "results-assets", "results-findings", "results-dashboard", "results-triage"];
+const DESIGN_SCREENS = ["home", "new-scan", "run", "settings", "ticket-panel", "results-overview", "results-assets", "results-findings", "results-dashboard", "results-triage", "finding-work"];
 const LAYOUT_SCREENS = ["home", "settings", "settings-appearance", "results-overview", "results-findings"];
 type Mode = { theme: string; scheme: "light" | "dark"; layout: string; design: string; screens: typeof SCREENS; pin?: boolean };
 const pick = (names: string[]) => SCREENS.filter((s) => names.includes(s.name));
