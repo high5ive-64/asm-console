@@ -9,6 +9,8 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **"New versus fixed, last four scans" tile on the Work dashboard** (#221). Paired bars per scan (new in the danger colour, fixed in the success colour), labelled by date, with a legend and a
+  sentence for screen readers, drawn from the overview's `history` (#212). Pure helper `trendModel` in `transforms.ts`, unit-tested; browser test in `e2e/work-verified.e2e.ts`.
 - **Risk dashboard** (#218). Risk opens on a new first sub-tab, **Dashboard** (Dashboard, Attack paths, Findings), that explains the rating: the verdict with its rules, what-if and trust notes (the content of the old Security posture slide-out); where the score comes from (open findings by risk band and area, the highest 0-100 scores with their reasons); whether there is a clear attack path (the most likely ones, their entry point and what they reach, or an explicit "No attack path found"); crown jewels with open issues or linked to a risky host; ageing and SLA (past SLA, oldest, over 30/60/90 days, overdue hosts linking to Work → Triage); and regressions. Everything is worked out in the browser from data the tabs already load, so the demo needs no new data. Sensitive data is shown as "Not collected" (the model records no PII signal, only the leak tag; tracked in #219). Unit tests for the aggregations, `e2e/risk-dashboard.e2e.ts`, and the axe suite covers the new screen.
 
 ### Changed

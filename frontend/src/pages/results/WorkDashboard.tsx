@@ -1,8 +1,8 @@
 // The Work dashboard (#215): where the queue stands, counted in the browser from the Triage list, each tile a way into it.
 import { useEffect, useMemo, useState } from "react";
-import { api, Changes, NavLink, TriageHost } from "../../api";
+import { api, Changes, NavLink, Overview, ScanHistoryPoint, TriageHost } from "../../api";
 import { Card, Empty, LoadError } from "../../components/ui";
-import { priorityTone, slaText, WORK_STAGES, workDashboard, WorkFilter } from "../../transforms";
+import { priorityTone, slaText, trendModel, WORK_STAGES, workDashboard, WorkFilter } from "../../transforms";
 import { OpenEntity } from "./shared";
 
 /** The dashboard filters Triage was opened with, as clearable chips: the tile you came from stays visible and undoable. */
@@ -28,11 +28,13 @@ export function WorkDashboard(props: { scanId: string; go: (l: NavLink) => void;
   const [hosts, setHosts] = useState<TriageHost[] | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [fixed, setFixed] = useState<number | null>(null);   // findings resolved since the previous scan; null when there is none to compare with
+  const [history, setHistory] = useState<ScanHistoryPoint[]>([]);
   const [tries, setTries] = useState(0);
   useEffect(() => {
     setErr(null);
     api<{ hosts: TriageHost[] }>(`/api/scans/${props.scanId}/triage`).then((r) => setHosts(r.hosts)).catch(setErr);
     api<Changes>(`/api/scans/${props.scanId}/changes`).then((c) => setFixed(c.against ? c.findings?.resolved.length ?? 0 : null)).catch(() => setFixed(null));
+    api<Overview>(`/api/scans/${props.scanId}/overview`).then((o) => setHistory(o.history ?? [])).catch(() => setHistory([]));
   }, [props.scanId, tries]);
   const d = useMemo(() => (hosts ? workDashboard(hosts) : null), [hosts]);
   if (err) return <LoadError what="the work queue" error={err} onRetry={() => setTries((n) => n + 1)} />;
@@ -46,6 +48,7 @@ export function WorkDashboard(props: { scanId: string; go: (l: NavLink) => void;
     </button>
   );
   const widest = Math.max(1, ...d.stages.map((s) => s.n));
+  const trend = trendModel(history);
   return (
     <div className="stack work-dash">
       <div className="wd-kpis">
@@ -135,6 +138,21 @@ export function WorkDashboard(props: { scanId: string; go: (l: NavLink) => void;
           </ul>
         </Card>
       </div>
+      {trend.bars.length > 0 && (
+        <Card title="New versus fixed, last four scans" actions={<span className="wd-legend small muted"><i className="wd-sw wd-over" />new <i className="wd-sw wd-ok" />fixed</span>}>
+          <svg className="wd-trend" viewBox={`0 0 ${trend.bars.length * 80} 130`} role="img" aria-label={trend.summary}>
+            {trend.bars.map((b, i) => (
+              <g key={b.id} transform={`translate(${i * 80 + 12} 0)`}>
+                <rect className="wd-bar-new" x={0} y={104 - b.newH} width={24} height={b.newH} rx={2} />
+                <rect className="wd-bar-fixed" x={28} y={104 - b.fixedH} width={24} height={b.fixedH} rx={2} />
+                <text className="wd-bar-n" x={12} y={100 - b.newH} textAnchor="middle">{b.new}</text>
+                <text className="wd-bar-n" x={40} y={100 - b.fixedH} textAnchor="middle">{b.fixed}</text>
+                <text className="wd-bar-l" x={26} y={122} textAnchor="middle">{b.label}</text>
+              </g>
+            ))}
+          </svg>
+        </Card>
+      )}
     </div>
   );
 }

@@ -28,3 +28,15 @@ test("the overview carries the last four scans as new versus fixed", async ({ pa
   expect(h.history.at(-1).scan_id).toBe(LATEST);
   for (const p of h.history) expect(p).toEqual({ scan_id: expect.any(String), date: expect.any(String), new: expect.any(Number), fixed: expect.any(Number), open: expect.any(Number) });
 });
+
+// #221: the same four scans as a tile on the Work dashboard.
+test("the Work dashboard charts new versus fixed for the last four scans, labelled and with a summary", async ({ page }) => {
+  await page.getByRole("tab", { name: "Dashboard" }).click();
+  const tile = page.locator("section.card", { has: page.getByRole("heading", { name: "New versus fixed, last four scans" }) });
+  const chart = tile.getByRole("img");
+  await expect(chart).toHaveAttribute("aria-label", /^New versus fixed findings, last 4 scans: .*\d+ new, \d+ fixed/);
+  await expect(chart.locator(".wd-bar-new")).toHaveCount(4);
+  await expect(chart.locator(".wd-bar-fixed")).toHaveCount(4);
+  await expect(tile).toContainText("new");
+  await expect(tile).toContainText("fixed");
+});
