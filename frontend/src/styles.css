@@ -1314,3 +1314,22 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .wk-actions li { margin: 4px 0; }
 .wk-why { margin: 6px 0; }
 .wk-sug { margin-right: 10px; white-space: nowrap; }
+
+/* Work restyle (#210): the queue reads Priority, Host and why, Next step, SLA; the card says when it is ready. */
+.stage-label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); align-self: center; margin-right: 2px; }
+.host-why { margin-top: 2px; max-width: 30ch; }
+.next-step { display: grid; gap: 3px; justify-items: start; }
+.next-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 2px; }
+.step-pill { display: inline-block; padding: 2px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-weight: 600; white-space: nowrap; }
+.step-waiting, .step-closed { border-color: var(--border); background: transparent; color: var(--muted); }
+.sla-cell { min-width: 120px; }
+.sla-wrap { display: grid; gap: 4px; }
+.sla-bar { height: 5px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
+.sla-fill { display: block; height: 100%; border-radius: 999px; background: var(--muted); }
+.sla-fill.sla-bad { background: var(--bad); }
+.sla-fill.sla-warn { background: var(--warn); }
+.wk-check { list-style: none; margin: 4px 0 8px; padding: 0; }
+.wk-check li { margin: 4px 0; padding-left: 22px; position: relative; }
+.wk-check li::before { content: "\2610"; position: absolute; left: 0; color: var(--muted); }   /* decorative: the owner ticks these off in their own system */
+.table.triage th:nth-child(2), .table.triage td.pri-cell { width: 1%; }   /* the priority pill needs no more than itself */
+.table.triage td[data-label="Asset status"] select { max-width: 190px; }

@@ -22,6 +22,12 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   phone header and drew a small dark disc behind the name (from #184).
 
 ### Added
+- **The Work queue and card restyled to the mock-up** (#210). Each Triage row reads **Priority · Host and why · Next step · SLA**: the reasons (crown jewel,
+  KEV, risky port) sit under the host instead of in a tooltip; the next step is a coloured pill with a real **Brief / Brief anyway / Escalate** button (it used to
+  run into the "Needs owner, criticality" text and read as a sentence); the SLA has a bar (red when overdue or P1, amber for P2). The strip is labelled **Work**.
+  "Seen as" moved into the Host cell so the table fits a 1440px window beside the rail. In the brief: a **Ready to escalate** (or **Waiting on the owner**)
+  badge, the owner's actions as a checklist (decorative: the owner ticks them off in their own system), a primary **+ Create ticket** and the ticket's state.
+  No API change. Only the two Triage visual baselines changed.
 - **Create ticket from the escalation card** (#208). Step 3 of a host's brief has **Create ticket** (or **Manage ticket KEY** once one is linked),
   which opens the same ticket panel as the Triage row on top of the brief; the brief refreshes when a ticket is created or changed. While the panel is
   open the brief underneath ignores its keys, so Escape closes only the panel (which still asks before discarding) and j/k don't move to another host.

@@ -1,6 +1,6 @@
 // The Triage tab (Work): decide, assign and ticket unknown hosts.
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { api, ApiError, AiOutput, TriageHost } from "../../api";
+import { api, ApiError, AiOutput, HostWork, TriageHost } from "../../api";
 import { invalidateScan } from "../../scanData";
 import { Chip, Button, Empty, LoadError, SortTh, useToast } from "../../components/ui";
 import { Sort, sortRows } from "../../tableSort";
@@ -74,6 +74,7 @@ function StageStrip({ hosts, stage, onStage }: { hosts: TriageHost[]; stage: str
   const overdue = hosts.filter((h) => h.work?.sla?.overdue && h.work.stage !== "closed").length;
   return (
     <div className="stage-strip" role="group" aria-label="Order of work">
+      <span className="stage-label" aria-hidden="true">Work</span>
       <button type="button" className={`chip ${stage === "all" ? "on" : ""}`} onClick={() => onStage("all")}>Any step <span className="chip-n">{hosts.length}</span></button>
       {WORK_STAGES.map((s, i) => (
         <button key={s.id} type="button" className={`chip ${stage === s.id ? "on" : ""}`} onClick={() => onStage(stage === s.id ? "all" : s.id)} title={s.next}>
@@ -85,23 +86,35 @@ function StageStrip({ hosts, stage, onStage }: { hosts: TriageHost[]; stage: str
   );
 }
 
-/** Per row: open the brief once identified; until then say what is missing, with a way to fill it in and a "brief anyway". */
-function BriefLink({ h, onBrief, onIdentify, identifying }: { h: TriageHost; onBrief: () => void; onIdentify: () => void; identifying: boolean }) {
+/** Time left on the SLA as text and a bar: how much of the target is used, red once overdue (or P1), amber for P2. */
+function SlaBar({ w }: { w: HostWork | undefined }) {
+  const sla = w?.sla;
+  if (!w?.priority || !sla) return <span className="muted small">{w?.stage === "closed" ? "" : slaText(sla)}</span>;
+  const used = Math.min(100, Math.round((sla.age_days / Math.max(1, sla.target_days)) * 100));
+  const tone = sla.overdue ? "bad" : priorityTone(w.priority);
+  return (
+    <div className="sla-wrap">
+      <div className={`small ${sla.overdue ? "sla-over" : "muted"}`}>{slaText(sla)}</div>
+      <div className="sla-bar" role="img" aria-label={`${used}% of the ${sla.target_days}-day SLA used`}><span className={`sla-fill sla-${tone}`} style={{ width: `${used}%` }} /></div>
+    </div>
+  );
+}
+
+/** The Next step cell: where the host is in the order of work as a pill, what it asks, and a real button to open the brief (named "Brief anyway" until identified). */
+function NextStep({ h, onBrief, onIdentify, identifying }: { h: TriageHost; onBrief: () => void; onIdentify: () => void; identifying: boolean }) {
   const missing = missingIdentity(h);
   const step = WORK_STAGES.find((s) => s.id === h.work?.stage);
+  const label = missing.length ? "Brief anyway" : h.work?.stage === "escalate" ? "Escalate ›" : "Brief ›";
   return (
-    <div className="brief-link small">
-      {step && <div className="stage-next">Next: <b>{step.label}</b> <span className="muted">· {step.next}</span></div>}
-      {missing.length === 0 ? (
-        <button className="linklike" onClick={onBrief} title="Open the remediation brief for this host">{h.work?.stage === "escalate" ? "Escalate ›" : "Brief ›"}</button>
-      ) : (
-        <>
-          <span className="muted" title={`Needs ${missing.join(", ")}`}>Needs {missing.join(", ")}</span>{" "}
-          <button className="linklike" onClick={onBrief} title="Open the brief before it is identified">Brief anyway</button>
-        </>
-      )}
-      {" · "}
-      <button className="linklike" aria-expanded={identifying} onClick={onIdentify}>{identifying ? "Hide identify" : "Identify ▸"}</button>
+    <div className="next-step brief-link small">
+      {step && <span className={`step-pill step-${step.id}`}>{step.id === "identify" || step.id === "owner" || step.id === "escalate" ? `${WORK_STAGES.indexOf(step) + 1} ` : ""}{step.label}</span>}
+      {step && <div className="muted">{step.next}</div>}
+      {missing.length > 0 && <div className="muted" title={`Needs ${missing.join(", ")}`}>Needs {missing.join(", ")}</div>}
+      <div className="next-actions">
+        <button type="button" className="btn btn-secondary btn-sm" onClick={onBrief}
+          title={missing.length ? "Open the brief before it is identified" : "Open the remediation brief for this host"}>{label}</button>
+        <button type="button" className="linklike" aria-expanded={identifying} onClick={onIdentify}>{identifying ? "Hide identify" : "Identify ▸"}</button>
+      </div>
     </div>
   );
 }
@@ -400,8 +413,9 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
                 />
               </th>
               <SortTh k="priority" sort={sort} onSort={setSort}>Priority</SortTh>
-              <SortTh k="host" sort={sort} onSort={setSort}>Host</SortTh>
-              <th>Seen as</th>
+              <SortTh k="host" sort={sort} onSort={setSort}>Host and why</SortTh>
+              <th>Next step</th>
+              <th>SLA</th>
               <SortTh k="issues" sort={sort} onSort={setSort} first="desc">Issues</SortTh>
               <SortTh k="status" sort={sort} onSort={setSort}>Asset status</SortTh>
               <th>Note</th>
@@ -425,28 +439,26 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
                   />
                 </td>
                 <td data-label="Priority" className="pri-cell">
-                  {h.work?.priority ? (
-                    <>
-                      <span className={`tag tag-${priorityTone(h.work.priority)} tag-strong`} title={h.work.why.join(" · ")}>{h.work.priority}</span>
-                      <div className={`small ${h.work.sla?.overdue ? "sla-over" : "muted"}`}>{slaText(h.work.sla)}</div>
-                    </>
-                  ) : <span className="muted small">{h.work?.stage === "closed" ? "out of queue" : ""}</span>}
+                  {h.work?.priority
+                    ? <span className={`tag tag-${priorityTone(h.work.priority)} tag-strong`} title={h.work.why.join(" · ")}>{h.work.priority}</span>
+                    : <span className="muted small">{h.work?.stage === "closed" ? "out of queue" : ""}</span>}
                 </td>
                 <td data-label="Host">
                   <span className="mono">{h.host}</span>{h.in_cmdb && <> <Chip tone="good">in CMDB</Chip></>}
-                  <div className="muted small">{h.reasons.slice(0, 2).join(" · ")}</div>
-                  <BriefLink h={h} onBrief={() => props.onEntity("brief", h.host)} onIdentify={() => setIdent((cur) => { const n = new Set(cur); if (n.has(h.host)) n.delete(h.host); else n.add(h.host); return n; })} identifying={ident.has(h.host)} />
+                  <div className="muted small host-why">{(h.work?.why.length ? h.work.why : h.reasons).slice(0, 3).join(" · ")}</div>
+                  <div className="muted small" title="How the scan saw this host">
+                    {h.is_live ? `live${h.http_status ? ` (${h.http_status})` : ""}` : h.group.replace(/_/g, " ")}{h.third_party ? " · third-party hosted" : ""}{h.cdn ? " · CDN" : ""}
+                  </div>
                   {h.detail && (
                     <button className="linklike small triage-toggle" onClick={() => setOpen((cur) => { const n = new Set(cur); if (n.has(h.host)) n.delete(h.host); else n.add(h.host); return n; })}>
                       {open.has(h.host) ? "Hide evidence" : "Evidence ▸"}
                     </button>
                   )}
                 </td>
-                <td data-label="Seen as" className="small">
-                  {h.is_live ? `live${h.http_status ? ` (${h.http_status})` : ""}` : h.group.replace(/_/g, " ")}
-                  {h.third_party ? " · third-party hosted" : ""}
-                  {h.cdn ? " · CDN" : ""}
+                <td data-label="Next step">
+                  <NextStep h={h} onBrief={() => props.onEntity("brief", h.host)} onIdentify={() => setIdent((cur) => { const n = new Set(cur); if (n.has(h.host)) n.delete(h.host); else n.add(h.host); return n; })} identifying={ident.has(h.host)} />
                 </td>
+                <td data-label="SLA" className="sla-cell"><SlaBar w={h.work} /></td>
                 <td data-label="Issues">{h.issues ? <Chip tone="warn">{h.issues}</Chip> : ""}</td>
                 <td data-label="Asset status">
                   <select value={h.decision ?? ""} onChange={(e) => save([h.host], { decision: e.target.value || null })} aria-label={`Asset status for ${h.host}`}>
@@ -501,13 +513,13 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
               {ident.has(h.host) && (
                 <tr className="triage-detail-row">
                   <td />
-                  <td colSpan={6}><IdentifyFields h={h} save={save} /></td>
+                  <td colSpan={7}><IdentifyFields h={h} save={save} /></td>
                 </tr>
               )}
               {open.has(h.host) && h.detail && (
                 <tr className="triage-detail-row">
                   <td />
-                  <td colSpan={6}><HostEvidencePanel d={h.detail} /></td>
+                  <td colSpan={7}><HostEvidencePanel d={h.detail} /></td>
                 </tr>
               )}
               </Fragment>
