@@ -1397,6 +1397,9 @@ button.wd-row:hover { border-color: var(--border); background: var(--panel-2); }
 .wd-fill { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
 .wd-stage-waiting, .wd-stage-closed { background: var(--muted); }
 .wd-seg { display: block; height: 100%; }
+.wd-trend { width: 100%; max-width: 480px; height: auto; display: block; }
+.wd-bar-new { fill: var(--bad); } .wd-bar-fixed { fill: var(--good); }
+.wd-bar-n, .wd-bar-l { fill: var(--text); font-size: 10px; } .wd-bar-l { fill: var(--muted); }
 .wd-ok { background: var(--good); } .wd-soon { background: var(--warn); } .wd-over { background: var(--bad); }
 .wd-sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 4px 0 8px; }
 .wd-next { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

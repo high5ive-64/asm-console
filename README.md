@@ -166,7 +166,7 @@ Nothing is locked: an unidentified host still opens with **Brief anyway**.
 - **Work → Triage** has two lenses. **By host** is the queue above. **By fix** groups it by the change that closes things ("Close Redis 6379 to the internet": 3 findings, 3 hosts, 2 owners), with the owners and their hosts underneath, because engineers fix things, not hosts.
 - **Findings, Inventory and the Overview worklist** show each finding's hosts as small step, owner and ticket chips, so you can tell what is stuck without leaving the list. A finding's drawer adds the lifecycle rail and one next action per host, named for the step it is at.
 
-The overview also keeps new-versus-fixed counts for the last four scans; showing them as a tile on the Work dashboard is tracked in #221.
+The Work dashboard also has a **New versus fixed, last four scans** tile, drawn from the new and fixed counts the overview keeps for each scan.
 
 ### What this saves each team
 
