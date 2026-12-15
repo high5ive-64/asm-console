@@ -133,6 +133,8 @@ That total is then multiplied by the host's **criticality**: crown jewel × 1.3,
 
 A host scores at least as high as its worst finding, with a floor from its own exposure × criticality. Every score lists its reasons ("high severity, act-now exploitability, risky open port, crown-jewel asset"), and every weight can be tuned in Settings. The bands stay fixed, so a band means the same thing on every install. The separate red / amber / green verdict is rule-based, see [the RAG verdict](#the-rag-verdict).
 
+Open **Risk → Dashboard** (the Security posture card on the Overview links there) to see the score checked rather than trusted: the rules that set the rating and what closing them would change, the findings and assets with the highest scores and their reasons, whether there is a clear attack path, which crown jewels have open issues or sit next to a risky host, and which findings are past their SLA or have come back. Sensitive data shows as "not collected", because the app records no personal-data signal yet (#219).
+
 ### How priority and the SLA clock work
 
 Work turns a host's risk into something a person can act on:
@@ -154,8 +156,17 @@ Work is a short, fixed order, and each host shows the step it is at and the next
 2. **Find the owner** — who runs it? Set an owner and team, or take a suggestion: hosts that share a server or domain and already have an owner are offered as one-click options. Suggestions are never applied for you.
 3. **Escalate** — the brief is pre-filled with everything the owner needs: risk and band, exploitability (KEV, EPSS, act now), the kill chain and attack paths through the host, whether it is a crown jewel or connected to one, when it was first seen and the due date, and **the actions we expect from the owner**: one line per distinct fix, ending with "Reply by *date*". **Create ticket** sends exactly that to GitHub, Jira or ServiceNow, or **Copy as message** gives the same text for chat or email.
 4. **Waiting on the owner** — once a ticket is linked the host waits. Closing the ticket (here or in the tool) resolves its findings; reopening it brings them back, and a poller re-checks linked tickets every 15 minutes.
+5. **Verified** — a closed ticket is not taken on trust. After the next scan the host reads **Verified** if none of the findings the ticket covered is still open, or **Reopened** if one is. The finding drawer's rail shows the same steps (Found, Identified, Owner, Escalate, Ticket, Fixed, Verified).
 
 Nothing is locked: an unidentified host still opens with **Brief anyway**.
+
+### Seeing it at a glance
+
+- **Work → Dashboard** is where Work opens: what is overdue or due in three days, which hosts have no owner, which step is the bottleneck, SLA health per priority, the five hosts to do next and workload by owner. Each tile opens Triage already filtered. It is counted in the browser from the Triage list, so it agrees with the queue.
+- **Work → Triage** has two lenses. **By host** is the queue above. **By fix** groups it by the change that closes things ("Close Redis 6379 to the internet": 3 findings, 3 hosts, 2 owners), with the owners and their hosts underneath, because engineers fix things, not hosts.
+- **Findings, Inventory and the Overview worklist** show each finding's hosts as small step, owner and ticket chips, so you can tell what is stuck without leaving the list. A finding's drawer adds the lifecycle rail and one next action per host, named for the step it is at.
+
+The Work dashboard also has a **New versus fixed, last four scans** tile, drawn from the new and fixed counts the overview keeps for each scan.
 
 ### What this saves each team
 
