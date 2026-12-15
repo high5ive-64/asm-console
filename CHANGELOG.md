@@ -35,6 +35,11 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   by owner with a highlighted **No owner** row and an Assign action. Every tile opens Triage already filtered; the filter shows as a clearable chip.
   It is all counted in the browser from the Triage list (`workDashboard()` in `transforms.ts`, unit-tested), so there is no new endpoint and the
   public demo has it too. "Fixed since last scan" is the number of resolved findings `/changes` already returns, blank when there is no earlier scan.
+- **A "By fix" lens on Work → Triage** (#217). Engineers fix things, not hosts: **By host | By fix** (By host stays the default; the choice is remembered per browser)
+  groups the queue by the one change that closes it ("Close Redis 6379 to the internet"). Each row has the priority, the fix, *closes N findings · M hosts · K owners*,
+  what is overdue, to escalate or waiting on a ticket, an SLA bar, and expands by owner (with a "No owner" group) to the hosts with their step and ticket; each host keeps
+  its Brief / Escalate button and ticket chip. The stage strip and filters work in both lenses. The triage payload gains `fixes`, grouped by the same rule as a brief's actions.
+  Tests: `backend/tests/test_work_fixes.py`, `src/test/transforms.test.ts`, `e2e/work-by-fix.e2e.ts` and an axe screen.
 - **A finding shows where its hosts are in the work pipeline** (#214). Every Findings row, Overview worklist row, Inventory row and host drawer now carries
   small chips: a pill per stage that has hosts ("1 Escalate", "1 Waiting"), the owner and the ticket with its state. A finding's drawer opens with a
   lifecycle rail (Found, Identified, Owner, Escalate, Ticket, Fixed, Verified; the furthest-behind open host is "now") and a table of its hosts, each with

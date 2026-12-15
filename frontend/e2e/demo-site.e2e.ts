@@ -150,3 +150,17 @@ test("Work opens on the dashboard in the demo, and a tile opens the filtered que
   await page.locator('[data-kpi="queue"]').click();
   await expect(page.locator("table.triage tbody tr:not(.triage-detail-row)")).toHaveCount(n);
 });
+
+// #217: the By fix lens reads the demo's `fixes`, with no backend behind it.
+test("the demo's Work → Triage groups by fix, and fits a phone", async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem("asm-work-lens", "fix"); localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })); });
+  await page.goto("/index.html#/c/kestrel");
+  await nav(page).getByRole("button", { name: /Work/ }).click();
+  await page.getByRole("tab", { name: "Triage" }).click();
+  const row = page.getByTestId("fix-row").first();
+  await expect(row.locator(".fix-closes")).toHaveText(/^closes \d+ findings? · \d+ hosts? · \d+ owners?$/);
+  await row.getByRole("button", { name: /^[▸▾]/ }).click();
+  await expect(row.locator(".fix-host").first()).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
