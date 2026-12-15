@@ -604,6 +604,8 @@ export interface Issue {
   by_severity: Record<string, number>;
   kev: boolean;
   tags: string[];
+  /** Where its hosts are in the work pipeline (#214). */
+  work?: WorkSummary;
 }
 
 export interface FindingsResponse {
@@ -671,6 +673,8 @@ export interface FindingDetail {
   evidence?: FindingEvidence;
   version_confidence?: "confirmed" | "probable" | "unconfirmed" | null;
   members: { id: number; severity: string; title: string; host: string | null; evidence_ref: string | null }[];
+  /** The issue's work summary plus one row per host (#214). */
+  work?: WorkSummary & { rows: WorkRow[] };
 }
 
 /** Where a host is in the Work order, how urgent it is and its SLA clock (#205). Worked out on the server, never stored. */
@@ -684,6 +688,25 @@ export interface HostWork {
   crown_links: string[];
   first_seen: string | null;
   sla: { target_days: number; age_days: number; left_days: number; overdue: boolean; due: string } | null;
+}
+/** One host's place in the pipeline for a finding: its stage, who owns it, its ticket and clock (#214). */
+export interface WorkRow {
+  host: string;
+  stage: WorkStage;
+  priority: "P1" | "P2" | "P3" | "P4" | null;
+  owner: string | null;
+  team: string | null;
+  ticket: string | null;
+  ticket_state: string | null;
+  sla: HostWork["sla"];
+}
+/** The roll-up of an issue's hosts, shown as work chips: hosts per stage, distinct owners and tickets, worst priority (#214). */
+export interface WorkSummary {
+  hosts: number;
+  stages: Partial<Record<WorkStage, number>>;
+  owners: string[];
+  tickets: { ticket: string; state: string | null }[];
+  priority: "P1" | "P2" | "P3" | "P4" | null;
 }
 export interface BriefWork extends HostWork {
   suggested_owners: { owner: string | null; team: string | null; why: string }[];

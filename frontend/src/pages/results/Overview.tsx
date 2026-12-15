@@ -3,7 +3,7 @@ import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap, Gauge, Ring, SegBar, Sparkline } from "../../components/Charts";
 import { navigate } from "../../router";
-import { api, ApiError, AttackPathsResponse, Asset, Changes, EmailsResponse, EmailCheckResult, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
+import { api, ApiError, AttackPathsResponse, Asset, WorkSummary, Changes, EmailsResponse, EmailCheckResult, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
 import { useScan } from "../../scanData";
 import { AssetClass, CLASS_LABEL, inClass, rankIssues, tilesOf } from "../../transforms";
 import { Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
@@ -12,6 +12,7 @@ import { SCHEDULE_END_DATE_RULE, scheduleBlockText } from "../../scheduleText";
 import { AiOverviewTeaser } from "./AiCards";
 import { ExposedServices } from "./EntityDrawer";
 import { SurfaceMap } from "./SurfaceMap";
+import { WorkChips } from "./WorkState";
 import { usePrefs } from "../../designs";
 import { AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, OV_SECTIONS, OpenEntity, OvSec, SEVS, SectionsCtx, SEV_TONE, SeriesPoint, VCONF_LABEL, VCONF_SUB, isClosed, pickAssets, pickFindings, pickIssues, pickSeries, useCardData } from "./shared";
 
@@ -737,7 +738,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
   );
 }
 
-type WorkRow = { severity: string; title: string; meta: string; onClick: () => void; fid?: number };
+type WorkRow = { severity: string; title: string; meta: string; onClick: () => void; fid?: number; work?: WorkSummary };
 
 // the hero of the Overview: a single worst-first list that unifies finding groups with non-finding
 // actions (unknown hosts to triage, the agent surface to review). Each row drills into the detail pane
@@ -748,7 +749,7 @@ function Worklist({ o, issues, go, onEntity }: { o: Overview; issues: ScanIssue[
     const fitems: WorkRow[] = issues
       ? rankIssues(tilesOf(issues), 2, 9999).head.map((i) => ({
           severity: i.severity, title: i.title, meta: `${i.count} host${i.count === 1 ? "" : "s"} · ${AREA_LABEL[i.area] ?? i.area}`,
-          fid: i.fid, onClick: () => onEntity("finding", i.fid),
+          fid: i.fid, work: i.work, onClick: () => onEntity("finding", i.fid),
         }))
       : [];
     const actions: WorkRow[] = [];
@@ -776,6 +777,7 @@ function Worklist({ o, issues, go, onEntity }: { o: Overview; issues: ScanIssue[
                   <Chip tone={SEV_TONE[it.severity]}>{it.severity}</Chip>
                   <span className="wl-title">{it.title}</span>
                   <span className="muted small wl-meta">{it.meta}</span>
+                  <WorkChips work={it.work} />
                   <span className="wl-chev">›</span>
                 </button>
               </li>

@@ -150,6 +150,7 @@ redirects, 64 KB, 10 seconds. It does not judge the theme; the browser does.
 | `backend/asm/tickets/compose.py` | The ticket Markdown subset, rendered as Markdown (GitHub), ADF (Jira) or plain text (ServiceNow); escapes scan values |
 | `backend/asm/scan_view/ticket.py` | One host's ticket facts from the read model: issues with risk, kill chain, attack paths, co-hosted hosts |
 | `backend/asm/scan_view/brief.py` | One host's remediation brief (`GET /triage/brief`): the ticket facts plus risk, the Work stage, priority and SLA clock, owner suggestions and actions, and the host's linked `ticket` (`url`, `state`) for the card's Create / Manage ticket button |
+| `work` on each issue of `GET /scans/{id}/findings` and on `GET /findings/{id}` (#214) | Where an issue's hosts are in the work pipeline: `hosts`, `stages` (host count per stage: identify, owner, escalate, waiting, closed), `owners` (distinct owner or team), `tickets` (`ticket` and last `state`) and the worst `priority`. The finding detail adds `rows`: one per host with its stage, priority, owner, team, ticket, ticket state and SLA clock. Built by `work.work_summary()` / `work.host_row()` from one `host_work()` pass (`serialise.hosts_work_rows`), never stored; the demo snapshots carry it |
 | `backend/asm/ticket_poller.py` | Background re-check of linked tickets |
 | `backend/asm/scheduler.py` | Re-scans targets on their cadence |
 | `backend/asm/web.py` | Request/response helpers (`err`, `body`, `validation_response`) shared by `app.py` and the route modules |
@@ -164,6 +165,7 @@ redirects, 64 KB, 10 seconds. It does not judge the theme; the browser does.
 | `frontend/src/` | React + TypeScript UI, bundled by esbuild. `api.ts` and `demoAdapter.ts` are the one data seam; `demo_paths.json` lists what a demo snapshot serves |
 | `frontend/src/pages/Results.tsx` | The scan results shell: section and tab navigation, global search, and the detail drawer |
 | `frontend/src/pages/results/` | One file per Results tab (`Overview`, `Assets`, `Ips`, `Dns`, `RiskDashboard`, `Findings`, `AttackPaths`, `Triage`, `Changes`, `Ai`, `Reports`, `Files`), the panels tabs share (`EntityDrawer` and `OverviewDrawers`, `BriefView` (the slide-outs the Overview cards open), `SurfaceMap`, `AiCards`, and `TicketPanel`, the Triage ticket preview, edit, comment and status drawer) and `shared.tsx` |
+| `frontend/src/pages/results/WorkState.tsx` | `WorkChips` (a stage pill per stage with hosts, plus owner and ticket; used in Findings, Overview worklist, Inventory and the host drawer), `LifecycleRail` and `FindingWork` (the finding drawer's rail and per-host table with one next action per host). Stage labels come from `WORK_STAGES` and the rail from `railSteps()` in `transforms.ts` |
 | `frontend/src/ticketMarkdown.ts` | Parses the ticket Markdown subset for the panel's preview; mirrors `backend/asm/tickets/compose.py` |
 | `frontend/e2e/` | Playwright browser tests |
 | `frontend/e2e/visual.sh` | Visual snapshots in the pinned Playwright image (CI and `npm run e2e:update-snapshots`) |

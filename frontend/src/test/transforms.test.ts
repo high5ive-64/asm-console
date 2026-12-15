@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AttackPath, Finding, Issue, TriageHost } from "../api";
-import { ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostsOf, inClass, overdueText, priorityRank, priorityTone, rankIssues, sevDotClass, slaText, tilesOf, WORK_STAGES, withConfidence, withTechnique, worstFirst } from "../transforms";
+import { ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, WORK_STAGES, withConfidence, withTechnique, worstFirst } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -93,6 +93,36 @@ describe("the Work tab's order of work (#205)", () => {
     expect(slaText({ ...sla, age_days: 10, left_days: -3, overdue: true })).toBe("overdue 3 d");
     expect(slaText(null)).toBe("no clock yet");
     expect(slaText(undefined)).toBe("no clock yet");
+  });
+});
+
+describe("the lifecycle rail (#214)", () => {
+  const row = (stage: string, ticket_state: string | null = null) => ({ stage, ticket_state }) as Parameters<typeof railSteps>[0][number];
+  const states = (rows: ReturnType<typeof row>[], o = {}) => railSteps(rows, o).map((s) => `${s.id}:${s.state}`).join(" ");
+
+  it("marks the furthest-behind open host as now", () => {
+    expect(states([row("waiting", "open"), row("owner")])).toBe("found:done identified:done owner:now escalate:todo ticket:todo fixed:todo verified:todo");
+    expect(states([row("identify"), row("waiting")])).toBe("found:done identified:now owner:todo escalate:todo ticket:todo fixed:todo verified:todo");
+    expect(states([row("escalate")])).toContain("escalate:now ticket:todo");
+  });
+  it("is at the ticket step once every host has one, and fixed only when every ticket is closed", () => {
+    expect(states([row("waiting", "open"), row("waiting", "closed")])).toContain("escalate:done ticket:now fixed:todo");
+    expect(states([row("waiting", "closed"), row("waiting", "closed")])).toContain("ticket:done fixed:done verified:todo");
+  });
+  it("ignores hosts that are not ours, and is complete when none are open", () => {
+    expect(states([row("closed"), row("waiting", "open")])).toContain("ticket:now");
+    expect(states([row("closed")])).toContain("ticket:done fixed:todo");
+  });
+  it("keeps Fixed and Verified informational, with a hook for the Verified outcome", () => {
+    const steps = railSteps([row("waiting", "closed") as never], { verified: true });
+    expect(steps.filter((s) => s.info).map((s) => s.id)).toEqual(["fixed", "verified"]);
+    expect(steps.at(-1)?.state).toBe("done");
+  });
+  it("shows one host as a one-host summary", () => {
+    const work = { stage: "waiting", priority: "P2", why: [], crown_links: [], first_seen: null, sla: null } as never;
+    expect(hostSummary({ work, owner: null, team: "Platform", ticket: "OPS-1", ticket_state: "open" })).toEqual(
+      { hosts: 1, stages: { waiting: 1 }, owners: ["Platform"], priority: "P2", tickets: [{ ticket: "OPS-1", state: "open" }] });
+    expect(hostSummary({ owner: null })).toBeUndefined();
   });
 });
 

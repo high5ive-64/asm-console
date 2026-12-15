@@ -1,7 +1,6 @@
 // Pure display transforms over what the server sends: no fetching, no React. The server owns every derived
 // fact (issues, tags, counts); these only shape it for drawing.
-import type { HostWork, WorkStage } from "./api";
-import type { Asset, AttackPath, BriefIssue, Finding, Issue, TriageHost } from "./api";
+import type { Asset, AttackPath, BriefIssue, Finding, HostWork, Issue, TriageHost, WorkRow, WorkStage, WorkSummary } from "./api";
 
 export const SEVS = ["critical", "high", "medium", "low", "info"];
 const SEV_BOOST: Record<string, number> = { critical: 100, high: 40, medium: 12, low: 3, info: 1 };
@@ -35,10 +34,10 @@ export function issueWeight(i: { severity: string; count: number }): number {
 }
 
 // a server issue as a treemap tile; `value` is filled in by rankIssues
-export type Tile = { title: string; severity: string; area: string; fid: number; count: number; value: number; more?: boolean };
+export type Tile = { title: string; severity: string; area: string; fid: number; count: number; value: number; more?: boolean; work?: WorkSummary };
 
 export const tilesOf = (issues: Issue[]): Tile[] =>
-  issues.map((i) => ({ title: i.title, severity: i.severity, area: i.area, fid: i.fid, count: i.count, value: 0 }));
+  issues.map((i) => ({ title: i.title, severity: i.severity, area: i.area, fid: i.fid, count: i.count, value: 0, work: i.work }));
 
 // rank worst-first and split into the tiles to draw (head) and the collapsed tail. Critical/high are
 // NEVER collapsed — they always stay as their own tiles regardless of host count.
@@ -93,13 +92,42 @@ export const sevDotClass = (sev?: string | null): string =>
 
 // ---- the Work tab's order of work (#205) ----
 /** identify -> find the owner -> escalate -> wait on the owner; closed is "not ours". */
-export const WORK_STAGES: { id: WorkStage; label: string; next: string }[] = [
-  { id: "identify", label: "Identify", next: "Is it ours?" },
-  { id: "owner", label: "Find owner", next: "Who owns it?" },
-  { id: "escalate", label: "Escalate", next: "Send it to the owner" },
-  { id: "waiting", label: "Waiting on owner", next: "Follow up on the ticket" },
-  { id: "closed", label: "Closed", next: "Not ours" },
+export const WORK_STAGES: { id: WorkStage; label: string; short: string; next: string }[] = [
+  { id: "identify", label: "Identify", short: "Identify", next: "Is it ours?" },
+  { id: "owner", label: "Find owner", short: "Find owner", next: "Who owns it?" },
+  { id: "escalate", label: "Escalate", short: "Escalate", next: "Send it to the owner" },
+  { id: "waiting", label: "Waiting on owner", short: "Waiting", next: "Follow up on the ticket" },
+  { id: "closed", label: "Closed", short: "Closed", next: "Not ours" },
 ];
+
+/** One host as a one-host work summary, so a host row shows the same chips as an issue row (#214). */
+export const hostSummary = (h: Pick<TriageHost, "work" | "owner" | "team" | "ticket" | "ticket_state">): WorkSummary | undefined => {
+  if (!h.work) return undefined;
+  const owner = h.owner || h.team;
+  return { hosts: 1, stages: { [h.work.stage]: 1 }, owners: owner ? [owner] : [], priority: h.work.priority,
+    tickets: h.ticket ? [{ ticket: h.ticket, state: h.ticket_state ?? null }] : [] };
+};
+
+export type RailState = "done" | "now" | "todo";
+export interface RailStep { id: string; label: string; state: RailState;
+  /** Greyed and informational: its logic is not here yet (Fixed follows the ticket; Verified comes from #212). */
+  info?: boolean }
+/** The lifecycle of a finding: Found, Identified, Owner, Escalate, Ticket, Fixed, Verified. "Now" is the furthest-behind open host;
+ *  each host's own position is in the table. `verified` is the hook for the Verified outcome (#212): true once every host is verified. */
+export function railSteps(rows: Pick<WorkRow, "stage" | "ticket_state">[], opts: { verified?: boolean } = {}): RailStep[] {
+  const level: Partial<Record<WorkStage, number>> = { identify: 0, owner: 1, escalate: 2, waiting: 3 };
+  const open = rows.filter((r) => r.stage !== "closed");
+  const behind = open.length ? Math.min(...open.map((r) => level[r.stage] as number)) : 4;
+  const fixed = open.length > 0 && open.every((r) => r.ticket_state === "closed");
+  const step = (id: string, label: string, at: number, done = behind > at): RailStep => ({ id, label, state: done ? "done" : behind === at ? "now" : "todo" });
+  return [
+    { id: "found", label: "Found", state: "done" },
+    step("identified", "Identified", 0), step("owner", "Owner", 1), step("escalate", "Escalate", 2),
+    step("ticket", "Ticket", 3, behind > 3 || fixed),
+    { id: "fixed", label: "Fixed", state: fixed ? "done" : "todo", info: true },
+    { id: "verified", label: "Verified", state: opts.verified ? "done" : "todo", info: true },
+  ];
+}
 export const priorityRank = (p: string | null | undefined): number => (p ? Number(p.slice(1)) : 9);
 export const priorityTone = (p: string | null | undefined): "bad" | "warn" | "muted" => (p === "P1" ? "bad" : p === "P2" ? "warn" : "muted");
 export const slaText = (s: HostWork["sla"] | undefined): string =>

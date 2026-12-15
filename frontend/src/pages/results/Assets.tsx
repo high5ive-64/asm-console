@@ -2,7 +2,10 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, Asset, NavLink } from "../../api";
 import { Chip, Button, Empty, LoadError } from "../../components/ui";
-import { EntityChip, HostEvidencePanel, OpenEntity, RiskChip, SEVS, SEV_TONE, fileUrl, useUrlFilter } from "./shared";
+import { EntityChip, HostEvidencePanel, NONE, OpenEntity, RiskChip, SEVS, SEV_TONE, fileUrl, pickTriage, useUrlFilter } from "./shared";
+import { useScan } from "../../scanData";
+import { hostSummary } from "../../transforms";
+import { WorkChips } from "./WorkState";
 
 /** An asset's status, shown the same way in Inventory as it is set in Triage: in the CMDB, a triage
  *  status, or needing review (with the evidence-based suggestion, if there is one). */
@@ -76,6 +79,8 @@ export function AssetsTab(props: { scanId: string; initial: Record<string, strin
   const [limit, setLimit] = useState(100);
   const [decisions, setDecisions] = useState<Record<string, string>>({});
   const [err, setErr] = useState<unknown>(null);
+  const triage = useScan(props.scanId, "/triage", pickTriage, NONE).data;
+  const workOf = useMemo(() => new Map((triage ?? []).map((h) => [h.host, hostSummary(h)])), [triage]);
   const [tries, setTries] = useState(0);
   useEffect(() => {
     setErr(null);
@@ -162,6 +167,7 @@ export function AssetsTab(props: { scanId: string; initial: Record<string, strin
                   </td>
                   <td data-label="Host">
                     <span className="mono">{a.host}</span>
+                    <WorkChips work={workOf.get(a.host)} />
                     <div className="muted small mono nowrap">
                       {[a.ips.length ? a.ips[0] + (a.ips.length > 1 ? ` +${a.ips.length - 1}` : "") : null, a.http_status ?? (a.is_live ? "live" : null)].filter((x) => x != null).join(" · ")}
                     </div>
