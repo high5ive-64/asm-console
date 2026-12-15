@@ -12,6 +12,7 @@ import { FilesTab } from "./results/Files";
 import { FindingsTab } from "./results/Findings";
 import { IpsTab } from "./results/Ips";
 import { OverviewTab, ScheduleControl } from "./results/Overview";
+import { RiskDashboard } from "./results/RiskDashboard";
 import { ReportsTab } from "./results/Reports";
 import { TriageTab } from "./results/Triage";
 import { Entity, EntityKind, OvSec, SEV_TONE, readView, setResultsOpen, tabLabel, viewUrl } from "./results/shared";
@@ -19,7 +20,7 @@ import { Entity, EntityKind, OvSec, SEV_TONE, readView, setResultsOpen, tabLabel
 const SECTIONS: { key: string; label: string; tabs: ResultsTab[] }[] = [
   { key: "overview", label: "Overview", tabs: ["overview"] },
   { key: "inventory", label: "Inventory", tabs: ["assets", "ips", "dns"] },
-  { key: "risk", label: "Risk", tabs: ["findings", "paths"] },
+  { key: "risk", label: "Risk", tabs: ["risk", "paths", "findings"] },
   { key: "work", label: "Work", tabs: ["triage", "changes"] },
   { key: "outputs", label: "Outputs", tabs: ["ai", "reports", "files"] },
 ];
@@ -114,6 +115,7 @@ export function Results(props: { scan: Scan }) {
       )}
       <ErrorBoundary resetKey={tab}>
       {tab === "overview" && <OverviewTab key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} sec={sec} />}
+      {tab === "risk" && <RiskDashboard key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
       {tab === "ai" && <AiScanTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "changes" && <ChangesTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "assets" && <AssetsTab key={nav} scanId={props.scan.id} initial={filter} go={go} onEntity={openEntity} />}

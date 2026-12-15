@@ -8,7 +8,11 @@ version tracks `frontend/package.json` (currently **0.10.0**). Newest first.
 An architecture pass: five places where the same fact was worked out in several files now have one
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
+### Added
+- **Risk dashboard** (#218). Risk opens on a new first sub-tab, **Dashboard** (Dashboard, Attack paths, Findings), that explains the rating: the verdict with its rules, what-if and trust notes (the content of the old Security posture slide-out); where the score comes from (open findings by risk band and area, the highest 0-100 scores with their reasons); whether there is a clear attack path (the most likely ones, their entry point and what they reach, or an explicit "No attack path found"); crown jewels with open issues or linked to a risky host; ageing and SLA (past SLA, oldest, over 30/60/90 days, overdue hosts linking to Work → Triage); and regressions. Everything is worked out in the browser from data the tabs already load, so the demo needs no new data. Sensitive data is shown as "Not collected" (the model records no PII signal, only the leak tag; tracked in #219). Unit tests for the aggregations, `e2e/risk-dashboard.e2e.ts`, and the axe suite covers the new screen.
+
 ### Changed
+- **The Security posture card opens the Risk dashboard** instead of a slide-out (#218), and the sidebar's Risk link lands there. The rating explainer is now a panel on the dashboard (the slide-out kind is kept).
 - **README explains how risk, priority, the SLA clock and the ticket journey work** (#213). A new "From finding to fix" section gives the real defaults (score parts, bands, P1 to P4 rules, SLA days, the four steps) and what each saves the security and engineering teams. It replaces the two older Work bullets in "Findings and triage". Documentation only.
 
 ### Fixed

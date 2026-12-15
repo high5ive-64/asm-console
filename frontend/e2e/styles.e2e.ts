@@ -64,6 +64,7 @@ test("the AI summary teaser and the finding's AI section keep their accent witho
   await shot(teaser, "ai-teaser");
 
   await page.locator("nav button.section", { hasText: "Risk" }).click();
+  await page.getByRole("tab", { name: "Findings" }).click();
   await page.locator("button.fgroup-head", { hasText: /pan-os/i }).click();
   await page.locator(".fgroup.open tbody tr").first().getByRole("button", { name: /Details, references/ }).click();
   const ai = page.locator(".dsec.ai-finding");
