@@ -68,6 +68,28 @@ def sla_of(priority: str | None, first_seen: str | None, sla: dict[str, int]) ->
     return {"target_days": target, "age_days": age, "left_days": target - age, "overdue": age > target, "due": due}
 
 
+def host_row(host: str, hw: dict, tri) -> dict:
+    """One host's place in the pipeline, for a finding: its stage, priority, owner, ticket and SLA clock (#214)."""
+    g = (lambda k: tri[k]) if tri else (lambda k: None)
+    return {"host": host, "stage": hw["stage"], "priority": hw["priority"], "owner": g("owner"), "team": g("team"),
+            "ticket": g("ticket"), "ticket_state": g("ticket_state"), "sla": hw["sla"]}
+
+
+def work_summary(rows: list[dict]) -> dict:
+    """Compact roll-up of host rows for one issue: hosts per stage, distinct owners, distinct tickets with their state, worst priority."""
+    stages: dict[str, int] = {}
+    for r in rows:
+        stages[r["stage"]] = stages.get(r["stage"], 0) + 1
+    owners = sorted({r["owner"] or r["team"] for r in rows if r["owner"] or r["team"]})
+    tickets: dict[str, str | None] = {}
+    for r in rows:
+        if r["ticket"]:
+            tickets.setdefault(r["ticket"], r["ticket_state"])
+    pri = [r["priority"] for r in rows if r["priority"]]
+    return {"hosts": len(rows), "stages": stages, "owners": owners,
+            "tickets": [{"ticket": t, "state": st} for t, st in tickets.items()], "priority": min(pri) if pri else None}
+
+
 def crown_links(crowns: set[str], paths: list[list[str]], co_hosted: dict[str, list[str]]) -> dict[str, list[str]]:
     """host -> the crown jewels it is connected to, through a shared server or a shared attack path."""
     out: dict[str, set[str]] = {}

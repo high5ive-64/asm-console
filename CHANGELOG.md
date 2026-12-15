@@ -25,6 +25,13 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   phone header and drew a small dark disc behind the name (from #184).
 
 ### Added
+- **A finding shows where its hosts are in the work pipeline** (#214). Every Findings row, Overview worklist row, Inventory row and host drawer now carries
+  small chips: a pill per stage that has hosts ("1 Escalate", "1 Waiting"), the owner and the ticket with its state. A finding's drawer opens with a
+  lifecycle rail (Found, Identified, Owner, Escalate, Ticket, Fixed, Verified; the furthest-behind open host is "now") and a table of its hosts, each with
+  one next action named for its stage: Identify, Find owner and Escalate open that host's brief, Open ticket opens the ticket panel on top of the drawer.
+  Fixed and Verified are greyed for now (Fixed follows the ticket closing; Verified waits for #212). The server adds a `work` summary to each issue in
+  `GET /findings` and to `GET /findings/{id}`, computed in one pass, and the demo data carries it. Tests: `backend/tests/test_work_summary.py`, the rail
+  in `src/test/transforms.test.ts`, `e2e/work-state-chips.e2e.ts`, and an axe screen for the finding drawer.
 - **Verified and Reopened: did the next scan confirm the fix?** (#212). A host whose ticket is closed now carries `work.outcome` in the Triage list and the brief:
   **Verified** when none of the findings the ticket covered is open in the next scan, **Reopened** when one still is (a chip in the Next step cell and the brief head);
   null otherwise. The overview also carries `history`, the last four scans as new versus fixed. `stage` and `priority` are unchanged. Tests: `backend/tests/test_work.py`,
