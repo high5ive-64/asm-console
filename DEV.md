@@ -93,6 +93,8 @@ snapshot and refuses anything not listed in `src/demo_paths.json`, the same list
 
 ## Checks
 
+A pull request that changes only root-level Markdown files and `screenshots/` skips the slow CI jobs (`backend`, `e2e`, `visual`; a `changes` job in `ci.yml` decides, with a plain `git diff`). They show as skipped, not passed. `sast`, `secrets` and `frontend` always run, and every push to `main` and every other kind of change runs the full suite, including a change to `.github/`. To widen the docs-only set, edit the pattern in that job; never to hide a code path.
+
 The backend gates CI runs, from `backend/` with the dev tooling installed
 (`pip install -r requirements-dev.txt` in `backend/.venv`):
 
