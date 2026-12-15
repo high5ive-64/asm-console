@@ -2,7 +2,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError, AiOutput, TriageHost, WorkFix } from "../../api";
 import { invalidateScan } from "../../scanData";
-import { Chip, Button, Empty, LoadError, SortTh, useToast } from "../../components/ui";
+import { Chip, Button, Empty, LoadError, OutcomeChip, SortTh, useToast } from "../../components/ui";
 import { Sort, sortRows } from "../../tableSort";
 import { AiTriageHints } from "./AiCards";
 import { TicketPanel, TicketState, ticketLabel } from "./TicketPanel";
@@ -91,6 +91,7 @@ function NextStep({ h, onBrief, onIdentify, identifying }: { h: TriageHost; onBr
   return (
     <div className="next-step brief-link small">
       {step && <span className={`step-pill step-${step.id}`}>{step.id === "identify" || step.id === "owner" || step.id === "escalate" ? `${WORK_STAGES.indexOf(step) + 1} ` : ""}{step.label}</span>}
+      <OutcomeChip outcome={h.work?.outcome} />
       {step && <div className="muted">{step.next}</div>}
       {missing.length > 0 && <div className="muted" title={`Needs ${missing.join(", ")}`}>Needs {missing.join(", ")}</div>}
       <div className="next-actions">

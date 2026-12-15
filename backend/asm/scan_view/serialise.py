@@ -20,7 +20,8 @@ from ..evidence import build_evidence
 from ..findings import CLOSED_STATUSES, exploit_tag
 from ..findings import STATUSES as FINDING_STATUSES
 from ..surface import classify_host
-from .age import _priority_sla, _sla_days, scan_row, sla_status
+from .age import _priority_sla, _sla_days, previous_scan, scan_row, sla_status
+from .grouping import _ident
 from . import work as wk
 from .model import ScanView
 
@@ -623,6 +624,7 @@ def host_work(db: DB, sid: str, view: ScanView, hosts: list[str]) -> dict[str, d
         g = build_graph(db, sid)
         paths = [p["nodes"] for p in attackpaths.simulate(db, sid)["paths"]]
         links = wk.crown_links(crowns, paths, {c: attackpaths.co_hosting_for(g, c) for c in crowns})
+    outcomes = _outcomes(db, view, tri, hosts)
     out = {}
     for h in hosts:
         t = tri.get(h)
@@ -635,9 +637,34 @@ def host_work(db: DB, sid: str, view: ScanView, hosts: list[str]) -> dict[str, d
                                   crown_linked=bool(links.get(h)), is_crown=h in crowns, in_cmdb=in_cmdb)
         out[h] = {"stage": wk.stage_of(dec, owner, team, ticket, in_cmdb), "priority": pri, "why": why,
                   "crown_links": links.get(h, []), "first_seen": first.get(h),
-                  "sla": wk.sla_of(pri, first.get(h), sla)}
+                  "sla": wk.sla_of(pri, first.get(h), sla), "outcome": outcomes.get(h)}
     return out
 
+
+def _finding_key(r: dict) -> tuple:
+    return (r["area"], _ident(r["title"]), r["host"] or "")
+
+
+def _outcomes(db: DB, view: ScanView, tri: dict, hosts: list[str]) -> dict[str, str | None]:
+    """work.outcome per host: the previous scan's findings for a closed-ticket host, checked against this scan's open ones."""
+    closed = [h for h in hosts if tri.get(h) and tri[h]["ticket_state"] == "closed"]
+    prev_id = previous_scan(db, view.scan) if closed else None
+    prev = ScanView.load(db, prev_id) if prev_id else None
+    if prev is None:
+        return {}
+    covered = [f for f in prev.findings if f["status"] not in CLOSED_STATUSES or (f["status"] == "resolved" and f.get("resolved_by") == "ticket")]
+    return {h: wk.outcome_of("closed", {_finding_key(f) for f in covered if h in (f["hosts"] or [f["host"]])},
+                             {_finding_key(f) for f in view.open if h in (f["hosts"] or [f["host"]])}) for h in closed}
+
+
+def scan_history(db: DB, scan: dict) -> list[dict]:
+    """New versus fixed for the last four scans of the target, ending at `scan` (the overview's `history`)."""
+    rows = db.all("SELECT s.id, s.finished_at, s.created_at FROM scans s JOIN metrics m ON m.scan_id = s.id "
+                  "WHERE s.root_domain = ? AND s.rowid <= (SELECT rowid FROM scans WHERE id = ?) "
+                  "ORDER BY s.rowid DESC LIMIT 5", scan["root_domain"], scan["id"])[::-1]   # one extra: the first shown needs the scan before it
+    snaps = [(r["id"], r["finished_at"] or r["created_at"],
+              {_finding_key(f) for f in fmod.load(db, r["id"]) if f["status"] not in CLOSED_STATUSES}) for r in rows]
+    return wk.history_of(snaps)
 
 def hosts_work_rows(db: DB, sid: str, view: ScanView, hosts: set[str]) -> dict[str, dict]:
     """host -> its work row (stage, owner, ticket, SLA), for the findings that name it (#214). One scoring pass for all of them."""
