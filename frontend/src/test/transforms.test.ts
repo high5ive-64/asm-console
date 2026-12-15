@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AttackPath, Finding, Issue, TriageHost, WorkFix, WorkFixHost } from "../api";
-import { matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, WORK_STAGES, withConfidence, withTechnique, worstFirst } from "../transforms";
+import { matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -236,5 +236,17 @@ describe("work dashboard (#215)", () => {
   it("orders ties by issues, then liveness, then name", () => {
     const x = wh("x", "owner", "P2", 5, null, 1), y = wh("y", "owner", "P2", 5, null, 4);
     expect([x, y].sort(urgentFirst).map((h) => h.host)).toEqual(["y", "x"]);
+  });
+});
+
+describe("trendModel", () => {
+  it("scales both bars to the tallest, labels by UTC date and says the numbers in a sentence", () => {
+    const m = trendModel([{ scan_id: "a", date: "2026-11-16T09:00:00+00:00", new: 17, fixed: 0, open: 17 }, { scan_id: "b", date: null, new: 4, fixed: 8, open: 13 }]);
+    expect(m.bars.map((b) => [b.newH, b.fixedH])).toEqual([[100, 0], [24, 47]]);
+    expect(m.bars.map((b) => b.label)).toEqual(["16 Nov", "unknown"]);
+    expect(m.summary).toBe("New versus fixed findings, last 2 scans: 16 Nov, 17 new, 0 fixed; unknown, 4 new, 8 fixed");
+  });
+  it("does not divide by zero with no findings", () => {
+    expect(trendModel([{ scan_id: "a", date: null, new: 0, fixed: 0, open: 0 }]).bars[0]).toMatchObject({ newH: 0, fixedH: 0 });
   });
 });
