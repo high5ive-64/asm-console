@@ -8,6 +8,9 @@ version tracks `frontend/package.json` (currently **0.10.0**). Newest first.
 An architecture pass: five places where the same fact was worked out in several files now have one
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
+### Changed
+- **README explains how risk, priority, the SLA clock and the ticket journey work** (#213). A new "From finding to fix" section gives the real defaults (score parts, bands, P1 to P4 rules, SLA days, the four steps) and what each saves the security and engineering teams. It replaces the two older Work bullets in "Findings and triage". Documentation only.
+
 ### Fixed
 - **High-severity hosts no longer get a green dot in the port and technology slide-outs** (#195). Those two lists reused `.sg-dot`, whose "high" is green
   because it was made for AI-suggestion confidence, so the worst hosts looked fine. All four severity lists now use one helper, `sevDotClass` in
