@@ -26,11 +26,11 @@ const ICON = {
 };
 const DEEP = [
   { id: "inventory", label: "Inventory", tab: "assets", icon: ICON.inv },
-  { id: "risk", label: "Risk", tab: "findings", icon: ICON.risk },
+  { id: "risk", label: "Risk", tab: "risk", icon: ICON.risk },
   { id: "work", label: "Work", tab: "triage", icon: ICON.work },
   { id: "outputs", label: "Outputs", tab: "ai", icon: ICON.out2 },
 ] as const;
-const GROUP: Record<string, string> = { assets: "inventory", ips: "inventory", dns: "inventory", findings: "risk", paths: "risk", triage: "work", changes: "work", ai: "outputs", reports: "outputs", files: "outputs" };
+const GROUP: Record<string, string> = { assets: "inventory", ips: "inventory", dns: "inventory", risk: "risk", findings: "risk", paths: "risk", triage: "work", changes: "work", ai: "outputs", reports: "outputs", files: "outputs" };
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 

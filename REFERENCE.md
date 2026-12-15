@@ -81,6 +81,19 @@ disk under `data/runs/<date>-<id>/`. Schema changes are numbered migrations in
 Because each finding references its raw evidence file, every number on the dashboard traces back to
 the tool output that produced it.
 
+## Risk dashboard
+
+Risk → Dashboard (`?tab=risk`, #218) explains the rating. It adds no API: it reads `/overview`, `/findings`, `/attack-paths` and `/triage`.
+
+| Panel | Shows | Opens |
+|---|---|---|
+| Verdict and why | RAG verdict, every rule fired or clear, what closing the fired rules would change, trust notes (last scan, sources that ran, not collected) | a fired rule's findings |
+| Where the score comes from | open findings by risk band and area, the five highest 0-100 scores with their reasons | Findings (by area), a finding |
+| Is there a clear attack path? | path count, the most likely four (likelihood, entry point, what they reach, ATT&CK techniques), or "No attack path found" | the attack-path drawer, Attack paths |
+| Crown jewels and sensitive data | crown jewels with open issues or sharing a server or path with another host (`work.crown_links`); the leak-tag count | the host drawer, Findings (`tag=leak`). Sensitive data is **not collected** (#219) |
+| Ageing and SLA | findings past SLA, oldest, over 30 / 60 / 90 days (from `first_seen`), hosts past their priority SLA | a finding, Work → Triage |
+| Regressions | open findings found again after being resolved | a finding, Findings (`tag=regression`) |
+
 ## Themes
 
 **Settings → Appearance** installs a theme from pasted text, a file or an https address. A theme is one JSON object; anything outside this
@@ -151,7 +164,7 @@ redirects, 64 KB, 10 seconds. It does not judge the theme; the browser does.
 | `backend/tests/` | Unit tests (allowlist, scope, crypto, SSRF, redaction, …), property tests (`test_properties.py`: parsers, scope, allowlist, redaction, risk), a golden master (`test_golden_snapshot.py` against `tests/golden/acme_snapshot.json`: every results endpoint on the seeded acme.com, clock frozen) and integration tests (full pipeline with stubbed tools) |
 | `frontend/src/` | React + TypeScript UI, bundled by esbuild. `api.ts` and `demoAdapter.ts` are the one data seam; `demo_paths.json` lists what a demo snapshot serves |
 | `frontend/src/pages/Results.tsx` | The scan results shell: section and tab navigation, global search, and the detail drawer |
-| `frontend/src/pages/results/` | One file per Results tab (`Overview`, `Assets`, `Ips`, `Dns`, `Findings`, `AttackPaths`, `Triage`, `Changes`, `Ai`, `Reports`, `Files`), the panels tabs share (`EntityDrawer` and `OverviewDrawers`, `BriefView` (the slide-outs the Overview cards open), `SurfaceMap`, `AiCards`, and `TicketPanel`, the Triage ticket preview, edit, comment and status drawer) and `shared.tsx` |
+| `frontend/src/pages/results/` | One file per Results tab (`Overview`, `Assets`, `Ips`, `Dns`, `RiskDashboard`, `Findings`, `AttackPaths`, `Triage`, `Changes`, `Ai`, `Reports`, `Files`), the panels tabs share (`EntityDrawer` and `OverviewDrawers`, `BriefView` (the slide-outs the Overview cards open), `SurfaceMap`, `AiCards`, and `TicketPanel`, the Triage ticket preview, edit, comment and status drawer) and `shared.tsx` |
 | `frontend/src/pages/results/WorkState.tsx` | `WorkChips` (a stage pill per stage with hosts, plus owner and ticket; used in Findings, Overview worklist, Inventory and the host drawer), `LifecycleRail` and `FindingWork` (the finding drawer's rail and per-host table with one next action per host). Stage labels come from `WORK_STAGES` and the rail from `railSteps()` in `transforms.ts` |
 | `frontend/src/ticketMarkdown.ts` | Parses the ticket Markdown subset for the panel's preview; mirrors `backend/asm/tickets/compose.py` |
 | `frontend/e2e/` | Playwright browser tests |

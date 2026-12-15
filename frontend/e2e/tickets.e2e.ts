@@ -8,6 +8,7 @@ import { LATEST } from "./helpers";
 test("findings resolved by a closed ticket leave the open list and show under Resolved", async ({ page }) => {
   await page.goto(`/scans/${LATEST}`);
   await page.locator("nav button.section", { hasText: "Risk" }).click();
+  await page.getByRole("tab", { name: "Findings" }).click();
   const nginx = page.locator("button.fgroup-head", { hasText: /nginx/i });
   await expect(page.locator("button.fgroup-head").first()).toBeVisible();
   await expect(nginx).toHaveCount(0);

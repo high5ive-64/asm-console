@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Finding, Issue } from "../api";
-import { fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, WORK_STAGES, withConfidence, withTechnique, worstFirst } from "../transforms";
+import type { AttackPath, Finding, Issue, TriageHost } from "../api";
+import { ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, WORK_STAGES, withConfidence, withTechnique, worstFirst } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -123,5 +123,37 @@ describe("the lifecycle rail (#214)", () => {
     expect(hostSummary({ work, owner: null, team: "Platform", ticket: "OPS-1", ticket_state: "open" })).toEqual(
       { hosts: 1, stages: { waiting: 1 }, owners: ["Platform"], priority: "P2", tickets: [{ ticket: "OPS-1", state: "open" }] });
     expect(hostSummary({ owner: null })).toBeUndefined();
+  });
+});
+
+describe("risk dashboard helpers (#218)", () => {
+  const f = (o: Partial<Finding>): Finding => ({ id: 1, area: "web", status: "observation", risk: 10, risk_band: "low", ...o } as Finding);
+  const fs = [f({ id: 1, risk: 90, risk_band: "critical", age_days: 100, overdue: true, regression: 1 }), f({ id: 2, area: "tls", risk: 40, risk_band: "medium", age_days: 40 }),
+    f({ id: 3, status: "resolved", risk: 99, age_days: 500, overdue: true }), f({ id: 4, risk: undefined, risk_band: undefined })];
+  it("counts only open findings by band and area", () => {
+    expect(riskBreakdown(fs)).toEqual({ open: 3, byBand: { critical: 1, medium: 1, unscored: 1 }, byArea: { web: 2, tls: 1 } });
+  });
+  it("ranks open scored findings", () => expect(topScored(fs, 5).map((x) => x.id)).toEqual([1, 2]));
+  it("buckets ageing and finds the overdue", () => {
+    const a = ageing(fs);
+    expect(a.oldest).toBe(100);
+    expect(a.over).toEqual({ 30: 2, 60: 1, 90: 1 });
+    expect(a.overdue.map((x) => x.id)).toEqual([1]);
+    expect(ageing([]).oldest).toBeNull();
+  });
+  it("lists open regressions", () => expect(openRegressions(fs).map((x) => x.id)).toEqual([1]));
+  it("orders paths by likelihood, then score", () => {
+    const p = (id: string, likelihood: string, score: number) => ({ id, likelihood, score }) as AttackPath;
+    expect(likeliestPaths([p("a", "theoretical", 9), p("b", "observed", 1), p("c", "observed", 5)], 2).map((x) => x.id)).toEqual(["c", "b"]);
+  });
+  const h = (host: string, o: Partial<TriageHost>): TriageHost => ({ host, issues: 0, ...o }) as TriageHost;
+  it("finds crown jewels with issues or linked to a risky host", () => {
+    const hosts = [h("crown", { criticality: "crown_jewel", issues: 2 }), h("quiet", { criticality: "crown_jewel" }), h("shared", { criticality: "crown_jewel" }),
+      h("web", { work: { crown_links: ["shared"] } as TriageHost["work"] })];
+    expect(crownRisk(hosts)).toEqual([{ host: "crown", issues: 2, via: [] }, { host: "shared", issues: 0, via: ["web"] }]);
+  });
+  it("lists hosts past SLA, worst first, not closed", () => {
+    const w = (left: number, stage = "escalate") => ({ stage, sla: { overdue: left < 0, left_days: left } }) as TriageHost["work"];
+    expect(overdueHosts([h("a", { work: w(-2) }), h("b", { work: w(-9) }), h("c", { work: w(-5, "closed") }), h("d", { work: w(3) })]).map((x) => x.host)).toEqual(["b", "a"]);
   });
 });
