@@ -137,8 +137,9 @@ describe("the By fix lens helpers (#217)", () => {
 });
 
 describe("the lifecycle rail (#214)", () => {
-  const row = (stage: string, ticket_state: string | null = null) => ({ stage, ticket_state }) as Parameters<typeof railSteps>[0][number];
-  const states = (rows: ReturnType<typeof row>[], o = {}) => railSteps(rows, o).map((s) => `${s.id}:${s.state}`).join(" ");
+  const row = (stage: string, ticket_state: string | null = null, outcome: "verified" | "reopened" | null = null) =>
+    ({ stage, ticket_state, outcome }) as Parameters<typeof railSteps>[0][number];
+  const states = (rows: ReturnType<typeof row>[]) => railSteps(rows).map((s) => `${s.id}:${s.state}`).join(" ");
 
   it("marks the furthest-behind open host as now", () => {
     expect(states([row("waiting", "open"), row("owner")])).toBe("found:done identified:done owner:now escalate:todo ticket:todo fixed:todo verified:todo");
@@ -153,10 +154,17 @@ describe("the lifecycle rail (#214)", () => {
     expect(states([row("closed"), row("waiting", "open")])).toContain("ticket:now");
     expect(states([row("closed")])).toContain("ticket:done fixed:todo");
   });
-  it("keeps Fixed and Verified informational, with a hook for the Verified outcome", () => {
-    const steps = railSteps([row("waiting", "closed") as never], { verified: true });
-    expect(steps.filter((s) => s.info).map((s) => s.id)).toEqual(["fixed", "verified"]);
-    expect(steps.at(-1)?.state).toBe("done");
+  it("is Verified only once every open host is verified, and keeps Fixed informational", () => {
+    const steps = railSteps([row("waiting", "closed", "verified"), row("waiting", "closed", "verified")]);
+    expect(steps.filter((s) => s.info).map((s) => s.id)).toEqual(["fixed"]);
+    expect(steps.at(-1)).toMatchObject({ label: "Verified", state: "done" });
+    expect(states([row("waiting", "closed", "verified"), row("waiting", "closed")])).toContain("verified:todo");
+    expect(states([row("closed", null, null)])).toContain("verified:todo");
+  });
+  it("turns Verified into a current Reopened step when any open host is reopened (#231)", () => {
+    const last = railSteps([row("waiting", "closed", "verified"), row("waiting", "closed", "reopened")]).at(-1);
+    expect(last).toMatchObject({ label: "Reopened", state: "now", bad: true });
+    expect(railSteps([row("waiting", "closed", "verified")]).at(-1)?.bad).toBeUndefined();
   });
   it("shows one host as a one-host summary", () => {
     const work = { stage: "waiting", priority: "P2", why: [], crown_links: [], first_seen: null, sla: null } as never;

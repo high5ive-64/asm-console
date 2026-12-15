@@ -3,8 +3,9 @@ from asm.scan_view import work as wk
 from test_pipeline import ready_scan, tools  # noqa: F401
 
 
-def _row(host, stage, priority="P3", owner=None, team=None, ticket=None, state=None):
-    return {"host": host, "stage": stage, "priority": priority, "owner": owner, "team": team, "ticket": ticket, "ticket_state": state, "sla": None}
+def _row(host, stage, priority="P3", owner=None, team=None, ticket=None, state=None, outcome=None):
+    return {"host": host, "stage": stage, "priority": priority, "owner": owner, "team": team, "ticket": ticket, "ticket_state": state, "sla": None,
+            "outcome": outcome}
 
 
 def test_summary_counts_stages_owners_tickets_and_worst_priority():
@@ -25,6 +26,8 @@ def test_host_row_reads_the_triage_row_or_none():
     assert wk.host_row("h", hw, None) == _row("h", "owner", "P2")
     tri = {"owner": "a@x", "team": None, "ticket": "T-1", "ticket_state": "closed"}
     assert wk.host_row("h", hw, tri)["ticket_state"] == "closed"
+    # the outcome (#212) rides along, so the finding drawer's rail can show Verified or Reopened (#231)
+    assert wk.host_row("h", {**hw, "outcome": "reopened"}, tri)["outcome"] == "reopened"
 
 
 def test_findings_and_finding_detail_carry_the_summary(authed, tools):

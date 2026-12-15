@@ -1334,6 +1334,8 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .work-rail .rail-now { border-top-color: var(--accent); color: var(--text); font-weight: 600; }
 .work-rail .rail-now .rail-dot { background: var(--accent); border-color: var(--accent); }
 .work-rail .rail-info { font-style: italic; }
+.work-rail .rail-bad { border-top-color: var(--bad); color: var(--bad); }
+.work-rail .rail-bad .rail-dot { background: var(--bad); border-color: var(--bad); }
 .work-note { margin: 0 0 8px; }
 .work-table td { vertical-align: middle; }
 .work-overdue { color: var(--bad); }

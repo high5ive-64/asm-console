@@ -705,6 +705,8 @@ export interface WorkRow {
   ticket: string | null;
   ticket_state: string | null;
   sla: HostWork["sla"];
+  /** Verified or Reopened once the ticket is closed and the next scan has been checked (#212); null otherwise. */
+  outcome?: "verified" | "reopened" | null;
 }
 /** The roll-up of an issue's hosts, shown as work chips: hosts per stage, distinct owners and tickets, worst priority (#214). */
 export interface WorkSummary {
