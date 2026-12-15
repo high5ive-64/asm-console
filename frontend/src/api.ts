@@ -720,6 +720,31 @@ export interface BriefWork extends HostWork {
   actions: { text: string; closes: string[] }[];
 }
 
+/** One host under a fix (#217): where it is in the order of work, who owns it and its ticket. */
+export interface WorkFixHost {
+  host: string;
+  stage: WorkStage;
+  priority: "P1" | "P2" | "P3" | "P4";
+  owner: string | null;
+  team: string | null;
+  ticket: string | null;
+  ticket_state: string | null;
+  sla: HostWork["sla"];
+  /** The findings on this host that this fix closes. */
+  findings: number;
+}
+/** The Work queue grouped by the one change that closes its findings, the same grouping as a brief's actions (#217). */
+export interface WorkFix {
+  key: string;
+  fix: string;
+  /** The issue titles it closes. */
+  titles: string[];
+  /** The worst priority among its hosts. */
+  priority: "P1" | "P2" | "P3" | "P4";
+  hosts: WorkFixHost[];
+  counts: { findings: number; hosts: number; owners: number };
+}
+
 export interface TriageHost {
   host: string;
   group: string;

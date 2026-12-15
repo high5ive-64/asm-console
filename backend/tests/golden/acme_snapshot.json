@@ -9655,6 +9655,679 @@
     "should_not_exist": "Shouldn't exist (decommission)",
     "third_party_ours": "Ours, run by a vendor"
    },
+   "fixes": [
+    {
+     "counts": {
+      "findings": 7,
+      "hosts": 4,
+      "owners": 2
+     },
+     "fix": "Add the missing headers: HSTS with a long max-age, frame-ancestors/X-Frame-Options, and Secure/HttpOnly/SameSite cookie flags.",
+     "hosts": [
+      {
+       "findings": 2,
+       "host": "billing.acme.com",
+       "owner": "Priya Shah",
+       "priority": "P1",
+       "sla": {
+        "age_days": 52,
+        "due": "2026-10-28",
+        "left_days": -45,
+        "overdue": true,
+        "target_days": 7
+       },
+       "stage": "waiting",
+       "team": "Payments Platform",
+       "ticket": "ACME-482",
+       "ticket_state": null
+      },
+      {
+       "findings": 3,
+       "host": "portal.acme.com",
+       "owner": null,
+       "priority": "P1",
+       "sla": {
+        "age_days": 26,
+        "due": "2026-11-23",
+        "left_days": -19,
+        "overdue": true,
+        "target_days": 7
+       },
+       "stage": "owner",
+       "team": null,
+       "ticket": null,
+       "ticket_state": null
+      },
+      {
+       "findings": 1,
+       "host": "agent.acme.com",
+       "owner": "Lena Fischer",
+       "priority": "P2",
+       "sla": {
+        "age_days": 12,
+        "due": "2026-12-14",
+        "left_days": 2,
+        "overdue": false,
+        "target_days": 14
+       },
+       "stage": "identify",
+       "team": "AI Platform",
+       "ticket": "https://tickets.acme.example/browse/ACME-497",
+       "ticket_state": "open"
+      },
+      {
+       "findings": 1,
+       "host": "acme.com",
+       "owner": null,
+       "priority": "P3",
+       "sla": {
+        "age_days": 26,
+        "due": "2026-12-16",
+        "left_days": 4,
+        "overdue": false,
+        "target_days": 30
+       },
+       "stage": "owner",
+       "team": null,
+       "ticket": null,
+       "ticket_state": null
+      }
+     ],
+     "key": "fix-df04569c84",
+     "priority": "P1",
+     "titles": [
+      "TLS (HSTS): not offered",
+      "Cookie Without Secure Flag",
+      "Missing Anti-clickjacking Header",
+      "Cookie No HttpOnly Flag"
+     ]
+    },
+    {
+     "counts": {
+      "findings": 4,
+      "hosts": 4,
+      "owners": 2
+     },
+     "fix": "Confirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change.",
+     "hosts": [
+      {
+       "findings": 1,
+       "host": "billing.acme.com",
+       "owner": "Priya Shah",
+       "priority": "P1",
+       "sla": {
+        "age_days": 52,
+        "due": "2026-10-28",
+        "left_days": -45,
+        "overdue": true,
+        "target_days": 7
+       },
+       "stage": "waiting",
+       "team": "Payments Platform",
+       "ticket": "ACME-482",
+       "ticket_state": null
+      },
+      {
+       "findings": 1,
+       "host": "portal.acme.com",
+       "owner": null,
+       "priority": "P1",
+       "sla": {
+        "age_days": 26,
+        "due": "2026-11-23",
+        "left_days": -19,
+        "overdue": true,
+        "target_days": 7
+       },
+       "stage": "owner",
+       "team": null,
+       "ticket": null,
+       "ticket_state": null
+      },
+      {
+       "findings": 1,
+       "host": "staging.acme.com",
+       "owner": "Dev Patel",
+       "priority": "P1",
+       "sla": {
+        "age_days": 19,
+        "due": "2026-11-30",
+        "left_days": -12,
+        "overdue": true,
+        "target_days": 7
+       },
+       "stage": "waiting",
+       "team": "Platform Engineering",
+       "ticket": "ACME-490",
+       "ticket_state": null
+      },
+      {
+       "findings": 1,
+       "host": "vpn.acme.com",
+       "owner": null,
+       "priority": "P1",
+       "sla": {
+        "age_days": 12,
+        "due": "2026-12-07",
+        "left_days": -5,
+        "overdue": true,
+        "target_days": 7
+       },
+       "stage": "owner",
+       "team": null,
+       "ticket": null,
+       "ticket_state": null
+      }
+     ],
+     "key": "fix-2089a43315",
+     "priority": "P1",
+     "titles": [
+      "Known-exploited vulnerability for vmware spring_framework 5.3.17: CVE-2022-22965",
+      "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966",
+      "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211",
+      "Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400"
+     ]
+    },
+    {
+     "counts": {
+      "findings": 3,
+      "hosts": 3,
+      "owners": 1
+     },
+     "fix": "Define and roll out a restrictive CSP (start report-only), eliminating inline script where possible.",
+     "hosts": [
+      {
+       "findings": 1,
+       "host": "billing.acme.com",
+       "owner": "Priya Shah",
+       "priority": "P1",
+       "sla": {
+        "age_days": 52,
+        "due": "2026-10-28",
+        "left_days": -45,
+        "overdue": true,
+        "target_days": 7
+       },
+       "stage": "waiting",
+       "team": "Payments Platform",
+       "ticket": "ACME-482",
+       "ticket_state": null
+      },
+      {
+       "findings": 1,
+       "host": "portal.acme.com",
+       "owner": null,
+       "priority": "P1",
+       "sla": {
+        "age_days": 26,
+        "due": "2026-11-23",
+        "left_days": -19,
+        "overdue": true,
+        "target_days": 7
+       },
+       "stage": "owner",
+       "team": null,
+       "ticket": null,
+       "ticket_state": null
+      },
+      {
+       "findings": 1,
+       "host": "www.acme.com",
+       "owner": null,
+       "priority": "P4",
+       "sla": {
+        "age_days": 26,
+        "due": "2027-02-14",
+        "left_days": 64,
+        "overdue": false,
+        "target_days": 90
+       },
+       "stage": "owner",
+       "team": null,
+       "ticket": null,
+       "ticket_state": null
+      }
+     ],
+     "key": "fix-5e0a37b0e7",
+     "priority": "P1",
+     "titles": [
+      "Content Security Policy (CSP) Header Not Set"
+     ]
+    },
+    {
+     "counts": {
+      "findings": 1,
+      "hosts": 1,
+      "owners": 1
+     },
+     "fix": "Put the service behind a VPN/ZTNA or IP allowlist, disable internet exposure, and ensure strong authentication and patching.",
+     "hosts": [
+      {
+       "findings": 1,
+       "host": "billing.acme.com",
+       "owner": "Priya Shah",
+       "priority": "P1",
+       "sla": {
+        "age_days": 52,
+        "due": "2026-10-28",
+        "left_days": -45,
+        "overdue": true,
+        "target_days": 7
+       },
+       "stage": "waiting",
+       "team": "Payments Platform",
+       "ticket": "ACME-482",
+       "ticket_state": null
+      }
+     ],
+     "key": "fix-1b2d218e80",
+     "priority": "P1",
+     "titles": [
+      "PostgreSQL exposed on port 5432"
+     ]
+    },
+    {
+     "counts": {
+      "findings": 1,
+      "hosts": 1,
+      "owners": 0
+     },
+     "fix": "Verify the version, prioritise patching above routine CVEs, and monitor whether the CVE is later added to KEV.",
+     "hosts": [
+      {
+       "findings": 1,
+       "host": "portal.acme.com",
+       "owner": null,
+       "priority": "P1",
+       "sla": {
+        "age_days": 26,
+        "due": "2026-11-23",
+        "left_days": -19,
+        "overdue": true,
+        "target_days": 7
+       },
+       "stage": "owner",
+       "team": null,
+       "ticket": null,
+       "ticket_state": null
+      }
+     ],
+     "key": "fix-755b8b9a30",
+     "priority": "P1",
+     "titles": [
+      "Likely-exploited vulnerability reported: CVE-2020-11022"
+     ]
+    },
+    {
+     "counts": {
+      "findings": 2,
+      "hosts": 2,
+      "owners": 2
+     },
+     "fix": "Review and fix: Application Error Disclosure",
+     "hosts": [
+      {
+       "findings": 1,
+       "host": "staging.acme.com",
+       "owner": "Dev Patel",
+       "priority": "P1",
+       "sla": {
+        "age_days": 19,
+        "due": "2026-11-30",
+        "left_days": -12,
+        "overdue": true,
+        "target_days": 7
+       },
+       "stage": "waiting",
+       "team": "Platform Engineering",
+       "ticket": "ACME-490",
+       "ticket_state": null
+      },
+      {
+       "findings": 1,
+       "host": "agent.acme.com",
+       "owner": "Lena Fischer",
+       "priority": "P2",
+       "sla": {
+        "age_days": 12,
+        "due": "2026-12-14",
+        "left_days": 2,
+        "overdue": false,
+        "target_days": 14
+       },
+       "stage": "identify",
+       "team": "AI Platform",
+       "ticket": "https://tickets.acme.example/browse/ACME-497",
+       "ticket_state": "open"
+      }
+     ],
+     "key": "fix-25213afb57",
+     "priority": "P1",
+     "titles": [
+      "Application Error Disclosure"
+     ]
+    },
+    {
+     "counts": {
+      "findings": 1,
+      "hosts": 1,
+      "owners": 1
+     },
+     "fix": "Review and fix: Exposed Git repository config",
+     "hosts": [
+      {
+       "findings": 1,
+       "host": "staging.acme.com",
+       "owner": "Dev Patel",
+       "priority": "P1",
+       "sla": {
+        "age_days": 19,
+        "due": "2026-11-30",
+        "left_days": -12,
+        "overdue": true,
+        "target_days": 7
+       },
+       "stage": "waiting",
+       "team": "Platform Engineering",
+       "ticket": "ACME-490",
+       "ticket_state": null
+      }
+     ],
+     "key": "fix-fe2bc4ced6",
+     "priority": "P1",
+     "titles": [
+      "Exposed Git repository config"
+     ]
+    },
+    {
+     "counts": {
+      "findings": 1,
+      "hosts": 1,
+      "owners": 1
+     },
+     "fix": "Review and fix: Exposed environment file (.env)",
+     "hosts": [
+      {
+       "findings": 1,
+       "host": "staging.acme.com",
+       "owner": "Dev Patel",
+       "priority": "P1",
+       "sla": {
+        "age_days": 19,
+        "due": "2026-11-30",
+        "left_days": -12,
+        "overdue": true,
+        "target_days": 7
+       },
+       "stage": "waiting",
+       "team": "Platform Engineering",
+       "ticket": "ACME-490",
+       "ticket_state": null
+      }
+     ],
+     "key": "fix-b83b2383ef",
+     "priority": "P1",
+     "titles": [
+      "Exposed environment file (.env)"
+     ]
+    },
+    {
+     "counts": {
+      "findings": 1,
+      "hosts": 1,
+      "owners": 0
+     },
+     "fix": "Renew now and automate renewal; add expiry monitoring to the certificate inventory.",
+     "hosts": [
+      {
+       "findings": 1,
+       "host": "vpn.acme.com",
+       "owner": null,
+       "priority": "P1",
+       "sla": {
+        "age_days": 12,
+        "due": "2026-12-07",
+        "left_days": -5,
+        "overdue": true,
+        "target_days": 7
+       },
+       "stage": "owner",
+       "team": null,
+       "ticket": null,
+       "ticket_state": null
+      }
+     ],
+     "key": "fix-a9aeac8260",
+     "priority": "P1",
+     "titles": [
+      "TLS certificate expires within 30 days"
+     ]
+    },
+    {
+     "counts": {
+      "findings": 1,
+      "hosts": 1,
+      "owners": 1
+     },
+     "fix": "Block requests to link-local/metadata and RFC1918 ranges, enforce an allowlist of fetchable destinations, require IMDSv2, and isolate transform workers.",
+     "hosts": [
+      {
+       "findings": 1,
+       "host": "agent.acme.com",
+       "owner": "Lena Fischer",
+       "priority": "P2",
+       "sla": {
+        "age_days": 12,
+        "due": "2026-12-14",
+        "left_days": 2,
+        "overdue": false,
+        "target_days": 14
+       },
+       "stage": "identify",
+       "team": "AI Platform",
+       "ticket": "https://tickets.acme.example/browse/ACME-497",
+       "ticket_state": "open"
+      }
+     ],
+     "key": "fix-9091517649",
+     "priority": "P2",
+     "titles": [
+      "Server-Side Request Forgery (OOB Interaction) Type: [GETPARAM] Parameter Name: [url] Probe: [http://] Interaction: [dns]"
+     ]
+    },
+    {
+     "counts": {
+      "findings": 1,
+      "hosts": 1,
+      "owners": 1
+     },
+     "fix": "Enforce consistent authentication on every region/replica, apply per-caller tool authorisation (e.g. Okta Cross-App-Access), rate-limit, and treat any ingested external content as untrusted input.",
+     "hosts": [
+      {
+       "findings": 1,
+       "host": "agent.acme.com",
+       "owner": "Lena Fischer",
+       "priority": "P2",
+       "sla": {
+        "age_days": 12,
+        "due": "2026-12-14",
+        "left_days": 2,
+        "overdue": false,
+        "target_days": 14
+       },
+       "stage": "identify",
+       "team": "AI Platform",
+       "ticket": "https://tickets.acme.example/browse/ACME-497",
+       "ticket_state": "open"
+      }
+     ],
+     "key": "fix-87d2ef9039",
+     "priority": "P2",
+     "titles": [
+      "MCP server lists its tools without authentication (4 tools)"
+     ]
+    },
+    {
+     "counts": {
+      "findings": 1,
+      "hosts": 1,
+      "owners": 1
+     },
+     "fix": "Decommission this host and remove its DNS record",
+     "hosts": [
+      {
+       "findings": 1,
+       "host": "legacy.acme.com",
+       "owner": "Marcus Webb",
+       "priority": "P3",
+       "sla": {
+        "age_days": 67,
+        "due": "2026-11-05",
+        "left_days": -37,
+        "overdue": true,
+        "target_days": 30
+       },
+       "stage": "waiting",
+       "team": "Web Engineering",
+       "ticket": "ACME-471",
+       "ticket_state": null
+      }
+     ],
+     "key": "fix-c069ac5797",
+     "priority": "P3",
+     "titles": [
+      "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover"
+     ]
+    },
+    {
+     "counts": {
+      "findings": 1,
+      "hosts": 1,
+      "owners": 0
+     },
+     "fix": "After confirming SPF/DKIM alignment for all legitimate senders, raise the policy to p=reject (pct=100).",
+     "hosts": [
+      {
+       "findings": 1,
+       "host": "acme.com",
+       "owner": null,
+       "priority": "P3",
+       "sla": {
+        "age_days": 26,
+        "due": "2026-12-16",
+        "left_days": 4,
+        "overdue": false,
+        "target_days": 30
+       },
+       "stage": "owner",
+       "team": null,
+       "ticket": null,
+       "ticket_state": null
+      }
+     ],
+     "key": "fix-5d785d6b69",
+     "priority": "P3",
+     "titles": [
+      "DMARC policy is p=none: spoofed mail is not blocked"
+     ]
+    },
+    {
+     "counts": {
+      "findings": 1,
+      "hosts": 1,
+      "owners": 0
+     },
+     "fix": "Flatten or consolidate includes to stay under 10 lookups; remove unused senders; validate with an SPF checker.",
+     "hosts": [
+      {
+       "findings": 1,
+       "host": "acme.com",
+       "owner": null,
+       "priority": "P3",
+       "sla": {
+        "age_days": 26,
+        "due": "2026-12-16",
+        "left_days": 4,
+        "overdue": false,
+        "target_days": 30
+       },
+       "stage": "owner",
+       "team": null,
+       "ticket": null,
+       "ticket_state": null
+      }
+     ],
+     "key": "fix-1266d10a95",
+     "priority": "P3",
+     "titles": [
+      "SPF needs flattening: 12 DNS lookups (limit 10)"
+     ]
+    },
+    {
+     "counts": {
+      "findings": 1,
+      "hosts": 1,
+      "owners": 0
+     },
+     "fix": "Review and fix: No TLS-RPT record (SMTP TLS failure reports)",
+     "hosts": [
+      {
+       "findings": 1,
+       "host": "acme.com",
+       "owner": null,
+       "priority": "P3",
+       "sla": {
+        "age_days": 26,
+        "due": "2026-12-16",
+        "left_days": 4,
+        "overdue": false,
+        "target_days": 30
+       },
+       "stage": "owner",
+       "team": null,
+       "ticket": null,
+       "ticket_state": null
+      }
+     ],
+     "key": "fix-47b3387b62",
+     "priority": "P3",
+     "titles": [
+      "No TLS-RPT record (SMTP TLS failure reports)"
+     ]
+    },
+    {
+     "counts": {
+      "findings": 1,
+      "hosts": 1,
+      "owners": 0
+     },
+     "fix": "Review and fix: No valid MTA-STS policy: mail to you can be downgraded to plaintext",
+     "hosts": [
+      {
+       "findings": 1,
+       "host": "acme.com",
+       "owner": null,
+       "priority": "P3",
+       "sla": {
+        "age_days": 26,
+        "due": "2026-12-16",
+        "left_days": 4,
+        "overdue": false,
+        "target_days": 30
+       },
+       "stage": "owner",
+       "team": null,
+       "ticket": null,
+       "ticket_state": null
+      }
+     ],
+     "key": "fix-659fffb74d",
+     "priority": "P3",
+     "titles": [
+      "No valid MTA-STS policy: mail to you can be downgraded to plaintext"
+     ]
+    }
+   ],
    "hosts": [
     {
      "cdn": false,
