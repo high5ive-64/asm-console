@@ -209,3 +209,68 @@ export function crownRisk(hosts: TriageHost[]): { host: string; issues: number; 
 /** Hosts past their priority SLA, longest overdue first (still open: not closed, not another team's). */
 export const overdueHosts = (hosts: TriageHost[]): TriageHost[] =>
   hosts.filter((h) => h.work?.sla?.overdue && h.work.stage !== "closed").sort((a, b) => (a.work!.sla!.left_days) - (b.work!.sla!.left_days));
+
+// ---- the Work dashboard (#215): everything counted from the Triage list, so a tile and its filtered list always agree ----
+/** The filters a dashboard tile hands to Triage. `stage` may also be "open" (not closed); `owner` may be "none". */
+export type WorkFilter = { stage?: string; overdue?: boolean; due?: boolean; owner?: string; priority?: string };
+export const DUE_SOON_DAYS = 3;
+const isOpen = (h: TriageHost): boolean => !!h.work && h.work.stage !== "closed";
+/** Past the SLA and still in the queue. */
+const isOverdue = (h: TriageHost): boolean => isOpen(h) && !!h.work!.sla?.overdue;
+/** Not overdue yet, but 3 days or fewer left. */
+const isDueSoon = (h: TriageHost): boolean => isOpen(h) && !!h.work!.sla && !h.work!.sla.overdue && h.work!.sla.left_days <= DUE_SOON_DAYS;
+/** Due soon for the health bars: 3 days or fewer left, or a quarter or less of the target. */
+const isAtRisk = (s: NonNullable<HostWork["sla"]>): boolean => s.left_days <= DUE_SOON_DAYS || s.left_days <= s.target_days / 4;
+
+/** Whether a host passes a dashboard filter (the same rule the dashboard counts with). */
+export function matchesWork(h: TriageHost, f: WorkFilter): boolean {
+  if (f.stage && f.stage !== "all" && (f.stage === "open" ? !isOpen(h) : h.work?.stage !== f.stage)) return false;
+  if (f.overdue && !isOverdue(h)) return false;
+  if (f.due && !isDueSoon(h)) return false;
+  if (f.priority && !(isOpen(h) && h.work!.priority === f.priority)) return false;
+  if (f.owner && !(isOpen(h) && (f.owner === "none" ? !h.owner : h.owner === f.owner))) return false;
+  return true;
+}
+
+/** Most urgent first: priority, then the least time left on the SLA, then the most issues (the Triage queue's order). */
+export const urgentFirst = (a: TriageHost, b: TriageHost): number =>
+  priorityRank(a.work?.priority) - priorityRank(b.work?.priority)
+  || (a.work?.sla?.left_days ?? 9999) - (b.work?.sla?.left_days ?? 9999)
+  || b.issues - a.issues || Number(b.is_live) - Number(a.is_live) || a.host.localeCompare(b.host);
+
+export interface WorkDashboard {
+  open: number; overdue: number; oldestOverdue: number; dueSoon: number; noOwner: number; waiting: number;
+  stages: { id: WorkStage; label: string; n: number; bottleneck: boolean }[];
+  health: { p: string; ok: number; soon: number; over: number; total: number }[];
+  next: TriageHost[];
+  owners: { owner: string; team: string | null; open: number; overdue: number }[];
+}
+
+export function workDashboard(hosts: TriageHost[], nextN = 5): WorkDashboard {
+  const open = hosts.filter(isOpen);
+  const od = hosts.filter(isOverdue);
+  const count = (id: WorkStage) => hosts.filter((h) => h.work?.stage === id).length;
+  const worst = Math.max(0, ...WORK_STAGES.filter((s) => s.id !== "closed").map((s) => count(s.id)));
+  const stages = WORK_STAGES.map((s, i) => ({ id: s.id, label: s.label, n: count(s.id), bottleneck: s.id !== "closed" && worst > 0 && count(s.id) === worst && WORK_STAGES.findIndex((t) => count(t.id) === worst) === i }));
+  const health = ["P1", "P2", "P3", "P4"].map((p) => {
+    const hs = open.filter((h) => h.work!.priority === p && h.work!.sla);
+    const over = hs.filter((h) => h.work!.sla!.overdue).length;
+    const soon = hs.filter((h) => !h.work!.sla!.overdue && isAtRisk(h.work!.sla!)).length;
+    return { p, ok: hs.length - over - soon, soon, over, total: hs.length };
+  });
+  const by = new Map<string, { owner: string; team: string | null; open: number; overdue: number }>();
+  for (const h of open) {
+    if (!h.owner) continue;
+    const r = by.get(h.owner) ?? { owner: h.owner, team: h.team ?? null, open: 0, overdue: 0 };
+    r.open++;
+    if (isOverdue(h)) r.overdue++;
+    by.set(h.owner, r);
+  }
+  return {
+    open: open.length, overdue: od.length, oldestOverdue: Math.max(0, ...od.map((h) => -h.work!.sla!.left_days)),
+    dueSoon: hosts.filter(isDueSoon).length, noOwner: open.filter((h) => !h.owner).length, waiting: count("waiting"),
+    stages, health,
+    next: [...open].sort(urgentFirst).slice(0, nextN),
+    owners: [...by.values()].sort((a, b) => b.open - a.open || b.overdue - a.overdue || a.owner.localeCompare(b.owner)),
+  };
+}

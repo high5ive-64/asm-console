@@ -6,9 +6,10 @@ import { Chip, Button, Empty, LoadError, OutcomeChip, SortTh, useToast } from ".
 import { Sort, sortRows } from "../../tableSort";
 import { AiTriageHints } from "./AiCards";
 import { TicketPanel, TicketState, ticketLabel } from "./TicketPanel";
-import { missingIdentity, narrowFixes, priorityRank, priorityTone, WORK_STAGES } from "../../transforms";
+import { matchesWork, missingIdentity, narrowFixes, priorityRank, priorityTone, urgentFirst, WORK_STAGES } from "../../transforms";
 import { FixLens, Lens, LensSwitch, useLens } from "./FixLens";
 import { SlaBar } from "./SlaBar";
+import { WorkFilterBar } from "./WorkDashboard";
 import { CRIT_LABEL, HostEvidencePanel, NoteBox, OpenEntity, parseTriageHints, useUrlFilter } from "./shared";
 
 function WfInput(props: { label: string; value: string; placeholder: string; onSave: (v: string) => void }) {
@@ -200,7 +201,9 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
   const [q, setQ] = useUrlFilter("q", typeof props.initial.q === "string" ? props.initial.q : "");
   const [liveOnly, setLiveOnly] = useState(false);
   const [hideCmdb, setHideCmdb] = useState(false);
-  const [stage, setStage] = useState<string>("all");
+  const [stage, setStage] = useState<string>(typeof props.initial.stage === "string" ? props.initial.stage : "all");
+  // set by a Work dashboard tile (#215): overdue, due within 3 days, or one owner ("none" = no owner)
+  const [wf, setWf] = useState({ overdue: props.initial.overdue === true, due: props.initial.due === true, priority: typeof props.initial.priority === "string" ? props.initial.priority : "", owner: typeof props.initial.owner === "string" ? props.initial.owner : "" });
   const [lens, setLens] = useLens();
   const [fixes, setFixes] = useState<WorkFix[]>([]);
   const [sort, setSort] = useState<Sort<"host" | "issues" | "status" | "priority"> | null>(null); // null: most issues first (#109)
@@ -260,16 +263,14 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
     const ql = q.trim().toLowerCase();
     return hosts
       .filter((h) => (show === "all" ? true : show === "undecided" ? isUndecided(h) : h.decision === show))
-      .filter((h) => stage === "all" || h.work?.stage === stage)
+      .filter((h) => matchesWork(h, { stage, ...wf }))
       .filter((h) => !liveOnly || h.is_live)
       .filter((h) => !hideCmdb || !h.in_cmdb)
       .filter((h) => !ticketF || h.ticket_state === ticketF)
       .filter((h) => !ql || h.host.includes(ql))
       // most urgent first (#205): priority, then the least time left on its SLA, then the most issues
-      .sort((a, b) => priorityRank(a.work?.priority) - priorityRank(b.work?.priority)
-        || (a.work?.sla?.left_days ?? 9999) - (b.work?.sla?.left_days ?? 9999)
-        || b.issues - a.issues || Number(b.is_live) - Number(a.is_live) || a.host.localeCompare(b.host));
-  }, [hosts, show, stage, q, liveOnly, hideCmdb, ticketF]);
+      .sort(urgentFirst);
+  }, [hosts, show, stage, wf, q, liveOnly, hideCmdb, ticketF]);
   const fixRows = useMemo(() => narrowFixes(fixes, new Set(rows.map((h) => h.host)),
     new Map(rows.map((h) => [h.host, { owner: h.owner ?? null, team: h.team ?? null, ticket: h.ticket ?? null, ticket_state: h.ticket_state ?? null }]))), [fixes, rows]);
   const sorted = sortRows(rows, sort, { host: (h) => h.host, issues: (h) => h.issues, priority: (h) => priorityRank(h.work?.priority), status: (h) => h.decision ?? (h.in_cmdb ? "In CMDB" : "Needs review") });
@@ -333,6 +334,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
       )}
       <IdentifyProgress hosts={hosts} />
       <StageStrip hosts={hosts} stage={stage} onStage={setStage} lens={lens} onLens={setLens} />
+      <WorkFilterBar stage={stage} wf={wf} onStage={setStage} onWf={setWf} />
       <div className="toolbar wrap">
         <input className="search" placeholder="Filter" aria-label="Filter hosts" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="chips">

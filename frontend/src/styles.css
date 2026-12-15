@@ -1377,3 +1377,36 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .rd-stat { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--panel-2); }
 .rd-stat b { font-size: 20px; }
 .rd-stat.rd-bad b { color: var(--bad-text, var(--bad)); }
+
+/* Work dashboard (#215). Tokens only, so every colour and light/dark follows. */
+.wd-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.wd-kpi { display: grid; gap: 2px; text-align: left; font: inherit; color: inherit; cursor: pointer; padding: 12px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow); }
+.wd-kpi:hover { border-color: var(--accent); }
+.wd-kpi-n { font-size: 28px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.wd-kpi-l { font-weight: 600; }
+.wd-bad .wd-kpi-n { color: var(--bad); } .wd-warn .wd-kpi-n { color: var(--warn); } .wd-good .wd-kpi-n { color: var(--good); }
+.wd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.wd-row, .wd-owner { display: grid; grid-template-columns: minmax(90px, 9em) minmax(60px, 1fr) 2.5em auto; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; }
+button.wd-row { cursor: pointer; }
+button.wd-row:hover { border-color: var(--border); background: var(--panel-2); }
+.wd-owner { grid-template-columns: minmax(0, 1fr) 2.5em auto auto; }
+.wd-owner-none { border-color: color-mix(in srgb, var(--warn) 55%, var(--border)); background: var(--warn-bg); }
+.wd-row-l { overflow-wrap: anywhere; }
+.wd-row-n { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+.wd-track { height: 10px; border-radius: 999px; background: var(--panel-2); overflow: hidden; display: flex; }
+.wd-fill { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.wd-stage-waiting, .wd-stage-closed { background: var(--muted); }
+.wd-seg { display: block; height: 100%; }
+.wd-ok { background: var(--good); } .wd-soon { background: var(--warn); } .wd-over { background: var(--bad); }
+.wd-sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 4px 0 8px; }
+.wd-next { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wd-next li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.wd-next-act { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+.wd-next-main { display: grid; flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .wd-row:not(.wd-owner) { grid-template-columns: minmax(70px, 7em) minmax(40px, 1fr) 2em; }
+  .wd-row:not(.wd-owner) .wd-row-s, .wd-row > .wd-bn { grid-column: 1 / -1; justify-self: start; }
+  .wd-team { display: block; }
+}
+@media (max-width: 1100px) { .wd-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .wd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

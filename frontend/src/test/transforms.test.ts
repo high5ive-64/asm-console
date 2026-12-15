@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AttackPath, Finding, Issue, TriageHost, WorkFix, WorkFixHost } from "../api";
-import { fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, WORK_STAGES, withConfidence, withTechnique, worstFirst } from "../transforms";
+import { matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, WORK_STAGES, withConfidence, withTechnique, worstFirst } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -195,5 +195,46 @@ describe("risk dashboard helpers (#218)", () => {
   it("lists hosts past SLA, worst first, not closed", () => {
     const w = (left: number, stage = "escalate") => ({ stage, sla: { overdue: left < 0, left_days: left } }) as TriageHost["work"];
     expect(overdueHosts([h("a", { work: w(-2) }), h("b", { work: w(-9) }), h("c", { work: w(-5, "closed") }), h("d", { work: w(3) })]).map((x) => x.host)).toEqual(["b", "a"]);
+  });
+});
+
+const wh = (host: string, stage: string, pri: string | null, left: number | null, owner: string | null = null, issues = 0, target = 14): TriageHost =>
+  ({ host, issues, is_live: true, owner, team: owner ? "Net" : null,
+    work: { stage, priority: pri, why: [], crown_links: [], first_seen: null,
+      sla: left === null ? null : { target_days: target, age_days: target - left, left_days: left, overdue: left < 0, due: "" } } } as unknown as TriageHost);
+
+describe("work dashboard (#215)", () => {
+  const hosts = [
+    wh("a", "identify", "P1", -5), wh("b", "owner", "P1", 2, "ann", 3), wh("c", "owner", "P2", 20, "ann", 1, 30), wh("d", "escalate", "P2", 3.5, "bob"),
+    wh("e", "waiting", "P3", -1, "bob"), wh("f", "closed", null, null), wh("g", "owner", "P4", 40, null, 0, 90),
+  ];
+  const d = workDashboard(hosts);
+  it("counts the headline numbers from open hosts only", () => {
+    expect(d).toMatchObject({ open: 6, overdue: 2, oldestOverdue: 5, dueSoon: 1, noOwner: 2, waiting: 1 });
+  });
+  it("flags only the longest open step as the bottleneck", () => {
+    expect(d.stages.map((s) => s.n)).toEqual([1, 3, 1, 1, 1]);
+    expect(d.stages.filter((s) => s.bottleneck).map((s) => s.id)).toEqual(["owner"]);
+    expect(workDashboard([wh("x", "closed", null, null)]).stages.some((s) => s.bottleneck)).toBe(false);
+  });
+  it("splits SLA health into on track, due soon (3 days or a quarter of the target) and overdue", () => {
+    expect(d.health.find((h) => h.p === "P1")).toMatchObject({ ok: 0, soon: 1, over: 1, total: 2 });
+    expect(d.health.find((h) => h.p === "P2")).toMatchObject({ ok: 1, soon: 1, over: 0 });   // 20 of 30 left is on track; 3.5 left is within 25% of 14
+    expect(workDashboard([wh("q", "owner", "P4", 20, null, 0, 80)]).health[3]).toMatchObject({ ok: 0, soon: 1 });   // 20 <= 80 / 4
+  });
+  it("lists the most urgent first, and groups owners with the unowned apart", () => {
+    expect(d.next.map((h) => h.host).slice(0, 3)).toEqual(["a", "b", "d"])   // P1 by least time left, then P2;
+    expect(workDashboard(hosts, 2).next).toHaveLength(2);
+    expect(d.owners).toEqual([{ owner: "bob", team: "Net", open: 2, overdue: 1 }, { owner: "ann", team: "Net", open: 2, overdue: 0 }]);
+  });
+  it("filters with the same rules the tiles count by", () => {
+    const n = (f: Parameters<typeof matchesWork>[1]) => hosts.filter((h) => matchesWork(h, f)).length;
+    expect([n({ stage: "open" }), n({ overdue: true }), n({ due: true }), n({ owner: "none" }), n({ owner: "ann" }), n({ stage: "waiting" }), n({ priority: "P1" }), n({ stage: "all" })])
+      .toEqual([d.open, d.overdue, d.dueSoon, d.noOwner, 2, d.waiting, 2, 7]);
+    expect(matchesWork(hosts[5], { owner: "none" })).toBe(false);   // a closed host is never "no owner"
+  });
+  it("orders ties by issues, then liveness, then name", () => {
+    const x = wh("x", "owner", "P2", 5, null, 1), y = wh("y", "owner", "P2", 5, null, 4);
+    expect([x, y].sort(urgentFirst).map((h) => h.host)).toEqual(["y", "x"]);
   });
 });
