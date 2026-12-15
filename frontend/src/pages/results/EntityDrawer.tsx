@@ -3,11 +3,12 @@ import { useEffect, useMemo, useState } from "react";
 import { api, capabilities, ApiError, AttackPath, Asset, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, MitreLink, NavLink, RefLink } from "../../api";
 import { toolLabel } from "../../stages";
 import { invalidateScan, useScan } from "../../scanData";
-import { AssetClass, CLASS_LABEL, cveOf, fmtHosts, hostsOf, overdueText, rankIssues, tilesOf, sevDotClass } from "../../transforms";
+import { AssetClass, CLASS_LABEL, cveOf, fmtHosts, hostSummary, hostsOf, overdueText, rankIssues, tilesOf, sevDotClass } from "../../transforms";
 import { BriefView } from "./BriefView";
+import { FindingWork, WorkChips } from "./WorkState";
 import { ClassView, RatingView, TacticView, TechniqueView, VconfView } from "./OverviewDrawers";
 import { AiMark, Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
-import { AREA_LABEL, CAT_LABEL, CRIT_LABEL, ConfBadge, Entity, RiskChip, Md, NONE, OpenEntity, PORT_SVC, RISKY_PORTS, SEVS, SEV_TONE, SMAP_CAP, agePhrase, fileUrl, hostSeverity, isClosed, parseVer, pickAssets, pickFindings, pickIssues, pickPaths, portGroups } from "./shared";
+import { AREA_LABEL, CAT_LABEL, CRIT_LABEL, ConfBadge, Entity, RiskChip, Md, NONE, OpenEntity, PORT_SVC, RISKY_PORTS, SEVS, SEV_TONE, SMAP_CAP, agePhrase, fileUrl, hostSeverity, isClosed, parseVer, pickAssets, pickFindings, pickIssues, pickPaths, pickTriage, portGroups } from "./shared";
 
 const REF_KIND_LABEL: Record<RefLink["kind"], string> = {
   cve: "CVE",
@@ -343,6 +344,7 @@ function PathDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
 function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const assets = useScan(props.scanId, "/assets", pickAssets, NONE).data ?? null;
   const findings = useScan(props.scanId, "/findings", pickFindings, NONE).data ?? null;
+  const triage = useScan(props.scanId, "/triage", pickTriage, NONE).data ?? null;
   const [eps, setEps] = useState<EndpointsResponse | null>(null);
   useEffect(() => {
     let live = true;
@@ -362,6 +364,7 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
       <div className="dtype">{isIp ? "IP address" : "Host"}</div>
       <div className="dtitle"><span className="mono">{props.id}</span></div>
       {a && a.tags.length > 0 && <div className="inline wrap small mt-6">{a.tags.map((t) => <span key={t} className="chip">{t}</span>)}</div>}
+      <div className="mt-6"><WorkChips work={hostSummary(triage?.find((x) => x.host === props.id) ?? {})} /></div>
       {a ? (
         <div className="dsec">
           <h4>Summary</h4>
@@ -939,6 +942,8 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
           {d.risk_reasons.length > 0 && <span className="muted small">{d.risk_reasons.join(" · ")}</span>}
         </div>
       )}
+
+      <FindingWork key={d.id} d={d} scanId={props.scanId} onEntity={props.onEntity} />
 
       <AiFindingExplainer scanId={props.scanId} id={d.id} />
 

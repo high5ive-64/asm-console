@@ -437,6 +437,8 @@ def build_finding_view(db: DB, sid: str, fid: int, run_dir_of) -> dict:
             hint = ""
     else:
         hint = ""
+    by_host = hosts_work_rows(db, sid, view, set(hosts))
+    host_rows = [by_host[h] for h in hosts]
     return {
         "id": row["id"], "group": group, "area": row["area"], "severity": row["severity"],
         "title": row["title"], "tool": row["source_tool"], "host": row["host"],
@@ -456,6 +458,7 @@ def build_finding_view(db: DB, sid: str, fid: int, run_dir_of) -> dict:
         "evidence": build_evidence(row, run_dir),
         "members": [{"id": m["id"], "severity": m["severity"], "title": m["title"],
                      "host": m["host"], "evidence_ref": m.get("evidence_ref")} for m in members],
+        "work": {**wk.work_summary(host_rows), "rows": host_rows},
     }
 
 
@@ -548,8 +551,10 @@ def build_findings_view(db: DB, sid: str) -> dict:
                     "risk": rk["score"], "risk_band": rk["band"], "risk_reasons": rk["reasons"],
                     **sla_status(r["severity"], r["first_seen"], r["status"], sla)})
     out.sort(key=lambda x: (SEV_ORDER.get(x["severity"], 9), 0 if x["exploit"] == "act_now" else 1 if x["exploit"] == "verify" else 2, x["area"], x["group"], x["host"] or ""))
-    issues = [{k: i[k] for k in ("key", "title", "area", "severity", "tool", "hosts", "count", "fid", "findings",
-                                 "by_severity", "kev", "tags")} for i in view.issues]
+    rows = hosts_work_rows(db, sid, view, {h for i in view.issues for h in i["hosts"]})
+    issues = [{**{k: i[k] for k in ("key", "title", "area", "severity", "tool", "hosts", "count", "fid", "findings",
+                                   "by_severity", "kev", "tags")},
+               "work": wk.work_summary([rows[h] for h in i["hosts"]])} for i in view.issues]
     return {"findings": out, "issues": issues, "statuses": FINDING_STATUSES}
 
 
@@ -632,6 +637,13 @@ def host_work(db: DB, sid: str, view: ScanView, hosts: list[str]) -> dict[str, d
                   "crown_links": links.get(h, []), "first_seen": first.get(h),
                   "sla": wk.sla_of(pri, first.get(h), sla)}
     return out
+
+
+def hosts_work_rows(db: DB, sid: str, view: ScanView, hosts: set[str]) -> dict[str, dict]:
+    """host -> its work row (stage, owner, ticket, SLA), for the findings that name it (#214). One scoring pass for all of them."""
+    hw = host_work(db, sid, view, sorted(hosts))
+    tri = {r["host"]: r for r in db.all("SELECT host, owner, team, ticket, ticket_state FROM triage WHERE scan_id = ?", sid)}
+    return {h: wk.host_row(h, hw[h], tri.get(h)) for h in hw}
 
 
 def build_triage_view(db: DB, sid: str) -> dict:
