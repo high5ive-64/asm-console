@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { AttackPath, Finding, Issue, TriageHost } from "../api";
-import { ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, WORK_STAGES, withConfidence, withTechnique, worstFirst } from "../transforms";
+import type { AttackPath, Finding, Issue, TriageHost, WorkFix, WorkFixHost } from "../api";
+import { fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, WORK_STAGES, withConfidence, withTechnique, worstFirst } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -93,6 +93,46 @@ describe("the Work tab's order of work (#205)", () => {
     expect(slaText({ ...sla, age_days: 10, left_days: -3, overdue: true })).toBe("overdue 3 d");
     expect(slaText(null)).toBe("no clock yet");
     expect(slaText(undefined)).toBe("no clock yet");
+  });
+});
+
+describe("the By fix lens helpers (#217)", () => {
+  const host = (h: string, over: Partial<WorkFixHost> = {}): WorkFixHost =>
+    ({ host: h, stage: "escalate", priority: "P3", owner: null, team: null, ticket: null, ticket_state: null, sla: null, findings: 1, ...over });
+  const sla = (left: number) => ({ target_days: 14, age_days: 14 - left, left_days: left, overdue: left < 0, due: "2030-01-01" });
+  const fix = (key: string, hosts: WorkFixHost[]): WorkFix =>
+    ({ key, fix: key, titles: [], priority: "P3", hosts, counts: { findings: hosts.length, hosts: hosts.length, owners: 0 } });
+
+  it("narrows to the shown hosts, recounts, and puts the most urgent fix first", () => {
+    const a = fix("a", [host("h1", { priority: "P2" }), host("h2", { priority: "P1", owner: "ann" })]);
+    const b = fix("b", [host("h3", { sla: sla(-1) }), host("h4", { sla: sla(3), team: "Ops" })]);
+    const c = fix("c", [host("h5")]);
+    const out = narrowFixes([c, b, a], new Set(["h1", "h3", "h4", "h2"]));
+    expect(out.map((f) => f.key)).toEqual(["a", "b"]);                      // c has no shown host; a's worst is P1
+    expect(out[0].priority).toBe("P1");
+    expect(narrowFixes([a], new Set(["h1"]))[0]).toMatchObject({ priority: "P2", counts: { findings: 1, hosts: 1, owners: 0 } });
+    expect(out[1].counts).toEqual({ findings: 2, hosts: 2, owners: 1 });
+    expect(narrowFixes([a], new Set(["zzz"]))).toEqual([]);
+  });
+
+  it("orders ties by least SLA left, then most findings, and overlays a just-saved owner", () => {
+    const x = fix("x", [host("h1", { sla: sla(9) })]);
+    const y = fix("y", [host("h2", { sla: sla(2) })]);
+    const z = fix("z", [host("h3", { sla: sla(2), findings: 4 })]);
+    expect(narrowFixes([x, y, z], new Set(["h1", "h2", "h3"])).map((f) => f.key)).toEqual(["z", "y", "x"]);
+    const o = narrowFixes([x], new Set(["h1"]), new Map([["h1", { owner: "bo", ticket: "T-1" }]]))[0];
+    expect(o.hosts[0]).toMatchObject({ owner: "bo", ticket: "T-1" });
+    expect(o.counts.owners).toBe(1);
+  });
+
+  it("groups hosts by owner, then team, with No owner last", () => {
+    const g = groupByOwner([host("a"), host("b", { owner: "zed" }), host("c", { team: "Ops" }), host("d", { owner: "zed" }), host("e", { owner: "amy", team: "Ops" })]);
+    expect(g.map((x) => x.owner)).toEqual(["amy", "Ops", "zed", null]);
+    expect(g[2].hosts.map((h) => h.host)).toEqual(["b", "d"]);
+  });
+
+  it("counts overdue, to escalate and waiting hosts", () => {
+    expect(fixCounts([host("a", { sla: sla(-2) }), host("b", { stage: "waiting" }), host("c"), host("d", { stage: "owner" })])).toEqual({ overdue: 1, escalate: 2, waiting: 1 });
   });
 });
 

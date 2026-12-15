@@ -1350,6 +1350,21 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .table.triage th:nth-child(2), .table.triage td.pri-cell { width: 1%; }   /* the priority pill needs no more than itself */
 .table.triage td[data-label="Asset status"] select { max-width: 190px; }
 
+/* The By fix lens on Work (#217). Tokens only, so every colour and light/dark follows. */
+.lens-seg { margin: 0 6px 0 2px; }
+.lens-seg button { padding: 4px 12px; }
+.fix-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.fix-row { border: 1px solid var(--border); border-radius: 10px; background: var(--panel); padding: 10px 12px; }
+.fix-head { display: grid; grid-template-columns: auto 1fr minmax(120px, 200px); gap: 12px; align-items: start; }
+.fix-main { display: grid; gap: 3px; min-width: 0; }
+.fix-title { text-align: left; font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.fix-body { margin-top: 10px; display: grid; gap: 10px; border-top: 1px solid var(--border); padding-top: 10px; }
+.fix-owner-name { margin: 0 0 4px; font-size: 13px; }
+.fix-hosts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fix-host { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 8px; border-radius: 8px; background: var(--panel-2); }
+.fix-host .btn { margin-left: auto; }
+@media (max-width: 600px) { .fix-head { grid-template-columns: auto 1fr; } .fix-sla { grid-column: 1 / -1; } }
+.fix-host .step-pill { background: var(--panel); color: var(--text); }   /* the accent tint on the panel-2 row misses AA contrast in light */
 /* Risk dashboard (#218) */
 .rd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 14px; align-items: start; }
 .rd-wide { grid-column: 1 / -1; }
