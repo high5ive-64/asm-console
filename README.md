@@ -102,13 +102,69 @@ A finished scan opens on **eleven tabs**, grouped into five sections (Overview /
 - **Risk score.** Findings and assets carry a 0–100 business-risk score and band that fuses severity, exploitability (*act now / verify / defer*), live exposure and the host's business criticality (*crown jewel / standard / low*, set in Triage). Each score explains itself in plain English; the weights are tunable in Settings → Defaults → Risk score weights.
 - **AI risk explainer.** Optionally, each finding shows what / why / impact and a "Fix first" verdict built on the curated guidance.
 - **Triage decisions.** Each host expands to its IPs, reverse DNS / CNAME, hosting / ASN owner, ports, technology, TLS and findings, with heuristic and local-model suggestions you can accept in one click. Undecided hosts count as unknown (amber). *Investigating* reveals owner, team, ticket and a message. Tables sort by any column header.
-- **Work follows the order of work.** The Triage list has a strip (identify, find the owner, escalate, waiting on the owner) with counts, a P1 to P4 priority and an SLA clock per host, most urgent first; each brief is three steps ending in the actions the owner must take, with Copy as message and Create ticket. (The older description follows.)
-- **Work in two stages.** Stage 1, *identify*: Work → Triage says how many hosts are identified (an asset status, an owner and a criticality), and each row says what it still needs; **Identify ▸** opens criticality, owner and team on any host. Stage 2, *brief*: **Brief ›** opens a remediation brief pre-filled from the scan: the host's 0–100 priority score and why it ranks there, its issues worst first (KEV, EPSS, CVSS, whether to act now, regressions, the other hosts with the same issue), the attack paths and ATT&CK kill chain through it, the recommended fix in priority order (one step per distinct fix, naming the issues it closes), the hosts that share its servers, and an optional **Suggest steps with AI** from your local model (advisory). A host that isn't identified yet still opens with **Brief anyway**; nothing is locked.
+- **Work follows the order of work.** Identify, find the owner, escalate, wait on the owner: each host shows its step, a P1 to P4 priority, an SLA clock and a pre-filled brief with the actions the owner must take. See [From finding to fix](#from-finding-to-fix).
 - **Tickets.** **Create ticket** opens a panel that previews a GitHub issue, Jira issue or ServiceNow incident for the host. The ticket carries a **Description** (exposure, and each open finding with its risk score, CVEs with KEV, EPSS and CVSS, version confidence, ATT&CK techniques and evidence), **Triage** (owner, team, criticality, the ATT&CK kill chain, the attack paths through the host and the hosts sharing its servers) and **Remediation** (the built-in fix for each finding, highest risk first, with NVD, KEV, CWE, OWASP and NIST references). You can edit any section (and reset it), add notes and links, and on Remediation ask a configured AI model for extra steps, marked advisory; **Create** sends exactly what the panel shows. GitHub gets Markdown, Jira the same structure in its own format, ServiceNow plain text. Once linked, **Manage ticket** opens the same panel to post a comment (a work note on ServiceNow; the description is never rewritten, so edits made in the tool are kept) or to close, reopen or mark the ticket in progress in the tool. The token needs write access for this: GitHub issues read and write, Jira edit, comment and transition, ServiceNow incident write. When the ticket closes, from here or in the tool, the host's open findings resolve; if it reopens, they go back to their earlier status. A background poller re-checks linked tickets every 15 minutes, so nobody needs to open Triage for this to happen.
 - **Carried forward.** When a scan completes, it inherits the previous scan's triage, criticality and linked tickets for every host it found again. Anything already decided on the new scan wins.
 - **From your CMDB.** A ServiceNow CMDB sync fills owner, team and criticality where Triage has none, and never replaces what someone set. Hosts not yet under investigation show what's known about them on their row.
 
 ![Findings — issues grouped by severity and area, each tracing back to the tool and evidence that produced it](screenshots/findings.jpg)
+
+## From finding to fix
+
+The same facts drive every screen, so the list, the brief, the ticket and the message you copy always agree. Nothing here is a black box: each number comes with its reasons.
+
+### How risk is worked out
+
+Every finding gets a **0–100 business-risk score**, built from four things:
+
+| Part | How it counts (defaults) |
+|---|---|
+| Severity | critical 40, high 30, medium 18, low 8, info 2 |
+| Exploitability | *act now* +30, *verify* +12, *defer* +0. A CVE that is on the KEV list, or likely to be exploited (EPSS), is *act now* when it is KEV-listed or CVSS 7+, and *verify* otherwise; a CVE with no such threat is *defer*. A finding with no CVE adds nothing |
+| Exposure | takeover-prone +10, risky open port +8, agent/MCP surface +6, live on the internet +5, no TLS +4 (capped at 22) |
+| Age | +5 once the finding has been open 30 days |
+
+That total is then multiplied by the host's **criticality**: crown jewel × 1.3, standard × 1.0, low × 0.6 (set in Triage, or filled from your CMDB). The score is capped at 100 and read as a band: **critical** 70 and up, **high** 45–69, **medium** 25–44, **low** below 25.
+
+A host scores at least as high as its worst finding, with a floor from its own exposure × criticality. Every score lists its reasons ("high severity, act-now exploitability, risky open port, crown-jewel asset"), and every weight can be tuned in Settings. The bands stay fixed, so a band means the same thing on every install. The separate red / amber / green verdict is rule-based, see [the RAG verdict](#the-rag-verdict).
+
+### How priority and the SLA clock work
+
+Work turns a host's risk into something a person can act on:
+
+1. **Priority** is the host's risk band: critical = **P1**, high = **P2**, medium = **P3**, low = **P4**. Then it is adjusted by what we know:
+   - a host connected to a crown jewel (it shares its server, or sits on an attack path with it) moves **up one band**; a crown jewel itself keeps its band and says so;
+   - a host nobody has identified yet is never below **P3**, so an unknown host isn't buried;
+   - a host with no open issues is **P4**; a host marked *not ours* leaves the queue; *shouldn't exist* becomes a decommission, not a patch.
+2. **The SLA clock** gives each priority a target: P1 7 days, P2 14, P3 30, P4 90 (change them under Settings → Defaults → Work priority SLA). It counts from the **earliest date any of the host's findings was first seen**, not from when someone opened the ticket, and shows "3 d left of 7" or "overdue 47 d" with a due date.
+3. The Triage list sorts by priority, then by least time left, then by most issues.
+
+Every priority shows why it is what it is, under the host in the queue and again in the brief, so an analyst can check the call instead of trusting it.
+
+### The ticket journey
+
+Work is a short, fixed order, and each host shows the step it is at and the next thing to do:
+
+1. **Identify** — is it ours? The row shows the evidence (what it resolves to, certificate, ports, who found it, whether it is in the CMDB). Choose an asset status: ours, not ours, shouldn't exist or investigating. *Not ours* closes it out.
+2. **Find the owner** — who runs it? Set an owner and team, or take a suggestion: hosts that share a server or domain and already have an owner are offered as one-click options. Suggestions are never applied for you.
+3. **Escalate** — the brief is pre-filled with everything the owner needs: risk and band, exploitability (KEV, EPSS, act now), the kill chain and attack paths through the host, whether it is a crown jewel or connected to one, when it was first seen and the due date, and **the actions we expect from the owner**: one line per distinct fix, ending with "Reply by *date*". **Create ticket** sends exactly that to GitHub, Jira or ServiceNow, or **Copy as message** gives the same text for chat or email.
+4. **Waiting on the owner** — once a ticket is linked the host waits. Closing the ticket (here or in the tool) resolves its findings; reopening it brings them back, and a poller re-checks linked tickets every 15 minutes.
+
+Nothing is locked: an unidentified host still opens with **Brief anyway**.
+
+### What this saves each team
+
+**For the security team**
+- One ordered queue instead of a pile of findings, with a reason for every rank.
+- The ticket is written for you: no copying CVEs, evidence and references between tools.
+- The SLA clock turns "is this late?" into a number, and the screens show what is stuck at identify or owner, not just what is open.
+- Triage, criticality and tickets carry forward to the next scan, so a regression is recognised rather than rediscovered.
+
+**For the engineering team we escalate to**
+- One ticket per host with the facts to decide: what is exposed, how it can be exploited and how bad it is.
+- A short list of the actions expected, in plain words, each naming the findings it closes, with the date to reply by.
+- The recommended fix comes from curated guidance with NVD, KEV, CWE, OWASP and NIST references, and any AI-suggested steps are marked advisory.
+- Only hosts that are really theirs reach them: unidentified and not-ours hosts are sorted out first, and the owner is chosen before anything is sent.
 
 ## How it works
 
