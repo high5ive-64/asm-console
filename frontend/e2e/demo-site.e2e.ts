@@ -138,3 +138,17 @@ test("the Work tab shows identification progress and a host's brief in the demo,
   await expect(drawer.getByRole("region", { name: /^Step 3/ })).toBeVisible();   // identify, owner, escalate
   await expect(drawer.getByRole("button", { name: "Suggest steps with AI" })).toBeDisabled();   // no model in the demo
 });
+
+// #217: the By fix lens reads the demo's `fixes`, with no backend behind it.
+test("the demo's Work → Triage groups by fix, and fits a phone", async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem("asm-work-lens", "fix"); localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })); });
+  await page.goto("/index.html#/c/kestrel");
+  await nav(page).getByRole("button", { name: /Work/ }).click();
+  await page.getByRole("tab", { name: "Triage" }).click();
+  const row = page.getByTestId("fix-row").first();
+  await expect(row.locator(".fix-closes")).toHaveText(/^closes \d+ findings? · \d+ hosts? · \d+ owners?$/);
+  await row.getByRole("button", { name: /^[▸▾]/ }).click();
+  await expect(row.locator(".fix-host").first()).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

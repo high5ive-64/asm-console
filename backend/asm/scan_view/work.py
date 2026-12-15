@@ -11,6 +11,7 @@ Priority is the asset's risk band (P1 = critical .. P4 = low), then moved by wha
 """
 from __future__ import annotations
 
+import hashlib
 from datetime import UTC, datetime, timedelta
 
 from .age import _age_days
@@ -101,6 +102,11 @@ def owner_suggestions(host: str, owners: dict[str, dict], co_hosted: list[str]) 
     return list(seen.values())[:3]
 
 
+def fix_text(issue: dict) -> str:
+    """The one instruction that closes an issue: its curated fix, else a generic step naming it."""
+    return (issue.get("guidance") or {}).get("fix") or f"Review and fix: {issue['title']}"
+
+
 def owner_actions(issues: list[dict], *, decision: str | None, due: str | None) -> list[dict]:
     """What the owner is asked to do: one line per distinct fix, worst first, then the reply-by line."""
     out: list[dict] = []
@@ -109,11 +115,35 @@ def owner_actions(issues: list[dict], *, decision: str | None, due: str | None) 
     else:
         seen: dict[str, int] = {}
         for i in issues:
-            fix = (i.get("guidance") or {}).get("fix") or f"Review and fix: {i['title']}"
+            fix = fix_text(i)
             if fix in seen:
                 out[seen[fix]]["closes"].append(i["title"])
                 continue
             seen[fix] = len(out)
             out.append({"text": fix, "closes": [i["title"]]})
     out.append({"text": f"Reply by {due} to confirm it is done or give a date" if due else "Reply to confirm it is done or give a date", "closes": []})
+    return out
+
+
+def fix_groups(actions: dict[str, list[dict]], hosts: dict[str, dict]) -> list[dict]:
+    """The Work queue grouped by fix (#212): one entry per distinct fix text across hosts, most urgent first.
+    `actions` is host -> its owner_actions lines (without the reply-by line); `hosts` is host -> its work fields
+    (stage, priority, owner, team, ticket, ticket_state, sla). Hosts out of the queue (no priority) are skipped."""
+    by: dict[str, dict] = {}
+    for h, acts in actions.items():
+        meta = hosts[h]
+        if meta["priority"] is None:
+            continue
+        for a in acts:
+            e = by.setdefault(a["text"], {"fix": a["text"], "titles": [], "hosts": []})
+            e["titles"] += [t for t in dict.fromkeys(a["closes"]) if t not in e["titles"]]
+            e["hosts"].append({"host": h, **meta, "findings": len(a["closes"])})
+    out = []
+    for e in by.values():
+        hs = sorted(e["hosts"], key=lambda x: (PRIORITIES.index(x["priority"]), (x["sla"] or {}).get("left_days", 9999), -x["findings"], x["host"]))
+        out.append({"key": "fix-" + hashlib.sha256(e["fix"].encode()).hexdigest()[:10], "fix": e["fix"], "titles": e["titles"],
+                    "priority": hs[0]["priority"], "hosts": hs,
+                    "counts": {"findings": sum(x["findings"] for x in hs), "hosts": len(hs),
+                               "owners": len({x["owner"] or x["team"] for x in hs if x["owner"] or x["team"]})}})
+    out.sort(key=lambda f: (PRIORITIES.index(f["priority"]), min((x["sla"] or {}).get("left_days", 9999) for x in f["hosts"]), -f["counts"]["findings"], f["fix"]))
     return out

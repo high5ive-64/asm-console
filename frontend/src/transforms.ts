@@ -1,6 +1,6 @@
 // Pure display transforms over what the server sends: no fetching, no React. The server owns every derived
 // fact (issues, tags, counts); these only shape it for drawing.
-import type { HostWork, WorkStage } from "./api";
+import type { HostWork, WorkFix, WorkFixHost, WorkStage } from "./api";
 import type { Asset, BriefIssue, Finding, Issue } from "./api";
 
 export const SEVS = ["critical", "high", "medium", "low", "info"];
@@ -104,3 +104,31 @@ export const priorityRank = (p: string | null | undefined): number => (p ? Numbe
 export const priorityTone = (p: string | null | undefined): "bad" | "warn" | "muted" => (p === "P1" ? "bad" : p === "P2" ? "warn" : "muted");
 export const slaText = (s: HostWork["sla"] | undefined): string =>
   !s ? "no clock yet" : s.overdue ? `overdue ${-s.left_days} d` : `${s.left_days} d left of ${s.target_days}`;
+
+// ---- the By fix lens (#217) ----
+const fixUrgency = (f: WorkFix) => [priorityRank(f.priority), Math.min(...f.hosts.map((h) => h.sla?.left_days ?? 9999)), -f.counts.findings] as const;
+
+/** The fixes narrowed to the hosts still shown (the stage strip and filters pick hosts), counts recomputed, most urgent first.
+ *  `live` overlays what the analyst has just changed on a host (owner, team, ticket) that the loaded payload predates. */
+export function narrowFixes(fixes: WorkFix[], keep: ReadonlySet<string>, live: ReadonlyMap<string, Partial<WorkFixHost>> = new Map()): WorkFix[] {
+  const out: WorkFix[] = [];
+  for (const f of fixes) {
+    const hosts = f.hosts.filter((h) => keep.has(h.host)).map((h) => ({ ...h, ...live.get(h.host) }));
+    if (!hosts.length) continue;
+    out.push({ ...f, hosts, priority: hosts.reduce((p, h) => (priorityRank(h.priority) < priorityRank(p) ? h.priority : p), hosts[0].priority),
+      counts: { findings: hosts.reduce((n, h) => n + h.findings, 0), hosts: hosts.length, owners: new Set(hosts.map((h) => h.owner || h.team).filter(Boolean)).size } });
+  }
+  return out.sort((a, b) => { const x = fixUrgency(a), y = fixUrgency(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || a.fix.localeCompare(b.fix); });
+}
+
+/** A fix's hosts grouped by who owns them (owner, else team), "No owner" (owner null) last. */
+export function groupByOwner(hosts: WorkFixHost[]): { owner: string | null; hosts: WorkFixHost[] }[] {
+  const m = new Map<string | null, WorkFixHost[]>();
+  for (const h of hosts) { const k = h.owner || h.team || null; m.set(k, [...(m.get(k) ?? []), h]); }
+  return [...m].map(([owner, hs]) => ({ owner, hosts: hs })).sort((a, b) => Number(a.owner === null) - Number(b.owner === null) || (a.owner ?? "").localeCompare(b.owner ?? ""));
+}
+
+/** The counts line under a fix: hosts past their SLA, ready to escalate, and waiting on a ticket. */
+export function fixCounts(hosts: WorkFixHost[]): { overdue: number; escalate: number; waiting: number } {
+  return { overdue: hosts.filter((h) => h.sla?.overdue).length, escalate: hosts.filter((h) => h.stage === "escalate").length, waiting: hosts.filter((h) => h.stage === "waiting").length };
+}

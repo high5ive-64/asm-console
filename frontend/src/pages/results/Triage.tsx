@@ -1,12 +1,14 @@
 // The Triage tab (Work): decide, assign and ticket unknown hosts.
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { api, ApiError, AiOutput, HostWork, TriageHost } from "../../api";
+import { api, ApiError, AiOutput, TriageHost, WorkFix } from "../../api";
 import { invalidateScan } from "../../scanData";
 import { Chip, Button, Empty, LoadError, SortTh, useToast } from "../../components/ui";
 import { Sort, sortRows } from "../../tableSort";
 import { AiTriageHints } from "./AiCards";
 import { TicketPanel, ticketLabel } from "./TicketPanel";
-import { missingIdentity, priorityRank, priorityTone, slaText, WORK_STAGES } from "../../transforms";
+import { missingIdentity, narrowFixes, priorityRank, priorityTone, WORK_STAGES } from "../../transforms";
+import { FixLens, Lens, LensSwitch, useLens } from "./FixLens";
+import { SlaBar } from "./SlaBar";
 import { CRIT_LABEL, HostEvidencePanel, NoteBox, OpenEntity, parseTriageHints, useUrlFilter } from "./shared";
 
 function WfInput(props: { label: string; value: string; placeholder: string; onSave: (v: string) => void }) {
@@ -69,12 +71,13 @@ function IdentifyProgress({ hosts }: { hosts: TriageHost[] }) {
 }
 
 /** The order of work (#205): how many hosts are at each step. A step is a filter; overdue is counted from the SLA clock. */
-function StageStrip({ hosts, stage, onStage }: { hosts: TriageHost[]; stage: string; onStage: (s: string) => void }) {
+function StageStrip({ hosts, stage, onStage, lens, onLens }: { hosts: TriageHost[]; stage: string; onStage: (s: string) => void; lens: Lens; onLens: (l: Lens) => void }) {
   const n = (s: string) => hosts.filter((h) => h.work?.stage === s).length;
   const overdue = hosts.filter((h) => h.work?.sla?.overdue && h.work.stage !== "closed").length;
   return (
     <div className="stage-strip" role="group" aria-label="Order of work">
       <span className="stage-label" aria-hidden="true">Work</span>
+      <LensSwitch lens={lens} onLens={onLens} />
       <button type="button" className={`chip ${stage === "all" ? "on" : ""}`} onClick={() => onStage("all")}>Any step <span className="chip-n">{hosts.length}</span></button>
       {WORK_STAGES.map((s, i) => (
         <button key={s.id} type="button" className={`chip ${stage === s.id ? "on" : ""}`} onClick={() => onStage(stage === s.id ? "all" : s.id)} title={s.next}>
@@ -82,20 +85,6 @@ function StageStrip({ hosts, stage, onStage }: { hosts: TriageHost[]; stage: str
         </button>
       ))}
       {overdue > 0 && <span className="tag tag-bad stage-overdue" title="Past the SLA for their priority">{overdue} overdue</span>}
-    </div>
-  );
-}
-
-/** Time left on the SLA as text and a bar: how much of the target is used, red once overdue (or P1), amber for P2. */
-function SlaBar({ w }: { w: HostWork | undefined }) {
-  const sla = w?.sla;
-  if (!w?.priority || !sla) return <span className="muted small">{w?.stage === "closed" ? "" : slaText(sla)}</span>;
-  const used = Math.min(100, Math.round((sla.age_days / Math.max(1, sla.target_days)) * 100));
-  const tone = sla.overdue ? "bad" : priorityTone(w.priority);
-  return (
-    <div className="sla-wrap">
-      <div className={`small ${sla.overdue ? "sla-over" : "muted"}`}>{slaText(sla)}</div>
-      <div className="sla-bar" role="img" aria-label={`${used}% of the ${sla.target_days}-day SLA used`}><span className={`sla-fill sla-${tone}`} style={{ width: `${used}%` }} /></div>
     </div>
   );
 }
@@ -217,6 +206,8 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
   const [liveOnly, setLiveOnly] = useState(false);
   const [hideCmdb, setHideCmdb] = useState(false);
   const [stage, setStage] = useState<string>("all");
+  const [lens, setLens] = useLens();
+  const [fixes, setFixes] = useState<WorkFix[]>([]);
   const [sort, setSort] = useState<Sort<"host" | "issues" | "status" | "priority"> | null>(null); // null: most issues first (#109)
   const [ticketF, setTicketF] = useUrlFilter("ticket", typeof props.initial.ticket === "string" ? props.initial.ticket : "");   // "" any, or open / closed
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -230,9 +221,10 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
   const toast = useToast();
   const load = useCallback(
     () =>
-      api<{ hosts: TriageHost[]; decisions: Record<string, string> }>(`/api/scans/${props.scanId}/triage`).then((r) => {
+      api<{ hosts: TriageHost[]; decisions: Record<string, string>; fixes?: WorkFix[] }>(`/api/scans/${props.scanId}/triage`).then((r) => {
         setErr(null);
         setHosts(r.hosts);
+        setFixes(r.fixes ?? []);
         setDecisions(r.decisions);
       }).catch(setErr),
     [props.scanId]
@@ -283,6 +275,8 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
         || (a.work?.sla?.left_days ?? 9999) - (b.work?.sla?.left_days ?? 9999)
         || b.issues - a.issues || Number(b.is_live) - Number(a.is_live) || a.host.localeCompare(b.host));
   }, [hosts, show, stage, q, liveOnly, hideCmdb, ticketF]);
+  const fixRows = useMemo(() => narrowFixes(fixes, new Set(rows.map((h) => h.host)),
+    new Map(rows.map((h) => [h.host, { owner: h.owner ?? null, team: h.team ?? null, ticket: h.ticket ?? null, ticket_state: h.ticket_state ?? null }]))), [fixes, rows]);
   const sorted = sortRows(rows, sort, { host: (h) => h.host, issues: (h) => h.issues, priority: (h) => priorityRank(h.work?.priority), status: (h) => h.decision ?? (h.in_cmdb ? "In CMDB" : "Needs review") });
   if (!hosts) return err ? <LoadError what="the hosts to triage" error={err} onRetry={load} /> : <Empty>Loading…</Empty>;
 
@@ -343,7 +337,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
         </div>
       )}
       <IdentifyProgress hosts={hosts} />
-      <StageStrip hosts={hosts} stage={stage} onStage={setStage} />
+      <StageStrip hosts={hosts} stage={stage} onStage={setStage} lens={lens} onLens={setLens} />
       <div className="toolbar wrap">
         <input className="search" placeholder="Filter" aria-label="Filter hosts" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="chips">
@@ -400,7 +394,8 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
           )}
         </div>
       )}
-      <div className="table-wrap">
+      {lens === "fix" && <FixLens fixes={fixRows} hosts={hosts} onBrief={(h) => props.onEntity("brief", h)} onTicket={setTicketHost} />}
+      {lens === "host" && <div className="table-wrap">
         <table className="table triage stack-sm">
           <thead>
             <tr>
@@ -526,8 +521,8 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
             ))}
           </tbody>
         </table>
-      </div>
-      {rows.length > 400 && <p className="muted small">Showing the first 400 of {rows.length}; use the filters to narrow down.</p>}
+      </div>}
+      {lens === "host" && rows.length > 400 && <p className="muted small">Showing the first 400 of {rows.length}; use the filters to narrow down.</p>}
       {ticketHost && (() => {
         const th = hosts.find((x) => x.host === ticketHost);
         const linked = th?.ticket && th.ticket.startsWith("http") ? th.ticket : null;

@@ -22,6 +22,11 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   phone header and drew a small dark disc behind the name (from #184).
 
 ### Added
+- **A "By fix" lens on Work → Triage** (#217). Engineers fix things, not hosts: **By host | By fix** (By host stays the default; the choice is remembered per browser)
+  groups the queue by the one change that closes it ("Close Redis 6379 to the internet"). Each row has the priority, the fix, *closes N findings · M hosts · K owners*,
+  what is overdue, to escalate or waiting on a ticket, an SLA bar, and expands by owner (with a "No owner" group) to the hosts with their step and ticket; each host keeps
+  its Brief / Escalate button and ticket chip. The stage strip and filters work in both lenses. The triage payload gains `fixes`, grouped by the same rule as a brief's actions.
+  Tests: `backend/tests/test_work_fixes.py`, `src/test/transforms.test.ts`, `e2e/work-by-fix.e2e.ts` and an axe screen.
 - **The Work queue and card restyled to the mock-up** (#210). Each Triage row reads **Priority · Host and why · Next step · SLA**: the reasons (crown jewel,
   KEV, risky port) sit under the host instead of in a tooltip; the next step is a coloured pill with a real **Brief / Brief anyway / Escalate** button (it used to
   run into the "Needs owner, criticality" text and read as a sentence); the SLA has a bar (red when overdue or P1, amber for P2). The strip is labelled **Work**.

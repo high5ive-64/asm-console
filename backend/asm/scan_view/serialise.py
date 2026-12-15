@@ -671,7 +671,22 @@ def build_triage_view(db: DB, sid: str) -> dict:
             "suggestion": None if cmdb else suggest_triage(a, h in takeover),
             "detail": _host_evidence(dict(a) if a else {}, h, evidence),
         })
-    return {"hosts": out, "decisions": TRIAGE_DECISIONS}
+    return {"hosts": out, "decisions": TRIAGE_DECISIONS, "fixes": _fixes(view, out)}
+
+
+def _fixes(view: ScanView, rows: list[dict]) -> list[dict]:
+    """The same per-host fixes the brief lists (owner_actions), grouped across the hosts in `rows` (#212)."""
+    issues: dict[str, dict[str, dict]] = {}
+    for f in view.open:
+        for h in f["hosts"] or [f["host"]]:
+            if h not in f.get("hosts_resolved", ()):
+                guide = refs.guidance_for(f["group"], f["area"], f["source_tool"])
+                issues.setdefault(h, {}).setdefault(f["issue"], {"title": f["group"], "guidance": {"fix": guide.get("fix", "")}})
+    by_host = {r["host"]: r for r in rows}
+    return wk.fix_groups(
+        {h: wk.owner_actions(list(issues.get(h, {}).values()), decision=r["decision"], due=None)[:-1] for h, r in by_host.items()},
+        {h: {"stage": r["work"]["stage"], "priority": r["work"]["priority"], "owner": r["owner"], "team": r["team"], "ticket": r["ticket"],
+             "ticket_state": r["ticket_state"], "sla": r["work"]["sla"]} for h, r in by_host.items()})
 
 
 def build_ips_view(db: DB, sid: str) -> dict:

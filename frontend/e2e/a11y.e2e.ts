@@ -27,6 +27,11 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
     await panel.getByRole("region", { name: "Triage" }).getByRole("button", { name: "Edit" }).click();
     await panel.getByRole("button", { name: "+ Add link" }).click();
   } },
+  { name: "results-triage-by-fix", open: async (p) => {   // #217: the By fix lens with its first row open
+    await p.addInitScript(() => localStorage.setItem("asm-work-lens", "fix"));
+    await p.goto(`/scans/${LATEST}?tab=triage`);
+    await p.getByTestId("fix-row").first().getByRole("button", { name: /^[▸▾]/ }).click();
+  } },
   ...TABS.map((t) => ({ name: `results-${t}`, open: async (p: Page) => { await p.goto(`/scans/${LATEST}?tab=${t}`); } })),
 ];
 
@@ -36,7 +41,7 @@ const KNOWN: Record<string, string> = {};
 // #177, #181, #201: the three alternative designs are dark by default and light when the light / dark button says so (pinned here
 // through asm-theme, as the button does); each is checked on the screens that exercise every shared component,
 // in the Original shell and in the new layouts (the Settings → Appearance page is new).
-const DESIGN_SCREENS = ["home", "new-scan", "run", "settings", "ticket-panel", "results-overview", "results-assets", "results-findings", "results-triage"];
+const DESIGN_SCREENS = ["home", "new-scan", "run", "settings", "ticket-panel", "results-overview", "results-assets", "results-findings", "results-triage", "results-triage-by-fix"];
 const LAYOUT_SCREENS = ["home", "settings", "settings-appearance", "results-overview", "results-findings"];
 type Mode = { theme: string; scheme: "light" | "dark"; layout: string; design: string; screens: typeof SCREENS; pin?: boolean };
 const pick = (names: string[]) => SCREENS.filter((s) => names.includes(s.name));
