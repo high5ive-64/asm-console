@@ -11,6 +11,7 @@ const TABS: { key: ResultsTab; label: string }[] = [
   { key: "assets", label: "Assets" },
   { key: "ips", label: "IPs" },
   { key: "dns", label: "DNS" },
+  { key: "risk", label: "Dashboard" },
   { key: "paths", label: "Attack paths" },
   { key: "findings", label: "Findings" },
   { key: "dashboard", label: "Dashboard" },

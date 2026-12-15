@@ -1,6 +1,6 @@
 // Pure display transforms over what the server sends: no fetching, no React. The server owns every derived
 // fact (issues, tags, counts); these only shape it for drawing.
-import type { Asset, BriefIssue, Finding, HostWork, Issue, TriageHost, WorkRow, WorkStage, WorkSummary } from "./api";
+import type { Asset, AttackPath, BriefIssue, Finding, HostWork, Issue, TriageHost, WorkRow, WorkStage, WorkSummary } from "./api";
 
 export const SEVS = ["critical", "high", "medium", "low", "info"];
 const SEV_BOOST: Record<string, number> = { critical: 100, high: 40, medium: 12, low: 3, info: 1 };
@@ -132,6 +132,55 @@ export const priorityRank = (p: string | null | undefined): number => (p ? Numbe
 export const priorityTone = (p: string | null | undefined): "bad" | "warn" | "muted" => (p === "P1" ? "bad" : p === "P2" ? "warn" : "muted");
 export const slaText = (s: HostWork["sla"] | undefined): string =>
   !s ? "no clock yet" : s.overdue ? `overdue ${-s.left_days} d` : `${s.left_days} d left of ${s.target_days}`;
+
+// ---- the Risk dashboard (#218): plain aggregations over data the page already loads ----
+const openOnly = (fs: Finding[]): Finding[] => fs.filter((f) => f.status !== "false_positive" && f.status !== "resolved");
+
+/** Open findings by risk band and by area. */
+export function riskBreakdown(fs: Finding[]): { open: number; byBand: Record<string, number>; byArea: Record<string, number> } {
+  const byBand: Record<string, number> = {}, byArea: Record<string, number> = {};
+  const o = openOnly(fs);
+  for (const f of o) {
+    byBand[f.risk_band ?? "unscored"] = (byBand[f.risk_band ?? "unscored"] ?? 0) + 1;
+    byArea[f.area] = (byArea[f.area] ?? 0) + 1;
+  }
+  return { open: o.length, byBand, byArea };
+}
+
+/** The open findings with the highest 0-100 risk score. */
+export const topScored = (fs: Finding[], n: number): Finding[] =>
+  openOnly(fs).filter((f) => f.risk != null).sort((a, b) => (b.risk ?? 0) - (a.risk ?? 0)).slice(0, n);
+
+/** How old the open findings are: past SLA, the oldest, and how many are older than 30 / 60 / 90 days. */
+export function ageing(fs: Finding[]): { overdue: Finding[]; oldest: number | null; over: Record<30 | 60 | 90, number> } {
+  const o = openOnly(fs), ages = o.map((f) => f.age_days).filter((a): a is number => a != null);
+  return {
+    overdue: o.filter((f) => f.overdue).sort((a, b) => (b.age_days ?? 0) - (a.age_days ?? 0)),
+    oldest: ages.length ? Math.max(...ages) : null,
+    over: { 30: ages.filter((a) => a > 30).length, 60: ages.filter((a) => a > 60).length, 90: ages.filter((a) => a > 90).length },
+  };
+}
+
+export const openRegressions = (fs: Finding[]): Finding[] => openOnly(fs).filter((f) => f.regression);
+
+const LIKELIHOOD = ["observed", "plausible", "theoretical"];
+/** Attack paths, most likely first, then by score. */
+export const likeliestPaths = (ps: AttackPath[], n: number): AttackPath[] =>
+  [...ps].sort((a, b) => LIKELIHOOD.indexOf(a.likelihood) - LIKELIHOOD.indexOf(b.likelihood) || b.score - a.score).slice(0, n);
+
+/** Crown jewels with open issues, or that another host shares a server or attack path with (`work.crown_links`). */
+export function crownRisk(hosts: TriageHost[]): { host: string; issues: number; via: string[] }[] {
+  const via = new Map<string, string[]>();
+  for (const h of hosts) for (const c of h.work?.crown_links ?? []) if (c !== h.host) via.set(c, [...(via.get(c) ?? []), h.host]);
+  return hosts
+    .filter((h) => h.criticality === "crown_jewel" && (h.issues > 0 || via.has(h.host)))
+    .map((h) => ({ host: h.host, issues: h.issues, via: via.get(h.host) ?? [] }))
+    .sort((a, b) => b.issues - a.issues || b.via.length - a.via.length);
+}
+
+/** Hosts past their priority SLA, longest overdue first (still open: not closed, not another team's). */
+export const overdueHosts = (hosts: TriageHost[]): TriageHost[] =>
+  hosts.filter((h) => h.work?.sla?.overdue && h.work.stage !== "closed").sort((a, b) => (a.work!.sla!.left_days) - (b.work!.sla!.left_days));
 
 // ---- the Work dashboard (#215): everything counted from the Triage list, so a tile and its filtered list always agree ----
 /** The filters a dashboard tile hands to Triage. `stage` may also be "open" (not closed); `owner` may be "none". */

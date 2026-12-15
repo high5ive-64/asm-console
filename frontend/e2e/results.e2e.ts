@@ -6,6 +6,7 @@ import { LATEST } from "./helpers";
 async function panOsRow(page: Page) {
   await page.goto(`/scans/${LATEST}`);
   await page.locator("nav button.section", { hasText: "Risk" }).click();
+  await page.getByRole("tab", { name: "Findings" }).click();
   await page.locator("button.fgroup-head", { hasText: /pan-os/i }).click();
   return page.locator(".fgroup.open tbody tr").first();
 }
@@ -19,7 +20,7 @@ test("the scan list opens the latest scan's results", async ({ page }) => {
 
 test("each results section renders without an error", async ({ page }) => {
   await page.goto(`/scans/${LATEST}`);
-  for (const [section, tab] of [["Inventory", "Assets"], ["Risk", "Findings"], ["Work", "Changes"]] as const) {
+  for (const [section, tab] of [["Inventory", "Assets"], ["Risk", "Dashboard"], ["Work", "Changes"]] as const) {
     await page.locator("nav button.section", { hasText: section }).click();
     if (tab === "Changes") await page.getByRole("tab", { name: "Changes" }).click();
     await expect(page.getByRole("tab", { name: tab, selected: true })).toBeVisible();

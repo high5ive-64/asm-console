@@ -462,7 +462,7 @@ function HeatmapCard({ findings, go }: { findings: Finding[] | null; go: (l: Nav
   );
 }
 
-function KpiCards({ o, series, scanId, go, onEntity }: { o: Overview; series: SeriesPoint[] | null; scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
+function KpiCards({ o, series, scanId, go }: { o: Overview; series: SeriesPoint[] | null; scanId: string; go: (l: NavLink) => void }) {
   const paths = useScan<AttackPathsResponse>(scanId, "/attack-paths").data ?? null;
   const v = o.values || {};
   const sev = o.severity || {};
@@ -498,7 +498,7 @@ function KpiCards({ o, series, scanId, go, onEntity }: { o: Overview; series: Se
   return (
     <div className="kpigrid">
       {cards.map((c) => (
-        <button key={c.title} className={`kpibig${c.tab || c.rating ? "" : " kpibig-static"}`} onClick={() => c.rating ? onEntity("rating", "posture") : c.tab && go({ tab: c.tab, filter: {} })}
+        <button key={c.title} className={`kpibig${c.tab || c.rating ? "" : " kpibig-static"}`} onClick={() => c.rating ? go({ tab: "risk", filter: {} }) : c.tab && go({ tab: c.tab, filter: {} })}
           title={c.rating ? "Why is it rated this way?" : undefined}>
           <div className="kh"><span className="kico">{c.ico}</span><span className="kt">{c.title}</span></div>
           <div className="kmain">
@@ -638,7 +638,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
       posture: (
         <>
           <AiOverviewTeaser scanId={props.scanId} go={props.go} />
-          <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} onEntity={props.onEntity} />
+          <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} />
           <Worklist o={o} issues={issues} go={props.go} onEntity={props.onEntity} />
           {glance}
         </>
@@ -700,7 +700,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
       {banner}
       <AiOverviewTeaser scanId={props.scanId} go={props.go} />
       {filterbar}
-      <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} onEntity={props.onEntity} />
+      <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} />
 
       {/* Attack surface: full-width map above the worklist */}
       <SurfaceMap scanId={props.scanId} issues={issues} go={props.go} onEntity={props.onEntity} />

@@ -1350,6 +1350,19 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .table.triage th:nth-child(2), .table.triage td.pri-cell { width: 1%; }   /* the priority pill needs no more than itself */
 .table.triage td[data-label="Asset status"] select { max-width: 190px; }
 
+/* Risk dashboard (#218) */
+.rd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 14px; align-items: start; }
+.rd-wide { grid-column: 1 / -1; }
+.rd-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.rd-why { margin: 2px 0 0 4px; }
+.rd-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.rd-ring { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.rd-legend { display: flex; flex-wrap: wrap; gap: 6px; }
+.rd-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px; }
+.rd-stat { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--panel-2); }
+.rd-stat b { font-size: 20px; }
+.rd-stat.rd-bad b { color: var(--bad-text, var(--bad)); }
+
 /* Work dashboard (#215). Tokens only, so every colour and light/dark follows. */
 .wd-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 .wd-kpi { display: grid; gap: 2px; text-align: left; font: inherit; color: inherit; cursor: pointer; padding: 12px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow); }
