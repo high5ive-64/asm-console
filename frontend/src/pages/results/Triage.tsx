@@ -5,7 +5,7 @@ import { invalidateScan } from "../../scanData";
 import { Chip, Button, Empty, LoadError, SortTh, useToast } from "../../components/ui";
 import { Sort, sortRows } from "../../tableSort";
 import { AiTriageHints } from "./AiCards";
-import { TicketPanel, ticketLabel } from "./TicketPanel";
+import { TicketPanel, TicketState, ticketLabel } from "./TicketPanel";
 import { missingIdentity, priorityRank, priorityTone, slaText, WORK_STAGES } from "../../transforms";
 import { CRIT_LABEL, HostEvidencePanel, NoteBox, OpenEntity, parseTriageHints, useUrlFilter } from "./shared";
 
@@ -34,12 +34,6 @@ const isUndecided = (h: TriageHost) => !h.decision && !h.in_cmdb;
 /** How often an open Triage tab re-asks the provider for each linked ticket's state. */
 const TICKET_POLL_MS = 60_000;
 
-/** Jira KEY-1 / ServiceNow INC0010001 from a ticket URL; GitHub shows owner/repo/issues/N; plain text as is. */
-function TicketState({ state }: { state: string | null | undefined }) {
-  if (state === "open") return <Chip tone="warn">open</Chip>;
-  if (state === "closed") return <Chip tone="good">closed</Chip>;
-  return state && state !== "none" ? <Chip tone="muted">{state}</Chip> : null;
-}
 
 /** A linked ticket on a host that isn't under investigation: read-only, with the last state seen (#94). */
 function TicketField({ ticket, state }: { ticket: string; state: string | null | undefined }) {
