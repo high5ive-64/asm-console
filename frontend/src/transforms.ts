@@ -110,22 +110,27 @@ export const hostSummary = (h: Pick<TriageHost, "work" | "owner" | "team" | "tic
 
 export type RailState = "done" | "now" | "todo";
 export interface RailStep { id: string; label: string; state: RailState;
-  /** Greyed and informational: its logic is not here yet (Fixed follows the ticket; Verified comes from #212). */
-  info?: boolean }
+  /** Greyed and informational: its logic is not here yet (Fixed follows the ticket). */
+  info?: boolean;
+  /** Verified turns into a Reopened warning when a closed ticket's finding is still open (#231). */
+  bad?: boolean }
 /** The lifecycle of a finding: Found, Identified, Owner, Escalate, Ticket, Fixed, Verified. "Now" is the furthest-behind open host;
- *  each host's own position is in the table. `verified` is the hook for the Verified outcome (#212): true once every host is verified. */
-export function railSteps(rows: Pick<WorkRow, "stage" | "ticket_state">[], opts: { verified?: boolean } = {}): RailStep[] {
+ *  each host's own position is in the table. Verified is done once every open host reads Verified, and becomes a current
+ *  "Reopened" step when any open host does (the outcome is #212's, shown per host in the table). */
+export function railSteps(rows: Pick<WorkRow, "stage" | "ticket_state" | "outcome">[]): RailStep[] {
   const level: Partial<Record<WorkStage, number>> = { identify: 0, owner: 1, escalate: 2, waiting: 3 };
   const open = rows.filter((r) => r.stage !== "closed");
   const behind = open.length ? Math.min(...open.map((r) => level[r.stage] as number)) : 4;
   const fixed = open.length > 0 && open.every((r) => r.ticket_state === "closed");
+  const reopened = open.some((r) => r.outcome === "reopened");
+  const verified = open.length > 0 && open.every((r) => r.outcome === "verified");
   const step = (id: string, label: string, at: number, done = behind > at): RailStep => ({ id, label, state: done ? "done" : behind === at ? "now" : "todo" });
   return [
     { id: "found", label: "Found", state: "done" },
     step("identified", "Identified", 0), step("owner", "Owner", 1), step("escalate", "Escalate", 2),
     step("ticket", "Ticket", 3, behind > 3 || fixed),
     { id: "fixed", label: "Fixed", state: fixed ? "done" : "todo", info: true },
-    { id: "verified", label: "Verified", state: opts.verified ? "done" : "todo", info: true },
+    reopened ? { id: "verified", label: "Reopened", state: "now", bad: true } : { id: "verified", label: "Verified", state: verified ? "done" : "todo" },
   ];
 }
 export const priorityRank = (p: string | null | undefined): number => (p ? Number(p.slice(1)) : 9);

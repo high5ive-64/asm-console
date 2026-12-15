@@ -40,3 +40,18 @@ test("the Work dashboard charts new versus fixed for the last four scans, labell
   await expect(tile).toContainText("new");
   await expect(tile).toContainText("fixed");
 });
+
+// #231: the same outcome in the finding drawer: its rail reads Reopened and the host's row carries the chip.
+test("the finding drawer's rail reads Reopened and the host row shows the outcome", async ({ page }) => {
+  const f = await (await page.request.get(`/api/scans/${LATEST}/findings`)).json();
+  const issue = f.issues.find((i: { hosts: string[] }) => i.hosts.includes("api.acme.com"));
+  const d = await (await page.request.get(`/api/scans/${LATEST}/findings/${issue.fid}`)).json();
+  expect(d.work.rows.find((r: { host: string }) => r.host === "api.acme.com").outcome).toBe("reopened");
+  await page.goto(`/scans/${LATEST}?tab=findings`);
+  await page.locator("button.fgroup-head", { hasText: issue.title }).first().click();
+  await page.locator(".fgroup.open tbody tr").first().getByRole("button", { name: /Details, references/ }).click();
+  const rail = page.locator(".work-rail");
+  await expect(rail.locator("li").last()).toContainText("Reopened");
+  await expect(rail.locator("li.rail-bad[aria-current='step']")).toHaveCount(1);
+  await expect(page.locator(".work-table tr", { hasText: "api.acme.com" }).locator(".tag-bad")).toHaveText("Reopened");
+});

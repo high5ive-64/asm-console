@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { api, FindingDetail, WorkRow, WorkSummary } from "../../api";
-import { Button } from "../../components/ui";
+import { Button, OutcomeChip } from "../../components/ui";
 import { invalidateScan } from "../../scanData";
 import { priorityTone, railSteps, slaText, WORK_STAGES } from "../../transforms";
 import { OpenEntity } from "./shared";
@@ -29,12 +29,12 @@ export function WorkChips({ work }: { work?: WorkSummary | null }) {
 const ACTION: Partial<Record<WorkRow["stage"], string>> = { identify: "Identify", owner: "Find owner", escalate: "Escalate", waiting: "Open ticket" };
 
 /** The lifecycle rail across the top of the finding drawer. */
-export function LifecycleRail({ rows, verified }: { rows: WorkRow[]; verified?: boolean }) {
+export function LifecycleRail({ rows }: { rows: WorkRow[] }) {
   return (
     <>
       <ol className="work-rail" aria-label="Lifecycle of this finding">
-        {railSteps(rows, { verified }).map((s) => (
-          <li key={s.id} className={`rail-${s.state}${s.info ? " rail-info" : ""}`} aria-current={s.state === "now" ? "step" : undefined}>
+        {railSteps(rows).map((s) => (
+          <li key={s.id} className={`rail-${s.state}${s.info ? " rail-info" : ""}${s.bad ? " rail-bad" : ""}`} aria-current={s.state === "now" ? "step" : undefined}>
             <span className="rail-dot" aria-hidden="true">{s.state === "done" ? "✓" : ""}</span>
             <span>{s.label}<span className="sr-only"> ({s.state === "now" ? "current" : s.state === "done" ? "done" : "not yet"})</span></span>
           </li>
@@ -68,7 +68,7 @@ export function FindingWork({ d, scanId, onEntity }: { d: FindingDetail; scanId:
             return (
               <tr key={r.host}>
                 <td data-label="Host"><button className="chip mono" onClick={() => onEntity("host", r.host)} title="Open host">{r.host}</button></td>
-                <td data-label="Stage">{step && <span className={`step-pill step-${step.id}`}>{step.short}</span>}</td>
+                <td data-label="Stage">{step && <span className={`step-pill step-${step.id}`}>{step.short}</span>} <OutcomeChip outcome={r.outcome} /></td>
                 <td data-label="Owner" className="small">{r.owner || r.team || <span className="muted">none yet</span>}</td>
                 <td data-label="Ticket" className="small">{r.ticket ? <><span className="mono">{ticketLabel(r.ticket)}</span> <TicketState state={r.ticket_state} /></> : <span className="muted">none</span>}</td>
                 <td data-label="SLA" className={`small${r.sla?.overdue ? " work-overdue" : ""}`}>{r.priority && <span className={`tag tag-${priorityTone(r.priority)}`}>{r.priority}</span>} {slaText(r.sla)}</td>

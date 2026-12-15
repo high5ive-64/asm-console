@@ -70,10 +70,10 @@ def sla_of(priority: str | None, first_seen: str | None, sla: dict[str, int]) ->
 
 
 def host_row(host: str, hw: dict, tri) -> dict:
-    """One host's place in the pipeline, for a finding: its stage, priority, owner, ticket and SLA clock (#214)."""
+    """One host's place in the pipeline, for a finding: its stage, priority, owner, ticket, SLA clock and outcome (#214, #231)."""
     g = (lambda k: tri[k]) if tri else (lambda k: None)
     return {"host": host, "stage": hw["stage"], "priority": hw["priority"], "owner": g("owner"), "team": g("team"),
-            "ticket": g("ticket"), "ticket_state": g("ticket_state"), "sla": hw["sla"]}
+            "ticket": g("ticket"), "ticket_state": g("ticket_state"), "sla": hw["sla"], "outcome": hw.get("outcome")}
 
 
 def work_summary(rows: list[dict]) -> dict:

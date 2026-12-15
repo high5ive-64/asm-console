@@ -4398,6 +4398,7 @@
     "rows": [
      {
       "host": "portal.acme.com",
+      "outcome": null,
       "owner": null,
       "priority": "P1",
       "sla": {
@@ -4547,6 +4548,7 @@
     "rows": [
      {
       "host": "billing.acme.com",
+      "outcome": null,
       "owner": "Priya Shah",
       "priority": "P1",
       "sla": {
@@ -4699,6 +4701,7 @@
     "rows": [
      {
       "host": "staging.acme.com",
+      "outcome": null,
       "owner": "Dev Patel",
       "priority": "P1",
       "sla": {
@@ -4838,6 +4841,7 @@
     "rows": [
      {
       "host": "portal.acme.com",
+      "outcome": null,
       "owner": null,
       "priority": "P1",
       "sla": {
@@ -4961,6 +4965,7 @@
     "rows": [
      {
       "host": "api.acme.com",
+      "outcome": "reopened",
       "owner": "Ana Costa",
       "priority": "P3",
       "sla": {
@@ -5082,6 +5087,7 @@
     "rows": [
      {
       "host": "api.acme.com",
+      "outcome": "reopened",
       "owner": "Ana Costa",
       "priority": "P3",
       "sla": {
@@ -5224,6 +5230,7 @@
     "rows": [
      {
       "host": "billing.acme.com",
+      "outcome": null,
       "owner": "Priya Shah",
       "priority": "P1",
       "sla": {
@@ -5339,6 +5346,7 @@
     "rows": [
      {
       "host": "staging.acme.com",
+      "outcome": null,
       "owner": "Dev Patel",
       "priority": "P1",
       "sla": {
@@ -5454,6 +5462,7 @@
     "rows": [
      {
       "host": "staging.acme.com",
+      "outcome": null,
       "owner": "Dev Patel",
       "priority": "P1",
       "sla": {
@@ -5595,6 +5604,7 @@
     "rows": [
      {
       "host": "legacy.acme.com",
+      "outcome": null,
       "owner": "Marcus Webb",
       "priority": "P3",
       "sla": {
@@ -5744,6 +5754,7 @@
     "rows": [
      {
       "host": "vpn.acme.com",
+      "outcome": null,
       "owner": null,
       "priority": "P1",
       "sla": {
@@ -5883,6 +5894,7 @@
     "rows": [
      {
       "host": "agent.acme.com",
+      "outcome": null,
       "owner": "Lena Fischer",
       "priority": "P2",
       "sla": {
@@ -6010,6 +6022,7 @@
     "rows": [
      {
       "host": "vpn.acme.com",
+      "outcome": null,
       "owner": null,
       "priority": "P1",
       "sla": {
@@ -6156,6 +6169,7 @@
     "rows": [
      {
       "host": "acme.com",
+      "outcome": null,
       "owner": null,
       "priority": "P3",
       "sla": {
@@ -6172,6 +6186,7 @@
      },
      {
       "host": "api.acme.com",
+      "outcome": "reopened",
       "owner": "Ana Costa",
       "priority": "P3",
       "sla": {
@@ -6188,6 +6203,7 @@
      },
      {
       "host": "billing.acme.com",
+      "outcome": null,
       "owner": "Priya Shah",
       "priority": "P1",
       "sla": {
@@ -6204,6 +6220,7 @@
      },
      {
       "host": "portal.acme.com",
+      "outcome": null,
       "owner": null,
       "priority": "P1",
       "sla": {
@@ -6364,6 +6381,7 @@
     "rows": [
      {
       "host": "acme.com",
+      "outcome": null,
       "owner": null,
       "priority": "P3",
       "sla": {
@@ -6522,6 +6540,7 @@
     "rows": [
      {
       "host": "acme.com",
+      "outcome": null,
       "owner": null,
       "priority": "P3",
       "sla": {
@@ -6656,6 +6675,7 @@
     "rows": [
      {
       "host": "acme.com",
+      "outcome": null,
       "owner": null,
       "priority": "P3",
       "sla": {
@@ -6790,6 +6810,7 @@
     "rows": [
      {
       "host": "acme.com",
+      "outcome": null,
       "owner": null,
       "priority": "P3",
       "sla": {
@@ -6931,6 +6952,7 @@
     "rows": [
      {
       "host": "api.acme.com",
+      "outcome": "reopened",
       "owner": "Ana Costa",
       "priority": "P3",
       "sla": {
@@ -6947,6 +6969,7 @@
      },
      {
       "host": "billing.acme.com",
+      "outcome": null,
       "owner": "Priya Shah",
       "priority": "P1",
       "sla": {
@@ -6963,6 +6986,7 @@
      },
      {
       "host": "portal.acme.com",
+      "outcome": null,
       "owner": null,
       "priority": "P1",
       "sla": {
@@ -6979,6 +7003,7 @@
      },
      {
       "host": "www.acme.com",
+      "outcome": null,
       "owner": null,
       "priority": "P4",
       "sla": {
@@ -7125,6 +7150,7 @@
     "rows": [
      {
       "host": "billing.acme.com",
+      "outcome": null,
       "owner": "Priya Shah",
       "priority": "P1",
       "sla": {
@@ -7141,6 +7167,7 @@
      },
      {
       "host": "portal.acme.com",
+      "outcome": null,
       "owner": null,
       "priority": "P1",
       "sla": {
@@ -7274,6 +7301,7 @@
     "rows": [
      {
       "host": "portal.acme.com",
+      "outcome": null,
       "owner": null,
       "priority": "P1",
       "sla": {
@@ -7396,6 +7424,7 @@
     "rows": [
      {
       "host": "agent.acme.com",
+      "outcome": null,
       "owner": "Lena Fischer",
       "priority": "P2",
       "sla": {
@@ -7412,6 +7441,7 @@
      },
      {
       "host": "staging.acme.com",
+      "outcome": null,
       "owner": "Dev Patel",
       "priority": "P1",
       "sla": {
@@ -7535,6 +7565,7 @@
     "rows": [
      {
       "host": "api.acme.com",
+      "outcome": "reopened",
       "owner": "Ana Costa",
       "priority": "P3",
       "sla": {
@@ -7669,6 +7700,7 @@
     "rows": [
      {
       "host": "agent.acme.com",
+      "outcome": null,
       "owner": "Lena Fischer",
       "priority": "P2",
       "sla": {
@@ -7796,6 +7828,7 @@
     "rows": [
      {
       "host": "agent.acme.com",
+      "outcome": null,
       "owner": "Lena Fischer",
       "priority": "P2",
       "sla": {
@@ -7812,6 +7845,7 @@
      },
      {
       "host": "staging.acme.com",
+      "outcome": null,
       "owner": "Dev Patel",
       "priority": "P1",
       "sla": {
@@ -7967,6 +8001,7 @@
     "rows": [
      {
       "host": "agent.acme.com",
+      "outcome": null,
       "owner": "Lena Fischer",
       "priority": "P2",
       "sla": {
@@ -8094,6 +8129,7 @@
     "rows": [
      {
       "host": "acrne-corp.example",
+      "outcome": null,
       "owner": null,
       "priority": "P3",
       "sla": {
@@ -8225,6 +8261,7 @@
     "rows": [
      {
       "host": "acme-login.example",
+      "outcome": null,
       "owner": null,
       "priority": "P3",
       "sla": {
@@ -8332,6 +8369,7 @@
     "rows": [
      {
       "host": "dev-old.acme.com",
+      "outcome": null,
       "owner": null,
       "priority": "P3",
       "sla": {
