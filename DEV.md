@@ -145,6 +145,10 @@ a warning if gitleaks isn't installed). Turn it on:
     git config core.hooksPath .githooks     # already set locally
     brew install gitleaks                    # or: go install github.com/gitleaks/gitleaks/v8@latest
 
+To scan the whole history, run `gitleaks detect --config .gitleaks.toml` from the repo root. It
+should find nothing: known false positives are listed by fingerprint in `.gitleaksignore`, each
+with a reason. Add one there only after checking the value isn't a real secret.
+
 ## GitHub Pages demo
 
 `.github/workflows/pages.yml` rebuilds the public demo (`node build-demo.mjs`) on every push

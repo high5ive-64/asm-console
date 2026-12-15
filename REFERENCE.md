@@ -201,7 +201,7 @@ gate: it fails the build and blocks merge.
 | | Accessibility | `e2e/a11y.e2e.ts`, part of `npm run e2e`: axe-core (WCAG 2.1 A/AA) on 19 screens (Home, New scan, Run, Settings, Demo, all 12 Results tabs and the Triage ticket panel), light and dark, plus twelve of them in each of the Emerald, Violet and Amber designs (#177), and five (Home, Settings, Settings → Appearance, Overview, Findings) in the Rail, Sidebar and Chapters layouts across the colours (#181). Fails on any serious or critical violation; the known-violations list is empty and may only shrink |
 | **visual** · `mcr.microsoft.com/playwright:v1.66.0-noble` | Visual snapshots | `e2e/visual.sh`: pixel comparison of Overview, Findings, Triage, Attack paths and Settings at desktop and phone widths against `e2e/visual.e2e.ts-snapshots/`, with the server and browser clocks frozen. Diffs are uploaded on failure |
 | **sast** | Static analysis | `semgrep scan --error` with the house rules in `.semgrep/asm.yml` (no process spawning outside `runner.py`, `tools.py` and `reports.py`; no `shell=True`; no `dangerouslySetInnerHTML`) plus the `p/python`, `p/react` and `p/secrets` rulesets |
-| **secrets** | Secret scan | `gitleaks-action@v2` over full history, config `.gitleaks.toml` |
+| **secrets** | Secret scan | `gitleaks-action@v2` over the commits a push or PR adds, config `.gitleaks.toml`; known false positives in history are listed by fingerprint in `.gitleaksignore` |
 
 `.github/workflows/image.yml` builds the Docker image, runs `make smoke`, starts it the way `make up` does, then checks `/api/health`,
 that the access token signs in to a working session, and that a protected route refuses a request without one.

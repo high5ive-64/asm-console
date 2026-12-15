@@ -1,0 +1,5 @@
+# Known false positives in history, by gitleaks fingerprint (commit:file:rule:line).
+# Both are the fake secrets in the "secrets never reach the event log" test
+# (backend/tests/test_extras.py), not real credentials (#235).
+701ad9a8603a549b80686d4ecfa270077ea4d1f6:backend/tests/test_extras.py:generic-api-key:281
+1be077028e2f4c6c68d1a90549bda6074ca4774b:backend/tests/test_extras.py:generic-api-key:281
