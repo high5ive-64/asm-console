@@ -63,7 +63,7 @@ test("the AI summary teaser and the finding's AI section keep their accent witho
   expect.soft((await borders(teaser)).top, "teaser is toned").not.toBe(neutral);
   await shot(teaser, "ai-teaser");
 
-  await page.locator("nav button.section", { hasText: "Risk" }).click();
+  await page.locator("nav button.section", { hasText: "Work" }).click();
   await page.getByRole("tab", { name: "Findings" }).click();
   await page.locator("button.fgroup-head", { hasText: /pan-os/i }).click();
   await page.locator(".fgroup.open tbody tr").first().getByRole("button", { name: /Details, references/ }).click();
@@ -110,9 +110,7 @@ test("the error box and evidence instances have no side stripe", async ({ page }
 for (const width of [1280, 390]) {
   test(`Triage workflow labels fit their column at ${width}px (#91)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`/scans/${LATEST}`);
-    await page.locator("nav button.section", { hasText: "Work" }).click();
-    await page.getByRole("tab", { name: "Triage" }).click();
+    await page.goto(`/scans/${LATEST}?tab=triage`);
     const wf = page.locator("tr", { has: page.getByText("agent.acme.com", { exact: true }) }).first().locator(".triage-wf");
     await expect(wf.locator(".wf-label").first()).toHaveText(/criticality/i);
     const clipped = await wf.locator(".wf-label").evaluateAll((els) =>

@@ -30,7 +30,7 @@ const DEEP = [
   { id: "work", label: "Work", tab: "dashboard", icon: ICON.work },
   { id: "outputs", label: "Outputs", tab: "ai", icon: ICON.out2 },
 ] as const;
-const GROUP: Record<string, string> = { assets: "inventory", ips: "inventory", dns: "inventory", risk: "risk", findings: "risk", paths: "risk", dashboard: "work", triage: "work", changes: "work", ai: "outputs", reports: "outputs", files: "outputs" };
+const GROUP: Record<string, string> = { assets: "inventory", ips: "inventory", dns: "inventory", risk: "risk", paths: "risk", dashboard: "work", findings: "work", finding: "work", triage: "work", changes: "work", ai: "outputs", reports: "outputs", files: "outputs" };
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 

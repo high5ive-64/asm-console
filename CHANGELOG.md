@@ -9,6 +9,12 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **A finding has its own page**. Opening a finding from the Findings tab (its **Open finding** button or a host row's **Details, references and raw**) goes to `?tab=finding&id=…`
+  instead of a side pane, with the list's previous / next in the header and a **Back to Findings** link. **Detail** holds everything needed to fix it: severity, CISA KEV, CVEs, risk with its reasons, whether
+  it is **observed** or only **plausible / theoretical** (the strongest likelihood across its kill chains), the MITRE ATT&CK techniques of those chains, the built-in remediation and numbered **fix steps**
+  drafted on request by your local model (the same call the ticket draft uses, advisory, never stored), why it matters, evidence, instances, kill chains, affected hosts with their criticality and references.
+  **Triage** holds the work: the lifecycle rail, the per-host owner, ticket and SLA table, and each affected host's decision, criticality, owner, team, ticket and note (the controls of the Work → Triage tab, per finding).
+  The slide-out keeps its summary but loses the work section, and gains **View full detail**. `/findings/{id}/paths` now returns each chain's `mitre` and `mitre_links`.
 - **"New versus fixed, last four scans" tile on the Work dashboard** (#221). Paired bars per scan (new in the danger colour, fixed in the success colour), labelled by date, with a legend and a
   sentence for screen readers, drawn from the overview's `history` (#212). Pure helper `trendModel` in `transforms.ts`, unit-tested; browser test in `e2e/work-verified.e2e.ts`.
 - **Risk dashboard** (#218). Risk opens on a new first sub-tab, **Dashboard** (Dashboard, Attack paths, Findings), that explains the rating: the verdict with its rules, what-if and trust notes (the content of the old Security posture slide-out); where the score comes from (open findings by risk band and area, the highest 0-100 scores with their reasons); whether there is a clear attack path (the most likely ones, their entry point and what they reach, or an explicit "No attack path found"); crown jewels with open issues or linked to a risky host; ageing and SLA (past SLA, oldest, over 30/60/90 days, overdue hosts linking to Work → Triage); and regressions. Everything is worked out in the browser from data the tabs already load, so the demo needs no new data. Sensitive data is shown as "Not collected" (the model records no PII signal, only the leak tag; tracked in #219). Unit tests for the aggregations, `e2e/risk-dashboard.e2e.ts`, and the axe suite covers the new screen.
@@ -289,6 +295,9 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
 - **Synthetic demo dataset.** The public demo and the in-app Demo tab now run against a generated fictional company (`acme.com`: four scans, documentation-range IPs, reserved `.example` lookalikes) instead of a redacted real scan. `tools/seed_demo_db.py` builds it through the app's own migrations and write paths, so risk scores, first-seen ages, scan-to-scan changes and attack paths are computed, not hand-written; edit its host and finding lists to showcase a new feature. `tools/export_demo_snapshot.py` now exports only allowlisted synthetic targets and refuses any other scan unless `--allow-real` is passed (which redacts as before), so a real scan can't reach the public demo by accident.
 
 ### Changed
+- **Findings moved from Risk to Work; the host Triage tab has no sub-tab.** Risk is now Dashboard and Attack paths; Work is Dashboard, Findings and Changes. The host-by-host Triage table
+  (By host and By fix, bulk decisions, CMDB add) is still served at `?tab=triage` for the Work dashboard tiles and existing links, but is no longer in the tab bar: its per-host controls now live on each finding's Triage tab.
+  The Findings tab's side pane and its j / k keys are gone, replaced by the page.
 - **A full-history gitleaks scan is clean** (#235). `.gitleaksignore` lists the two fake secrets in an old
   version of the event-log test by fingerprint, so `gitleaks detect` passes locally as well as in CI. REFERENCE.md
   now says CI scans the commits each push or PR adds, not the full history.

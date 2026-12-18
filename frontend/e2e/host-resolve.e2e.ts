@@ -20,7 +20,7 @@ test("a shared finding shows how many of its hosts are resolved (#139)", async (
   await page.locator(".fgroup.open").screenshot({ path: "e2e/screenshots/host-progress.png" });
 });
 
-test("a host is resolved by hand from the finding's detail (#139)", async ({ page }) => {
+test("a host is resolved by hand from the finding's page (#139)", async ({ page }) => {
   const sent: unknown[] = [];
   await page.route(/\/api\/scans\/[^/]+\/findings\/\d+\/hosts$/, (route) => {
     sent.push(route.request().postDataJSON());
@@ -38,7 +38,7 @@ test("a host is resolved by hand from the finding's detail (#139)", async ({ pag
   await page.locator(".dsec", { has: hosts }).screenshot({ path: "e2e/screenshots/host-resolve.png" });
 });
 
-test("the Findings list updates as soon as a host is resolved in the detail (#139)", async ({ page }) => {
+test("the Findings list updates as soon as a host is resolved on the finding's page (#139)", async ({ page }) => {
   let patched = false;
   await page.route(/\/api\/scans\/[^/]+\/findings\/\d+\/hosts$/, (route) => {
     patched = true;
@@ -55,7 +55,9 @@ test("the Findings list updates as soon as a host is resolved in the detail (#13
   await expect(row.locator(".host-progress")).toHaveText("1 of 4 hosts resolved");
   await row.getByRole("button", { name: /Details, references/ }).click();
   await page.locator(".host-states li", { hasText: "portal.acme.com" }).getByRole("button", { name: "Mark resolved" }).click();
-  await expect(row.locator(".host-progress")).toHaveText("2 of 4 hosts resolved");   // no reload
+  await page.getByRole("button", { name: "‹ Back to Findings" }).click();
+  await page.locator("button.fgroup-head", { hasText: "TLS (HSTS): not offered" }).click();
+  await expect(page.locator(".fgroup.open tbody tr").first().locator(".host-progress")).toHaveText("2 of 4 hosts resolved");   // no reload
 });
 
 test("the per-host list fits a phone (#139)", async ({ page }) => {

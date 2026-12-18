@@ -378,7 +378,7 @@ export type MitreTechnique = { id: string; name: string; count: number; url: str
 export type MitreTactic = { id: string; name: string; count: number; url: string; techniques: MitreTechnique[] };
 export type MitreCoverage = { tactics: MitreTactic[]; total: number; unmapped: number };
 
-export type ResultsTab = "overview" | "risk" | "ai" | "changes" | "assets" | "ips" | "paths" | "findings" | "dashboard" | "triage" | "dns" | "files" | "reports";
+export type ResultsTab = "overview" | "risk" | "ai" | "changes" | "assets" | "ips" | "paths" | "findings" | "finding" | "dashboard" | "triage" | "dns" | "files" | "reports";
 
 export interface ReportKind {
   kind: string;

@@ -16,9 +16,7 @@ test("a ServiceNow incident is previewed, edited and opened from Triage; comment
   await page.clock.install();   // real time keeps flowing; lets the test jump to the next ticket poll
   await configureServiceNow(page, fakeUrl, "s3cret");
 
-  await page.goto(`/scans/${SCAN}`);
-  await page.locator("nav button.section", { hasText: "Work" }).click();
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await page.goto(`/scans/${SCAN}?tab=triage`);
   await page.getByLabel(`Asset status for ${HOST}`).selectOption("investigating");
   const row = page.locator("tr", { has: page.getByLabel(`Asset status for ${HOST}`) });
   await row.getByRole("button", { name: "+ Create ticket" }).click();
@@ -115,9 +113,7 @@ test("a ServiceNow CMDB sync fills empty owner and team in Triage, and keeps wha
   await expect(page.getByText("Matched 2 of your hosts in 2 CMDB records. Filled owner, team or criticality on 1.")).toBeVisible();
   await sync.screenshot({ path: "e2e/screenshots/cmdb-sync.png" });
 
-  await page.goto("/scans/acme000000000004");
-  await page.locator("nav button.section", { hasText: "Work" }).click();
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await page.goto("/scans/acme000000000004?tab=triage");
   const row = (host: string) => page.locator("tr", { has: page.getByText(host, { exact: true }) }).first();
   await expect(row("mail.acme.com").locator(".wf-known")).toHaveText("Mo Rahman · Messaging");
   await expect(row("billing.acme.com").locator(".wf-known")).toHaveText("Priya Shah · Payments Platform · Crown jewel");

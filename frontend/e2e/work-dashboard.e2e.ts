@@ -14,13 +14,13 @@ test.beforeEach(async ({ page }) => {
   await page.locator("nav button.section", { hasText: "Work" }).click();
 });
 
-test("Work opens on the dashboard, with Triage and Changes beside it", async ({ page }) => {
+test("Work opens on the dashboard, with Findings and Changes beside it", async ({ page }) => {
   await expect(page.getByRole("tab", { name: "Dashboard", selected: true })).toBeVisible();
-  await expect(page.getByRole("tab")).toHaveText(["Dashboard", "Triage", "Changes"]);
+  await expect(page.getByRole("tab")).toHaveText(["Dashboard", "Findings", "Changes"]);
   for (const id of ["queue", "overdue", "due", "noowner", "waiting", "fixed"]) await expect(kpi(page, id)).toBeVisible();
   for (const t of ["Order of work", "SLA health by priority", "Do next", "Workload by owner"]) await expect(page.getByRole("heading", { name: t })).toBeVisible();
   await expect(page.locator(".wd-row .tag", { hasText: "bottleneck" })).toHaveCount(1);
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await kpi(page, "queue").click();   // the host Triage tab has no sub-tab; the queue tile opens it
   await expect(page.getByRole("group", { name: "Identification progress" })).toBeVisible();
 });
 
@@ -29,7 +29,7 @@ test("each headline tile opens Triage with exactly that many hosts, and the filt
   for (const [id, chip] of [["queue", "In the queue"], ["overdue", "Overdue"], ["due", "Due in 3 days"], ["noowner", "No owner"], ["waiting", ""]] as const) {
     const n = await num(page, id);
     await kpi(page, id).click();
-    await expect(page.getByRole("tab", { name: "Triage", selected: true })).toBeVisible();
+    await expect(page).toHaveURL(/[?&]tab=triage\b/);
     await expect(rows(page)).toHaveCount(n);
     if (chip) await expect(filters).toContainText(chip);
     await page.goBack();
@@ -69,7 +69,7 @@ test("Do next lists hosts in the Triage order and opens their brief", async ({ p
   await first.getByRole("button", { name: /^Open the brief for / }).click();
   await expect(page.getByRole("dialog", { name: "Detail" })).toContainText(host);
   await page.keyboard.press("Escape");
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await kpi(page, "queue").click();   // the host Triage tab has no sub-tab; the queue tile opens it
   await expect(rows(page).first()).toContainText(host);   // the same host heads the open queue
 });
 

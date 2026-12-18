@@ -39,8 +39,8 @@ test("a number on the dashboard opens where it comes from", async ({ page }) => 
   await expect(page).toHaveURL(/tab=paths/);
 });
 
-test("Risk opens on the Dashboard, with Attack paths and Findings beside it", async ({ page }) => {
+test("Risk opens on the Dashboard, with Attack paths beside it", async ({ page }) => {
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Risk/ }).click();
   await expect(page.getByRole("tab", { name: "Dashboard", selected: true })).toBeVisible();
-  await expect(page.getByRole("tab")).toHaveText(["Dashboard", "Attack paths", "Findings"]);
+  await expect(page.getByRole("tab")).toHaveText(["Dashboard", "Attack paths"]);
 });

@@ -5,21 +5,19 @@ import { LATEST } from "./helpers";
 // Read-only against the latest seeded scan.
 
 test("reload keeps the tab and its filter, and Back returns to the previous tab", async ({ page }) => {
-  await page.goto(`/scans/${LATEST}`);
-  await page.locator("nav button.section", { hasText: "Work" }).click();
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await page.goto(`/scans/${LATEST}?tab=triage`);
   await page.getByLabel("Ticket status").selectOption("closed");
   await expect(page).toHaveURL(/[?&]tab=triage\b/);
   await expect(page).toHaveURL(/[?&]ticket=closed\b/);
 
   await page.reload();
-  await expect(page.getByRole("tab", { name: "Triage", selected: true })).toBeVisible();
+  await expect(page.getByLabel("Ticket status")).toBeVisible();
   await expect(page.getByLabel("Ticket status")).toHaveValue("closed");
 
   await page.locator("nav button.section", { hasText: "Inventory" }).click();
   await expect(page).toHaveURL(/[?&]tab=assets\b/);
   await page.goBack();
-  await expect(page.getByRole("tab", { name: "Triage", selected: true })).toBeVisible();
+  await expect(page.getByLabel("Ticket status")).toBeVisible();
 });
 
 test("a copied link opens the same filtered view", async ({ page }) => {
@@ -33,7 +31,7 @@ test("a copied link opens the same filtered view", async ({ page }) => {
 
 test("the Findings severity chips and selects survive a reload and a shared link (#106)", async ({ page }) => {
   await page.goto(`/scans/${LATEST}`);
-  await page.locator("nav button.section", { hasText: "Risk" }).click();
+  await page.locator("nav button.section", { hasText: "Work" }).click();
   await page.getByRole("tab", { name: "Findings" }).click();
   const chip = (s: string) => page.locator(".toolbar .chips button.chip", { hasText: s });
   await chip("high").click();

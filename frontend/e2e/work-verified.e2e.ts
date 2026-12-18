@@ -6,9 +6,7 @@ import { LATEST } from "./helpers";
 // findings are gone) needs a scan pair the seed doesn't have: backend/tests/test_work.py covers it.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover" })));
-  await page.goto(`/scans/${LATEST}`);
-  await page.locator("nav button.section", { hasText: "Work" }).click();
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await page.goto(`/scans/${LATEST}?tab=triage`);
 });
 
 const row = (page: import("@playwright/test").Page, host: string) => page.locator("tr", { has: page.getByText(host, { exact: true }) }).first();
@@ -41,8 +39,8 @@ test("the Work dashboard charts new versus fixed for the last four scans, labell
   await expect(tile).toContainText("fixed");
 });
 
-// #231: the same outcome in the finding drawer: its rail reads Reopened and the host's row carries the chip.
-test("the finding drawer's rail reads Reopened and the host row shows the outcome", async ({ page }) => {
+// #231: the same outcome on the finding's Triage tab: its rail reads Reopened and the host's row carries the chip.
+test("the finding page's rail reads Reopened and the host row shows the outcome", async ({ page }) => {
   const f = await (await page.request.get(`/api/scans/${LATEST}/findings`)).json();
   const issue = f.issues.find((i: { hosts: string[] }) => i.hosts.includes("api.acme.com"));
   const d = await (await page.request.get(`/api/scans/${LATEST}/findings/${issue.fid}`)).json();
@@ -50,6 +48,7 @@ test("the finding drawer's rail reads Reopened and the host row shows the outcom
   await page.goto(`/scans/${LATEST}?tab=findings`);
   await page.locator("button.fgroup-head", { hasText: issue.title }).first().click();
   await page.locator(".fgroup.open tbody tr").first().getByRole("button", { name: /Details, references/ }).click();
+  await page.getByRole("tab", { name: "Triage" }).click();
   const rail = page.locator(".work-rail");
   await expect(rail.locator("li").last()).toContainText("Reopened");
   await expect(rail.locator("li.rail-bad[aria-current='step']")).toHaveCount(1);

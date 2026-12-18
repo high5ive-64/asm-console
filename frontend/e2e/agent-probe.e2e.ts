@@ -56,7 +56,7 @@ test("the operator can skip the agent probe without cancelling the scan (#33)", 
 
 test("the demo data shows the stubbed probe's finding (#33)", async ({ page }) => {
   await page.goto(`/scans/${LATEST}`);
-  await page.locator("nav button.section", { hasText: "Risk" }).click();
+  await page.locator("nav button.section", { hasText: "Work" }).click();
   await page.getByRole("tab", { name: "Findings" }).click();
   await expect(page.getByText("MCP server lists its tools without authentication (4 tools)").first()).toBeVisible();
 });

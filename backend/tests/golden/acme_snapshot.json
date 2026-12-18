@@ -4429,6 +4429,30 @@
      "category": "breach",
      "id": "kev-70",
      "likelihood": "observed",
+     "mitre": [
+      "T1190",
+      "T1210",
+      "T1592",
+      "T1595"
+     ],
+     "mitre_links": [
+      {
+       "id": "T1190",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      },
+      {
+       "id": "T1210",
+       "url": "https://attack.mitre.org/techniques/T1210/"
+      },
+      {
+       "id": "T1592",
+       "url": "https://attack.mitre.org/techniques/T1592/"
+      },
+      {
+       "id": "T1595",
+       "url": "https://attack.mitre.org/techniques/T1595/"
+      }
+     ],
      "score": 12.6,
      "severity": "high",
      "title": "Known-exploited CVE as a breach entry point (portal.acme.com)"
@@ -4584,6 +4608,30 @@
      "category": "breach",
      "id": "kev-71",
      "likelihood": "observed",
+     "mitre": [
+      "T1190",
+      "T1210",
+      "T1592",
+      "T1595"
+     ],
+     "mitre_links": [
+      {
+       "id": "T1190",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      },
+      {
+       "id": "T1210",
+       "url": "https://attack.mitre.org/techniques/T1210/"
+      },
+      {
+       "id": "T1592",
+       "url": "https://attack.mitre.org/techniques/T1592/"
+      },
+      {
+       "id": "T1595",
+       "url": "https://attack.mitre.org/techniques/T1595/"
+      }
+     ],
      "score": 12.6,
      "severity": "high",
      "title": "Known-exploited CVE as a breach entry point (billing.acme.com)"
@@ -4737,6 +4785,30 @@
      "category": "breach",
      "id": "kev-72",
      "likelihood": "observed",
+     "mitre": [
+      "T1190",
+      "T1210",
+      "T1592",
+      "T1595"
+     ],
+     "mitre_links": [
+      {
+       "id": "T1190",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      },
+      {
+       "id": "T1210",
+       "url": "https://attack.mitre.org/techniques/T1210/"
+      },
+      {
+       "id": "T1592",
+       "url": "https://attack.mitre.org/techniques/T1592/"
+      },
+      {
+       "id": "T1595",
+       "url": "https://attack.mitre.org/techniques/T1595/"
+      }
+     ],
      "score": 12.6,
      "severity": "high",
      "title": "Known-exploited CVE as a breach entry point (staging.acme.com)"
@@ -5640,6 +5712,25 @@
      "category": "phishing",
      "id": "takeover-79",
      "likelihood": "observed",
+     "mitre": [
+      "T1584.001",
+      "T1590.002",
+      "T1656"
+     ],
+     "mitre_links": [
+      {
+       "id": "T1584.001",
+       "url": "https://attack.mitre.org/techniques/T1584/001/"
+      },
+      {
+       "id": "T1590.002",
+       "url": "https://attack.mitre.org/techniques/T1590/002/"
+      },
+      {
+       "id": "T1656",
+       "url": "https://attack.mitre.org/techniques/T1656/"
+      }
+     ],
      "score": 12.6,
      "severity": "high",
      "title": "Subdomain takeover of a trusted name (legacy.acme.com)"
@@ -5785,6 +5876,30 @@
      "category": "breach",
      "id": "kev-80",
      "likelihood": "observed",
+     "mitre": [
+      "T1190",
+      "T1210",
+      "T1592",
+      "T1595"
+     ],
+     "mitre_links": [
+      {
+       "id": "T1190",
+       "url": "https://attack.mitre.org/techniques/T1190/"
+      },
+      {
+       "id": "T1210",
+       "url": "https://attack.mitre.org/techniques/T1210/"
+      },
+      {
+       "id": "T1592",
+       "url": "https://attack.mitre.org/techniques/T1592/"
+      },
+      {
+       "id": "T1595",
+       "url": "https://attack.mitre.org/techniques/T1595/"
+      }
+     ],
      "score": 12.6,
      "severity": "high",
      "title": "Known-exploited CVE as a breach entry point (vpn.acme.com)"
@@ -6412,6 +6527,35 @@
      "category": "phishing",
      "id": "phish-agent",
      "likelihood": "observed",
+     "mitre": [
+      "T1566",
+      "T1583.001",
+      "T1585.002",
+      "T1598",
+      "T1656"
+     ],
+     "mitre_links": [
+      {
+       "id": "T1566",
+       "url": "https://attack.mitre.org/techniques/T1566/"
+      },
+      {
+       "id": "T1583.001",
+       "url": "https://attack.mitre.org/techniques/T1583/001/"
+      },
+      {
+       "id": "T1585.002",
+       "url": "https://attack.mitre.org/techniques/T1585/002/"
+      },
+      {
+       "id": "T1598",
+       "url": "https://attack.mitre.org/techniques/T1598/"
+      },
+      {
+       "id": "T1656",
+       "url": "https://attack.mitre.org/techniques/T1656/"
+      }
+     ],
      "score": 9.45,
      "severity": "medium",
      "title": "Email spoofing / lookalike into a phishing or agent-injection attack"
@@ -8160,6 +8304,35 @@
      "category": "phishing",
      "id": "phish-agent",
      "likelihood": "observed",
+     "mitre": [
+      "T1566",
+      "T1583.001",
+      "T1585.002",
+      "T1598",
+      "T1656"
+     ],
+     "mitre_links": [
+      {
+       "id": "T1566",
+       "url": "https://attack.mitre.org/techniques/T1566/"
+      },
+      {
+       "id": "T1583.001",
+       "url": "https://attack.mitre.org/techniques/T1583/001/"
+      },
+      {
+       "id": "T1585.002",
+       "url": "https://attack.mitre.org/techniques/T1585/002/"
+      },
+      {
+       "id": "T1598",
+       "url": "https://attack.mitre.org/techniques/T1598/"
+      },
+      {
+       "id": "T1656",
+       "url": "https://attack.mitre.org/techniques/T1656/"
+      }
+     ],
      "score": 9.45,
      "severity": "medium",
      "title": "Email spoofing / lookalike into a phishing or agent-injection attack"

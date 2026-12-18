@@ -6,9 +6,7 @@ import { LATEST } from "./helpers";
 const hostsIn = (page: Page) => page.locator("table.triage tbody td[data-label='Host'] .mono").allTextContents();
 
 test("Triage sorts by clicking a header and announces the order (#109)", async ({ page }) => {
-  await page.goto(`/scans/${LATEST}`);
-  await page.locator("nav button.section", { hasText: "Work" }).click();
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await page.goto(`/scans/${LATEST}?tab=triage`);
   const hostTh = page.locator("table.triage th", { hasText: "Host" });
   await expect(hostTh).toHaveAttribute("aria-sort", "none");
 
@@ -31,7 +29,7 @@ test("Triage sorts by clicking a header and announces the order (#109)", async (
 
 test("hosts inside a finding sort by risk (#109)", async ({ page }) => {
   await page.goto(`/scans/${LATEST}`);
-  await page.locator("nav button.section", { hasText: "Risk" }).click();
+  await page.locator("nav button.section", { hasText: "Work" }).click();
   await page.getByRole("tab", { name: "Findings" }).click();
   await page.locator(".fgroup-head", { hasText: /\d+ hosts · / }).first().click();
   const table = page.locator(".fgroup.open table").first();
@@ -45,9 +43,7 @@ test("hosts inside a finding sort by risk (#109)", async ({ page }) => {
 
 test("on a phone the sortable headers stay as a row of sort buttons (#109)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`/scans/${LATEST}`);
-  await page.locator("nav button.section", { hasText: "Work" }).click();
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await page.goto(`/scans/${LATEST}?tab=triage`);
   const hostTh = page.locator("table.triage th", { hasText: "Host" });
   await hostTh.getByRole("button").click();
   await expect(hostTh).toHaveAttribute("aria-sort", "ascending");

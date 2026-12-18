@@ -32,10 +32,18 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
     await p.goto(`/scans/${LATEST}?tab=triage`);
     await p.getByTestId("fix-row").first().getByRole("button", { name: /^[▸▾]/ }).click();
   } },
-  { name: "finding-work", open: async (p) => {   // #214: a finding's drawer with the lifecycle rail and the per-host table
+  { name: "finding-work", open: async (p) => {   // #214: a finding's page, Triage tab: the lifecycle rail and the per-host table
     await p.goto(`/scans/${LATEST}?tab=overview`);
     await p.locator(".wl-row", { has: p.locator(".step-pill", { hasText: "Waiting" }) }).first().click();
+    await p.getByRole("dialog", { name: "Detail" }).getByRole("button", { name: /View full detail/ }).click();
+    await p.getByRole("tab", { name: "Triage" }).click();
     await expect(p.locator(".work-table")).toBeVisible();
+  } },
+  { name: "finding-detail", open: async (p) => {   // the finding's page, Detail tab: fix, steps, evidence, kill chains
+    await p.goto(`/scans/${LATEST}?tab=overview`);
+    await p.locator(".wl-row", { has: p.locator(".step-pill", { hasText: "Waiting" }) }).first().click();
+    await p.getByRole("dialog", { name: "Detail" }).getByRole("button", { name: /View full detail/ }).click();
+    await expect(p.locator(".finding-page .fpage-cols")).toBeVisible();
   } },
   ...TABS.map((t) => ({ name: `results-${t}`, open: async (p: Page) => { await p.goto(`/scans/${LATEST}?tab=${t}`); } })),
 ];

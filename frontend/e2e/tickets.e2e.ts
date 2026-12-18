@@ -7,7 +7,7 @@ import { LATEST } from "./helpers";
 
 test("findings resolved by a closed ticket leave the open list and show under Resolved", async ({ page }) => {
   await page.goto(`/scans/${LATEST}`);
-  await page.locator("nav button.section", { hasText: "Risk" }).click();
+  await page.locator("nav button.section", { hasText: "Work" }).click();
   await page.getByRole("tab", { name: "Findings" }).click();
   const nginx = page.locator("button.fgroup-head", { hasText: /nginx/i });
   await expect(page.locator("button.fgroup-head").first()).toBeVisible();
@@ -24,9 +24,7 @@ test("findings resolved by a closed ticket leave the open list and show under Re
 });
 
 test("a linked ticket shows its last known state when the provider can't be asked", async ({ page }) => {
-  await page.goto(`/scans/${LATEST}`);
-  await page.locator("nav button.section", { hasText: "Work" }).click();
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await page.goto(`/scans/${LATEST}?tab=triage`);
   const row = page.locator("tr", { has: page.getByText("agent.acme.com", { exact: true }) }).first();
   await expect(row.getByRole("link", { name: "ACME-497" })).toBeVisible();
   await expect(row.locator(".wf-ticket-val")).toContainText("open");
@@ -38,9 +36,7 @@ test("a linked ticket shows its last known state when the provider can't be aske
 });
 
 test("Triage filters hosts by ticket status, and shows a ticket whatever the host's decision", async ({ page }) => {
-  await page.goto(`/scans/${LATEST}`);
-  await page.locator("nav button.section", { hasText: "Work" }).click();
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await page.goto(`/scans/${LATEST}?tab=triage`);
   const hostRow = (h: string) => page.locator("tr", { has: page.getByText(h, { exact: true }) });
 
   // #94: legacy.acme.com is "shouldn't exist", not investigating; its ticket used to be hidden

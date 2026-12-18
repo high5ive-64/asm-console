@@ -10,7 +10,7 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
   { name: "overview", open: async (p) => { await p.goto(`/scans/${LATEST}`); await expect(p.getByText("Security posture", { exact: true })).toBeVisible(); } },
   { name: "findings", open: async (p) => {
     await p.goto(`/scans/${LATEST}`);
-    await p.locator("nav button.section", { hasText: "Risk" }).click();
+    await p.locator("nav button.section", { hasText: "Work" }).click();
     await p.getByRole("tab", { name: "Findings" }).click();
     await p.locator("button.fgroup-head", { hasText: /pan-os/i }).click();
   } },
