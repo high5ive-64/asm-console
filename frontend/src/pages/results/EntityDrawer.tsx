@@ -5,7 +5,7 @@ import { toolLabel } from "../../stages";
 import { invalidateScan, useScan } from "../../scanData";
 import { AssetClass, CLASS_LABEL, cveOf, fmtHosts, hostSummary, hostsOf, overdueText, rankIssues, tilesOf, sevDotClass } from "../../transforms";
 import { BriefView } from "./BriefView";
-import { FindingWork, WorkChips } from "./WorkState";
+import { WorkChips } from "./WorkState";
 import { ClassView, RatingView, TacticView, TechniqueView, VconfView } from "./OverviewDrawers";
 import { AiMark, Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
 import { AREA_LABEL, CAT_LABEL, CRIT_LABEL, ConfBadge, Entity, RiskChip, Md, NONE, OpenEntity, PORT_SVC, RISKY_PORTS, SEVS, SEV_TONE, SMAP_CAP, agePhrase, fileUrl, hostSeverity, isClosed, parseVer, pickAssets, pickFindings, pickIssues, pickPaths, pickTriage, portGroups } from "./shared";
@@ -39,7 +39,7 @@ export function mitreChips(links: MitreLink[] | undefined, ids: string[]) {
 }
 
 // shared finding-detail fetch, used by both the overlay drawer and the split-pane triage view
-function useFindingDetail(scanId: string, id: number | null) {
+export function useFindingDetail(scanId: string, id: number | null) {
   const [d, setD] = useState<FindingDetail | null>(null);
   const [err, setErr] = useState(false);
   useEffect(() => {
@@ -789,35 +789,51 @@ function EvidenceView(props: { scanId: string; ev: FindingEvidence; onEntity: Op
   );
 }
 
-type KillChainRef = { id: string; title: string; category: string; severity: string; likelihood: string };
+export type KillChainRef = { id: string; title: string; category: string; severity: string; likelihood: string; mitre?: string[]; mitre_links?: MitreLink[] };
 
-function FindingKillChains(props: { scanId: string; id: number; onEntity: OpenEntity }) {
+/** The kill chains that include a finding; null while loading. Fetched lazily because the simulation only runs when a finding is open. */
+export function useFindingPaths(scanId: string, id: number): KillChainRef[] | null {
   const [paths, setPaths] = useState<KillChainRef[] | null>(null);
   useEffect(() => {
     let live = true;
-    api<{ paths: KillChainRef[] }>(`/api/scans/${props.scanId}/findings/${props.id}/paths`)
+    setPaths(null);
+    api<{ paths: KillChainRef[] }>(`/api/scans/${scanId}/findings/${id}/paths`)
       .then((r) => { if (live) setPaths(r.paths ?? []); })
       .catch(() => { if (live) setPaths([]); });
     return () => { live = false; };
-  }, [props.scanId, props.id]);
+  }, [scanId, id]);
+  return paths;
+}
+
+const LIKELIHOOD_RANK: Record<string, number> = { observed: 3, plausible: 2, theoretical: 1 };
+/** Whether the finding is seen in the wild or only modelled: the strongest likelihood across its kill chains, "" for none. */
+export const strongestLikelihood = (paths: KillChainRef[]): string =>
+  paths.reduce((best, p) => ((LIKELIHOOD_RANK[p.likelihood] ?? 0) > (LIKELIHOOD_RANK[best] ?? 0) ? p.likelihood : best), "");
+
+export function FindingKillChains(props: { paths: KillChainRef[] | null; onEntity: OpenEntity }) {
+  const { paths } = props;
   if (!paths || paths.length === 0) return null;
   return (
     <div className="dsec">
       <h4>Part of {paths.length === 1 ? "a kill chain" : `${paths.length} kill chains`}</h4>
       <div className="stack" style={{ gap: 6 }}>
         {paths.map((p) => (
-          <button key={p.id} className="killchain-link" onClick={() => props.onEntity("path", p.id)} title="Open this attack path">
-            <span className={`chip sev-${p.severity}`}>{p.severity}</span>
-            <span className="kc-title">{p.title}</span>
-            <span className="muted small">{p.category} · {p.likelihood} ›</span>
-          </button>
+          <div key={p.id}>
+            <button className="killchain-link" onClick={() => props.onEntity("path", p.id)} title="Open this attack path">
+              <span className={`chip sev-${p.severity}`}>{p.severity}</span>
+              <span className="kc-title">{p.title}</span>
+              <span className={`chip${p.likelihood === "observed" ? " sev-critical" : ""}`}>{p.likelihood}</span>
+              <span className="muted small">{p.category} ›</span>
+            </button>
+            {p.mitre && p.mitre.length > 0 && <div className="inline wrap kc-chips">{mitreChips(p.mitre_links, p.mitre)}</div>}
+          </div>
         ))}
       </div>
     </div>
   );
 }
 
-function AiFindingExplainer(props: { scanId: string; id: number }) {
+export function AiFindingExplainer(props: { scanId: string; id: number }) {
   const [content, setContent] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
@@ -857,8 +873,9 @@ function AiFindingExplainer(props: { scanId: string; id: number }) {
 }
 
 /** The hosts a finding covers. With several, each is resolved on its own (#139): by its ticket, or here by hand. */
-function AffectedHosts(props: { d: FindingDetail; scanId: string; onEntity: OpenEntity }) {
+export function AffectedHosts(props: { d: FindingDetail; scanId: string; onEntity: OpenEntity; crit?: Map<string, string | null | undefined> }) {
   const { d } = props;
+  const critChip = (h: string) => { const c = props.crit?.get(h); return c ? <span className="chip small" title="Host criticality">{CRIT_LABEL[c] ?? c}</span> : null; };
   const [done, setDone] = useState<string[]>(d.hosts_resolved ?? []);
   const [busy, setBusy] = useState("");
   const toast = useToast();
@@ -894,6 +911,7 @@ function AffectedHosts(props: { d: FindingDetail; scanId: string; onEntity: Open
               <button className={`chip mono${done.includes(h) ? " resolved" : ""}`} onClick={() => props.onEntity("host", h)} title="Open host">
                 {h}
               </button>
+              {critChip(h)}
               <span className="muted small">{done.includes(h) ? "resolved" : "open"}</span>
               <span className="spacer" />
               <Button small kind="ghost" disabled={!!busy} onClick={() => toggle(h)}>
@@ -908,17 +926,22 @@ function AffectedHosts(props: { d: FindingDetail; scanId: string; onEntity: Open
           <button className="chip mono" onClick={() => props.onEntity("host", d.hosts[0])} title="Open host">
             {d.hosts[0]}
           </button>
+          {critChip(d.hosts[0])}
         </div>
       )}
     </div>
   );
 }
 
-function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
-  const { d } = props;
-  const filesLink: NavLink = { tab: "files", filter: d.raw.files_path ? { path: d.raw.files_path } : {} };
+/** Title, severity, KEV, CVEs, risk and, once the kill chains are known, whether it is observed or only modelled, with its MITRE techniques. */
+export function FindingHeader(props: { d: FindingDetail; paths: KillChainRef[] | null }) {
+  const { d, paths } = props;
+  const like = paths ? strongestLikelihood(paths) : "";
+  const links = new Map<string, MitreLink>();
+  const ids = new Set<string>();
+  for (const p of paths ?? []) { (p.mitre ?? []).forEach((m) => ids.add(m)); (p.mitre_links ?? []).forEach((m) => links.set(m.id, m)); }
   return (
-    <div>
+    <>
       <div className="dtype">
         Finding · {AREA_LABEL[d.area] ?? d.area} · {toolLabel(d.tool)}
       </div>
@@ -926,6 +949,7 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
         <Chip tone={SEV_TONE[d.severity]}>{d.severity}</Chip> {d.group}
       </div>
       <div className="inline wrap small mt-6">
+        {like && <span className={`chip${like === "observed" ? " sev-critical" : ""}`} title="The strongest likelihood across the kill chains this finding is part of">Attack path: {like}</span>}
         {d.version_confidence && <ConfBadge c={d.version_confidence} />}
         {d.kev && <span className="chip sev-critical">CISA KEV</span>}
         {d.cves.map((c) => (
@@ -936,21 +960,20 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
         {d.first_seen && <span className="chip" title="When this finding was first seen for the target">First seen {fmtDate(d.first_seen)} ({agePhrase(d.first_seen)})</span>}
         {overdueText(d) && <span className="chip sev-critical" title="Open longer than the remediation SLA set in Settings">{overdueText(d)}</span>}
       </div>
+      {ids.size > 0 && <div className="inline wrap small mt-6 kc-chips">{mitreChips(links.size ? [...links.values()] : undefined, [...ids])}</div>}
       {d.risk_band && (
         <div className="inline wrap small mt-6">
           <RiskChip score={d.risk} band={d.risk_band} prefix="Risk " />
           {d.risk_reasons.length > 0 && <span className="muted small">{d.risk_reasons.join(" · ")}</span>}
         </div>
       )}
+    </>
+  );
+}
 
-      <FindingWork key={d.id} d={d} scanId={props.scanId} onEntity={props.onEntity} />
-
-      <AiFindingExplainer scanId={props.scanId} id={d.id} />
-
-      <FindingKillChains scanId={props.scanId} id={d.id} onEntity={props.onEntity} />
-
-      {d.hosts.length > 0 && <AffectedHosts d={d} scanId={props.scanId} onEntity={props.onEntity} />}
-
+export function FindingGuidance({ d }: { d: FindingDetail }) {
+  return (
+    <>
       {d.guidance.why && (
         <div className="dsec">
           <h4>Why it matters</h4>
@@ -965,66 +988,144 @@ function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: Na
           </p>
         </div>
       )}
+    </>
+  );
+}
 
-      <div className="dsec">
-        <h4>Evidence</h4>
-        {d.evidence && (d.evidence.observed || d.evidence.location || (d.evidence.fields && d.evidence.fields.length) || (d.evidence.instances && d.evidence.instances.length)) ? (
-          <EvidenceView scanId={props.scanId} ev={d.evidence} onEntity={props.onEntity} />
-        ) : d.raw.evidence ? <pre className="ev-raw">{d.raw.evidence}</pre> : <p className="muted small">No structured evidence string recorded for this finding.</p>}
-        <div className="inline wrap">
-          {d.raw.file && capabilities().files && (
-            <a className="chip" href={fileUrl(props.scanId, d.raw.file)} target="_blank" rel="noreferrer" title="Open the exact artifact this finding came from">
-              View raw artifact: {d.raw.file.split("/").pop()} ↗
+export function FindingEvidenceSec(props: { d: FindingDetail; scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
+  const { d } = props;
+  const filesLink: NavLink = { tab: "files", filter: d.raw.files_path ? { path: d.raw.files_path } : {} };
+  return (
+    <div className="dsec">
+      <h4>Evidence</h4>
+      {d.evidence && (d.evidence.observed || d.evidence.location || (d.evidence.fields && d.evidence.fields.length) || (d.evidence.instances && d.evidence.instances.length)) ? (
+        <EvidenceView scanId={props.scanId} ev={d.evidence} onEntity={props.onEntity} />
+      ) : d.raw.evidence ? <pre className="ev-raw">{d.raw.evidence}</pre> : <p className="muted small">No structured evidence string recorded for this finding.</p>}
+      <div className="inline wrap">
+        {d.raw.file && capabilities().files && (
+          <a className="chip" href={fileUrl(props.scanId, d.raw.file)} target="_blank" rel="noreferrer" title="Open the exact artifact this finding came from">
+            View raw artifact: {d.raw.file.split("/").pop()} ↗
+          </a>
+        )}
+        {capabilities().files && <Button small kind="secondary" onClick={() => props.go(filesLink)}>
+          {d.raw.file || d.raw.files_path ? `Browse ${d.raw.files_path || "run folder"} in Files ›` : "Browse the run folder ›"}
+        </Button>}
+      </div>
+    </div>
+  );
+}
+
+export function FindingInstances({ d, onEntity }: { d: FindingDetail; onEntity: OpenEntity }) {
+  if (d.members.length <= 1) return null;
+  return (
+    <div className="dsec">
+      <h4>Instances ({d.members.length})</h4>
+      <div className="reflist">
+        {d.members.slice(0, 60).map((m) => {
+          const label = memberLabel(m, d.group);
+          const secondary = m.host && m.host !== label ? m.host : m.evidence_ref && m.evidence_ref !== label ? m.evidence_ref : "";
+          return (
+            <button key={m.id} className="reflink linklike ta-left" onClick={() => onEntity("finding", m.id, d.members.slice(0, 60).map((y) => y.id))} title="Open this instance">
+              <span className="rk">{m.severity}</span>
+              <span><span className="mono small">{label}</span>{secondary ? <span className="muted small"> · {secondary}</span> : null}</span>
+            </button>
+          );
+        })}
+        {d.members.length > 60 && <span className="muted small">…and {d.members.length - 60} more</span>}
+      </div>
+    </div>
+  );
+}
+
+export function FindingReferences({ d }: { d: FindingDetail }) {
+  if (d.references.length === 0) return null;
+  return (
+    <div className="dsec">
+      <h4>References</h4>
+      <div className="reflist">
+        {d.references.map((r) => (
+          <span key={r.url} className="reflink">
+            <span className="rk">{REF_KIND_LABEL[r.kind]}</span>
+            <a href={r.url} target="_blank" rel="noreferrer">
+              {r.label}
             </a>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function FindingFix({ d }: { d: FindingDetail }) {
+  if (!d.guidance.fix) return null;
+  return (
+    <div className="dsec">
+      <div className="reduce">
+        <strong>Remediation.</strong> {d.guidance.fix}
+      </div>
+    </div>
+  );
+}
+
+/** A numbered fix plan for one affected host, drafted by the local model (the same call the ticket draft uses). Advisory: never stored. */
+export function RemediationSteps(props: { d: FindingDetail; scanId: string }) {
+  const { d } = props;
+  const open = d.hosts.filter((h) => !(d.hosts_resolved ?? []).includes(h));
+  const hosts = open.length ? open : d.hosts;
+  const [host, setHost] = useState(hosts[0] ?? "");
+  const [steps, setSteps] = useState("");
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  if (!capabilities().generate || hosts.length === 0) return null;
+  const gen = async () => {
+    setBusy(true);
+    try {
+      const r = await api<{ content: string }>(`/api/scans/${props.scanId}/triage/ticket-ai`, { method: "POST", json: { host } });
+      setSteps(r.content);
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn't generate", "bad");
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="dsec">
+      <div className="toolbar" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+        <h4 className="inline m-0"><AiMark advisory /> Fix steps</h4>
+        <span className="inline wrap">
+          {hosts.length > 1 && (
+            <select value={host} onChange={(e) => { setHost(e.target.value); setSteps(""); }} aria-label="Host to draft fix steps for">
+              {hosts.map((h) => <option key={h} value={h}>{h}</option>)}
+            </select>
           )}
-          {capabilities().files && <Button small kind="secondary" onClick={() => props.go(filesLink)}>
-            {d.raw.file || d.raw.files_path ? `Browse ${d.raw.files_path || "run folder"} in Files ›` : "Browse the run folder ›"}
-          </Button>}
-        </div>
+          {steps && <Button small kind="ghost" onClick={() => navigator.clipboard?.writeText(steps).then(() => toast("Copied", "good"))}>Copy</Button>}
+          <Button small kind="ghost" onClick={gen} disabled={busy}>{busy ? "Thinking…" : steps ? "Regenerate" : "Generate steps with AI"}</Button>
+        </span>
+      </div>
+      {steps ? <Md text={steps} /> : <p className="muted small">Draft numbered fix steps for {hosts.length > 1 ? "the chosen host" : hosts[0]} with your local model. They are advisory: check them before acting.</p>}
+    </div>
+  );
+}
+
+function FindingDetailView(props: { d: FindingDetail; scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
+  const { d } = props;
+  const paths = useFindingPaths(props.scanId, d.id);
+  return (
+    <div>
+      <FindingHeader d={d} paths={paths} />
+      <div className="mt-6">
+        <Button small kind="secondary" onClick={() => props.go({ tab: "finding", filter: { id: String(d.id) } })}>View full detail ›</Button>
       </div>
 
-      {d.members.length > 1 && (
-        <div className="dsec">
-          <h4>Instances ({d.members.length})</h4>
-          <div className="reflist">
-            {d.members.slice(0, 60).map((m) => {
-              const label = memberLabel(m, d.group);
-              const secondary = m.host && m.host !== label ? m.host : m.evidence_ref && m.evidence_ref !== label ? m.evidence_ref : "";
-              return (
-                <button key={m.id} className="reflink linklike ta-left" onClick={() => props.onEntity("finding", m.id, d.members.slice(0, 60).map((y) => y.id))} title="Open this instance">
-                  <span className="rk">{m.severity}</span>
-                  <span><span className="mono small">{label}</span>{secondary ? <span className="muted small"> · {secondary}</span> : null}</span>
-                </button>
-              );
-            })}
-            {d.members.length > 60 && <span className="muted small">…and {d.members.length - 60} more</span>}
-          </div>
-        </div>
-      )}
+      <AiFindingExplainer scanId={props.scanId} id={d.id} />
 
-      {d.references.length > 0 && (
-        <div className="dsec">
-          <h4>References</h4>
-          <div className="reflist">
-            {d.references.map((r) => (
-              <span key={r.url} className="reflink">
-                <span className="rk">{REF_KIND_LABEL[r.kind]}</span>
-                <a href={r.url} target="_blank" rel="noreferrer">
-                  {r.label}
-                </a>
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
+      <FindingKillChains paths={paths} onEntity={props.onEntity} />
 
-      {d.guidance.fix && (
-        <div className="dsec">
-          <div className="reduce">
-            <strong>Remediation.</strong> {d.guidance.fix}
-          </div>
-        </div>
-      )}
+      {d.hosts.length > 0 && <AffectedHosts d={d} scanId={props.scanId} onEntity={props.onEntity} />}
+
+      <FindingGuidance d={d} />
+      <FindingEvidenceSec d={d} scanId={props.scanId} go={props.go} onEntity={props.onEntity} />
+      <FindingInstances d={d} onEntity={props.onEntity} />
+      <FindingReferences d={d} />
+      <FindingFix d={d} />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { LATEST } from "./helpers";
 
-// #214: a finding's place in the work pipeline: chips on every row that names it, and in its drawer a lifecycle rail with
+// #214: a finding's place in the work pipeline: chips on every row that names it, and on its page's Triage tab a lifecycle rail with
 // one row per host and the next action for each. Read-only: opening a brief or a ticket panel writes nothing.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover" })));
@@ -10,7 +10,9 @@ test.beforeEach(async ({ page }) => {
 const openFromOverview = async (page: import("@playwright/test").Page, pill: string) => {
   await page.goto(`/scans/${LATEST}?tab=overview`);
   await page.locator(".wl-row", { has: page.locator(".step-pill", { hasText: pill }) }).first().click();
-  return page.getByRole("dialog", { name: "Detail" });
+  await page.getByRole("dialog", { name: "Detail" }).getByRole("button", { name: /View full detail/ }).click();
+  await page.getByRole("tab", { name: "Triage" }).click();
+  return page.locator(".finding-page");
 };
 
 test("findings rows, the Overview worklist and Inventory rows carry work chips", async ({ page }) => {
@@ -23,7 +25,7 @@ test("findings rows, the Overview worklist and Inventory rows carry work chips",
   await expect(page.locator("td[data-label='Host'] .work-chips .step-pill").first()).toBeVisible();
 });
 
-test("the finding drawer shows the rail, the host table and a next action named for the stage", async ({ page }) => {
+test("the finding page shows the rail, the host table and a next action named for the stage", async ({ page }) => {
   const d = await openFromOverview(page, "Waiting");
   const rail = d.getByRole("list", { name: "Lifecycle of this finding" });
   await expect(rail.getByRole("listitem")).toHaveText([/Found/, /Identified/, /Owner/, /Escalate/, /Ticket/, /Fixed/, /Verified/]);
@@ -36,11 +38,12 @@ test("a Find owner or Escalate action opens that host's brief", async ({ page })
   const d = await openFromOverview(page, "Find owner");
   const host = await d.locator(".work-table tbody tr", { has: page.locator(".step-owner") }).first().locator("td").first().innerText();
   await d.getByRole("button", { name: `Find owner for ${host}` }).click();
-  await expect(d.locator(".dtype", { hasText: "Remediation brief" })).toBeVisible();
-  await expect(d.getByRole("region", { name: /^Step 2/ })).toBeVisible();
+  const drawer = page.getByRole("dialog", { name: "Detail" });
+  await expect(drawer.locator(".dtype", { hasText: "Remediation brief" })).toBeVisible();
+  await expect(drawer.getByRole("region", { name: /^Step 2/ })).toBeVisible();
 });
 
-test("Open ticket shows the ticket panel on top without closing the finding drawer", async ({ page }) => {
+test("Open ticket shows the ticket panel on top without leaving the finding page", async ({ page }) => {
   const d = await openFromOverview(page, "Waiting");
   await d.getByRole("button", { name: /^Open ticket for / }).first().click();
   await expect(page.locator("aside.drawer-wide")).toBeVisible();
@@ -53,6 +56,7 @@ test("Open ticket shows the ticket panel on top without closing the finding draw
 test("the host drawer shows that host's chips", async ({ page }) => {
   const d = await openFromOverview(page, "Waiting");
   await d.locator(".work-table tbody tr").first().getByRole("button", { name: /^[\w.-]+$/ }).first().click();
-  await expect(d.locator(".dtype", { hasText: "Host" })).toBeVisible();
-  await expect(d.locator(".work-chips .step-pill")).toHaveCount(1);
+  const drawer = page.getByRole("dialog", { name: "Detail" });
+  await expect(drawer.locator(".dtype", { hasText: "Host" })).toBeVisible();
+  await expect(drawer.locator(".work-chips .step-pill")).toHaveCount(1);
 });

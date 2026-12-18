@@ -39,8 +39,7 @@ test("the asset detail shows the same evidence and findings as Triage", async ({
   const inInventory = await findingsIn(page, "tr.detail-row .asset-detail");
   expect(inInventory.length).toBeGreaterThan(0);
 
-  await page.locator("nav button.section", { hasText: "Work" }).click();
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await page.goto(`/scans/${LATEST}?tab=triage`);
   const row = page.locator("tr", { has: page.getByLabel("Asset status for billing.acme.com") });
   await row.getByRole("button", { name: "Evidence ▸" }).click();
   expect(await findingsIn(page, "tr.triage-detail-row")).toEqual(inInventory);

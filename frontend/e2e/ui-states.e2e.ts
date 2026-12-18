@@ -7,6 +7,7 @@ import { LATEST, OLDEST } from "./helpers";
 // #110: a bulk asset-status change to several hosts is said back before it happens.
 
 const openWork = async (page: Page, scan: string, tab: "Changes" | "Triage") => {
+  if (tab === "Triage") return page.goto(`/scans/${scan}?tab=triage`);   // the host Triage tab has no sub-tab
   await page.goto(`/scans/${scan}`);
   await page.locator("nav button.section", { hasText: "Work" }).click();
   await page.getByRole("tab", { name: tab }).click();

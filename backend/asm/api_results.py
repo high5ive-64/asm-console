@@ -216,7 +216,8 @@ def routes(state) -> list[Route]:
             step_fids = {s.get("evidence", {}).get("finding_id") for s in pth["steps"]}
             if members & {x for x in step_fids if x is not None}:
                 out.append({"id": pth["id"], "title": pth["title"], "category": pth["category"],
-                            "severity": pth["severity"], "likelihood": pth["likelihood"], "score": pth["score"]})
+                            "severity": pth["severity"], "likelihood": pth["likelihood"], "score": pth["score"],
+                            "mitre": pth.get("mitre", []), "mitre_links": refs.mitre_links(pth.get("mitre", []))})
         return JSONResponse({"paths": out})
 
     async def ips_view(request: Request) -> Response:

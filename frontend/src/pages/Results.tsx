@@ -9,6 +9,7 @@ import { ChangesTab } from "./results/Changes";
 import { DnsTab } from "./results/Dns";
 import { EntityDrawer } from "./results/EntityDrawer";
 import { FilesTab } from "./results/Files";
+import { FindingPage } from "./results/FindingPage";
 import { FindingsTab } from "./results/Findings";
 import { IpsTab } from "./results/Ips";
 import { OverviewTab, ScheduleControl } from "./results/Overview";
@@ -21,10 +22,13 @@ import { Entity, EntityKind, OvSec, SEV_TONE, readView, setResultsOpen, tabLabel
 const SECTIONS: { key: string; label: string; tabs: ResultsTab[] }[] = [
   { key: "overview", label: "Overview", tabs: ["overview"] },
   { key: "inventory", label: "Inventory", tabs: ["assets", "ips", "dns"] },
-  { key: "risk", label: "Risk", tabs: ["risk", "paths", "findings"] },
-  { key: "work", label: "Work", tabs: ["dashboard", "triage", "changes"] },
+  { key: "risk", label: "Risk", tabs: ["risk", "paths"] },
+  // a finding has its own page, and the host Triage tab is kept for the links that reach it (no sub-tab of its own)
+  { key: "work", label: "Work", tabs: ["dashboard", "findings", "changes", "finding", "triage"] },
   { key: "outputs", label: "Outputs", tabs: ["ai", "reports", "files"] },
 ];
+
+const NO_SUBTAB: ResultsTab[] = ["finding", "triage"];
 
 export function Results(props: { scan: Scan }) {
   useStages(); // tool labels come from the stage registry; re-render once it has loaded
@@ -67,7 +71,8 @@ export function Results(props: { scan: Scan }) {
     const e: Entity = { kind, id: String(id), sibs: sibs && sibs.length > 1 ? sibs.map(String) : undefined };
     setDetail((s) => (s.length && s[s.length - 1].kind === e.kind && s[s.length - 1].id === e.id ? s : [...s, e]));
   }, []);
-  const openFinding = useCallback((id: number) => openEntity("finding", id), [openEntity]);
+  // a finding opens on its own page; the list it came from rides along as previous / next (capped to keep the URL short)
+  const openFinding = useCallback((id: number, sibs?: number[]) => go({ tab: "finding", filter: { id: String(id), ...(sibs && sibs.length > 1 ? { sibs: sibs.slice(0, 200).join(",") } : {}) } }), [go]);
   const closeDetail = useCallback(() => setDetail([]), []);
   const backDetail = useCallback(() => setDetail((s) => s.slice(0, -1)), []);
   const navSibling = useCallback((id: string) => {
@@ -97,16 +102,16 @@ export function Results(props: { scan: Scan }) {
           </button>
         ))}
       </nav>
-      {activeSection.tabs.length > 1 && (
+      {activeSection.tabs.filter((k) => !NO_SUBTAB.includes(k)).length > 1 && (
         <nav className="tabs subtabs" role="tablist">
           {activeSection.tabs
-            .filter((k) => k !== "files" || capabilities().files)
+            .filter((k) => (k !== "files" || capabilities().files) && !NO_SUBTAB.includes(k))
             .map((k) => (
               <button
                 key={k}
                 role="tab"
-                aria-selected={tab === k}
-                className={tab === k ? "tab on" : "tab"}
+                aria-selected={tab === k || (k === "findings" && tab === "finding")}
+                className={tab === k || (k === "findings" && tab === "finding") ? "tab on" : "tab"}
                 onClick={() => go({ tab: k, filter: {} })}
               >
                 {tabLabel(k)}
@@ -122,7 +127,8 @@ export function Results(props: { scan: Scan }) {
       {tab === "assets" && <AssetsTab key={nav} scanId={props.scan.id} initial={filter} go={go} onEntity={openEntity} />}
       {tab === "ips" && <IpsTab key={nav} scanId={props.scan.id} go={go} initial={filter} />}
       {tab === "paths" && <AttackPathsTab key={nav} scanId={props.scan.id} go={go} />}
-      {tab === "findings" && <FindingsTab key={nav} scanId={props.scan.id} initial={filter} onOpen={openFinding} onEntity={openEntity} go={go} />}
+      {tab === "findings" && <FindingsTab key={nav} scanId={props.scan.id} initial={filter} onOpen={openFinding} go={go} />}
+      {tab === "finding" && <FindingPage key={nav} scanId={props.scan.id} initial={filter} go={go} onEntity={openEntity} />}
       {tab === "dashboard" && <WorkDashboard key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
       {tab === "triage" && <TriageTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
       {tab === "dns" && <DnsTab key={nav} scanId={props.scan.id} />}

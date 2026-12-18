@@ -5,9 +5,7 @@ import { LATEST } from "./helpers";
 // #217: Work -> Triage can group the queue by the fix that closes it. Read-only: nothing is written, the ticket panel is not used.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover" })); localStorage.removeItem("asm-work-lens"); } });
-  await page.goto(`/scans/${LATEST}`);
-  await page.locator("nav button.section", { hasText: "Work" }).click();
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await page.goto(`/scans/${LATEST}?tab=triage`);
 });
 
 const lens = (page: Page) => page.getByRole("group", { name: "Group work by" });
@@ -76,8 +74,7 @@ test("the stage strip narrows the fixes, and the choice survives a reload", asyn
   const hostsAfter = (await page.getByTestId("fix-row").locator(".fix-closes").allInnerTexts()).reduce((n, t) => n + nums(t)[1], 0);
   expect(await page.getByTestId("fix-row").count()).toBeLessThanOrEqual(before);
   expect(hostsAfter).toBeLessThan(hostsBefore);
-  await page.reload();
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await page.reload();   // the URL keeps tab=triage
   await expect(lens(page).getByRole("button", { name: "By fix" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("table.triage")).toHaveCount(0);
 });

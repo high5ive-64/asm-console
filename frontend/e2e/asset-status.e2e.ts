@@ -10,9 +10,7 @@ const triageRow = (page: Page, h: string) => page.locator("tr", { has: page.getB
 const assetRow = (page: Page, h: string) => page.locator("table.assets tbody tr", { has: page.getByText(h, { exact: true }) });
 
 test("a status set in Triage shows in Inventory, and CMDB hosts read 'In CMDB' in both", async ({ page }) => {
-  await page.goto(`/scans/${SCAN}`);
-  await section(page, "Work");
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await page.goto(`/scans/${SCAN}?tab=triage`);
   await expect(page.getByRole("columnheader", { name: "Asset status" })).toBeVisible();
 
   // hiding CMDB hosts leaves only the ones that need a status, and the chip counts follow
@@ -34,8 +32,7 @@ test("a status set in Triage shows in Inventory, and CMDB hosts read 'In CMDB' i
   await page.screenshot({ path: "e2e/screenshots/inventory-asset-status.png", fullPage: true });
 
   // put it back for reruns against the same database
-  await section(page, "Work");
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await page.goto(`/scans/${SCAN}?tab=triage`);
   await page.getByLabel("Asset status for crm.acme.com").selectOption("");
   await section(page, "Inventory");
   await expect(assetRow(page, "crm.acme.com").locator(".cat").first()).toHaveText("Needs review");
@@ -47,9 +44,7 @@ test("Inventory's asset-status filter gives the same hosts as the matching Triag
     const labels = await page.locator("select[aria-label^='Asset status for ']").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!));
     return labels.map((l) => l.replace("Asset status for ", "")).sort();
   };
-  await page.goto(`/scans/${SCAN}`);
-  await section(page, "Work");
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await page.goto(`/scans/${SCAN}?tab=triage`);
   await expect(page.getByRole("columnheader", { name: "Asset status" })).toBeVisible();
   const review = await triageHosts(/^Needs review/);
   expect(review.length).toBeGreaterThan(0);

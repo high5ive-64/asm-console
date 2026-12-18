@@ -2,10 +2,10 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { LATEST } from "./helpers";
 
-/** Open the Risk section and expand the PAN-OS critical's issue group; returns its finding row. */
+/** Open the Work section's Findings tab and expand the PAN-OS critical's issue group; returns its finding row. */
 async function panOsRow(page: Page) {
   await page.goto(`/scans/${LATEST}`);
-  await page.locator("nav button.section", { hasText: "Risk" }).click();
+  await page.locator("nav button.section", { hasText: "Work" }).click();
   await page.getByRole("tab", { name: "Findings" }).click();
   await page.locator("button.fgroup-head", { hasText: /pan-os/i }).click();
   return page.locator(".fgroup.open tbody tr").first();
@@ -35,25 +35,23 @@ test("findings show the risk score, its why and the SLA overdue chip", async ({ 
   await expect(row.getByText(/Overdue · open \d+d \(SLA 7d\)/)).toBeVisible();
 });
 
-test("a finding's detail opens in the side pane on a wide screen", async ({ page }) => {
+test("a finding opens on its own page, with its risk, overdue chip and a way back", async ({ page }) => {
   await (await panOsRow(page)).getByRole("button", { name: /Details, references/ }).click();
-  const pane = page.locator("aside.triage-pane");
-  await expect(pane).toBeVisible();
-  await expect(pane).toContainText(/risk \d+ · (critical|high|medium|low)/i);
-  await expect(pane).toContainText("Overdue");
-  await pane.getByRole("button", { name: "Close detail" }).click();
-  await expect(pane).toHaveCount(0);
+  await expect(page).toHaveURL(/tab=finding&id=\d+/);
+  const view = page.locator(".finding-page");
+  await expect(view).toContainText(/risk \d+ · (critical|high|medium|low)/i);
+  await expect(view).toContainText("Overdue");
+  await expect(view.getByText("Remediation.")).toBeVisible();
+  await view.getByRole("button", { name: "‹ Back to Findings" }).click();
+  await expect(page).toHaveURL(/tab=findings/);
 });
 
 test.describe("narrow screen", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("a finding's detail opens in the drawer", async ({ page }) => {
+  test("a finding's page fits a phone", async ({ page }) => {
     await (await panOsRow(page)).getByRole("button", { name: /Details, references/ }).click();
-    const drawer = page.getByRole("dialog", { name: "Detail" });
-    await expect(drawer).toBeVisible();
-    await expect(drawer).toContainText(/risk \d+ · (critical|high|medium|low)/i);
-    await drawer.getByRole("button", { name: "Close" }).click();
-    await expect(drawer).toHaveCount(0);
+    await expect(page.locator(".finding-page")).toContainText(/risk \d+ · (critical|high|medium|low)/i);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 });

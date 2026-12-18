@@ -6,21 +6,16 @@ import { invalidateScan, useScan } from "../../scanData";
 import { fmtHosts, hostsOf, overdueText } from "../../transforms";
 import { Chip, Button, Empty, fmtDate, LoadError, SortTh, useToast } from "../../components/ui";
 import { Sort, sortRows } from "../../tableSort";
-import { FindingPane, useMediaQuery } from "./EntityDrawer";
 import { WorkChips } from "./WorkState";
-import { AREA_LABEL, EmailPostureCard, EntityKind, Evidence, FactChips, HostProgress, NoteBox, OpenEntity, REGRESSION_TIP, RiskChip, SEVS, SEV_TONE, STATUS_LABEL, TAG_LABEL, agePhrase, isClosed, useUrlFilter } from "./shared";
+import { AREA_LABEL, EmailPostureCard, Evidence, FactChips, HostProgress, NoteBox, REGRESSION_TIP, RiskChip, SEVS, SEV_TONE, STATUS_LABEL, TAG_LABEL, agePhrase, isClosed, useUrlFilter } from "./shared";
 
 type Group = { key: string; title: string; severity: string; area: string; tool: string; items: Finding[] };
 
-export function FindingsTab(props: { scanId: string; initial: Record<string, string | boolean>; onOpen: (id: number) => void; onEntity: OpenEntity; go: (l: NavLink) => void }) {
+export function FindingsTab(props: { scanId: string; initial: Record<string, string | boolean>; onOpen: (id: number, sibs?: number[]) => void; go: (l: NavLink) => void }) {
   const [all, setAll] = useState<Finding[] | null>(null);
   const [issues, setIssues] = useState<Map<string, ScanIssue>>(new Map());
-  const wide = useMediaQuery("(min-width: 1100px)");
-  const [sel, setSel] = useState<number | null>(null); // selected finding for the split-pane (wide screens)
   const [hostSort, setHostSort] = useState<Sort<"host" | "risk"> | null>(null); // the order of hosts inside each issue (#109)
-  const openDetail = (id: number) => (wide ? setSel(id) : props.onOpen(id));
-  // inside the split-pane: a sibling finding stays in the pane; a host/path pops out in the overlay drawer
-  const paneEntity = (kind: EntityKind, id: string | number) => (kind === "finding" ? setSel(Number(id)) : props.onEntity(kind, id));
+  // a finding opens on its own page (the list's issues are its previous / next)
   const init = props.initial;
   const [q, setQ] = useUrlFilter("q", typeof init.q === "string" ? init.q : "");
   const [area, setArea] = useUrlFilter("area", typeof init.area === "string" ? init.area : "");
@@ -76,20 +71,7 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
     return [...m.values()].sort((a, b) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity) || b.items.length - a.items.length);
   }, [all, issues, q, area, sev, tool, tag, issueKey, status, conf, attack]);
 
-  const flatIds = useMemo(() => groups.flatMap((g) => g.items.map((i) => i.id)), [groups]);
-  useEffect(() => {
-    if (!wide || sel == null) return;
-    const onKey = (e: KeyboardEvent) => {
-      const el = document.activeElement as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
-      const i = flatIds.indexOf(sel);
-      if (e.key === "j" || e.key === "ArrowDown") { e.preventDefault(); const n = i < 0 ? 0 : i + 1; if (n < flatIds.length) setSel(flatIds[n]); }
-      else if (e.key === "k" || e.key === "ArrowUp") { e.preventDefault(); const n = i < 0 ? 0 : i - 1; if (n >= 0) setSel(flatIds[n]); }
-      else if (e.key === "Escape") setSel(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [wide, sel, flatIds]);
+  const openDetail = (id: number) => props.onOpen(id, groups.map((g) => g.items[0].id));
 
   if (!all) return err ? <LoadError what="the findings" error={err} onRetry={load} /> : <Empty>Loading…</Empty>;
   const areas = [...new Set(all.map((f) => f.area))];
@@ -184,7 +166,6 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
         {groups.length} issue{groups.length === 1 ? "" : "s"} ({total} finding{total === 1 ? "" : "s"}). Set a status on a whole issue or on single hosts; false
         positives and resolved findings drop out of the RAG and the counts.
       </p>
-      <div className={wide && sel != null ? "triage-split" : undefined}>
       <div className="fgroups">
         {groups.map((g) => {
           const isOpen = open.has(g.key);
@@ -218,6 +199,7 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
               {isOpen && (
                 <div className="fgroup-body">
                   <div className="inline wrap">
+                    <Button small onClick={() => openDetail(g.items[0].id)}>Open finding ›</Button>
                     <span className="small muted">Mark all {g.items.length}:</span>
                     {(["verified", "observation", "resolved", "false_positive"] as const).map((s) => (
                       <Button key={s} small kind={s === "false_positive" ? "ghost" : "secondary"} onClick={() => patch(ids, { status: s })}>
@@ -240,7 +222,7 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
                     </thead>
                     <tbody>
                       {sortRows(g.items, hostSort, { host: (f) => fmtHosts(hostsOf(f)), risk: (f) => f.risk ?? 0 }).map((f) => (
-                        <tr key={f.id} className={sel === f.id ? "frow-sel" : undefined}>
+                        <tr key={f.id}>
                           <td data-label="Host" className="mono small" title={hostsOf(f).join("\n")}>{fmtHosts(hostsOf(f)) || "-"}</td>
                           <td data-label="Risk" className="risk-cell"><RiskChip score={f.risk} band={f.risk_band} reasons={f.risk_reasons} /></td>
                           <td data-label="Why" className="why-cell">{f.risk_reasons?.length ? f.risk_reasons.join(" · ") : <span className="muted">—</span>}</td>
@@ -280,24 +262,6 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
           );
         })}
         {groups.length === 0 && <Empty>No findings match these filters.</Empty>}
-      </div>
-      {wide && sel != null && (() => {
-        const i = flatIds.indexOf(sel);
-        return (
-          <FindingPane
-            scanId={props.scanId}
-            id={sel}
-            go={props.go}
-            onEntity={paneEntity}
-            onClose={() => setSel(null)}
-            onPrev={() => { if (i > 0) setSel(flatIds[i - 1]); }}
-            onNext={() => { if (i >= 0 && i < flatIds.length - 1) setSel(flatIds[i + 1]); }}
-            hasPrev={i > 0}
-            hasNext={i >= 0 && i < flatIds.length - 1}
-            pos={i >= 0 ? `${i + 1} / ${flatIds.length}` : undefined}
-          />
-        );
-      })()}
       </div>
     </div>
   );

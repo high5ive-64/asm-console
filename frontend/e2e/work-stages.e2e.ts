@@ -5,9 +5,7 @@ import { LATEST } from "./helpers";
 // remediation brief per host, pre-filled from the scan. Read-only here: a criticality can't be unset, so nothing is written.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover" })));
-  await page.goto(`/scans/${LATEST}`);
-  await page.locator("nav button.section", { hasText: "Work" }).click();
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await page.goto(`/scans/${LATEST}?tab=triage`);
 });
 
 test("Work says how many hosts are identified, and what a row still needs", async ({ page }) => {

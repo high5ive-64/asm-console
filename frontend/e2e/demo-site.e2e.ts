@@ -129,8 +129,7 @@ test("the Work tab shows identification progress and a host's brief in the demo,
   await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })));
   await page.goto("/index.html#/c/kestrel");
   await expect(page.locator(".kpibig").first()).toBeVisible();   // the company has loaded; a click before that is lost on a slow runner
-  await page.locator("nav button", { hasText: /^Work/ }).first().click();
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await page.goto("/index.html?tab=triage#/c/kestrel");   // the host Triage tab has no sub-tab; the Work dashboard and links reach it
   await expect(page.getByRole("group", { name: "Identification progress" })).toContainText(/\d+ of \d+ hosts identified/);
   await page.locator(".brief-link").first().getByRole("button", { name: /^(Brief|Escalate)/ }).click();
   const drawer = page.getByRole("dialog", { name: "Detail" });
@@ -155,8 +154,7 @@ test("Work opens on the dashboard in the demo, and a tile opens the filtered que
 test("the demo's Work → Triage groups by fix, and fits a phone", async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem("asm-work-lens", "fix"); localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })); });
   await page.goto("/index.html#/c/kestrel");
-  await nav(page).getByRole("button", { name: /Work/ }).click();
-  await page.getByRole("tab", { name: "Triage" }).click();
+  await page.goto("/index.html?tab=triage#/c/kestrel");
   const row = page.getByTestId("fix-row").first();
   await expect(row.locator(".fix-closes")).toHaveText(/^closes \d+ findings? · \d+ hosts? · \d+ owners?$/);
   await row.getByRole("button", { name: /^[▸▾]/ }).click();

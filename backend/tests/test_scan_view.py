@@ -132,6 +132,7 @@ def test_finding_paths_use_the_same_issue_as_the_detail(authed, tools):
         r = client.get(f"/api/scans/{sid}/findings/{f['id']}/paths")
         assert r.status_code == 200
         assert {p["id"] for p in r.json()["paths"]} <= paths
+        assert all("mitre_links" in p and len(p["mitre_links"]) == len(p["mitre"]) for p in r.json()["paths"])   # the finding page shows each chain's techniques
     assert client.get(f"/api/scans/{sid}/findings/99999999/paths").status_code == 404
 
 
