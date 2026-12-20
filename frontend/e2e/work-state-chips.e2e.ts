@@ -40,7 +40,7 @@ test("a Find owner or Escalate action opens that host's brief", async ({ page })
   await d.getByRole("button", { name: `Find owner for ${host}` }).click();
   const drawer = page.getByRole("dialog", { name: "Detail" });
   await expect(drawer.locator(".dtype", { hasText: "Remediation brief" })).toBeVisible();
-  await expect(drawer.getByRole("region", { name: /^Step 2/ })).toBeVisible();
+  await expect(drawer.getByRole("region", { name: /^Step 3: Who owns it/ })).toBeVisible();
 });
 
 test("Open ticket shows the ticket panel on top without leaving the finding page", async ({ page }) => {

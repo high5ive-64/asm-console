@@ -54,6 +54,27 @@ def match(records: list[dict], hosts: list[str], by_ip: dict[str, set[str]]) -> 
     return out
 
 
+def link_rows(records: list[dict], relations: list[dict], hosts: list[str]) -> list[tuple[str, str, str, str | None]]:
+    """Declared links (host, relation, target, note) from CMDB relationships. Only a CI matched to a host by its FQDN or name
+    counts (an IP match could be a shared load balancer). A parent depends on its child, so the child is used by the parent;
+    the note keeps ServiceNow's own wording ("Runs on", "Runs") from the relationship type "Runs on::Runs"."""
+    known = set(hosts)
+    owner: dict[str, set[str]] = {}
+    for r in records:
+        named = {n.lower() for n in (r.get("fqdn"), r.get("name")) if n} & known
+        for key in (r.get("name"), r.get("fqdn")):
+            if key and named:
+                owner.setdefault(key.lower(), set()).update(named)
+    out: list[tuple[str, str, str, str | None]] = []
+    for rel in relations:
+        up, _, down = (rel.get("type") or "").partition("::")
+        for h in sorted(owner.get(rel["parent"].lower(), ())):
+            out.append((h, "depends_on", rel["child"], up or None))
+        for h in sorted(owner.get(rel["child"].lower(), ())):
+            out.append((h, "used_by", rel["parent"], down or None))
+    return out
+
+
 def store(db: DB, matched: dict[str, dict]) -> None:
     """Record each matched host as a known asset with what the CMDB says about it (replacing an earlier sync's)."""
     with db.tx():

@@ -13,6 +13,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
+from . import host_links
 from .db import now
 from .scope import ScopeError, is_ip, normalise_domain
 
@@ -207,7 +208,63 @@ def routes(state) -> list[Route]:
             updated = sum(cmdb.apply_to_triage(db, sid) for sid in cmdb.latest_scan_ids(db))
         finally:
             db.close()
-        return JSONResponse({"records": len(records), "matched": len(matched), "triage_updated": updated})
+        out = {"records": len(records), "matched": len(matched), "triage_updated": updated}
+        # the relationships (what each matched CI depends on or is used by) are a second, separate read: a refusal there
+        # reports a reason and leaves the links the last sync stored, and never fails the owner and criticality sync
+        known = set(hosts)
+        names = sorted({r["name"] for r in records if r.get("name") and {n.lower() for n in (r.get("fqdn"), r["name"]) if n} & known})
+        if names:
+            try:
+                rels = await run_in_threadpool(servicenow.cmdb_relations, creds, names)
+                db = state.db()
+                try:
+                    out["links"] = host_links.replace_servicenow(db, cmdb.link_rows(records, rels, hosts))
+                finally:
+                    db.close()
+            except tickets.ConnectorError as e:
+                out["links_error"] = e.message
+        return JSONResponse(out)
+
+    async def _link_body(request: Request):
+        try:
+            data = json.loads(await request.body() or b"{}")
+            return host_links.clean(data.get("host"), data.get("relation"), data.get("target"), data.get("note")), None
+        except json.JSONDecodeError:
+            return None, err(400, "invalid JSON")
+        except (ValueError, AttributeError) as e:
+            return None, err(422, str(e) if isinstance(e, ValueError) else "invalid body")
+
+    async def host_link_add(request: Request) -> Response:
+        """A declared dependency typed on the finding's Triage page: kept across scans, never inferred."""
+        fields, bad = await _link_body(request)
+        if bad:
+            return bad
+        db = state.db()
+        try:
+            return JSONResponse({"added": host_links.add(db, *fields)})
+        finally:
+            db.close()
+
+    async def host_link_remove(request: Request) -> Response:
+        fields, bad = await _link_body(request)
+        if bad:
+            return bad
+        db = state.db()
+        try:
+            return JSONResponse({"removed": host_links.remove(db, *fields[:3])})
+        finally:
+            db.close()
+
+    async def host_links_import(request: Request) -> Response:
+        """CSV rows of host, relation, target and an optional note (a header row is skipped)."""
+        raw = await request.body()
+        if len(raw) > MAX_CMDB_BYTES:
+            return err(413, "file too large (5 MB max)")
+        db = state.db()
+        try:
+            return JSONResponse(host_links.import_csv(db, raw.decode("utf-8", errors="replace")))
+        finally:
+            db.close()
 
     async def clear_cmdb(request: Request) -> Response:
         db = state.db()
@@ -403,6 +460,9 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}", delete_scan, methods=["DELETE"]),
         Route("/api/cmdb/import", import_cmdb, methods=["POST"]),
         Route("/api/cmdb/sync", sync_cmdb, methods=["POST"]),
+        Route("/api/host-links", host_link_add, methods=["POST"]),
+        Route("/api/host-links", host_link_remove, methods=["DELETE"]),
+        Route("/api/host-links/import", host_links_import, methods=["POST"]),
         Route("/api/imports/cloudlist", cloudlist_status, methods=["GET"]),
         Route("/api/imports/cloudlist", cloudlist_upload, methods=["POST"]),
         Route("/api/imports/cloudlist", cloudlist_clear, methods=["DELETE"]),

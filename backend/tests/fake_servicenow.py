@@ -22,6 +22,8 @@ class FakeServiceNow:
     def __init__(self, port: int = 0):
         self.incidents: dict[str, dict] = {}     # number -> record
         self.cmdb: list[dict] = []                # cmdb_ci records, display values (set by tests or POST /_fake/cmdb)
+        self.relations: list[dict] = []           # cmdb_rel_ci rows as display values: {parent, child, type}
+        self.rel_refused = False                  # answer the relationships table with 403, as an account without read access would
         self.requests: list[dict] = []
         fake = self
 
@@ -71,6 +73,10 @@ class FakeServiceNow:
                 parts = urlsplit(self.path)
                 if parts.path == "/api/now/table/cmdb_ci":
                     return self._send(200, {"result": fake.cmdb_query(parse_qs(parts.query))})
+                if parts.path == "/api/now/table/cmdb_rel_ci":
+                    if fake.rel_refused:
+                        return self._send(403, {"error": {"message": "User Not Authorized"}})
+                    return self._send(200, {"result": fake.rel_query(parse_qs(parts.query))})
                 if parts.path != "/api/now/table/incident":
                     return self._send(404, {"error": {"message": "Invalid table"}})
                 q = parse_qs(parts.query).get("sysparm_query", [""])[0]
@@ -113,6 +119,12 @@ class FakeServiceNow:
         fields = (qs.get("sysparm_fields", [""])[0] or "").split(",")
         hits = [r for r in self.cmdb if any((r.get(f) or "").lower() in vals for f, vals in want)]
         return [{k: r[k] for k in fields if k in r} for r in hits]
+
+    def rel_query(self, qs: dict) -> list[dict]:
+        """parent.nameINa,b^ORchild.nameINa,b: the relationships whose parent or child name is listed."""
+        clauses = [c.split("IN", 1) for c in qs.get("sysparm_query", [""])[0].split("^OR") if "IN" in c]
+        want = {f.split(".", 1)[0]: {v.lower() for v in vals.split(",")} for f, vals in clauses}
+        return [r for r in self.relations if any((r.get(side) or "").lower() in names for side, names in want.items())]
 
     def set_state(self, number: str, state: str) -> None:
         self.incidents[number]["state"] = state

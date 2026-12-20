@@ -12,6 +12,7 @@ Priority is the asset's risk band (P1 = critical .. P4 = low), then moved by wha
 from __future__ import annotations
 
 import hashlib
+import json
 from datetime import UTC, datetime, timedelta
 
 from .age import _age_days
@@ -145,6 +146,26 @@ def owner_actions(issues: list[dict], *, decision: str | None, due: str | None) 
             out.append({"text": fix, "closes": [i["title"]]})
     out.append({"text": f"Reply by {due} to confirm it is done or give a date" if due else "Reply to confirm it is done or give a date", "closes": []})
     return out
+
+
+def parse_choices(raw: str | None) -> dict[str, list[str]]:
+    """The actions a person ticked off or added, as stored in triage.actions: {"off": [fix text], "extra": [text]}."""
+    try:
+        data = json.loads(raw) if raw else {}
+    except ValueError:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    return {k: [t for t in data.get(k) or [] if isinstance(t, str) and t.strip()] for k in ("off", "extra")}
+
+
+def apply_choices(actions: list[dict], choices: dict[str, list[str]]) -> list[dict]:
+    """Mark each suggested action on or off, add the custom ones after them, and keep the reply-by line last and on."""
+    off = set(choices["off"])
+    fixes = [{**a, "on": a["text"] not in off, "custom": False} for a in actions if a["closes"]]
+    extra = [{"text": t, "closes": [], "on": True, "custom": True} for t in choices["extra"]]
+    reply = [{**a, "on": True, "custom": False} for a in actions if not a["closes"]]
+    return fixes + extra + reply
 
 
 def fix_groups(actions: dict[str, list[dict]], hosts: dict[str, dict]) -> list[dict]:

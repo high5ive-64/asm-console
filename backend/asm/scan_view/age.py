@@ -74,8 +74,8 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
         for r in db.all("SELECT host FROM assets WHERE scan_id = ?", scan_id):
             db.run("UPDATE assets SET first_seen = ? WHERE scan_id = ? AND host = ?", prev_a.get(r["host"], now_date), scan_id, r["host"])
         if prev_id:   # a decision already made on this scan wins
-            db.run("INSERT OR IGNORE INTO triage (scan_id, host, decision, note, decided_at, owner, team, ticket, criticality, ticket_state) "
-                   "SELECT ?, host, decision, note, decided_at, owner, team, ticket, criticality, ticket_state FROM triage "
+            db.run("INSERT OR IGNORE INTO triage (scan_id, host, decision, note, decided_at, owner, team, ticket, criticality, ticket_state, actions) "
+                   "SELECT ?, host, decision, note, decided_at, owner, team, ticket, criticality, ticket_state, actions FROM triage "
                    "WHERE scan_id = ? AND host IN (SELECT host FROM assets WHERE scan_id = ?)", scan_id, prev_id, scan_id)
 
 

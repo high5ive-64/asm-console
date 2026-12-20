@@ -14,6 +14,7 @@ from ..graph import build_graph
 from .grouping import SEV_ORDER, member_facts
 from .model import ScanView
 from .serialise import _issue_risk, _risk_weights
+from .work import parse_choices
 
 MAX_ISSUES = 40           # a ticket body has a size limit; the rest are counted, not listed
 MAX_EVIDENCE = 3          # evidence lines per issue on this host
@@ -32,7 +33,7 @@ def build_ticket_context(db: DB, sid: str, host: str) -> dict:
     view = ScanView.load(db, sid)
     if view is None:
         raise LookupError("scan not found")
-    tri = db.one("SELECT decision, owner, team, criticality, note FROM triage WHERE scan_id = ? AND host = ?", sid, host)
+    tri = db.one("SELECT decision, owner, team, criticality, note, actions FROM triage WHERE scan_id = ? AND host = ?", sid, host)
     crit = {r["host"]: r["criticality"] for r in db.all("SELECT host, criticality FROM triage WHERE scan_id = ?", sid)}
     weights = _risk_weights(db)
     abh = {a["host"]: a for a in view.assets}
@@ -93,7 +94,8 @@ def build_ticket_context(db: DB, sid: str, host: str) -> dict:
         "host": host,
         "scan": {"id": sid, "root_domain": view.scan["root_domain"], "finished_at": view.scan.get("finished_at")},
         "asset": asset,
-        "triage": {k: (tri[k] if tri else None) for k in ("decision", "owner", "team", "criticality", "note")},
+        "triage": {**{k: (tri[k] if tri else None) for k in ("decision", "owner", "team", "criticality", "note")},
+                   "actions": parse_choices(tri["actions"] if tri else None)},
         "counts": counts, "issues": issues[:MAX_ISSUES], "more_issues": max(len(issues) - MAX_ISSUES, 0),
         "kill_chain": kill_chain["tactics"], "paths": paths, "co_hosted": co_hosted,
     }

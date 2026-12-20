@@ -169,6 +169,34 @@ def cmdb_records(creds: dict, names: list[str], ips: list[str]) -> list[dict]:
     return out[:CMDB_MAX]
 
 
+REL_TABLE = "cmdb_rel_ci"
+
+
+def cmdb_relations(creds: dict, names: list[str]) -> list[dict]:
+    """Read-only lookup of the relationships (cmdb_rel_ci) where one of these configuration items is the parent or the
+    child: {parent, child, type} as display values, type being "Depends on::Used by" style. GET only; nothing is written."""
+    if not configured(creds):
+        raise ConnectorError(409, "ServiceNow instance URL, user and password are not all configured")
+    base = _base(creds)
+    out: list[dict] = []
+    for b in _batches(sorted(set(names))):
+        q = f"parent.nameIN{','.join(b)}^ORchild.nameIN{','.join(b)}"
+        url = (f"{base}/api/now/table/{REL_TABLE}?sysparm_query={quote(q, safe='')}&sysparm_fields=parent,child,type"
+               f"&sysparm_display_value=true&sysparm_exclude_reference_link=true&sysparm_limit={CMDB_MAX}")
+        try:
+            res = common.request(url, method="GET", headers=_headers(creds))
+        except ConnectorError as e:
+            if e.message.startswith(("401", "403")):
+                raise ConnectorError(502, f"ServiceNow refused the relationships read (the account needs read access to {REL_TABLE})")
+            raise ConnectorError(502, f"ServiceNow error {e.message}")
+        for r in res.get("result") or []:
+            if isinstance(r, dict):
+                out.append({"parent": _display(r.get("parent")), "child": _display(r.get("child")), "type": _display(r.get("type"))})
+        if len(out) >= CMDB_MAX:
+            break
+    return [r for r in out if r["parent"] and r["child"]][:CMDB_MAX]
+
+
 def _batches(items: list[str]) -> list[list[str]]:
     # a comma would split one value into two in an IN list; hostnames and IPs never contain one
     items = [i for i in items if i and "," not in i and "^" not in i]

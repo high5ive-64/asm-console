@@ -127,15 +127,23 @@ def remediation(ctx: dict) -> str:
     steps: dict[str, list[dict]] = {}          # issues sharing one fix are one step (e.g. several missing headers)
     for f in ctx["issues"]:
         steps.setdefault(f["guidance"].get("fix") or f"#{f['fid']}", []).append(f)
-    for i, group in enumerate(steps.values(), 1):
+    choice = ctx["triage"].get("actions") or {}
+    off = set(choice.get("off") or [])             # fixes the person ticked off on the Triage page (same text as owner_actions)
+    n = 0
+    for group in steps.values():
         g, top = group[0]["guidance"], group[0]
+        if (g.get("fix") or f"Review and fix: {top['title']}") in off:
+            continue
+        n += 1
         titles = "; ".join(esc(f["title"]) for f in group)
-        out += ["", f"### {i}. {titles} ({top['severity']}, risk {top['risk']})", "", g.get("fix") or FALLBACK_FIX]
+        out += ["", f"### {n}. {titles} ({top['severity']}, risk {top['risk']})", "", g.get("fix") or FALLBACK_FIX]
         if g.get("why"):
             out += ["", f"Why it matters: {g['why']}"]
         refs = list({r["url"]: r for f in group for r in f["references"]}.values())
         if refs:
             out += ["", "References:", ""] + [f"- {_link(r['label'], r['url'])}" for r in refs[:12]]
+    if choice.get("extra"):
+        out += ["", "### Additional actions from the team", ""] + [f"- {esc(t)}" for t in choice["extra"]]
     recs = [p for p in ctx["paths"] if p.get("recommendation")]
     if recs:
         out += ["", "### Break the attack paths", ""] + [f"- {esc(p['title'])}: {p['recommendation']}" for p in recs]

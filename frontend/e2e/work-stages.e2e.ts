@@ -67,14 +67,15 @@ test("the list is most urgent first, with a priority and the time left on its SL
   await expect(page.locator("td.sla-cell").first()).toContainText(/(\d+ d left of \d+|overdue \d+ d|no clock yet)/);
 });
 
-test("the brief is three steps ending in what the owner must do, and copies as a message", async ({ page, context }) => {
+test("the brief is four steps ending in what the owner must do, and copies as a message", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.locator(".brief-link").filter({ hasText: /./ }).first().getByRole("button", { name: /^(Brief|Escalate)/ }).click();
   const d = page.getByRole("dialog", { name: "Detail" });
   await expect(d.locator(".brief-pri")).toHaveText(/^P[1-4]$/);
   const s1 = d.getByRole("region", { name: /^Step 1: Is it ours/ });
-  const s2 = d.getByRole("region", { name: /^Step 2: Who owns it/ });
-  const s3 = d.getByRole("region", { name: /^Step 3/ });
+  const s2 = d.getByRole("region", { name: /^Step 3: Who owns it/ });
+  const s3 = d.getByRole("region", { name: /^Step 4/ });
+  await expect(d.getByRole("region", { name: /^Step 2: How critical/ })).toBeVisible();
   await expect(s1).toBeVisible(); await expect(s2).toBeVisible(); await expect(s3).toBeVisible();
   for (const k of ["Risk", "Exploitability", "Criticality", "Exposure"]) await expect(s3.locator(".wk-kv .lab", { hasText: k })).toBeVisible();
   const actions = s3.locator(".wk-actions li");
@@ -90,7 +91,7 @@ test("the brief is three steps ending in what the owner must do, and copies as a
 test("the escalation card opens the ticket panel on top, and Escape closes the panel but not the brief", async ({ page }) => {
   await page.locator(".brief-link").filter({ hasText: /./ }).first().getByRole("button", { name: /^(Brief|Escalate)/ }).click();
   const d = page.getByRole("dialog", { name: "Detail" });
-  const s3 = d.getByRole("region", { name: /^Step 3/ });
+  const s3 = d.getByRole("region", { name: /^Step 4/ });
   await s3.getByRole("button", { name: /^(Create ticket|Manage ticket)/ }).click();
   const panel = page.getByRole("dialog", { name: /^(New ticket|Ticket) · / });
   await expect(panel).toBeVisible();
@@ -98,7 +99,7 @@ test("the escalation card opens the ticket panel on top, and Escape closes the p
   await expect(panel).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
-  await expect(d.getByRole("region", { name: /^Step 3/ })).toBeVisible();   // the brief is still open
+  await expect(d.getByRole("region", { name: /^Step 4/ })).toBeVisible();   // the brief is still open
 });
 
 // #210: the restyle. Each row reads Priority, Host and why, Next step, SLA; the next step is a pill with a real button.
@@ -114,7 +115,7 @@ test("a row shows why it ranks, its next step as a pill with a button, and an SL
 
 test("the card marks what is ready and lists the owner's actions as a checklist", async ({ page }) => {
   await page.locator(".brief-link").filter({ hasText: /./ }).first().getByRole("button", { name: /^(Brief|Escalate)/ }).click();
-  const s3 = page.getByRole("dialog", { name: "Detail" }).getByRole("region", { name: /^Step 3/ });
-  await expect(s3.locator(".wk-check li").first()).toBeVisible();
+  const s3 = page.getByRole("dialog", { name: "Detail" }).getByRole("region", { name: /^Step 4/ });
+  await expect(s3.locator(".ht-acts li").first()).toBeVisible();
   await expect(s3.getByRole("button", { name: /^(\+ Create ticket|Manage ticket)/ })).toBeVisible();
 });
