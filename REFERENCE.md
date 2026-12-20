@@ -85,11 +85,21 @@ the tool output that produced it.
 
 ## Risk dashboard
 
-Risk → Dashboard (`?tab=risk`, #218) explains the rating. It adds no API: it reads `/overview`, `/findings`, `/attack-paths` and `/triage`.
+Risk → Dashboard (`?tab=risk`, #218) explains the rating. It adds no API: it reads `/overview`, `/changes`, `/findings`, `/assets`, `/attack-paths` and `/triage`.
+Numbers and charts come first, the explainers next, the detail cards last. Severity is always a glyph and a word as well as a colour (◆ critical, ▲ high, ■ medium, ● low).
 
-| Panel | Shows | Opens |
+| Top section | Shows | Opens |
 |---|---|---|
-| Verdict and why | RAG verdict, every rule fired or clear, what closing the fired rules would change, trust notes (last scan, sources that ran, not collected) | a fired rule's findings |
+| Verdict | the rating, its lead reason, how many other rules fired, what closing the red rules would change | Why this verdict |
+| Four numbers | open critical and open high (counted as open, not total), new threats and resolved since the last scan (`/changes`; blank with no earlier scan), findings past SLA and the oldest | Findings by severity, New threats, Breaching SLA |
+| Attack path | the most likely path as a chain (the internet, then each step; solid line when the weakness was observed, dashed when inferred; ◈ marks a crown jewel) | the path drawer; *See all N attack paths* opens Overview → Exposure → Surface map → Attack paths |
+| Open findings over time | open findings per scan over the last four scans, with the fixed count marked | |
+| Observed vs theoretical | open findings by severity. **Theoretical** is a version-based CVE not yet confirmed (probable or unconfirmed); everything else is **observed** | Findings by severity |
+| What the internet can see | services (every open port of a live host) by kind, how many sit on a host with an open finding, and those hosts worst first. Findings belong to hosts, so a service has an issue when its host does | the host drawer, Assets |
+
+| Explainer or card | Shows | Opens |
+|---|---|---|
+| Why this verdict | RAG verdict, every rule fired or clear, what closing the fired rules would change, trust notes (last scan, sources that ran, not collected) | a fired rule's findings |
 | Where the score comes from | open findings by risk band and area, the five highest 0-100 scores with their reasons | Findings (by area), a finding |
 | Is there a clear attack path? | path count, the most likely four (likelihood, entry point, what they reach, ATT&CK techniques), or "No attack path found" | the attack-path drawer, Attack paths |
 | Crown jewels and sensitive data | crown jewels with open issues or sharing a server or path with another host (`work.crown_links`); the leak-tag count | the host drawer, Findings (`tag=leak`). Sensitive data is **not collected** (#219) |

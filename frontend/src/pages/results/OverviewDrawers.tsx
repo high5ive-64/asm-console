@@ -157,7 +157,7 @@ export function VconfView(props: { scanId: string; id: string; go: (l: NavLink) 
   );
 }
 
-const RATING_WORD: Record<string, string> = { red: "At risk", amber: "Needs attention", green: "Looks clear" };
+export const RATING_WORD: Record<string, string> = { red: "At risk", amber: "Needs attention", green: "Looks clear" };
 
 /** "Why is it rated this way?": every rule the rating checks, what fired, what would change it, and how far to trust it (#193). */
 export function RatingView(props: { scanId: string; go: (l: NavLink) => void }) {

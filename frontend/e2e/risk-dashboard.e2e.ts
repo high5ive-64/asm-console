@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { LATEST } from "./helpers";
 
-// #218: the Security posture card opens the Risk dashboard, which explains the rating.
+// #218: the Security posture card opens the Risk dashboard, which explains the rating. Redesign: numbers and charts first, explainers below.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })));
   await page.goto(`/scans/${LATEST}`);
@@ -43,4 +43,47 @@ test("Risk opens on the Dashboard, with Attack paths beside it", async ({ page }
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Risk/ }).click();
   await expect(page.getByRole("tab", { name: "Dashboard", selected: true })).toBeVisible();
   await expect(page.getByRole("tab")).toHaveText(["Dashboard", "Attack paths"]);
+});
+
+test("the top answers at a glance: verdict, the four numbers, trend, observed vs theoretical and the services", async ({ page }) => {
+  await page.goto(`/scans/${LATEST}?tab=risk`);
+  const d = page.getByTestId("risk-dashboard");
+  const hero = d.getByTestId("rd-hero");
+  await expect(hero.getByRole("button", { name: /^Rating: (At risk|Needs attention|Looks clear)/ })).toBeVisible();
+  for (const id of ["critical", "high", "new", "sla"]) await expect(hero.locator(`[data-big="${id}"]`)).toBeVisible();
+  await expect(d.getByRole("heading", { name: "Open findings over time" })).toBeVisible();
+  await expect(d.getByRole("heading", { name: "Observed vs theoretical" })).toBeVisible();
+  await expect(d.getByRole("heading", { name: "What the internet can see" })).toBeVisible();
+  // numbers and charts come before the explainers
+  const top = await hero.boundingBox(), why = await d.locator("#rd-why").boundingBox();
+  expect(top!.y).toBeLessThan(why!.y);
+});
+
+test("a number reveals its explainer; severity is never colour alone", async ({ page }) => {
+  await page.goto(`/scans/${LATEST}?tab=risk`);
+  const d = page.getByTestId("risk-dashboard");
+  await d.getByTestId("rd-hero").locator('[data-big="sla"]').click();
+  await expect(d.locator("#rd-sla")).toHaveAttribute("open", "");
+  await expect(d.getByTestId("rd-hero").locator('[data-big="critical"]')).toContainText("Critical");   // the word, not just the red
+});
+
+test("See all attack paths opens the Surface map on Exposure, in its Attack paths view", async ({ page }) => {
+  await page.goto(`/scans/${LATEST}?tab=risk`);
+  const all = page.getByTestId("risk-dashboard").getByRole("button", { name: /^See all \d+ attack paths? →$/ });
+  await expect(all).toBeVisible();   // the seeded acme.com scan models several attack paths
+  await all.click();
+  await expect(page).toHaveURL(/map=paths/);
+  const cards = page.getByTestId("attack-path-cards");
+  await expect(cards).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Attack paths/, pressed: undefined }).first()).toBeVisible();
+  await cards.locator(".pc-card").first().locator(".pc-node").nth(1).click();   // a step opens the path in the drawer
+  await expect(page.getByRole("dialog", { name: "Detail" })).toBeVisible();
+});
+
+test("the Surface map has an Attack paths view next to Treemap and Attack graph", async ({ page }) => {
+  await page.goto(`/scans/${LATEST}?sec=exposure`);   // the map lives in the Exposure section
+  const tabs = page.locator(".smap-tabs");
+  await expect(tabs.getByRole("button")).toHaveText([/Treemap/, /Attack graph/, /Attack paths/]);
+  await tabs.getByRole("button", { name: /Attack paths/ }).click();
+  await expect(page.getByTestId("attack-path-cards")).toBeVisible();
 });

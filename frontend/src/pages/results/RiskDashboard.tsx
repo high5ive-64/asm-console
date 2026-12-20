@@ -1,37 +1,119 @@
-// The Risk dashboard (#218): why the risk is what it is. The verdict and its rules, where the score comes from, whether
-// there is a clear attack path, crown jewels, how old the open findings are, and what came back. Everything is worked
-// out here from data the other tabs already load; every number opens the place it comes from.
-import { AttackPathsResponse, FindingsResponse, NavLink, TriageHost } from "../../api";
+// The Risk dashboard (#218, redesigned): the verdict and the numbers behind it first, then the likeliest attack path, the trend,
+// observed against theoretical findings and the services the internet can reach, then the explainers and the detail cards. Everything is
+// worked out here from data the other tabs already load; every number opens the place it comes from.
+import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
+import { AttackPathsResponse, Changes, FindingsResponse, NavLink, Overview, TriageHost } from "../../api";
 import { Ring, SegBar } from "../../components/Charts";
 import { Card, Chip, Empty } from "../../components/ui";
+import { DEFAULT_RISK_WEIGHTS } from "../../riskWeights";
 import { useScan } from "../../scanData";
-import { ageing, crownRisk, fmtHosts, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored } from "../../transforms";
+import { ageing, crownRisk, fmtHosts, likeliestPaths, openBySeverity, openRegressions, overdueHosts, riskBreakdown, topScored } from "../../transforms";
+import { SevChip } from "./AttackPathCards";
 import { mitreChips } from "./EntityDrawer";
 import { RatingView } from "./OverviewDrawers";
-import { AREA_LABEL, CAT_LABEL, OpenEntity, RiskChip, SEV_TONE } from "./shared";
+import { FeaturedPath, Hero, ObservedCard, Reveal, ServicesCard, TrendCard } from "./RiskTop";
+import { AREA_LABEL, CAT_LABEL, NONE, OpenEntity, RiskChip, SEV_TONE, pickAssets } from "./shared";
 
 const BAND_COLOR: Record<string, string> = { critical: "var(--bad)", high: "var(--warn)", medium: "var(--info)", low: "var(--muted)", unscored: "var(--panel-3)" };
 const BANDS = ["critical", "high", "medium", "low", "unscored"];
 
 export function RiskDashboard(props: { scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const { scanId, go, onEntity } = props;
+  const o = useScan<Overview>(scanId, "/overview").data ?? null;
+  const changes = useScan<Changes>(scanId, "/changes").data ?? null;
   const fd = useScan<FindingsResponse>(scanId, "/findings").data;
   const pd = useScan<AttackPathsResponse>(scanId, "/attack-paths").data;
   const td = useScan<{ hosts: TriageHost[] }>(scanId, "/triage").data;
+  const assets = useScan(scanId, "/assets", pickAssets, NONE).data ?? null;
   const findings = fd?.findings;
   const hosts = td?.hosts;
+  // the explainers open from the numbers above them: "Why this verdict" starts open, the others on a click
+  const [open, setOpen] = useState<Record<string, boolean>>({ why: true });
+  const reveal: Reveal = (id) => {
+    setOpen((s) => ({ ...s, [id]: true }));
+    requestAnimationFrame(() => document.getElementById(`rd-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
+  const age = useMemo(() => (findings ? ageing(findings) : null), [findings]);
+  const likely = useMemo(() => (pd ? likeliestPaths(pd.paths, 1) : []), [pd]);
+  if (!o || !findings || !age) return <div data-testid="risk-dashboard"><Empty>Loading…</Empty></div>;
+  const openCount = openBySeverity(findings);
+  const newF = changes?.against ? changes.findings?.new ?? [] : null;
   return (
-    <div className="rd-grid" data-testid="risk-dashboard">
-      <Card title="Verdict and why" className="rd-wide"><RatingView scanId={scanId} go={go} /></Card>
-      <Card title="Where the score comes from">{findings ? <Score findings={findings} go={go} onEntity={onEntity} /> : <Empty>Loading…</Empty>}</Card>
-      <Card title="Is there a clear attack path?" actions={<button className="linklike small" onClick={() => go({ tab: "paths", filter: {} })}>All attack paths →</button>}>
-        {pd ? <Paths data={pd} onEntity={onEntity} /> : <Empty>Loading…</Empty>}
+    <div className="stack rd-top" data-testid="risk-dashboard">
+      <Hero o={o} open={openCount} changes={changes} overdue={age.overdue.length} oldest={age.oldest} pathCount={pd?.summary.total ?? 0} go={go} reveal={reveal} />
+      {pd ? <FeaturedPath paths={likely} total={pd.summary.total} scanId={scanId} onEntity={onEntity} /> : <Card title="Attack path"><Empty>Loading…</Empty></Card>}
+      <div className="rd-grid">
+        <TrendCard history={o.history ?? []} />
+        <ObservedCard findings={findings} go={go} />
+      </div>
+      {assets ? <ServicesCard assets={assets} onEntity={onEntity} go={go} /> : <Card title="What the internet can see"><Empty>Loading…</Empty></Card>}
+
+      <h2 className="rt-sec">Explainers</h2>
+      <Card className="rt-explain">
+        <Explain id="why" title="Why this verdict" sub={`${(o.reasons ?? []).length} rule${(o.reasons ?? []).length === 1 ? "" : "s"} fired`} open={open} setOpen={setOpen}><RatingView scanId={scanId} go={go} /></Explain>
+        <Explain id="new" title="New threats" sub={newF ? `${newF.length} since the last scan` : "no earlier scan"} open={open} setOpen={setOpen}>
+          {!newF ? <p className="small muted">There is no earlier scan of this target to compare with.</p> : newF.length === 0 ? <p className="small muted">Nothing new since the last scan.</p> : (
+            <ul className="rd-list">
+              {newF.slice(0, 10).map((f, i) => (
+                <li key={i}><button type="button" className="reflink linklike ta-left" onClick={() => go({ tab: "changes", filter: {} })}><SevChip severity={f.severity} /><span>{f.title}{f.host ? <span className="muted small mono"> · {f.host}</span> : null}</span></button></li>
+              ))}
+              {newF.length > 10 && <li className="small muted">…and {newF.length - 10} more in Changes</li>}
+            </ul>
+          )}
+          <button type="button" className="linklike small" onClick={() => go({ tab: "changes", filter: {} })}>Everything that changed →</button>
+        </Explain>
+        <Explain id="sla" title="Breaching SLA" sub={`${age.overdue.length} finding${age.overdue.length === 1 ? "" : "s"}`} open={open} setOpen={setOpen}>
+          {age.overdue.length === 0 ? <p className="small muted">No open finding is past its SLA.</p> : (
+            <ul className="rd-list">
+              {age.overdue.slice(0, 10).map((f) => (
+                <li key={f.id}><button type="button" className="reflink linklike ta-left" onClick={() => onEntity("finding", f.id)}><SevChip severity={f.severity} /><Chip tone="bad">{f.age_days} d / SLA {f.sla_days} d</Chip><span>{f.title}</span></button></li>
+              ))}
+            </ul>
+          )}
+        </Explain>
+        <Explain id="score" title="How a finding's risk score is worked out" sub="0 to 100, every part shown" open={open} setOpen={setOpen}><ScoreHow /></Explain>
       </Card>
-      <Card title="Crown jewels and sensitive data">
-        {hosts && findings ? <Crowns hosts={hosts} leaks={findings.filter((f) => (f.tags ?? []).includes("leak") && f.status !== "resolved" && f.status !== "false_positive").length} go={go} onEntity={onEntity} /> : <Empty>Loading…</Empty>}
-      </Card>
-      <Card title="Ageing and SLA">{findings && hosts ? <Aged findings={findings} hosts={hosts} go={go} onEntity={onEntity} /> : <Empty>Loading…</Empty>}</Card>
-      <Card title="Regressions">{findings ? <Regress findings={findings} go={go} onEntity={onEntity} /> : <Empty>Loading…</Empty>}</Card>
+
+      <h2 className="rt-sec">More detail</h2>
+      <div className="rd-grid">
+        <Card title="Where the score comes from"><Score findings={findings} go={go} onEntity={onEntity} /></Card>
+        <Card title="Is there a clear attack path?" actions={<button className="linklike small" onClick={() => go({ tab: "paths", filter: {} })}>All attack paths →</button>}>
+          {pd ? <Paths data={pd} onEntity={onEntity} /> : <Empty>Loading…</Empty>}
+        </Card>
+        <Card title="Crown jewels and sensitive data">
+          {hosts ? <Crowns hosts={hosts} leaks={findings.filter((f) => (f.tags ?? []).includes("leak") && f.status !== "resolved" && f.status !== "false_positive").length} go={go} onEntity={onEntity} /> : <Empty>Loading…</Empty>}
+        </Card>
+        <Card title="Ageing and SLA">{hosts ? <Aged findings={findings} hosts={hosts} go={go} onEntity={onEntity} /> : <Empty>Loading…</Empty>}</Card>
+        <Card title="Regressions"><Regress findings={findings} go={go} onEntity={onEntity} /></Card>
+      </div>
+    </div>
+  );
+}
+
+function Explain(p: { id: string; title: string; sub: string; open: Record<string, boolean>; setOpen: (f: (s: Record<string, boolean>) => Record<string, boolean>) => void; children: ReactNode }) {
+  return (
+    <details id={`rd-${p.id}`} className="rt-det" open={!!p.open[p.id]} onToggle={(e) => { const v = e.currentTarget.open; p.setOpen((s) => (!!s[p.id] === v ? s : { ...s, [p.id]: v })); }}>
+      <summary><span>{p.title}</span><small className="muted">{p.sub}</small></summary>
+      <div className="rt-det-body">{p.children}</div>
+    </details>
+  );
+}
+
+/** The finding score in words, from the documented default weights (Settings can change them). */
+function ScoreHow() {
+  const w = DEFAULT_RISK_WEIGHTS;
+  return (
+    <div className="stack small">
+      <p className="mt-0">Every finding gets a <b>0 to 100 risk score</b>. It is <b>separate from the verdict</b>, which is rule-based. With the default weights:</p>
+      <ol>
+        <li><b>Severity</b>: critical {w.severity.critical}, high {w.severity.high}, medium {w.severity.medium}, low {w.severity.low}.</li>
+        <li><b>Exploitability</b>: act now +{w.exploit.act_now}, verify +{w.exploit.verify}.</li>
+        <li><b>Exposure</b>: takeover-prone +{w.exposure.takeover}, risky port +{w.exposure.risky_port}, agent/MCP +{w.exposure.agent}, internet-facing +{w.exposure.live}, no TLS +{w.exposure.no_tls} (at most {w.exposure.cap}).</li>
+        <li><b>Age</b>: +{w.age.points} once open for {w.age.days} days.</li>
+        <li><b>Asset criticality</b> multiplies the total: crown jewel ×{w.criticality.crown_jewel}, low value ×{w.criticality.low}.</li>
+      </ol>
+      <p>The result is capped at 100. Bands: <b>critical</b> 70 and up, <b>high</b> 45, <b>medium</b> 25, <b>low</b> below. An asset scores at least as high as its worst finding. Open any finding to see its own reasons. The weights are editable in Settings.</p>
     </div>
   );
 }

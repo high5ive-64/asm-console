@@ -1,10 +1,11 @@
-// The Overview surface map: a treemap and an attack graph.
+// The Overview surface map: a treemap, an attack graph, and every attack path as a chain.
 import { useMemo, useState } from "react";
 import { AttackPath, Issue as ScanIssue, NavLink } from "../../api";
 import { useScan } from "../../scanData";
 import { Tile, rankIssues, tilesOf } from "../../transforms";
 import { Card, Empty } from "../../components/ui";
-import { NONE, OpenEntity, SEVS, SMAP_CAP, pickPaths } from "./shared";
+import { AttackPathCards } from "./AttackPathCards";
+import { NONE, OpenEntity, SEVS, SMAP_CAP, pickPaths, readView } from "./shared";
 
 const SEV_SMAP: Record<string, [string, string]> = {
   critical: ["--bad", "--bad-bg"], high: ["--bad", "--bad-bg"], medium: ["--warn", "--warn-bg"],
@@ -62,7 +63,8 @@ function squarify<T extends { value: number }>(items: T[], W: number, H: number)
 /** A treemap tile / worklist row for one issue. The issue itself (grouping, worst severity, host count) comes from the server. */
 
 export function SurfaceMap(props: { scanId: string; issues: ScanIssue[] | null; go: (l: NavLink) => void; onEntity: OpenEntity }) {
-  const [mode, setMode] = useState<"tree" | "graph">("graph");
+  // the dashboard links straight to the paths view (?map=paths)
+  const [mode, setMode] = useState<"tree" | "graph" | "paths">(() => (readView().filter.map === "paths" ? "paths" : "graph"));
   const [minSev, setMinSev] = useState(2); // show severities with SEVS index <= minSev (default: medium+)
   const serverIssues = props.issues;
   const paths = useScan(props.scanId, "/attack-paths", pickPaths, NONE).data ?? null;
@@ -93,6 +95,7 @@ export function SurfaceMap(props: { scanId: string; issues: ScanIssue[] | null; 
         <div className="smap-tabs">
           <button className={mode === "tree" ? "on" : ""} onClick={() => setMode("tree")}>Treemap</button>
           <button className={mode === "graph" ? "on" : ""} onClick={() => setMode("graph")}>Attack graph</button>
+          <button className={mode === "paths" ? "on" : ""} onClick={() => setMode("paths")}>Attack paths <span className="smap-new">New</span></button>
         </div>
       }
     >
@@ -109,12 +112,14 @@ export function SurfaceMap(props: { scanId: string; issues: ScanIssue[] | null; 
         ? (shown.length === 0
             ? <Empty>No issues at this severity. Lower the threshold to see more.</Empty>
             : <Treemap issues={shown} onEntity={props.onEntity} onMore={() => props.onEntity("more", minSev)} />)
-        : <AttackGraph paths={paths!} onEntity={props.onEntity} />}
+        : mode === "paths"
+          ? <AttackPathCards paths={paths!} scanId={props.scanId} onEntity={props.onEntity} />
+          : <AttackGraph paths={paths!} onEntity={props.onEntity} />}
       <div className="smap-legend">
         {(["critical", "high", "medium", "low", "info"] as const).map((s) => (
           <span key={s}><i style={{ background: `var(${SEV_SMAP[s][0]})` }} />{s[0].toUpperCase() + s.slice(1)}</span>
         ))}
-        <span className="muted" style={{ marginLeft: "auto" }}>{mode === "tree" ? "Sized by severity × hosts · click a tile to drill in" : "Hosts ↔ the attack paths they enable · click a node"}</span>
+        <span className="muted" style={{ marginLeft: "auto" }}>{mode === "tree" ? "Sized by severity × hosts · click a tile to drill in" : mode === "paths" ? "Each chain runs from the internet to the impact · click a step" : "Hosts ↔ the attack paths they enable · click a node"}</span>
       </div>
     </Card>
   );
