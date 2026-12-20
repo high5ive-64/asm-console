@@ -78,6 +78,11 @@ Charts (#179): the gauge, ring, segmented bar and sparkline in `components/Chart
 token (`var(--bad)` etc.), so they restyle with every design for free. Their arithmetic lives in `chartGeometry.ts`
 and is unit-tested; a new chart adds a helper there with a zero/empty case, and a text label (`aria-label`) naming its values.
 
+The Risk dashboard's top (`pages/results/RiskTop.tsx`) and the Surface map's Attack paths view (`AttackPathCards.tsx`, shared with the dashboard's featured path) count in the
+browser from data the other tabs already load: `observedVsTheoretical`, `servicesSummary`, `openBySeverity` and `openLine` in `transforms.ts` are the unit-tested arithmetic. Their
+classes are prefixed `rt-` (dashboard) and `pc-` (path chains) so they cannot collide with the older shared ones (`.rag-pill` is the Home table's). The Surface map reads `?map=paths`
+at mount, and the dashboard's *See all* button uses `pushView` to reach it.
+
 Status labels (severity, risk band, RAG, counts) use `<Chip tone size>` from `components/ui.tsx`, never a
 hand-styled `<span>`; `.chip` is for things you click. One-off spacing uses the utility classes at the end of
 `styles.css` (`mt-*`, `m-0`, `ta-left`, `break-all`) rather than inline `style={{}}`.

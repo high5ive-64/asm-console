@@ -1,0 +1,172 @@
+// The top of the Risk dashboard: the verdict, the numbers behind it, the likeliest attack path, the trend, observed against
+// theoretical findings, and the services the internet can reach. Numbers and charts first; the explainers sit below and each number
+// opens the explainer, the list, or the tab it comes from. Everything is counted from data the other tabs already load.
+import { Fragment } from "react";
+import type { ReactNode } from "react";
+import { Asset, AttackPath, Changes, Finding, NavLink, Overview, ScanHistoryPoint } from "../../api";
+import { Card, Empty } from "../../components/ui";
+import { observedVsTheoretical, openLine, servicesSummary } from "../../transforms";
+import { LikelihoodChip, PathChain, SevChip, useCrowns } from "./AttackPathCards";
+import { RATING_WORD } from "./OverviewDrawers";
+import { CAT_LABEL, OpenEntity, pushView } from "./shared";
+
+const RAG_GLYPH: Record<string, string> = { red: "✖", amber: "!", green: "✔" };
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+const day = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "unknown");
+
+export type Reveal = (id: "why" | "new" | "sla") => void;
+
+export function Hero(props: {
+  o: Overview; open: Record<string, number>; changes: Changes | null; overdue: number; oldest: number | null; pathCount: number;
+  go: (l: NavLink) => void; reveal: Reveal;
+}) {
+  const { o, open, changes } = props;
+  const fired = o.reasons ?? [], redRules = fired.filter((r) => r.level === "red").length;
+  const lead = fired[0];
+  const against = changes?.against ?? null;
+  const newN = against ? changes?.findings?.new.length ?? 0 : null, fixedN = against ? changes?.findings?.resolved.length ?? 0 : null;
+  const big = (id: string, n: number | string, label: ReactNode, sub: string, onClick: () => void, tone = "") => (
+    <button type="button" className={`rt-big ${tone}`} data-big={id} onClick={onClick}>
+      <span className="rt-big-n">{n}</span><span className="rt-big-l">{label}</span><span className="rt-big-s muted small">{sub}</span>
+    </button>
+  );
+  const sevLink = (severity: string) => () => props.go({ tab: "findings", filter: { severity } });
+  return (
+    <section className="card rt-hero" aria-label="Verdict" data-testid="rd-hero">
+      <div className="rt-hero-l">
+        <button type="button" className={`rt-rag rt-rag-${o.rag}`} onClick={() => props.reveal("why")} aria-label={`Rating: ${RATING_WORD[o.rag]}. Show why`}>
+          <span aria-hidden="true">{RAG_GLYPH[o.rag]}</span>{RATING_WORD[o.rag]}
+        </button>
+        <h2 className="rt-headline">{lead ? <>{cap(lead.text)}{fired.length > 1 ? <span className="muted"> and {fired.length - 1} more rule{fired.length === 2 ? "" : "s"} fired</span> : null}</> : "No rating rule fired."}</h2>
+        <div className="chips">
+          {redRules > 0 && <button type="button" className="chip" onClick={() => props.reveal("why")}>{redRules} red rule{redRules === 1 ? "" : "s"}</button>}
+          {(open.critical ?? 0) > 0 && <button type="button" className="chip" onClick={sevLink("critical")}>{open.critical} critical</button>}
+          {props.pathCount > 0 && <button type="button" className="chip" onClick={() => document.getElementById("rd-path")?.scrollIntoView({ behavior: "smooth" })}>{props.pathCount} attack path{props.pathCount === 1 ? "" : "s"}</button>}
+          {props.overdue > 0 && <button type="button" className="chip" onClick={() => props.reveal("sla")}>{props.overdue} past SLA</button>}
+        </div>
+        {o.what_if && <p className="small muted rt-whatif">Close the {o.what_if.rules} {o.what_if.level} rule{o.what_if.rules === 1 ? "" : "s"} ({o.what_if.findings} item{o.what_if.findings === 1 ? "" : "s"}) and this becomes <b>{RATING_WORD[o.what_if.becomes]}</b>.</p>}
+      </div>
+      <div className="rt-hero-r">
+        {big("critical", open.critical ?? 0, <SevChip severity="critical" />, "open now", sevLink("critical"), open.critical ? "rt-bad" : "")}
+        {big("high", open.high ?? 0, <SevChip severity="high" />, "open now", sevLink("high"), open.high ? "rt-warn" : "")}
+        {big("new", newN ?? "–", "New threats", against ? `since ${day(against.finished_at)} · ${fixedN} resolved` : "no earlier scan to compare", () => props.reveal("new"))}
+        {big("sla", props.overdue, "Breaching SLA", props.overdue ? `oldest ${props.oldest} days` : "none past the SLA", () => props.reveal("sla"), props.overdue ? "rt-bad" : "")}
+      </div>
+    </section>
+  );
+}
+
+export function FeaturedPath(props: { paths: AttackPath[]; total: number; scanId: string; onEntity: OpenEntity }) {
+  const crowns = useCrowns(props.scanId);
+  const p = props.paths[0];
+  const all = () => pushView({ tab: "overview", sec: "exposure", filter: { map: "paths" } });
+  return (
+    <Card title={<span id="rd-path">Attack path{props.total > 1 ? ` · most likely of ${props.total}` : ""}</span>}
+      actions={props.total > 0 ? <button type="button" className="linklike small" onClick={all}>See all {props.total} attack path{props.total === 1 ? "" : "s"} →</button> : undefined}>
+      {!p ? <p><b>No attack path found.</b> <span className="small muted">Nothing in this scan chains into one yet. That is not a guarantee: only what the scan saw is considered.</span></p> : (
+        <div className="stack">
+          <div className="rt-pathhead">
+            <button type="button" className="pc-title linklike" onClick={() => props.onEntity("path", p.id)}>{p.title}</button>
+            <div className="pc-meta"><SevChip severity={p.severity} /><LikelihoodChip likelihood={p.likelihood} /><span className="muted small">{CAT_LABEL[p.category] ?? p.category}</span></div>
+          </div>
+          <PathChain p={p} crowns={crowns} onEntity={props.onEntity} />
+          <p className="small muted">{p.likelihood === "observed" ? "Solid line: the weakness was seen." : "Dashed line: inferred from what the scan saw."} Select a step for the path, its evidence and the fix.</p>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export function TrendCard(props: { history: ScanHistoryPoint[] }) {
+  const W = 640, H = 170, { pts, path } = openLine(props.history, W, H, 36);
+  if (pts.length < 2) return <Card title="Open findings over time"><Empty>A trend needs at least two scans of this target.</Empty></Card>;
+  const last = pts[pts.length - 1].p, first = pts[0].p;
+  const label = `Open findings per scan, from ${first.open} on ${day(first.date)} to ${last.open} on ${day(last.date)}. ${props.history.map((p) => `${day(p.date)}: ${p.open} open, ${p.new} new, ${p.fixed} fixed`).join("; ")}`;
+  return (
+    <Card title="Open findings over time" actions={<span className="small muted">last {pts.length} scans · ✔ findings fixed</span>}>
+      <svg className="rt-trend" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+        <path d={path} fill="none" stroke="var(--accent)" strokeWidth="2.4" strokeLinejoin="round" />
+        {pts.map(({ x, y, p }, i) => (
+          <Fragment key={p.scan_id}>
+            {p.fixed > 0 && <line x1={x} x2={x} y1={14} y2={H - 22} stroke="var(--good)" strokeDasharray="3 3" />}
+            <circle cx={x} cy={y} r={i === pts.length - 1 ? 5 : 3.5} fill={i === pts.length - 1 ? "var(--accent)" : "var(--panel)"} stroke="var(--accent)" strokeWidth="2" />
+            <text x={x} y={y - 10} textAnchor="middle" className="rt-trend-n">{p.open}</text>
+            {p.fixed > 0 && <text x={x} y={11} textAnchor="middle" className="rt-trend-fix">✔ {p.fixed}</text>}
+            <text x={x} y={H - 6} textAnchor="middle" className="rt-trend-l">{day(p.date)}</text>
+          </Fragment>
+        ))}
+      </svg>
+      <ul className="rt-trend-list small muted">
+        {props.history.map((p) => <li key={p.scan_id}><b>{day(p.date)}</b> · {p.open} open · <span className="rt-up">+{p.new} new</span> · <span className="rt-down">−{p.fixed} fixed</span></li>)}
+      </ul>
+    </Card>
+  );
+}
+
+export function ObservedCard(props: { findings: Finding[]; go: (l: NavLink) => void }) {
+  const ot = observedVsTheoretical(props.findings), top = Math.max(1, ...ot.rows.map((r) => r.observed + r.theoretical));
+  return (
+    <Card title="Observed vs theoretical">
+      <div className="rt-ot">
+        {ot.rows.map((r) => (
+          <button type="button" key={r.severity} className="rt-ot-row" onClick={() => props.go({ tab: "findings", filter: { severity: r.severity } })} title={`Open ${r.severity} findings`}>
+            <span className="rt-ot-sev"><SevChip severity={r.severity} /></span>
+            <span className="rt-ot-bars" role="img" aria-label={`${cap(r.severity)}: ${r.observed} observed, ${r.theoretical} theoretical`}>
+              <i className="rt-obs" style={{ width: `${(r.observed / top) * 100}%` }} /><i className="rt-theo" style={{ width: `${(r.theoretical / top) * 100}%` }} />
+            </span>
+            <span className="small"><b>{r.observed}</b> obs · <b>{r.theoretical}</b> theo</span>
+          </button>
+        ))}
+      </div>
+      <div className="rt-key small muted"><span><i className="rt-obs" />◉ Observed: the scan saw it</span><span><i className="rt-theo" />◌ Theoretical: a version-based CVE not yet confirmed</span></div>
+      <p className="small muted"><b>{ot.observed}</b> of {ot.observed + ot.theoretical} open findings are observed directly.</p>
+    </Card>
+  );
+}
+
+export function ServicesCard(props: { assets: Asset[]; onEntity: OpenEntity; go: (l: NavLink) => void }) {
+  const s = servicesSummary(props.assets);
+  if (s.total === 0) return <Card title="What the internet can see"><Empty>No live services were found on the external surface.</Empty></Card>;
+  const clear = s.total - s.withIssues, widest = Math.max(1, ...s.kinds.map((k) => k.total));
+  return (
+    <Card title="What the internet can see" actions={<button type="button" className="linklike small" onClick={() => props.go({ tab: "assets", filter: {} })}>All assets →</button>}>
+      <div className="rt-svc">
+        <div>
+          <div className="rt-svc-n">{s.total} <span className="muted">services on {s.hostCount} hosts</span></div>
+          <div className="rt-svc-bar" role="img" aria-label={`${s.withIssues} of ${s.total} services are on a host with findings, ${clear} are clear`}>
+            {s.withIssues > 0 && <span className="rt-svc-bad" style={{ flex: s.withIssues }}><span aria-hidden="true">▲ </span>{s.withIssues}</span>}
+            {clear > 0 && <span className="rt-svc-ok" style={{ flex: clear }}>{clear} clear</span>}
+          </div>
+          <div className="rt-kinds">
+            {s.kinds.map((k) => (
+              <div className="rt-kind" key={k.kind}>
+                <span>{k.kind}</span>
+                <span className="rt-kind-bar" role="img" aria-label={`${k.kind}: ${k.total} services, ${k.withIssues} on hosts with findings`}>
+                  <i style={{ width: `${(k.total / widest) * 100}%` }} /><u style={{ width: `${(k.withIssues / widest) * 100}%` }} />
+                </span>
+                <span className="small">{k.total}{k.withIssues ? ` · ${k.withIssues}▲` : ""}</span>
+              </div>
+            ))}
+          </div>
+          <p className="small muted">A service counts as having an issue when its host has an open finding.</p>
+        </div>
+        <div>
+          <h4 className="rt-h">{s.hosts.length} host{s.hosts.length === 1 ? "" : "s"} with issues, worst first</h4>
+          {s.hosts.length === 0 ? <p className="small muted">None of the reachable hosts has an open finding.</p> : (
+            <ul className="rd-list">
+              {s.hosts.slice(0, 8).map((h) => (
+                <li key={h.host}>
+                  <button type="button" className="reflink linklike ta-left" onClick={() => props.onEntity("host", h.host, s.hosts.map((x) => x.host))}>
+                    <SevChip severity={h.severity} /><span className="mono">{h.host}</span>
+                    <span className="muted small">:{h.ports.slice(0, 4).join(", ")}{h.ports.length > 4 ? ` +${h.ports.length - 4}` : ""}</span>
+                  </button>
+                </li>
+              ))}
+              {s.hosts.length > 8 && <li className="small muted">…and {s.hosts.length - 8} more in Assets</li>}
+            </ul>
+          )}
+        </div>
+      </div>
+    </Card>
+  );
+}

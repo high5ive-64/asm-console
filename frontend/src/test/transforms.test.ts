@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { AttackPath, Finding, Issue, TriageHost, WorkFix, WorkFixHost } from "../api";
-import { matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst } from "../transforms";
+import type { Asset, AttackPath, Finding, Issue, TriageHost, WorkFix, WorkFixHost } from "../api";
+import { matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst , observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -256,5 +256,41 @@ describe("trendModel", () => {
   });
   it("does not divide by zero with no findings", () => {
     expect(trendModel([{ scan_id: "a", date: null, new: 0, fixed: 0, open: 0 }]).bars[0]).toMatchObject({ newH: 0, fixedH: 0 });
+  });
+});
+
+describe("risk dashboard redesign helpers", () => {
+  const f = (o: Partial<Finding>): Finding => ({ id: 1, area: "web", severity: "high", status: "observation", ...o } as Finding);
+  it("splits open findings into observed and theoretical by severity", () => {
+    const fs = [f({ severity: "critical" }), f({ area: "vulns", severity: "critical", version_confidence: "confirmed" }), f({ area: "vulns", severity: "high", version_confidence: "probable" }),
+      f({ area: "vulns", severity: "high", version_confidence: "unconfirmed" }), f({ area: "vulns", severity: "high", version_confidence: null as never }), f({ severity: "info" }), f({ severity: "high", status: "resolved" })];
+    const ot = observedVsTheoretical(fs);
+    expect(ot.rows.find((r) => r.severity === "critical")).toEqual({ severity: "critical", observed: 2, theoretical: 0 });
+    expect(ot.rows.find((r) => r.severity === "high")).toEqual({ severity: "high", observed: 0, theoretical: 3 });
+    expect(ot).toMatchObject({ observed: 2, theoretical: 3 });
+    expect(observedVsTheoretical([]).observed).toBe(0);
+  });
+  it("counts open findings per severity word", () => {
+    expect(openBySeverity([f({ severity: "critical" }), f({ severity: "critical", status: "false_positive" }), f({ severity: "high" })])).toEqual({ critical: 1, high: 1 });
+  });
+  it("names the kind of a port", () => {
+    expect([443, 22, 25, 5432, 3389, 9999].map(serviceKind)).toEqual(["Web", "SSH", "Mail", "Database", "Remote desktop", "Other"]);
+  });
+  const a = (host: string, o: Partial<Asset>): Asset => ({ host, is_live: true, ports: [], findings: {}, ...o }) as Asset;
+  it("summarises the services, with the hosts that have issues worst first", () => {
+    const s = servicesSummary([a("a", { ports: [443, 22], findings: { high: 1 } }), a("b", { ports: [443], findings: { critical: 2, high: 1 } }), a("c", { ports: [443] }),
+      a("d", { ports: [80], is_live: false, findings: { critical: 1 } }), a("e", { ports: [] })]);
+    expect(s).toMatchObject({ total: 4, hostCount: 3, withIssues: 3 });
+    expect(s.hosts.map((h) => h.host)).toEqual(["b", "a"]);
+    expect(s.kinds.find((k) => k.kind === "Web")).toEqual({ kind: "Web", total: 3, withIssues: 2 });
+    expect(servicesSummary([])).toMatchObject({ total: 0, hostCount: 0, hosts: [] });
+  });
+  it("draws open findings as a line, oldest first, and needs two scans", () => {
+    const h = (open: number, i: number) => ({ scan_id: String(i), date: null, new: 0, fixed: 0, open });
+    const l = openLine([h(10, 0), h(4, 1), h(10, 2)], 100, 50, 10);
+    expect(l.pts.map((p) => [p.x, p.y])).toEqual([[10, 10], [50, 40], [90, 10]]);
+    expect(l.path.startsWith("M10.0 10.0 L50.0 40.0")).toBe(true);
+    expect(openLine([h(3, 0)]).pts).toEqual([]);
+    expect(openLine([h(3, 0), h(3, 1)], 100, 50, 10).pts.map((p) => p.y)).toEqual([10, 10]);
   });
 });

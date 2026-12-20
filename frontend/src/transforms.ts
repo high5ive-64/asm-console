@@ -290,3 +290,72 @@ export function trendModel(history: ScanHistoryPoint[], maxH = 100): { bars: Tre
   }));
   return { bars, summary: `New versus fixed findings, last ${bars.length} scans: ${bars.map((b) => `${b.label}, ${b.new} new, ${b.fixed} fixed`).join("; ")}` };
 }
+
+const OT_SEVS = ["critical", "high", "medium", "low"] as const;
+/**
+ * Open findings by severity, split into observed and theoretical. Theoretical is a version-based CVE the scan has not
+ * confirmed (probable or unconfirmed); everything else is observed: the scan saw the exposure itself.
+ */
+export function observedVsTheoretical(fs: Finding[]): { rows: { severity: string; observed: number; theoretical: number }[]; observed: number; theoretical: number } {
+  const rows = OT_SEVS.map((severity) => ({ severity, observed: 0, theoretical: 0 }));
+  for (const f of openOnly(fs)) {
+    const row = rows.find((r) => r.severity === f.severity);
+    if (!row) continue;
+    if (f.area === "vulns" && f.version_confidence !== "confirmed") row.theoretical++; else row.observed++;
+  }
+  return { rows, observed: rows.reduce((n, r) => n + r.observed, 0), theoretical: rows.reduce((n, r) => n + r.theoretical, 0) };
+}
+
+const SERVICE_KINDS: [string, number[]][] = [
+  ["Web", [80, 443, 8000, 8080, 8443, 8888]], ["SSH", [22]], ["Mail", [25, 110, 143, 465, 587, 993, 995]], ["DNS", [53]],
+  ["Database", [1433, 1521, 3306, 5432, 6379, 9200, 27017]], ["Remote desktop", [3389, 5900]], ["FTP", [21]],
+];
+/** What kind of service a port usually is; "Other" when it is not one we name. */
+export const serviceKind = (port: number): string => SERVICE_KINDS.find(([, ps]) => ps.includes(port))?.[0] ?? "Other";
+
+/**
+ * The services the internet can reach: every open port of a live host is one. A service "has an issue" when its host has an open
+ * finding, since findings belong to hosts, not ports. `hosts` lists the hosts with issues, worst first.
+ */
+export function servicesSummary(assets: Asset[]): {
+  total: number; hostCount: number; withIssues: number;
+  kinds: { kind: string; total: number; withIssues: number }[];
+  hosts: { host: string; severity: string; ports: number[]; critical: boolean }[];
+} {
+  const live = assets.filter((a) => a.is_live && a.ports.length > 0);
+  const sev = (a: Asset): string => SEVS.find((s) => ((a.findings as Record<string, number>)[s] ?? 0) > 0) ?? "";
+  const kinds = new Map<string, { total: number; withIssues: number }>();
+  let total = 0, withIssues = 0;
+  for (const a of live) {
+    const bad = sev(a) !== "";
+    for (const p of a.ports) {
+      const k = serviceKind(p), e = kinds.get(k) ?? { total: 0, withIssues: 0 };
+      e.total++; total++;
+      if (bad) { e.withIssues++; withIssues++; }
+      kinds.set(k, e);
+    }
+  }
+  const hosts = live.filter((a) => sev(a) !== "")
+    .map((a) => ({ host: a.host, severity: sev(a), ports: a.ports, critical: sev(a) === "critical" || sev(a) === "high" }))
+    .sort((a, b) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity) || a.host.localeCompare(b.host));
+  return {
+    total, hostCount: live.length, withIssues,
+    kinds: [...kinds.entries()].map(([kind, v]) => ({ kind, ...v })).sort((a, b) => b.total - a.total || a.kind.localeCompare(b.kind)),
+    hosts,
+  };
+}
+
+/** Open findings per severity word: the critical and high counts the dashboard leads with. */
+export const openBySeverity = (fs: Finding[]): Record<string, number> => {
+  const out: Record<string, number> = {};
+  for (const f of openOnly(fs)) out[f.severity] = (out[f.severity] ?? 0) + 1;
+  return out;
+};
+
+/** The history points as a line: x and y in a w×h box, open findings per scan, oldest first. Needs two points. */
+export function openLine(history: ScanHistoryPoint[], w = 640, h = 160, pad = 24): { pts: { x: number; y: number; p: ScanHistoryPoint }[]; path: string } {
+  if (history.length < 2) return { pts: [], path: "" };
+  const lo = Math.min(...history.map((p) => p.open)), hi = Math.max(...history.map((p) => p.open)), span = Math.max(1, hi - lo);
+  const pts = history.map((p, i) => ({ x: pad + (i * (w - 2 * pad)) / (history.length - 1), y: pad + ((hi - p.open) / span) * (h - 2 * pad), p }));
+  return { pts, path: pts.map((q, i) => `${i ? "L" : "M"}${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(" ") };
+}
