@@ -91,6 +91,17 @@ Every request goes through `api()` / `apiBlob()`. In the demo, `demoAdapter.ts` 
 snapshot and refuses anything not listed in `src/demo_paths.json`, the same list
 `tools/export_demo_snapshot.py` exports. A new results request needs a line there and a re-export.
 
+### The finding's Triage tab
+
+`FindingPage`'s Triage tab shows `FindingWork` (the rail and per-host table), a chip per affected host and, for the chosen host, `HostTriage` and `AssetContext`
+(`pages/results/`). Both read one payload, `GET /triage/brief` (`scan_view/brief.py::build_brief`), through `useCardData`; `BriefView` (the slide-out) renders the same `HostTriage`.
+`HostTriage` saves each choice on click with `PUT /triage` (`decision`, `criticality`, `owner`, `team`, `note`, `actions`), for the host or, when **Apply to all** is ticked, for every host of the finding. Where a suggestion comes from lives in `build_brief`
+(`suggestions`: `suggest_triage` for the status, `crown_links` for criticality, `work.owner_suggestions` for owners, the CMDB row so a value can be marked as from it) and where the page's facts come from in `scan_view/context.py::build_context`: DNS, ASN and TLS lines
+are `fact`, shared server or certificate and attack paths are `shared`, `web_refs` are `web`, `host_links` are `declared`. Keep that labelling: a line may only be `declared` if a person, a CSV or ServiceNow stated it.
+`web_refs` are written by the technology stage from the front page it already fetches (`webrefs.extract_refs`, names only, nothing fetched from them); `host_links` persist across scans and are read from ServiceNow's `cmdb_rel_ci` by `tickets/servicenow.cmdb_relations` and `cmdb.link_rows`
+during `POST /api/cmdb/sync` (read-only; a refusal is `links_error` and keeps the old links). The owner's ticked actions are `triage.actions`; `scan_view/ticket.py` hands them to `tickets/draft.py::remediation`, so the panel, **Copy as message** and the ticket agree.
+The brief gained keys, so re-export the demo data (see GitHub Pages demo below); in the demo the host-link writes are refused. The browser tests need `ASM_E2E_PYTHON` pointing at a Python 3.11+ with the backend's requirements when the default `python3` is older.
+
 ## Checks
 
 A pull request that changes only root-level Markdown files and `screenshots/` skips the slow CI jobs (`backend`, `e2e`, `visual`; a `changes` job in `ci.yml` decides, with a plain `git diff`). They show as skipped, not passed. `sast`, `secrets` and `frontend` always run, and every push to `main` and every other kind of change runs the full suite, including a change to `.github/`. To widen the docs-only set, edit the pattern in that job; never to hide a code path.

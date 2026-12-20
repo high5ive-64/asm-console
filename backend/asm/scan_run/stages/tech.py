@@ -9,6 +9,7 @@ from pathlib import Path
 
 from ..context import Ctx, StageSkip
 from ..intake import _upsert_asset, _valid_web_url
+from ...webrefs import extract_refs
 
 
 WAPPALYZER_DIRS = [Path(os.environ.get("ASM_WAPPALYZER_DIR", "/opt/wappalyzer"))]
@@ -164,6 +165,7 @@ async def st_tech(c: Ctx) -> dict:
                            f"{len(techs)} Wappalyzer fingerprints.")
     sem = asyncio.Semaphore(8)
     results: dict[str, dict[str, str]] = {}
+    refs: dict[str, set[tuple[str, str]]] = {}
     failed: list[str] = []
 
     async def one(host: str, url: str) -> None:
@@ -175,6 +177,7 @@ async def st_tech(c: Ctx) -> dict:
                 page = await c.providers.http_page(url, timeout=15)
                 if page:
                     results[host] = fingerprint(page, techs)
+                    refs[host] = extract_refs(host, url, page)
             except Exception as exc:             # one odd page never fails the stage
                 failed.append(host)
                 c.runner.event("tech", f"{host}: couldn't fingerprint ({type(exc).__name__}: {str(exc)[:120]})", "warn")
@@ -183,7 +186,10 @@ async def st_tech(c: Ctx) -> dict:
     db = c.db()
     try:
         with db.tx():
+            db.run("DELETE FROM web_refs WHERE scan_id = ?", c.scan_id)     # a re-run replaces the last one's
             for host, found in results.items():
+                for kind, target in refs.get(host, ()):
+                    db.run("INSERT OR IGNORE INTO web_refs (scan_id, host, kind, target) VALUES (?, ?, ?, ?)", c.scan_id, host, kind, target)
                 _upsert_asset(db, c.scan_id, host, tech=[f"{n} {v}".strip() for n, v in found.items()])
                 for n, v in found.items():
                     cp = versioned_cpe(techs.get(n, {}).get("cpe"), v)

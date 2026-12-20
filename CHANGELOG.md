@@ -9,6 +9,17 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Added
+- **The finding's Triage tab is four interactive steps** (replacing the host controls and the remediation slide-out's work section). Each affected host shows where it stands (priority, due date, owner, ticket), a **Next recommended step** card and four steps:
+  **Is it ours?**, **How critical is it?** (its own step, with what the score becomes at each level), **Who owns it?** and **Escalate to the owner**. Every step lists what the scan suggests first, with its evidence ("Scan evidence: shares a server with
+  billing.acme.com"), then the other choices, then a custom one; a choice saves on click, and a value that came from your CMDB is marked. **Apply my choices to all hosts** saves one answer for every host of the finding. In step 4 the owner's actions are a checklist:
+  untick a suggested fix to leave it out, add your own. The ticket draft, **Copy as message** and the ticket carry exactly the ticked list (`triage.actions`, migration `027`; the draft adds an "Additional actions from the team" section). The slide-out reuses the same steps.
+- **What this asset is and what it links to**, under the steps. A summary and facts (address, reverse DNS, hosting and netblock, certificate, services, technology, how it was found), then upstream (what it relies on: DNS and CNAME, name servers, mail servers, hosting,
+  certificate issuer, web references, declared dependencies) and downstream (hosts that CNAME to it, hosts on the same server or certificate, attack paths through it, pages that reference it, declared dependents). Each line carries how well it is known:
+  **fact** (a DNS, ASN or TLS record), **shared** (shares infrastructure: shared fate, not a dependency), **web** (a page mentions it) or **declared** (a person, a CSV or ServiceNow said so). The scan cannot see which application calls which, and the page says so.
+- **Declared dependencies** (`host_links`, migration `027`). **Depends on** and **Used by**, typed on the page, imported from CSV (`POST /api/host-links/import`: host, relation, target, note) or read from ServiceNow's `cmdb_rel_ci` table by **Sync from ServiceNow** / Settings → CMDB sync (read-only, for CIs matched by name;
+  a refusal is reported as `links_error` and leaves owners and the old links as they were). They persist across scans; a web reference can be confirmed into one.
+- **Web references** (`web_refs`). The technology stage already fetches each live host's front page; it now also records the other host names that page's scripts, styles, forms, frames and absolute URLs point to, and where it redirected (names only, capped at 40 per host,
+  nothing is fetched from them). They appear as **web** lines, with third-party names marked and never scanned.
 - **A finding has its own page**. Opening a finding from the Findings tab (its **Open finding** button or a host row's **Details, references and raw**) goes to `?tab=finding&id=…`
   instead of a side pane, with the list's previous / next in the header and a **Back to Findings** link. **Detail** holds everything needed to fix it: severity, CISA KEV, CVEs, risk with its reasons, whether
   it is **observed** or only **plausible / theoretical** (the strongest likelihood across its kill chains), the MITRE ATT&CK techniques of those chains, the built-in remediation and numbered **fix steps**
@@ -369,6 +380,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **A finding's Triage tab no longer scrolls sideways on a phone.** The lifecycle rail's hidden step labels were positioned against the page instead of the rail, so they widened the whole page at 390px; the rail is now their positioned container. Browser test in `e2e/finding-triage.e2e.ts`.
 - **High-severity hosts no longer get a green dot in the port and technology slide-outs** (#195). Those two lists reused `.sg-dot`, whose "high" is green
   because it was made for AI-suggestion confidence, so the worst hosts looked fine. All four severity lists now use one helper, `sevDotClass` in
   `transforms.ts` (red for critical and high, amber for medium, grey otherwise), with a unit test and a browser test for each drawer.

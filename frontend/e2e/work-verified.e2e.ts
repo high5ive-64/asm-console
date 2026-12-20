@@ -17,7 +17,7 @@ test("a closed ticket whose findings are still open reads Reopened in the Next s
   await expect(row(page, "agent.acme.com").locator(".next-step .tag-bad, .next-step .tag-good")).toHaveCount(0);
   await r.getByRole("button", { name: /^(Brief|Escalate)/ }).click();
   const d = page.getByRole("dialog", { name: "Detail" });
-  await expect(d.locator(".brief-head .tag-bad")).toHaveText("Reopened");
+  await expect(d.locator(".ht-status .tag-bad")).toHaveText("Reopened");
 });
 
 test("the overview carries the last four scans as new versus fixed", async ({ page }) => {

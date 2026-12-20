@@ -1,74 +1,36 @@
 // A finding on its own page (Work): the Detail tab holds everything needed to fix it, the Triage tab holds the work
 // (lifecycle rail, owner, ticket, SLA, and each host's decision). The drawer, the Findings tab and the page's own links open it.
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, ApiError, NavLink, TriageHost } from "../../api";
-import { invalidateScan, useScan } from "../../scanData";
-import { Button, Empty, useToast } from "../../components/ui";
+import { useMemo, useState } from "react";
+import { Brief, NavLink, TriageHost } from "../../api";
+import { useScan } from "../../scanData";
+import { Empty, LoadError } from "../../components/ui";
 import { AffectedHosts, AiFindingExplainer, FindingEvidenceSec, FindingFix, FindingGuidance, FindingHeader, FindingInstances, FindingKillChains, FindingReferences, RemediationSteps, useFindingDetail, useFindingPaths } from "./EntityDrawer";
-import { TriageWorkflow } from "./HostWorkflow";
-import { EntityKind, OpenEntity, pickTriage } from "./shared";
-import { TicketPanel, ticketLabel } from "./TicketPanel";
+import { AssetContext } from "./AssetContext";
+import { HostTriage } from "./HostTriage";
+import { EntityKind, OpenEntity, pickTriage, useCardData } from "./shared";
 import { FindingWork } from "./WorkState";
 
-/** Each affected host's own decision and work fields: the controls the old Triage tab held, per finding. */
-function HostControls({ hosts, scanId }: { hosts: string[]; scanId: string }) {
-  const [rows, setRows] = useState<TriageHost[] | null>(null);
-  const [decisions, setDecisions] = useState<Record<string, string>>({});
-  const [ticketHost, setTicketHost] = useState<string | null>(null);
-  const toast = useToast();
-  const load = useCallback(
-    () => api<{ hosts: TriageHost[]; decisions: Record<string, string> }>(`/api/scans/${scanId}/triage`).then((r) => { setRows(r.hosts); setDecisions(r.decisions); }).catch(() => setRows([])),
-    [scanId],
-  );
-  useEffect(() => { load(); }, [load]);
-  const onTicketChange = useCallback(() => { invalidateScan(scanId); load(); }, [scanId, load]);
-  if (!rows) return null;
-  const mine = hosts.map((h) => rows.find((r) => r.host === h)).filter((h): h is TriageHost => !!h);
-  if (!mine.length) return null;
-  const save = async (hs: string[], body: { decision?: string | null; note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => {
-    try {
-      await api(`/api/scans/${scanId}/triage`, { method: "PUT", json: { hosts: hs, ...body } });
-      invalidateScan(scanId);
-      await load();
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Couldn't save", "bad");
-    }
-  };
-  const toCmdb = async (host: string) => {
-    try {
-      await api(`/api/scans/${scanId}/triage/cmdb`, { method: "POST", json: { hosts: [host] } });
-      toast(`${host} added to the CMDB`, "good");
-      invalidateScan(scanId);
-      load();
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Couldn't add", "bad");
-    }
-  };
-  const th = mine.find((h) => h.host === ticketHost);
-  const linked = th?.ticket && th.ticket.startsWith("http") ? th.ticket : null;
+/** The host being triaged: a chip per affected host, then its four steps and what the asset is and links to. */
+function HostPanel({ hosts, scanId, onEntity }: { hosts: string[]; scanId: string; onEntity: OpenEntity }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const host = picked && hosts.includes(picked) ? picked : hosts[0];
+  const { data: b, err, retry } = useCardData<Brief>(`/api/scans/${scanId}/triage/brief?host=${encodeURIComponent(host)}`);
   return (
     <div className="dsec">
-      <h4>Host controls</h4>
-      <p className="muted small mt-0">Decide whether each host is yours, set its criticality, owner and team, and link or create its ticket.</p>
-      {mine.slice(0, 50).map((h) => (
-        <details key={h.host} className="host-ctl" open={mine.length === 1}>
-          <summary><span className="mono">{h.host}</span> <span className="muted small">{h.decision ? decisions[h.decision] ?? h.decision : h.in_cmdb ? "In CMDB" : "Needs review"}</span></summary>
-          <div className="triage-wf">
-            <label className="wf-field">
-              <span className="wf-label">Decision</span>
-              <select className="wf-input" value={h.decision ?? ""} aria-label={`Decision for ${h.host}`} onChange={(e) => save([h.host], { decision: e.target.value || null })}>
-                <option value="">{h.in_cmdb ? "In CMDB" : "Needs review"}</option>
-                {Object.entries(decisions).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
-            </label>
-            {!h.in_cmdb && <Button small kind="ghost" onClick={() => toCmdb(h.host)}>Add to CMDB</Button>}
-          </div>
-          <TriageWorkflow h={h} save={save} openTicket={setTicketHost} scanId={scanId} onTicketChange={onTicketChange} />
-        </details>
-      ))}
-      {ticketHost && (
-        <TicketPanel scanId={scanId} host={ticketHost} ticket={linked} ticketLabel={linked ? ticketLabel(linked) : ""} ticketState={th?.ticket_state}
-          onCreated={onTicketChange} onChanged={onTicketChange} onClose={() => setTicketHost(null)} />
+      <h4>Host triage</h4>
+      {hosts.length > 1 && (
+        <div className="chips ht-hosts" role="tablist" aria-label="Affected hosts">
+          {hosts.slice(0, 50).map((h) => (
+            <button key={h} role="tab" aria-selected={h === host} type="button" className={`chip chip-btn mono${h === host ? " chip-on" : ""}`} onClick={() => setPicked(h)}>{h}</button>
+          ))}
+        </div>
+      )}
+      {err ? <LoadError what="this host's triage" error={err} onRetry={retry} compact /> : !b ? <Empty>Loading…</Empty> : (
+        <>
+          <div className="dtitle mono ht-title">{b.host}</div>
+          <HostTriage key={b.host} b={b} scanId={scanId} retry={retry} allHosts={hosts} />
+          <AssetContext key={`ctx-${b.host}`} host={b.host} ctx={b.context} onEntity={onEntity} onChanged={retry} />
+        </>
       )}
     </div>
   );
@@ -131,7 +93,7 @@ export function FindingPage(props: { scanId: string; initial: Record<string, str
       ) : (
         <>
           {d.work?.rows.length ? <FindingWork key={d.id} d={d} scanId={props.scanId} onEntity={props.onEntity} /> : <Empty>No work items for this finding yet.</Empty>}
-          <HostControls key={d.id} hosts={d.hosts} scanId={props.scanId} />
+          {d.hosts.length > 0 && <HostPanel key={d.id} hosts={d.hosts} scanId={props.scanId} onEntity={props.onEntity} />}
         </>
       )}
     </div>

@@ -718,8 +718,43 @@ export interface WorkSummary {
 }
 export interface BriefWork extends HostWork {
   suggested_owners: { owner: string | null; team: string | null; why: string }[];
-  /** What the owner is asked to do: one line per distinct fix, then the reply-by line. */
-  actions: { text: string; closes: string[] }[];
+  /** What the owner is asked to do: one line per distinct fix, the person's own additions, then the reply-by line. `on` is false for a fix
+   * they ticked off; `custom` marks an action they added. */
+  actions: { text: string; closes: string[]; on: boolean; custom: boolean }[];
+}
+
+/** One line of a host's surroundings, labelled by how well it is known: a DNS/ASN/TLS fact the scan read, shared infrastructure
+ * (shared fate, not a dependency), a web reference (what a page mentions) or a declared dependency (a person, CSV or ServiceNow). */
+export interface ContextLine {
+  kind: "fact" | "shared" | "web" | "declared";
+  label: string;
+  /** A host in this scan, so the line can open it. */
+  host?: string;
+  crown?: boolean;
+  third_party?: boolean;
+  /** Declared and web lines: the name to remove or promote. */
+  target?: string;
+  rel?: "depends_on" | "used_by";
+  note?: string;
+  source?: "manual" | "csv" | "servicenow";
+}
+export interface BriefContext {
+  summary: string;
+  facts: { label: string; value: string }[];
+  upstream: ContextLine[];
+  downstream: ContextLine[];
+  /** The front-page request web references come from ran for this scan. */
+  web_checked: boolean;
+}
+/** What the scan suggests for each open question, with the reasons; a person's own value always wins. */
+export interface BriefSuggestions {
+  decision: { decision: string; confidence: "high" | "medium" | "low"; reasons: string[] } | null;
+  criticality: { value: string; reasons: string[] } | null;
+  owners: { owner: string | null; team: string | null; why: string }[];
+  /** What the CMDB lists for the host, so a value that came from it can be marked. */
+  cmdb: { owner: string | null; team: string | null; criticality: string | null } | null;
+  /** The host's risk score at each criticality. */
+  risk_if: Record<string, number>;
 }
 
 /** One host under a fix (#217): where it is in the order of work, who owns it and its ticket. */
@@ -803,7 +838,7 @@ export interface BriefIssue {
 export interface Brief {
   host: string;
   asset: { is_live: boolean; http_status: number | null; web_url: string | null; ips: string[]; ports: (number | string | { port: number })[]; tech: string[]; cdn: boolean; third_party: boolean; in_cmdb: boolean } | null;
-  triage: { decision: string | null; owner: string | null; team: string | null; criticality: string | null; note: string | null };
+  triage: { decision: string | null; owner: string | null; team: string | null; criticality: string | null; note: string | null; actions: { off: string[]; extra: string[] } };
   counts: Record<string, number>;
   issues: BriefIssue[];
   more_issues: number;
@@ -812,6 +847,8 @@ export interface Brief {
   co_hosted: { host: string; counts: Record<string, number> }[];
   risk: { score: number; band: string; reasons: string[] };
   work?: BriefWork;
+  suggestions: BriefSuggestions;
+  context: BriefContext;
   ticket?: { url: string | null; state: string | null };
 }
 

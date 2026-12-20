@@ -349,6 +349,14 @@ def routes(state) -> list[Route]:
         crit_v = data.get("criticality")
         if "criticality" in data and crit_v is not None and crit_v not in risk.CRITICALITIES:
             return err(422, "unknown criticality")
+        acts = data.get("actions")
+        if "actions" in data and acts is not None:
+            ok = (isinstance(acts, dict) and set(acts) <= {"off", "extra"} and all(
+                isinstance(acts.get(k, []), list) and len(acts.get(k, [])) <= 30
+                and all(isinstance(t, str) and 0 < len(t.strip()) <= 500 for t in acts.get(k, [])) for k in ("off", "extra")))
+            if not ok:
+                return err(422, "actions must be {off: [...], extra: [...]}, each up to 30 texts of up to 500 characters")
+            acts = {k: [t.strip() for t in dict.fromkeys(acts.get(k, []))] for k in ("off", "extra")}
         db = state.db()
         try:
             scan = scan_row(db, sid)
@@ -365,18 +373,20 @@ def routes(state) -> list[Route]:
                 return (raw.strip() or None) if isinstance(raw, str) else (None if raw is None else raw)
             with db.tx():
                 for h in hosts:
-                    cur = db.one("SELECT decision, note, owner, team, ticket, criticality FROM triage WHERE scan_id = ? AND host = ?", sid, h)
+                    cur = db.one("SELECT decision, note, owner, team, ticket, criticality, actions FROM triage WHERE scan_id = ? AND host = ?", sid, h)
                     dec = decision if has_decision else (cur["decision"] if cur else None)
+                    ac = (json.dumps(acts) if acts and (acts["off"] or acts["extra"]) else None) if "actions" in data else (cur["actions"] if cur else None)
                     nt = _txt(has_note, note, cur["note"] if cur else None)
                     ow = _txt("owner" in data, data.get("owner"), cur["owner"] if cur else None)
                     tm = _txt("team" in data, data.get("team"), cur["team"] if cur else None)
                     tk = _txt("ticket" in data, data.get("ticket"), cur["ticket"] if cur else None)
                     cv = _txt("criticality" in data, data.get("criticality"), cur["criticality"] if cur else None)
-                    db.run("INSERT INTO triage (scan_id, host, decision, note, owner, team, ticket, criticality, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                    db.run("INSERT INTO triage (scan_id, host, decision, note, owner, team, ticket, criticality, actions, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                            "ON CONFLICT(scan_id, host) DO UPDATE SET decision = excluded.decision, note = excluded.note, "
                            "owner = excluded.owner, team = excluded.team, ticket = excluded.ticket, "
                            "ticket_state = CASE WHEN triage.ticket IS excluded.ticket THEN triage.ticket_state END, "
-                           "criticality = excluded.criticality, decided_at = excluded.decided_at", sid, h, dec, nt, ow, tm, tk, cv, now())
+                           "criticality = excluded.criticality, actions = excluded.actions, decided_at = excluded.decided_at",
+                           sid, h, dec, nt, ow, tm, tk, cv, ac, now())
         finally:
             db.close()
         return JSONResponse({"updated": len(hosts)})

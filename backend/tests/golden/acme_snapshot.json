@@ -11411,6 +11411,56 @@
     "web_url": "https://acme.com"
    },
    "co_hosted": [],
+   "context": {
+    "downstream": [
+     {
+      "kind": "shared",
+      "label": "On the attack path: Email spoofing / lookalike into a phishing or agent-injection attack"
+     },
+     {
+      "kind": "shared",
+      "label": "On the attack path: Direct-to-origin denial of service"
+     }
+    ],
+    "facts": [
+     {
+      "label": "Address",
+      "value": "203.0.113.10"
+     },
+     {
+      "label": "Services",
+      "value": "80, 443"
+     },
+     {
+      "label": "Technology",
+      "value": "HSTS \u00b7 HTTP/2 \u00b7 Nginx 1.24.0"
+     },
+     {
+      "label": "TLS",
+      "value": "issued by R11 (Let's Encrypt) \u00b7 expires 2027-02-14 \u00b7 1 names on the certificate"
+     },
+     {
+      "label": "Found by",
+      "value": "certificates \u00b7 first seen 2026-11-16T09:41:12+00:00"
+     }
+    ],
+    "summary": "A live web host (HTTP 200) running HSTS, HTTP/2, Nginx 1.24.0 with 2 open ports.",
+    "upstream": [
+     {
+      "kind": "fact",
+      "label": "DNS: A 203.0.113.10, no CNAME"
+     },
+     {
+      "kind": "fact",
+      "label": "Mail handled by mail.acme.com"
+     },
+     {
+      "kind": "fact",
+      "label": "Certificate issued by R11 (Let's Encrypt)"
+     }
+    ],
+    "web_checked": true
+   },
    "counts": {
     "info": 1,
     "low": 2,
@@ -11893,11 +11943,47 @@
     "id": "acme000000000004",
     "root_domain": "acme.com"
    },
+   "suggestions": {
+    "cmdb": null,
+    "criticality": {
+     "reasons": [
+      "shares a server or an attack path with billing.acme.com"
+     ],
+     "value": "crown_jewel"
+    },
+    "decision": null,
+    "owners": [
+     {
+      "owner": "Lena Fischer",
+      "team": "AI Platform",
+      "why": "agent.acme.com is on the same domain"
+     },
+     {
+      "owner": "Ana Costa",
+      "team": "API Platform",
+      "why": "api.acme.com is on the same domain"
+     },
+     {
+      "owner": "Priya Shah",
+      "team": "Payments Platform",
+      "why": "billing.acme.com is on the same domain"
+     }
+    ],
+    "risk_if": {
+     "crown_jewel": 30,
+     "low": 14,
+     "standard": 23
+    }
+   },
    "ticket": {
     "state": null,
     "url": null
    },
    "triage": {
+    "actions": {
+     "extra": [],
+     "off": []
+    },
     "criticality": null,
     "decision": null,
     "note": null,
@@ -11910,34 +11996,46 @@
       "closes": [
        "TLS (HSTS): not offered"
       ],
+      "custom": false,
+      "on": true,
       "text": "Add the missing headers: HSTS with a long max-age, frame-ancestors/X-Frame-Options, and Secure/HttpOnly/SameSite cookie flags."
      },
      {
       "closes": [
        "DMARC policy is p=none: spoofed mail is not blocked"
       ],
+      "custom": false,
+      "on": true,
       "text": "After confirming SPF/DKIM alignment for all legitimate senders, raise the policy to p=reject (pct=100)."
      },
      {
       "closes": [
        "SPF needs flattening: 12 DNS lookups (limit 10)"
       ],
+      "custom": false,
+      "on": true,
       "text": "Flatten or consolidate includes to stay under 10 lookups; remove unused senders; validate with an SPF checker."
      },
      {
       "closes": [
        "No valid MTA-STS policy: mail to you can be downgraded to plaintext"
       ],
+      "custom": false,
+      "on": true,
       "text": "Review and fix: No valid MTA-STS policy: mail to you can be downgraded to plaintext"
      },
      {
       "closes": [
        "No TLS-RPT record (SMTP TLS failure reports)"
       ],
+      "custom": false,
+      "on": true,
       "text": "Review and fix: No TLS-RPT record (SMTP TLS failure reports)"
      },
      {
       "closes": [],
+      "custom": false,
+      "on": true,
       "text": "Reply by 2026-12-16 to confirm it is done or give a date"
      }
     ],
@@ -11998,6 +12096,52 @@
     "web_url": "https://agent.acme.com"
    },
    "co_hosted": [],
+   "context": {
+    "downstream": [
+     {
+      "kind": "shared",
+      "label": "On the attack path: Open agent/MCP endpoint: agent"
+     },
+     {
+      "kind": "shared",
+      "label": "On the attack path: Direct-to-origin denial of service"
+     }
+    ],
+    "facts": [
+     {
+      "label": "Address",
+      "value": "203.0.113.60"
+     },
+     {
+      "label": "Services",
+      "value": "443"
+     },
+     {
+      "label": "Technology",
+      "value": "Express \u00b7 Node.js"
+     },
+     {
+      "label": "TLS",
+      "value": "issued by R11 (Let's Encrypt) \u00b7 expires 2027-03-15 \u00b7 1 names on the certificate"
+     },
+     {
+      "label": "Found by",
+      "value": "certificates \u00b7 first seen 2026-11-30T10:12:05+00:00"
+     }
+    ],
+    "summary": "A live web host (HTTP 200) running Express, Node.js with 1 open port.",
+    "upstream": [
+     {
+      "kind": "fact",
+      "label": "DNS: A 203.0.113.60, no CNAME"
+     },
+     {
+      "kind": "fact",
+      "label": "Certificate issued by R11 (Let's Encrypt)"
+     }
+    ],
+    "web_checked": true
+   },
    "counts": {
     "high": 2,
     "low": 1,
@@ -12428,11 +12572,47 @@
     "id": "acme000000000004",
     "root_domain": "acme.com"
    },
+   "suggestions": {
+    "cmdb": null,
+    "criticality": {
+     "reasons": [
+      "shares a server or an attack path with billing.acme.com"
+     ],
+     "value": "crown_jewel"
+    },
+    "decision": null,
+    "owners": [
+     {
+      "owner": "Ana Costa",
+      "team": "API Platform",
+      "why": "api.acme.com is on the same domain"
+     },
+     {
+      "owner": "Priya Shah",
+      "team": "Payments Platform",
+      "why": "billing.acme.com is on the same domain"
+     },
+     {
+      "owner": "Marcus Webb",
+      "team": "Web Engineering",
+      "why": "legacy.acme.com is on the same domain"
+     }
+    ],
+    "risk_if": {
+     "crown_jewel": 53,
+     "low": 25,
+     "standard": 41
+    }
+   },
    "ticket": {
     "state": "open",
     "url": "https://tickets.acme.example/browse/ACME-497"
    },
    "triage": {
+    "actions": {
+     "extra": [],
+     "off": []
+    },
     "criticality": null,
     "decision": "investigating",
     "note": "New MCP gateway: confirm authentication and rate limits.",
@@ -12445,28 +12625,38 @@
       "closes": [
        "MCP server lists its tools without authentication (4 tools)"
       ],
+      "custom": false,
+      "on": true,
       "text": "Enforce consistent authentication on every region/replica, apply per-caller tool authorisation (e.g. Okta Cross-App-Access), rate-limit, and treat any ingested external content as untrusted input."
      },
      {
       "closes": [
        "Server-Side Request Forgery (OOB Interaction) Type: [GETPARAM] Parameter Name: [url] Probe: [http://] Interaction: [dns]"
       ],
+      "custom": false,
+      "on": true,
       "text": "Block requests to link-local/metadata and RFC1918 ranges, enforce an allowlist of fetchable destinations, require IMDSv2, and isolate transform workers."
      },
      {
       "closes": [
        "Application Error Disclosure"
       ],
+      "custom": false,
+      "on": true,
       "text": "Review and fix: Application Error Disclosure"
      },
      {
       "closes": [
        "Cookie Without Secure Flag"
       ],
+      "custom": false,
+      "on": true,
       "text": "Add the missing headers: HSTS with a long max-age, frame-ancestors/X-Frame-Options, and Secure/HttpOnly/SameSite cookie flags."
      },
      {
       "closes": [],
+      "custom": false,
+      "on": true,
       "text": "Reply by 2026-12-14 to confirm it is done or give a date"
      }
     ],
@@ -12527,6 +12717,48 @@
     "web_url": "https://api.acme.com"
    },
    "co_hosted": [],
+   "context": {
+    "downstream": [
+     {
+      "kind": "shared",
+      "label": "On the attack path: Direct-to-origin denial of service"
+     }
+    ],
+    "facts": [
+     {
+      "label": "Address",
+      "value": "203.0.113.40"
+     },
+     {
+      "label": "Services",
+      "value": "443"
+     },
+     {
+      "label": "Technology",
+      "value": "Nginx 1.18.0 \u00b7 Swagger UI"
+     },
+     {
+      "label": "TLS",
+      "value": "issued by R11 (Let's Encrypt) \u00b7 expires 2027-02-18 \u00b7 1 names on the certificate"
+     },
+     {
+      "label": "Found by",
+      "value": "certificates \u00b7 first seen 2026-11-16T09:41:12+00:00"
+     }
+    ],
+    "summary": "A live web host (HTTP 200) running Nginx 1.18.0, Swagger UI with 1 open port.",
+    "upstream": [
+     {
+      "kind": "fact",
+      "label": "DNS: A 203.0.113.40, no CNAME"
+     },
+     {
+      "kind": "fact",
+      "label": "Certificate issued by R11 (Let's Encrypt)"
+     }
+    ],
+    "web_checked": true
+   },
    "counts": {},
    "host": "api.acme.com",
    "issues": [],
@@ -12598,11 +12830,47 @@
     "id": "acme000000000004",
     "root_domain": "acme.com"
    },
+   "suggestions": {
+    "cmdb": null,
+    "criticality": {
+     "reasons": [
+      "shares a server or an attack path with billing.acme.com"
+     ],
+     "value": "crown_jewel"
+    },
+    "decision": null,
+    "owners": [
+     {
+      "owner": "Lena Fischer",
+      "team": "AI Platform",
+      "why": "agent.acme.com is on the same domain"
+     },
+     {
+      "owner": "Priya Shah",
+      "team": "Payments Platform",
+      "why": "billing.acme.com is on the same domain"
+     },
+     {
+      "owner": "Marcus Webb",
+      "team": "Web Engineering",
+      "why": "legacy.acme.com is on the same domain"
+     }
+    ],
+    "risk_if": {
+     "crown_jewel": 30,
+     "low": 14,
+     "standard": 23
+    }
+   },
    "ticket": {
     "state": "closed",
     "url": "https://tickets.acme.example/browse/ACME-502"
    },
    "triage": {
+    "actions": {
+     "extra": [],
+     "off": []
+    },
     "criticality": null,
     "decision": "investigating",
     "note": "Upgrade nginx on the API gateway.",
@@ -12613,6 +12881,8 @@
     "actions": [
      {
       "closes": [],
+      "custom": false,
+      "on": true,
       "text": "Reply by 2026-12-16 to confirm it is done or give a date"
      }
     ],
@@ -12675,6 +12945,52 @@
     "web_url": "https://billing.acme.com"
    },
    "co_hosted": [],
+   "context": {
+    "downstream": [
+     {
+      "kind": "shared",
+      "label": "On the attack path: Known-exploited CVE as a breach entry point (billing.acme.com)"
+     },
+     {
+      "kind": "shared",
+      "label": "On the attack path: Direct-to-origin denial of service"
+     }
+    ],
+    "facts": [
+     {
+      "label": "Address",
+      "value": "203.0.113.30"
+     },
+     {
+      "label": "Services",
+      "value": "443, 5432"
+     },
+     {
+      "label": "Technology",
+      "value": "Apache Tomcat 9.0.30 \u00b7 Nginx 1.24.0 \u00b7 Spring Framework 5.3.17"
+     },
+     {
+      "label": "TLS",
+      "value": "issued by R11 (Let's Encrypt) \u00b7 expires 2027-02-01 \u00b7 1 names on the certificate"
+     },
+     {
+      "label": "Found by",
+      "value": "certificates \u00b7 first seen 2026-11-16T09:41:12+00:00"
+     }
+    ],
+    "summary": "A live web host (HTTP 200) running Apache Tomcat 9.0.30, Nginx 1.24.0, Spring Framework 5.3.17 with 2 open ports.",
+    "upstream": [
+     {
+      "kind": "fact",
+      "label": "DNS: A 203.0.113.30, no CNAME"
+     },
+     {
+      "kind": "fact",
+      "label": "Certificate issued by R11 (Let's Encrypt)"
+     }
+    ],
+    "web_checked": true
+   },
    "counts": {
     "high": 2,
     "low": 1,
@@ -13235,11 +13551,42 @@
     "id": "acme000000000004",
     "root_domain": "acme.com"
    },
+   "suggestions": {
+    "cmdb": null,
+    "criticality": null,
+    "decision": null,
+    "owners": [
+     {
+      "owner": "Lena Fischer",
+      "team": "AI Platform",
+      "why": "agent.acme.com is on the same domain"
+     },
+     {
+      "owner": "Ana Costa",
+      "team": "API Platform",
+      "why": "api.acme.com is on the same domain"
+     },
+     {
+      "owner": "Marcus Webb",
+      "team": "Web Engineering",
+      "why": "legacy.acme.com is on the same domain"
+     }
+    ],
+    "risk_if": {
+     "crown_jewel": 100,
+     "low": 47,
+     "standard": 78
+    }
+   },
    "ticket": {
     "state": null,
     "url": "ACME-482"
    },
    "triage": {
+    "actions": {
+     "extra": [],
+     "off": []
+    },
     "criticality": "crown_jewel",
     "decision": null,
     "note": "Patch Spring and take the database port off the internet.",
@@ -13252,18 +13599,24 @@
       "closes": [
        "Known-exploited vulnerability for vmware spring_framework 5.3.17: CVE-2022-22965"
       ],
+      "custom": false,
+      "on": true,
       "text": "Confirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change."
      },
      {
       "closes": [
        "PostgreSQL exposed on port 5432"
       ],
+      "custom": false,
+      "on": true,
       "text": "Put the service behind a VPN/ZTNA or IP allowlist, disable internet exposure, and ensure strong authentication and patching."
      },
      {
       "closes": [
        "Content Security Policy (CSP) Header Not Set"
       ],
+      "custom": false,
+      "on": true,
       "text": "Define and roll out a restrictive CSP (start report-only), eliminating inline script where possible."
      },
      {
@@ -13271,10 +13624,14 @@
        "Missing Anti-clickjacking Header",
        "TLS (HSTS): not offered"
       ],
+      "custom": false,
+      "on": true,
       "text": "Add the missing headers: HSTS with a long max-age, frame-ancestors/X-Frame-Options, and Secure/HttpOnly/SameSite cookie flags."
      },
      {
       "closes": [],
+      "custom": false,
+      "on": true,
       "text": "Reply by 2026-10-28 to confirm it is done or give a date"
      }
     ],
@@ -13326,6 +13683,28 @@
     "web_url": null
    },
    "co_hosted": [],
+   "context": {
+    "downstream": [
+     {
+      "kind": "shared",
+      "label": "On the attack path: Subdomain takeover of a trusted name (legacy.acme.com)"
+     }
+    ],
+    "facts": [
+     {
+      "label": "Found by",
+      "value": "certificates \u00b7 first seen 2026-10-06T09:00:00+00:00"
+     }
+    ],
+    "summary": "A host that does not answer on the web.",
+    "upstream": [
+     {
+      "kind": "fact",
+      "label": "DNS: CNAME to acme-legacy.herokuapp.com"
+     }
+    ],
+    "web_checked": true
+   },
    "counts": {
     "high": 1
    },
@@ -13485,11 +13864,42 @@
     "id": "acme000000000004",
     "root_domain": "acme.com"
    },
+   "suggestions": {
+    "cmdb": null,
+    "criticality": null,
+    "decision": null,
+    "owners": [
+     {
+      "owner": "Lena Fischer",
+      "team": "AI Platform",
+      "why": "agent.acme.com is on the same domain"
+     },
+     {
+      "owner": "Ana Costa",
+      "team": "API Platform",
+      "why": "api.acme.com is on the same domain"
+     },
+     {
+      "owner": "Priya Shah",
+      "team": "Payments Platform",
+      "why": "billing.acme.com is on the same domain"
+     }
+    ],
+    "risk_if": {
+     "crown_jewel": 58,
+     "low": 27,
+     "standard": 45
+    }
+   },
    "ticket": {
     "state": null,
     "url": "ACME-471"
    },
    "triage": {
+    "actions": {
+     "extra": [],
+     "off": []
+    },
     "criticality": "low",
     "decision": "should_not_exist",
     "note": "Decommission the Heroku app and remove the CNAME.",
@@ -13502,10 +13912,14 @@
       "closes": [
        "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover"
       ],
+      "custom": false,
+      "on": true,
       "text": "Decommission this host and remove its DNS record"
      },
      {
       "closes": [],
+      "custom": false,
+      "on": true,
       "text": "Reply by 2026-11-05 to confirm it is done or give a date"
      }
     ],
@@ -13564,6 +13978,35 @@
     "web_url": null
    },
    "co_hosted": [],
+   "context": {
+    "downstream": [],
+    "facts": [
+     {
+      "label": "Address",
+      "value": "203.0.113.90"
+     },
+     {
+      "label": "Services",
+      "value": "25, 587"
+     },
+     {
+      "label": "Technology",
+      "value": "Postfix"
+     },
+     {
+      "label": "Found by",
+      "value": "certificates \u00b7 first seen 2026-11-16T09:41:12+00:00"
+     }
+    ],
+    "summary": "A host that does not answer on the web running Postfix with 2 open ports.",
+    "upstream": [
+     {
+      "kind": "fact",
+      "label": "DNS: A 203.0.113.90, no CNAME"
+     }
+    ],
+    "web_checked": true
+   },
    "counts": {},
    "host": "mail.acme.com",
    "issues": [],
@@ -13580,11 +14023,42 @@
     "id": "acme000000000004",
     "root_domain": "acme.com"
    },
+   "suggestions": {
+    "cmdb": null,
+    "criticality": null,
+    "decision": null,
+    "owners": [
+     {
+      "owner": "Lena Fischer",
+      "team": "AI Platform",
+      "why": "agent.acme.com is on the same domain"
+     },
+     {
+      "owner": "Ana Costa",
+      "team": "API Platform",
+      "why": "api.acme.com is on the same domain"
+     },
+     {
+      "owner": "Priya Shah",
+      "team": "Payments Platform",
+      "why": "billing.acme.com is on the same domain"
+     }
+    ],
+    "risk_if": {
+     "crown_jewel": 0,
+     "low": 0,
+     "standard": 0
+    }
+   },
    "ticket": {
     "state": null,
     "url": null
    },
    "triage": {
+    "actions": {
+     "extra": [],
+     "off": []
+    },
     "criticality": null,
     "decision": null,
     "note": null,
@@ -13595,6 +14069,8 @@
     "actions": [
      {
       "closes": [],
+      "custom": false,
+      "on": true,
       "text": "Reply to confirm it is done or give a date"
      }
     ],
@@ -13647,6 +14123,52 @@
     "web_url": "https://portal.acme.com"
    },
    "co_hosted": [],
+   "context": {
+    "downstream": [
+     {
+      "kind": "shared",
+      "label": "On the attack path: Known-exploited CVE as a breach entry point (portal.acme.com)"
+     },
+     {
+      "kind": "shared",
+      "label": "On the attack path: Direct-to-origin denial of service"
+     }
+    ],
+    "facts": [
+     {
+      "label": "Address",
+      "value": "203.0.113.20"
+     },
+     {
+      "label": "Services",
+      "value": "80, 443"
+     },
+     {
+      "label": "Technology",
+      "value": "Citrix NetScaler 13.1 \u00b7 jQuery 3.4.1"
+     },
+     {
+      "label": "TLS",
+      "value": "issued by R11 (Let's Encrypt) \u00b7 expires 2027-03-02 \u00b7 1 names on the certificate"
+     },
+     {
+      "label": "Found by",
+      "value": "certificates \u00b7 first seen 2026-11-16T09:41:12+00:00"
+     }
+    ],
+    "summary": "A live web host (HTTP 200) running Citrix NetScaler 13.1, jQuery 3.4.1 with 2 open ports.",
+    "upstream": [
+     {
+      "kind": "fact",
+      "label": "DNS: A 203.0.113.20, no CNAME"
+     },
+     {
+      "kind": "fact",
+      "label": "Certificate issued by R11 (Let's Encrypt)"
+     }
+    ],
+    "web_checked": true
+   },
    "counts": {
     "high": 1,
     "low": 2,
@@ -14257,11 +14779,47 @@
     "id": "acme000000000004",
     "root_domain": "acme.com"
    },
+   "suggestions": {
+    "cmdb": null,
+    "criticality": {
+     "reasons": [
+      "shares a server or an attack path with billing.acme.com"
+     ],
+     "value": "crown_jewel"
+    },
+    "decision": null,
+    "owners": [
+     {
+      "owner": "Lena Fischer",
+      "team": "AI Platform",
+      "why": "agent.acme.com is on the same domain"
+     },
+     {
+      "owner": "Ana Costa",
+      "team": "API Platform",
+      "why": "api.acme.com is on the same domain"
+     },
+     {
+      "owner": "Priya Shah",
+      "team": "Payments Platform",
+      "why": "billing.acme.com is on the same domain"
+     }
+    ],
+    "risk_if": {
+     "crown_jewel": 84,
+     "low": 39,
+     "standard": 65
+    }
+   },
    "ticket": {
     "state": null,
     "url": null
    },
    "triage": {
+    "actions": {
+     "extra": [],
+     "off": []
+    },
     "criticality": null,
     "decision": null,
     "note": null,
@@ -14274,12 +14832,16 @@
       "closes": [
        "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966"
       ],
+      "custom": false,
+      "on": true,
       "text": "Confirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change."
      },
      {
       "closes": [
        "Content Security Policy (CSP) Header Not Set"
       ],
+      "custom": false,
+      "on": true,
       "text": "Define and roll out a restrictive CSP (start report-only), eliminating inline script where possible."
      },
      {
@@ -14288,16 +14850,22 @@
        "TLS (HSTS): not offered",
        "Cookie No HttpOnly Flag"
       ],
+      "custom": false,
+      "on": true,
       "text": "Add the missing headers: HSTS with a long max-age, frame-ancestors/X-Frame-Options, and Secure/HttpOnly/SameSite cookie flags."
      },
      {
       "closes": [
        "Likely-exploited vulnerability reported: CVE-2020-11022"
       ],
+      "custom": false,
+      "on": true,
       "text": "Verify the version, prioritise patching above routine CVEs, and monitor whether the CVE is later added to KEV."
      },
      {
       "closes": [],
+      "custom": false,
+      "on": true,
       "text": "Reply by 2026-11-23 to confirm it is done or give a date"
      }
     ],
@@ -14359,6 +14927,44 @@
     "web_url": "http://staging.acme.com"
    },
    "co_hosted": [],
+   "context": {
+    "downstream": [
+     {
+      "kind": "shared",
+      "label": "On the attack path: Known-exploited CVE as a breach entry point (staging.acme.com)"
+     },
+     {
+      "kind": "shared",
+      "label": "On the attack path: Direct-to-origin denial of service"
+     }
+    ],
+    "facts": [
+     {
+      "label": "Address",
+      "value": "203.0.113.70"
+     },
+     {
+      "label": "Services",
+      "value": "22, 80"
+     },
+     {
+      "label": "Technology",
+      "value": "Apache 2.4.25 \u00b7 PHP 7.4"
+     },
+     {
+      "label": "Found by",
+      "value": "certificates \u00b7 first seen 2026-11-23T10:48:31+00:00"
+     }
+    ],
+    "summary": "A live web host (HTTP 200) running Apache 2.4.25, PHP 7.4 with 2 open ports.",
+    "upstream": [
+     {
+      "kind": "fact",
+      "label": "DNS: A 203.0.113.70, no CNAME"
+     }
+    ],
+    "web_checked": true
+   },
    "counts": {
     "high": 3,
     "medium": 1
@@ -14754,11 +15360,47 @@
     "id": "acme000000000004",
     "root_domain": "acme.com"
    },
+   "suggestions": {
+    "cmdb": null,
+    "criticality": {
+     "reasons": [
+      "shares a server or an attack path with billing.acme.com"
+     ],
+     "value": "crown_jewel"
+    },
+    "decision": null,
+    "owners": [
+     {
+      "owner": "Lena Fischer",
+      "team": "AI Platform",
+      "why": "agent.acme.com is on the same domain"
+     },
+     {
+      "owner": "Ana Costa",
+      "team": "API Platform",
+      "why": "api.acme.com is on the same domain"
+     },
+     {
+      "owner": "Priya Shah",
+      "team": "Payments Platform",
+      "why": "billing.acme.com is on the same domain"
+     }
+    ],
+    "risk_if": {
+     "crown_jewel": 90,
+     "low": 41,
+     "standard": 69
+    }
+   },
    "ticket": {
     "state": null,
     "url": "ACME-490"
    },
    "triage": {
+    "actions": {
+     "extra": [],
+     "off": []
+    },
     "criticality": null,
     "decision": "ours_unrecorded",
     "note": "Remove the .git and .env files and restrict SSH.",
@@ -14771,28 +15413,38 @@
       "closes": [
        "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211"
       ],
+      "custom": false,
+      "on": true,
       "text": "Confirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change."
      },
      {
       "closes": [
        "Exposed Git repository config"
       ],
+      "custom": false,
+      "on": true,
       "text": "Review and fix: Exposed Git repository config"
      },
      {
       "closes": [
        "Exposed environment file (.env)"
       ],
+      "custom": false,
+      "on": true,
       "text": "Review and fix: Exposed environment file (.env)"
      },
      {
       "closes": [
        "Application Error Disclosure"
       ],
+      "custom": false,
+      "on": true,
       "text": "Review and fix: Application Error Disclosure"
      },
      {
       "closes": [],
+      "custom": false,
+      "on": true,
       "text": "Reply by 2026-11-30 to confirm it is done or give a date"
      }
     ],
@@ -14852,6 +15504,52 @@
     "web_url": "https://vpn.acme.com"
    },
    "co_hosted": [],
+   "context": {
+    "downstream": [
+     {
+      "kind": "shared",
+      "label": "On the attack path: Known-exploited CVE as a breach entry point (vpn.acme.com)"
+     },
+     {
+      "kind": "shared",
+      "label": "On the attack path: Direct-to-origin denial of service"
+     }
+    ],
+    "facts": [
+     {
+      "label": "Address",
+      "value": "203.0.113.100"
+     },
+     {
+      "label": "Services",
+      "value": "443"
+     },
+     {
+      "label": "Technology",
+      "value": "Palo Alto GlobalProtect"
+     },
+     {
+      "label": "TLS",
+      "value": "issued by R11 (Let's Encrypt) \u00b7 expires 2026-12-21 \u00b7 1 names on the certificate"
+     },
+     {
+      "label": "Found by",
+      "value": "certificates \u00b7 first seen 2026-11-30T10:12:05+00:00"
+     }
+    ],
+    "summary": "A live web host (HTTP 200) running Palo Alto GlobalProtect with 1 open port.",
+    "upstream": [
+     {
+      "kind": "fact",
+      "label": "DNS: A 203.0.113.100, no CNAME"
+     },
+     {
+      "kind": "fact",
+      "label": "Certificate issued by R11 (Let's Encrypt)"
+     }
+    ],
+    "web_checked": true
+   },
    "counts": {
     "critical": 1,
     "medium": 1
@@ -15155,11 +15853,47 @@
     "id": "acme000000000004",
     "root_domain": "acme.com"
    },
+   "suggestions": {
+    "cmdb": null,
+    "criticality": {
+     "reasons": [
+      "shares a server or an attack path with billing.acme.com"
+     ],
+     "value": "crown_jewel"
+    },
+    "decision": null,
+    "owners": [
+     {
+      "owner": "Lena Fischer",
+      "team": "AI Platform",
+      "why": "agent.acme.com is on the same domain"
+     },
+     {
+      "owner": "Ana Costa",
+      "team": "API Platform",
+      "why": "api.acme.com is on the same domain"
+     },
+     {
+      "owner": "Priya Shah",
+      "team": "Payments Platform",
+      "why": "billing.acme.com is on the same domain"
+     }
+    ],
+    "risk_if": {
+     "crown_jewel": 98,
+     "low": 45,
+     "standard": 75
+    }
+   },
    "ticket": {
     "state": null,
     "url": null
    },
    "triage": {
+    "actions": {
+     "extra": [],
+     "off": []
+    },
     "criticality": null,
     "decision": null,
     "note": null,
@@ -15172,16 +15906,22 @@
       "closes": [
        "Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400"
       ],
+      "custom": false,
+      "on": true,
       "text": "Confirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change."
      },
      {
       "closes": [
        "TLS certificate expires within 30 days"
       ],
+      "custom": false,
+      "on": true,
       "text": "Renew now and automate renewal; add expiry monitoring to the certificate inventory."
      },
      {
       "closes": [],
+      "custom": false,
+      "on": true,
       "text": "Reply by 2026-12-07 to confirm it is done or give a date"
      }
     ],
@@ -15242,6 +15982,51 @@
     "web_url": "https://www.acme.com"
    },
    "co_hosted": [],
+   "context": {
+    "downstream": [],
+    "facts": [
+     {
+      "label": "Address",
+      "value": "198.51.100.50"
+     },
+     {
+      "label": "Hosting",
+      "value": "cloudflare \u00b7 fronted by a CDN or WAF"
+     },
+     {
+      "label": "Services",
+      "value": "80, 443"
+     },
+     {
+      "label": "Technology",
+      "value": "Cloudflare \u00b7 HTTP/3"
+     },
+     {
+      "label": "TLS",
+      "value": "issued by R11 (Let's Encrypt) \u00b7 expires 2027-01-20 \u00b7 1 names on the certificate"
+     },
+     {
+      "label": "Found by",
+      "value": "certificates \u00b7 first seen 2026-11-16T09:41:12+00:00"
+     }
+    ],
+    "summary": "A live web host (HTTP 200) on cloudflare running Cloudflare, HTTP/3 with 2 open ports.",
+    "upstream": [
+     {
+      "kind": "fact",
+      "label": "DNS: A 198.51.100.50, no CNAME"
+     },
+     {
+      "kind": "fact",
+      "label": "Hosting: cloudflare"
+     },
+     {
+      "kind": "fact",
+      "label": "Certificate issued by R11 (Let's Encrypt)"
+     }
+    ],
+    "web_checked": true
+   },
    "counts": {
     "medium": 1
    },
@@ -15352,11 +16137,42 @@
     "id": "acme000000000004",
     "root_domain": "acme.com"
    },
+   "suggestions": {
+    "cmdb": null,
+    "criticality": null,
+    "decision": null,
+    "owners": [
+     {
+      "owner": "Lena Fischer",
+      "team": "AI Platform",
+      "why": "agent.acme.com is on the same domain"
+     },
+     {
+      "owner": "Ana Costa",
+      "team": "API Platform",
+      "why": "api.acme.com is on the same domain"
+     },
+     {
+      "owner": "Priya Shah",
+      "team": "Payments Platform",
+      "why": "billing.acme.com is on the same domain"
+     }
+    ],
+    "risk_if": {
+     "crown_jewel": 30,
+     "low": 14,
+     "standard": 23
+    }
+   },
    "ticket": {
     "state": null,
     "url": null
    },
    "triage": {
+    "actions": {
+     "extra": [],
+     "off": []
+    },
     "criticality": null,
     "decision": null,
     "note": null,
@@ -15369,10 +16185,14 @@
       "closes": [
        "Content Security Policy (CSP) Header Not Set"
       ],
+      "custom": false,
+      "on": true,
       "text": "Define and roll out a restrictive CSP (start report-only), eliminating inline script where possible."
      },
      {
       "closes": [],
+      "custom": false,
+      "on": true,
       "text": "Reply by 2027-02-14 to confirm it is done or give a date"
      }
     ],
