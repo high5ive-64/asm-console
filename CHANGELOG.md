@@ -318,6 +318,11 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
 - **Synthetic demo dataset.** The public demo and the in-app Demo tab now run against a generated fictional company (`acme.com`: four scans, documentation-range IPs, reserved `.example` lookalikes) instead of a redacted real scan. `tools/seed_demo_db.py` builds it through the app's own migrations and write paths, so risk scores, first-seen ages, scan-to-scan changes and attack paths are computed, not hand-written; edit its host and finding lists to showcase a new feature. `tools/export_demo_snapshot.py` now exports only allowlisted synthetic targets and refuses any other scan unless `--allow-real` is passed (which redacts as before), so a real scan can't reach the public demo by accident.
 
 ### Changed
+- **The risk score has floors for the cases that must top the queue** (#257). After criticality, a CISA KEV CVE whose version was fingerprinted on the host, a confirmed subdomain takeover (dnsReaper *confirmed*, or baddns *CONFIRMED*) and a publicly served `.env`, `.git` or `.svn` file score at least **70, critical**. A banner-only KEV CVE, a takeover that is not confirmed and an open database or Docker API port score at least **45, high**. Before this, a KEV CVE on a low-value host scored 39 (medium), a confirmed takeover 40 and an open MongoDB 43. The floor is the first reason listed, and the Risk dashboard's score explainer names the floors.
+- **baddns takeover findings record baddns's own confidence** (`confidence`: CONFIRMED → confirmed, HIGH/PROBABLE → probable, else unconfirmed), so only a confirmed one reaches the critical floor.
+- **Port 2375 is titled "Docker API"**, no longer "Docker API (unauthenticated)": the scan sees the port open, not whether it asks for authentication (#261). Its open findings show as new once, on the next scan, because the title changed.
+- **Starting an active run needs an explicit confirm on the server** (#260): `POST /api/scans/{id}/start` answers 428 without `?confirm=active` when an active stage or switch is on (a resume is exempt). The Review page sends it. **Scheduled runs never send active traffic**: the clone drops active stages and switches, including when the template has no stage list.
+- **Risk weights must keep a critical finding at medium or above**: Settings refuse `critical` + `live` points below 25 (#263).
 - **Findings moved from Risk to Work; the host Triage tab has no sub-tab.** Risk is now Dashboard and Attack paths; Work is Dashboard, Findings and Changes. The host-by-host Triage table
   (By host and By fix, bulk decisions, CMDB add) is still served at `?tab=triage` for the Work dashboard tiles and existing links, but is no longer in the tab bar: its per-host controls now live on each finding's Triage tab.
   The Findings tab's side pane and its j / k keys are gone, replaced by the page.
@@ -392,6 +397,8 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- A KEV CVE whose fingerprinted version is **outside** every affected range no longer raises a high "Known-exploited vulnerability" finding; it joins the low-likelihood CVE list (#258).
+- A stage that failed in the previous scan no longer resets first-seen dates (the SLA clock), false-positive verdicts or regression flags for its findings: they carry over from the last scan where the stage ran (#259).
 - **A finding's Triage tab no longer scrolls sideways on a phone.** The lifecycle rail's hidden step labels were positioned against the page instead of the rail, so they widened the whole page at 390px; the rail is now their positioned container. Browser test in `e2e/finding-triage.e2e.ts`.
 - **High-severity hosts no longer get a green dot in the port and technology slide-outs** (#195). Those two lists reused `.sg-dot`, whose "high" is green
   because it was made for AI-suggestion confidence, so the worst hosts looked fine. All four severity lists now use one helper, `sevDotClass` in

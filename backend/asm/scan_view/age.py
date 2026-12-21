@@ -7,6 +7,7 @@ from ..db import DB
 from ..findings import CLOSED_STATUSES
 from datetime import datetime, UTC
 from .grouping import _ident
+from ..stages import stage_of_tool
 
 
 def scan_row(db: DB, sid: str):
@@ -51,10 +52,23 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
     if prev_id:
         prev = db.one("SELECT created_at, finished_at FROM scans WHERE id = ?", prev_id)
         prev_date = (prev["finished_at"] or prev["created_at"]) if prev else now_date
-        for r in db.all("SELECT area, title, host, first_seen, status, note, status_at, regression FROM findings "
-                        "WHERE scan_id = ?", prev_id):
-            k = (r["area"], _ident(r["title"]), r["host"] or "")
-            p = {**dict(r), "first_seen": r["first_seen"] or prev_date}
+        rows = [dict(r) for r in db.all("SELECT area, title, host, first_seen, status, note, status_at, regression, "
+                                        "source_tool FROM findings WHERE scan_id = ?", prev_id)]
+        # A stage that failed in the previous scan recorded nothing there: take its findings from the last scan where
+        # it ran, so a failed stage can't reset first-seen dates (the SLA clock) or drop verdicts.
+        # shortcut: looks back one scan per failed stage; walk further if back-to-back failures turn up in practice
+        failed = {r["stage_key"] for r in db.all("SELECT stage_key FROM stages WHERE scan_id = ? AND status = 'failed'", prev_id)}
+        older = previous_scan(db, {"id": prev_id, "root_domain": scan["root_domain"]}, completed=True) if failed else None
+        if older:
+            o = db.one("SELECT created_at, finished_at FROM scans WHERE id = ?", older)
+            odate = (o["finished_at"] or o["created_at"]) if o else prev_date
+            rows += [{**dict(r), "first_seen": r["first_seen"] or odate}
+                     for r in db.all("SELECT area, title, host, first_seen, status, note, status_at, regression, source_tool "
+                                     "FROM findings WHERE scan_id = ?", older)
+                     if (st := stage_of_tool(r["source_tool"])) and st.key in failed]
+        for pr in rows:
+            k = (pr["area"], _ident(pr["title"]), pr["host"] or "")
+            p = {**pr, "first_seen": pr["first_seen"] or prev_date}
             if k in prev_f and prev_f[k]["status"] not in fmod.CLOSED_STATUSES:   # duplicates: an open row's verdict wins
                 p = {**prev_f[k], "first_seen": p["first_seen"]}
             prev_f[k] = p
