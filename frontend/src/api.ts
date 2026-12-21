@@ -404,6 +404,24 @@ export interface TechCount {
 export interface MitreLink {
   id: string;
   url: string;
+  /** The technique's name, its tactic and the tactic's id, when the server knows them. */
+  name?: string;
+  tactic?: string;
+  tactic_id?: string;
+}
+
+/** What the local KEV and NVD caches say about one CVE (GET /findings/{id}): scores, the affected versions, the fix and the KEV entry. */
+export interface CveFact {
+  cve: string;
+  cvss: number | null;
+  severity: string | null;
+  vector: string | null;
+  cwes: string[];
+  published: string | null;
+  summary: string | null;
+  affected: { product: string; range: string }[];
+  fixed_in: string[];
+  kev: { name: string | null; vendor: string | null; product: string | null; added: string | null; due: string | null; action: string | null; ransomware: boolean } | null;
 }
 
 export interface AttackStep {
@@ -662,6 +680,10 @@ export interface FindingDetail {
   cves: string[];
   kev: boolean;
   epss: boolean;
+  /** The strongest EPSS score (0..1) across the finding's rows; absent in older payloads. */
+  epss_score?: number | null;
+  /** Per CVE, what the KEV and NVD caches know: affected versions, the fix, the KEV due date. Empty when the scan never enriched it. */
+  cve_facts?: CveFact[];
   cvss: number | null;
   exploit: "act_now" | "verify" | "defer" | null;
   first_seen: string | null;

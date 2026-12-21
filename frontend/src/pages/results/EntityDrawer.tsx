@@ -1,5 +1,5 @@
 // The detail drawer: one pane for a host, finding, port, technology, path step or evidence.
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, capabilities, ApiError, AttackPath, Asset, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, MitreLink, NavLink, RefLink } from "../../api";
 import { toolLabel } from "../../stages";
 import { invalidateScan, useScan } from "../../scanData";
@@ -42,23 +42,22 @@ export function mitreChips(links: MitreLink[] | undefined, ids: string[]) {
 export function useFindingDetail(scanId: string, id: number | null) {
   const [d, setD] = useState<FindingDetail | null>(null);
   const [err, setErr] = useState(false);
-  useEffect(() => {
-    if (id == null) {
-      setD(null);
-      setErr(false);
-      return;
-    }
-    let live = true;
+  const [tries, setTries] = useState(0);
+  useEffect(() => {          // another finding: start from a blank page. A reload (below) keeps the page and swaps the data in.
     setD(null);
     setErr(false);
+  }, [scanId, id]);
+  useEffect(() => {
+    if (id == null) return;
+    let live = true;
     api<FindingDetail>(`/api/scans/${scanId}/findings/${id}`)
       .then((x) => live && setD(x))
       .catch(() => live && setErr(true));
     return () => {
       live = false;
     };
-  }, [scanId, id]);
-  return { d, err };
+  }, [scanId, id, tries]);
+  return { d, err, reload: useCallback(() => setTries((n) => n + 1), []) };
 }
 
 export function useMediaQuery(query: string): boolean {
@@ -789,7 +788,9 @@ function EvidenceView(props: { scanId: string; ev: FindingEvidence; onEntity: Op
   );
 }
 
-export type KillChainRef = { id: string; title: string; category: string; severity: string; likelihood: string; mitre?: string[]; mitre_links?: MitreLink[] };
+/** A step of a kill chain as the finding page needs it: what the attacker does, its ATT&CK techniques, and whether this finding is the step. */
+export type KillChainStep = { technique: string; description: string; mitre: MitreLink[]; here: boolean };
+export type KillChainRef = { id: string; title: string; category: string; severity: string; likelihood: string; mitre?: string[]; mitre_links?: MitreLink[]; steps?: KillChainStep[] };
 
 /** The kill chains that include a finding; null while loading. Fetched lazily because the simulation only runs when a finding is open. */
 export function useFindingPaths(scanId: string, id: number): KillChainRef[] | null {

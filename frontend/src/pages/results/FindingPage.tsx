@@ -1,33 +1,41 @@
 // A finding on its own page (Work): the Detail tab holds everything needed to fix it, the Triage tab holds the work
 // (lifecycle rail, owner, ticket, SLA, and each host's decision). The drawer, the Findings tab and the page's own links open it.
 import { useMemo, useState } from "react";
-import { Brief, NavLink, TriageHost } from "../../api";
+import { Brief, FindingDetail, NavLink, TriageHost } from "../../api";
 import { useScan } from "../../scanData";
 import { Empty, LoadError } from "../../components/ui";
-import { AffectedHosts, AiFindingExplainer, FindingEvidenceSec, FindingFix, FindingGuidance, FindingHeader, FindingInstances, FindingKillChains, FindingReferences, RemediationSteps, useFindingDetail, useFindingPaths } from "./EntityDrawer";
+import { briefActions, nextAction, urgencyGate } from "../../findingFacts";
+import { AffectedHosts, AiFindingExplainer, FindingEvidenceSec, FindingFix, FindingGuidance, FindingHeader, FindingInstances, FindingKillChains, FindingReferences, KillChainRef, RemediationSteps, strongestLikelihood, useFindingDetail, useFindingPaths } from "./EntityDrawer";
+import { slaText } from "../../transforms";
+import { ActionsRequired } from "./ActionsRequired";
 import { AssetContext } from "./AssetContext";
+import { Question, RealCheck, Techniques, ThreatSummary, UrgencyCard } from "./FindingVerdict";
 import { HostTriage } from "./HostTriage";
 import { EntityKind, OpenEntity, pickTriage, useCardData } from "./shared";
 import { FindingWork } from "./WorkState";
 
 /** The host being triaged: a chip per affected host, then its four steps and what the asset is and links to. */
-function HostPanel({ hosts, scanId, onEntity }: { hosts: string[]; scanId: string; onEntity: OpenEntity }) {
+function HostPanel({ d, hosts, scanId, onEntity, onDetail }: { d: FindingDetail; hosts: string[]; scanId: string; onEntity: OpenEntity; onDetail: () => void }) {
   const [picked, setPicked] = useState<string | null>(null);
   const host = picked && hosts.includes(picked) ? picked : hosts[0];
   const { data: b, err, retry } = useCardData<Brief>(`/api/scans/${scanId}/triage/brief?host=${encodeURIComponent(host)}`);
+  const sla = new Map((d.work?.rows ?? []).map((r) => [r.host, r.sla]));
   return (
     <div className="dsec">
       <h4>Host triage</h4>
       {hosts.length > 1 && (
         <div className="chips ht-hosts" role="tablist" aria-label="Affected hosts">
           {hosts.slice(0, 50).map((h) => (
-            <button key={h} role="tab" aria-selected={h === host} type="button" className={`chip chip-btn mono${h === host ? " chip-on" : ""}`} onClick={() => setPicked(h)}>{h}</button>
+            <button key={h} role="tab" aria-selected={h === host} type="button" className={`chip chip-btn mono${h === host ? " chip-on" : ""}`} onClick={() => setPicked(h)}>
+              {h}{sla.get(h) && <span className={`small ${sla.get(h)!.overdue ? "sla-over" : "muted"}`}> · {slaText(sla.get(h))}</span>}
+            </button>
           ))}
         </div>
       )}
       {err ? <LoadError what="this host's triage" error={err} onRetry={retry} compact /> : !b ? <Empty>Loading…</Empty> : (
         <>
           <div className="dtitle mono ht-title">{b.host}</div>
+          <ActionsRequired actions={briefActions(d, b)} onDetail={onDetail} />
           <HostTriage key={b.host} b={b} scanId={scanId} retry={retry} allHosts={hosts} />
           <AssetContext key={`ctx-${b.host}`} host={b.host} ctx={b.context} onEntity={onEntity} onChanged={retry} />
         </>
@@ -36,11 +44,52 @@ function HostPanel({ hosts, scanId, onEntity }: { hosts: string[]; scanId: strin
   );
 }
 
+/** The Detail tab: the questions an analyst asks in order (real here, how bad, how used, how to fix) beside a card that says how urgent it is and where it stands. */
+function DetailTab(props: {
+  d: FindingDetail; scanId: string; paths: KillChainRef[] | null; crit: Map<string, string | null | undefined>;
+  go: (l: NavLink) => void; onEntity: OpenEntity; onFinding: OpenEntity; onTriage: () => void; reload: () => void;
+}) {
+  const { d } = props;
+  const lead = d.work?.rows[0] ?? null;
+  const host = lead?.host ?? d.hosts[0] ?? "";
+  const { data: b } = useCardData<Brief>(`/api/scans/${props.scanId}/triage/brief?host=${encodeURIComponent(host)}`);
+  const gate = urgencyGate({
+    status: d.status, confidence: d.version_confidence, kev: d.kev, epss: d.epss_score ?? null, exploit: d.exploit,
+    likelihood: strongestLikelihood(props.paths ?? []), band: d.risk_band, asset: b?.asset ?? null,
+    criticality: b?.triage.criticality, crown: b?.work?.crown_links ?? [],
+  });
+  const acts = b ? briefActions(d, b) : [];
+  const fixLine = d.guidance.fix.split(/(?<=\.)\s/)[0];
+  return (
+    <div className="fpage-cols">
+      <div>
+        <RealCheck d={d} scanId={props.scanId} host={host || null} asset={b?.asset ?? null} gate={gate} onChanged={props.reload} />
+        <ThreatSummary d={d} />
+        <Techniques paths={props.paths} />
+        <Question n={4} label="How do I fix it?" answer={fixLine}>
+          <FindingFix d={d} />
+          <RemediationSteps key={d.id} d={d} scanId={props.scanId} />
+        </Question>
+        <FindingGuidance d={d} />
+        <AiFindingExplainer scanId={props.scanId} id={d.id} />
+        <FindingEvidenceSec d={d} scanId={props.scanId} go={props.go} onEntity={props.onFinding} />
+        <FindingInstances d={d} onEntity={props.onFinding} />
+      </div>
+      <div>
+        <UrgencyCard gate={gate} lead={lead} hosts={d.hosts.length} next={nextAction(acts)} left={acts.filter((a) => a.state === "now" && a.who === "you").length} onTriage={props.onTriage} />
+        <FindingKillChains paths={props.paths} onEntity={props.onEntity} />
+        {d.hosts.length > 0 && <AffectedHosts d={d} scanId={props.scanId} onEntity={props.onEntity} crit={props.crit} />}
+        <FindingReferences d={d} />
+      </div>
+    </div>
+  );
+}
+
 export function FindingPage(props: { scanId: string; initial: Record<string, string | boolean>; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const id = Number(props.initial.id);
   const view = props.initial.view === "triage" ? "triage" : "detail";
   const sibs = useMemo(() => (typeof props.initial.sibs === "string" ? props.initial.sibs.split(",").map(Number).filter(Number.isFinite) : []), [props.initial.sibs]);
-  const { d, err } = useFindingDetail(props.scanId, Number.isFinite(id) ? id : null);
+  const { d, err, reload } = useFindingDetail(props.scanId, Number.isFinite(id) ? id : null);
   const paths = useFindingPaths(props.scanId, id);
   const triage = useScan<{ hosts: TriageHost[] }, TriageHost[]>(props.scanId, "/triage", pickTriage);
   const crit = useMemo(() => new Map((triage.data ?? []).map((h) => [h.host, h.criticality])), [triage.data]);
@@ -73,27 +122,12 @@ export function FindingPage(props: { scanId: string; initial: Record<string, str
         <button role="tab" aria-selected={view === "triage"} className={view === "triage" ? "tab on" : "tab"} onClick={() => open(id, "triage")}>Triage</button>
       </nav>
       {view === "detail" ? (
-        <>
-          <FindingFix d={d} />
-          <RemediationSteps key={d.id} d={d} scanId={props.scanId} />
-          <div className="fpage-cols">
-            <div>
-              <FindingGuidance d={d} />
-              <AiFindingExplainer scanId={props.scanId} id={d.id} />
-              <FindingEvidenceSec d={d} scanId={props.scanId} go={props.go} onEntity={onEntity} />
-              <FindingInstances d={d} onEntity={onEntity} />
-            </div>
-            <div>
-              <FindingKillChains paths={paths} onEntity={props.onEntity} />
-              {d.hosts.length > 0 && <AffectedHosts d={d} scanId={props.scanId} onEntity={props.onEntity} crit={crit} />}
-              <FindingReferences d={d} />
-            </div>
-          </div>
-        </>
+        <DetailTab key={d.id} d={d} scanId={props.scanId} paths={paths} crit={crit} go={props.go} onEntity={props.onEntity} onFinding={onEntity}
+          onTriage={() => open(id, "triage")} reload={reload} />
       ) : (
         <>
           {d.work?.rows.length ? <FindingWork key={d.id} d={d} scanId={props.scanId} onEntity={props.onEntity} /> : <Empty>No work items for this finding yet.</Empty>}
-          {d.hosts.length > 0 && <HostPanel key={d.id} hosts={d.hosts} scanId={props.scanId} onEntity={props.onEntity} />}
+          {d.hosts.length > 0 && <HostPanel key={d.id} d={d} hosts={d.hosts} scanId={props.scanId} onEntity={props.onEntity} onDetail={() => open(id)} />}
         </>
       )}
     </div>
