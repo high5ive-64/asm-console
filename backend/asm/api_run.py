@@ -192,6 +192,7 @@ def readiness(state) -> dict[str, dict]:
         note("tech", False, "Wappalyzer fingerprints aren't installed in this image (rebuild the container)")
     note("port_check", True, "Active: TCP connects to your own IPs. Only with authorisation for port scanning")
     note("agent_probe", True, "Active: unauthenticated requests to your AI-agent / MCP endpoints. Asks you to confirm first")
+    note("service_auth", True, "Active: one greeting to each open data-service port on your own IPs. Asks you to confirm first")
     for k, tool in (("dns", "dnsx"), ("port_check", "naabu"), ("cdn", "cdncheck"), ("takeover", "dnsreaper"), ("tls_deep", "testssl.sh"), ("squat", "opensquat"),
                     ("cloudlist", "cloudlist")):
         if not shutil.which(tool) and not (k == "cloudlist" and imp and not clouds):

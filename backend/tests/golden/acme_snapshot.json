@@ -17631,6 +17631,27 @@
    {
     "active_switch": "",
     "coverage": null,
+    "default": false,
+    "deps": [
+     "ports",
+     "cloud",
+     "port_check"
+    ],
+    "description": "OFF BY DEFAULT, and asks you to confirm before it sends anything. For each open data-service port on your own IPs (Redis, Elasticsearch, MongoDB, Memcached, Docker API): one protocol greeting (PING, version, GET /). Records whether it answers without authentication. Nothing is read or written beyond the greeting; every one is logged in the run folder (services/service-auth-log.jsonl).",
+    "folder": "services",
+    "key": "service_auth",
+    "service": "Built in",
+    "switches": [],
+    "title": "Data-service authentication check (active)",
+    "tool_folders": {},
+    "tools": {
+     "service-auth": "Data-service auth check"
+    },
+    "traffic": "active"
+   },
+   {
+    "active_switch": "",
+    "coverage": null,
     "default": true,
     "deps": [],
     "description": "Assets listed straight from your cloud accounts: public IPs and DNS names that discovery can't see. Uses an uploaded cloudlist export or read-only keys from Settings; skipped if neither is there.",
@@ -17980,6 +18001,11 @@
     "folder": "bbot",
     "label": "Re-enrichment (BBOT)",
     "stage": "reenrich"
+   },
+   "service-auth": {
+    "folder": "services",
+    "label": "Data-service auth check",
+    "stage": "service_auth"
    },
    "spiderfoot": {
     "folder": "spiderfoot",

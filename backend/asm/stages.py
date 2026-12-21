@@ -106,6 +106,13 @@ STAGES: list[StageDef] = [
              "calls, redirects not followed; every request is logged in the run folder (agent/probe-log.jsonl).",
              default=False, service="Built in",
              deps=("bbot_light", "reenrich"), tools={"agent-probe": "Agent / MCP probe"}, folder="agent"),
+    StageDef("service_auth", "Data-service authentication check (active)", "active",
+             "OFF BY DEFAULT, and asks you to confirm before it sends anything. For each open data-service port on your "
+             "own IPs (Redis, Elasticsearch, MongoDB, Memcached, Docker API): one protocol greeting (PING, version, GET /). "
+             "Records whether it answers without authentication. Nothing is read or written beyond the greeting; every one "
+             "is logged in the run folder (services/service-auth-log.jsonl).",
+             default=False, service="Built in",
+             deps=("ports", "cloud", "port_check"), tools={"service-auth": "Data-service auth check"}, folder="services"),
     StageDef("cloudlist", "Cloud inventory (cloudlist)", "none",
              "Assets listed straight from your cloud accounts: public IPs and DNS names that discovery can't see. Uses an "
              "uploaded cloudlist export or read-only keys from Settings; skipped if neither is there.",
