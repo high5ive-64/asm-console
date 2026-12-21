@@ -240,7 +240,7 @@ def build_metrics(db, sid: str, finished: str, stage_status: dict) -> dict:
 
 
 def stage_summary(key: str, c: dict) -> dict:
-    return {"discovery": {"subdomain": c["hosts"] - 1, "related": 0},
+    return {"discovery": {"subdomain": c["hosts"] - 1, "related": 0, "ct": 1},
             "agent_probe": {"hosts": c["agents"], "open": int(c["agents"] and c["n"] >= 3), "auth_required": int(c["agents"] and c["n"] < 3),
                             "no_mcp": 0, "tools_listed": int(c["agents"] and c["n"] >= 3)},
             "bbot_light": {"live_hosts": c["live"], "findings": c["web"], "technologies": c["techs"], "netblocks": 0,

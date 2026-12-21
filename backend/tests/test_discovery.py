@@ -109,6 +109,7 @@ def test_discovery_groups_and_related(authed):
     assert "google.com" not in items and "cloudflare.com" not in items  # ignore-listed infra
     stage = c["discovery"]
     assert stage["status"] == "done" and stage["summary"]["related"] >= 3
+    assert stage["summary"]["ct"] == 1   # crt.sh answered: the coverage card ticks Certificate transparency
 
 
 def test_sources_off_means_no_related(authed):
@@ -170,6 +171,7 @@ def test_crtsh_down_degrades_gracefully(authed, monkeypatch):
     assert c["scan"]["status"] == "awaiting_scope"
     ev = [e["message"] for e in client.get(f"/api/scans/{sid}/events").json()["events"]]
     assert any("Certificate transparency unavailable" in m for m in ev)
+    assert c["discovery"]["summary"]["ct"] == 0   # the coverage card must not tick it
 
 
 def test_scope_patch_rules(authed):
