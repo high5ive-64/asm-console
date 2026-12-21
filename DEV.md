@@ -221,7 +221,15 @@ from `ASM_DATA_DIR`. The acme.com snapshot also feeds the in-app `/demo` tab, bu
 
 ## Pinning tool versions
 
-`docker/versions.env` pins ZAP, geckodriver and Typst. BBOT, dnstwist, uro and the Go
-tools default to latest at build time — after your first good build, run `make versions`
-and pin what you got. Set `ZAP_SHA256` to the checksum in the build log so future builds
-verify the download.
+Every tool is pinned, and `docker/versions.env` and the `ARG` defaults in `docker/Dockerfile` carry the
+same values (compose passes the names only, so `make build` uses `versions.env` and a bare
+`docker build` uses the Dockerfile). Base images are pinned by digest. This covers ZAP, geckodriver, Typst,
+BBOT, dnstwist, checkdmarc and the Go tools (tlsx, gau, smap, cdncheck, cloudlist, dnsx, naabu).
+`ZAP_SHA256` is required: the build fails if it is empty or does not match the download.
+
+To bump a tool, change its value in both files, and for ZAP also `ZAP_SHA256` (copy it from the
+release notes on GitHub, not from your own download). Go versions need the `v` prefix. Refresh a base
+image digest with `docker buildx imagetools inspect <tag>`. `make versions` shows what the image has.
+
+Not yet pinned: uro, openSquat, `DNSREAPER_REF=main`, `WAPPALYZER_REF` and BBOT's own module
+downloads (the nuclei templates and the tools `--install-all-deps` fetches).
