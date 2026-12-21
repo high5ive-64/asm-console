@@ -16,6 +16,7 @@ resolved. The last two are "closed": still listed, but out of counts, RAG, risk 
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Iterable
@@ -30,6 +31,19 @@ EPSS_LIKELY = 0.10            # 10%+ chance of exploitation in the next 30 days:
 STATUSES = ("observation", "verified", "false_positive", "resolved")
 CLOSED_STATUSES = ("false_positive", "resolved")
 OPEN_SQL = "status NOT IN ('false_positive', 'resolved')"   # the SQL twin of `status not in CLOSED_STATUSES`
+
+
+_COUNT_SLOT_RE = re.compile(r"^\d+\s+|\s*\(\d+ (?:instances|tools)\)$")
+
+
+def fingerprint(tool: str, area: str, title: str, hosts: Iterable[str]) -> str:
+    """A finding's identity across scans (#265): source tool, area, what the title says once its counts and plurals
+    are gone (the CVE, port, signature or path stays; "3 CVEs" vs "4 CVE" does not), and the sorted host set.
+    shortcut: the title's facts stand in for per-tool fields, and a changed host set or a renamed host is a new
+    fingerprint; stamp_first_seen falls back to the old title key for those."""
+    t = _COUNT_SLOT_RE.sub("", title.split(" Confidence: [", 1)[0]).lower().rstrip(" .")
+    t = re.sub(r"(?<=[a-z])e?s?\b", "", t)
+    return hashlib.sha256("\0".join([tool, area, t, *sorted(hosts)]).encode()).hexdigest()[:16]
 
 
 def record(db: DB, scan_id: str, area: str, severity: str, title: str, hosts: str | Iterable[str] | None,
@@ -48,9 +62,9 @@ def record(db: DB, scan_id: str, area: str, severity: str, title: str, hosts: st
     if confidence is not None and confidence not in CONFIDENCES:
         raise ValueError(f"unknown confidence {confidence!r}")
     cur = db.run("INSERT INTO findings (scan_id, area, severity, title, host, source_tool, evidence_ref, evidence_file, "
-                 "kev, epss, cves, confidence, cvss, cpe) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 "kev, epss, cves, confidence, cvss, cpe, fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                  scan_id, area, severity, title[:500], hl[0] if hl else None, tool, evidence, efile,
-                 int(bool(kev)), epss, json.dumps(cl), confidence, cvss, cpe)
+                 int(bool(kev)), epss, json.dumps(cl), confidence, cvss, cpe, fingerprint(tool, area, title, hl))
     fid = cur.lastrowid
     for h in hl:
         db.run("INSERT OR IGNORE INTO finding_hosts (finding_id, host) VALUES (?, ?)", fid, h)
@@ -177,6 +191,8 @@ def p0_floor(f: dict) -> tuple[int, str] | None:
         return HIGH_FLOOR, "possible subdomain takeover, not confirmed"
     if tool == "webfiles":   # only a real .env / .git / .svn body raises one (webfiles.LEAKS)
         return CRITICAL_FLOOR, "P0: secret or repository file served publicly"
+    if tool == "service-auth" and f.get("confidence") == "confirmed":   # observed: the greeting was answered with no login
+        return CRITICAL_FLOOR, "P0: data service answers without authentication"
     port = str(f.get("evidence_ref") or "").rpartition(":")[2]
     if tool in ("internetdb", "internetdb-extra", "naabu") and port.isdigit() and int(port) in DATA_SERVICE_PORTS:
         return HIGH_FLOOR, "data service reachable from the internet; authentication not checked"

@@ -5,7 +5,7 @@ from __future__ import annotations
 from .. import findings as fmod
 from ..db import DB
 from datetime import datetime, UTC
-from .grouping import _ident
+from .grouping import finding_keys
 from ..stages import stage_of_tool
 
 
@@ -31,7 +31,7 @@ CARRIED_STATUSES = ("false_positive",)
 
 def stamp_first_seen(db: DB, scan_id: str) -> None:
     """Set findings.first_seen and assets.first_seen for a just-completed scan: inherit the date from the
-    same finding (area + normalised title + host) or host in the previous scan, else this scan's own date.
+    same finding (its fingerprint, else area + normalised title + host) or host in the previous scan, else this scan's own date.
     Forward-only, so a finding present before this ran keeps whatever the prior scan recorded (or the prior
     scan's date as a floor).
 
@@ -53,7 +53,7 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
         prev = db.one("SELECT created_at, finished_at FROM scans WHERE id = ?", prev_id)
         prev_date = (prev["finished_at"] or prev["created_at"]) if prev else now_date
         rows = [dict(r) for r in db.all("SELECT id, area, title, host, first_seen, status, note, status_at, regression, "
-                                        "source_tool FROM findings WHERE scan_id = ?", prev_id)]
+                                        "source_tool, fingerprint FROM findings WHERE scan_id = ?", prev_id)]
         # A stage that failed in the previous scan recorded nothing there: take its findings from the last scan where
         # it ran, so a failed stage can't reset first-seen dates (the SLA clock) or drop verdicts.
         # shortcut: looks back one scan per failed stage; walk further if back-to-back failures turn up in practice
@@ -63,29 +63,31 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
             o = db.one("SELECT created_at, finished_at FROM scans WHERE id = ?", older)
             odate = (o["finished_at"] or o["created_at"]) if o else prev_date
             rows += [{**dict(r), "first_seen": r["first_seen"] or odate}
-                     for r in db.all("SELECT id, area, title, host, first_seen, status, note, status_at, regression, source_tool "
-                                     "FROM findings WHERE scan_id = ?", older)
+                     for r in db.all("SELECT id, area, title, host, first_seen, status, note, status_at, regression, source_tool, "
+                                     "fingerprint FROM findings WHERE scan_id = ?", older)
                      if (st := stage_of_tool(r["source_tool"])) and st.key in failed]
         key_of = {}
         for pr in rows:
-            k = (pr["area"], _ident(pr["title"]), pr["host"] or "")
-            key_of[pr["id"]] = (k, pr["first_seen"] or prev_date)
-            p = {**pr, "first_seen": pr["first_seen"] or prev_date}
-            if k in prev_f and prev_f[k]["status"] not in fmod.CLOSED_STATUSES:   # duplicates: an open row's verdict wins
-                p = {**prev_f[k], "first_seen": p["first_seen"]}
-            prev_f[k] = p
+            ks = finding_keys(pr)
+            key_of[pr["id"]] = (ks, pr["first_seen"] or prev_date)
+            for k in ks:
+                p = {**pr, "first_seen": pr["first_seen"] or prev_date}
+                if k in prev_f and prev_f[k]["status"] not in fmod.CLOSED_STATUSES:   # duplicates: an open row's verdict wins
+                    p = {**prev_f[k], "first_seen": p["first_seen"]}
+                prev_f[k] = p
         # per host (#264): when each host was first seen with the finding, so a host that joins an old finding starts fresh
         for r in db.all("SELECT finding_id, host, first_seen FROM finding_hosts WHERE finding_id IN "
                         "(SELECT id FROM findings WHERE scan_id IN (?, ?))", prev_id, older or prev_id):
             if r["finding_id"] in key_of:
-                k, fs = key_of[r["finding_id"]]
+                ks, fs = key_of[r["finding_id"]]
                 seen_at = r["first_seen"] or fs
-                prev_fh[(k, r["host"])] = min(seen_at, prev_fh.get((k, r["host"]), seen_at))
+                for k in ks:
+                    prev_fh[(k, r["host"])] = min(seen_at, prev_fh.get((k, r["host"]), seen_at))
         for r in db.all("SELECT host, first_seen FROM assets WHERE scan_id = ?", prev_id):
             prev_a[r["host"]] = r["first_seen"] or prev_date
     with db.tx():
-        for r in db.all("SELECT id, area, title, host FROM findings WHERE scan_id = ?", scan_id):
-            k = (r["area"], _ident(r["title"]), r["host"] or "")
+        for r in db.all("SELECT id, area, title, host, fingerprint FROM findings WHERE scan_id = ?", scan_id):
+            k = next((k for k in finding_keys(r) if k in prev_f), ())   # the fingerprint first, then the old title key
             hit = prev_f.get(k)
             db.run("UPDATE findings SET first_seen = ? WHERE id = ?", hit["first_seen"] if hit else now_date, r["id"])
             for fh in db.all("SELECT host FROM finding_hosts WHERE finding_id = ?", r["id"]):
