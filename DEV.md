@@ -149,6 +149,7 @@ advisory-flagged 10.x, which the full-tree `npm audit` gate rejects. Drop the ov
 A test that starts a scan with an active stage or switch on must post `/start?confirm=active`; without it the server
 answers 428 (#260). `_run` in `tests/test_extras.py` retries with the confirm on a 428. A new score floor goes in
 `findings.p0_floor()` (every caller of `risk.score_finding` passes its result), with a case in `tests/test_p0_floors.py`.
+The `service_auth` stage (`tests/test_service_auth.py`) fakes `_connect` and `_opener`; no test opens a socket. Its `auth_required` verdict is `no`, `yes` or `unknown`; add a service by adding its port to `findings.DATA_SERVICE_PORTS` and a branch to `probe()`.
 
 A reviewed exception gets an inline `# noqa: <rule> -- why` or `// nosemgrep: <rule>` with the
 reason beside it. Never a bare suppression.

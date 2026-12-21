@@ -147,7 +147,7 @@ redirects, 64 KB, 10 seconds. It does not judge the theme; the browser does.
 | `backend/asm/safe_http.py` | Outbound HTTP pinned to one checked public address (no DNS rebinding), used by page fetches and the agent probe |
 | `backend/asm/stages.py` | The stage registry: every stage's tier, dependencies, switches, tools and folders (served at `GET /api/stages`) |
 | `backend/asm/scan_run/run.py` | `run_scan()`: the parallel scheduler and whole-scan helpers |
-| `backend/asm/scan_run/stages/` | One module per stage body |
+| `backend/asm/scan_run/stages/` | One module per stage body (`service_auth.py`: the active data-service greeting, raw pinned sockets for Redis, Memcached and MongoDB, `safe_http` for Elasticsearch and Docker) |
 | `backend/asm/scan_view/` | The scan read model (#39): `grouping` (issues, tags, tech names), `age` (first seen, previous scan, SLA), `model` (`ScanView`: overview counts and links, compare-with-previous) and `serialise` (one `build_*_view` per results endpoint), `work` (the Work tab's stage, priority, SLA clock, crown-jewel links, owner suggestions and owner actions, #205). Callers import the package, never a submodule; `risk.py` stays the scoring policy it calls |
 | `backend/asm/api_themes.py` | `POST /api/themes/fetch`: fetch a theme file from a public https address for the Appearance installer (#182) |
 | `backend/asm/api_results.py` | The results HTTP routes: read the request, call a `build_*_view`, return JSON |
