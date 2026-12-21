@@ -4,14 +4,15 @@ trufflehog modules (already in the image) with `only_verified`.
 ACTIVE: trufflehog tests each candidate secret against the service that issued it, so a live key is proven live
 but the issuer sees the request. The operator names the organisation (`github_org`, never guessed from the domain)
 and confirms before anything runs. Only a verified secret is a finding. Secret values are never stored: the
-evidence is the detector, the repository, the file and line, and a masked hint; BBOT's raw output and the stage
-log are scrubbed after the run, and only the redacted list is kept (code_secrets/findings.json).
+evidence is the detector, the repository, the file and line, and a masked hint; BBOT's raw output, the stage
+log and BBOT's own logs are scrubbed after the run, however it ends, and only the redacted list is kept (code_secrets/findings.json).
 """
 from __future__ import annotations
 
 import json
 import re
 import shutil
+from pathlib import Path
 
 from ...discovery import BBOT_EXCLUDE_FLAGS, parse_bbot_events
 from ...runner import StageFailed
@@ -22,6 +23,8 @@ from ..intake import _clear, _finding
 STAGE = "code_secrets"
 ORG_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 MAX_FINDINGS = 50
+# BBOT's global logs (bbot.log, bbot.debug.log). Not relocated: BBOT keeps its pre-installed tools under the same home.
+BBOT_LOG_DIR = Path.home() / ".bbot" / "logs"
 LEAKY = ("[FINDING]", "[VULN", "Secret Found", "Secret: [")      # BBOT log lines that carry a secret value
 
 
@@ -58,10 +61,13 @@ def redact_event(ev: dict) -> dict | None:
 
 
 def scrub_log(path) -> None:
-    """The runner logs every line BBOT prints; drop the ones that carry a secret."""
-    if path.exists():
-        keep = [ln for ln in path.read_text(errors="replace").splitlines() if not any(t in ln for t in LEAKY)]
-        path.write_text("\n".join(keep) + ("\n" if keep else ""))
+    """Drop the lines of a log that carry a secret (the runner logs every line BBOT prints; BBOT keeps its own logs too)."""
+    try:
+        if path.is_file():
+            keep = [ln for ln in path.read_text(errors="replace").splitlines() if not any(t in ln for t in LEAKY)]
+            path.write_text("\n".join(keep) + ("\n" if keep else ""))
+    except OSError:
+        pass                                  # shortcut: a log we can't rewrite is left as is, upgrade if that ever happens
 
 
 async def st_code_secrets(c: Ctx) -> dict:
@@ -75,26 +81,28 @@ async def st_code_secrets(c: Ctx) -> dict:
                                              "that issued it (verification), so those services see the request. Secret values are never stored.")
     c.runner.event(STAGE, f"ACTIVE: scanning github.com/{org} for verified secrets. Values are redacted.", "warn")
     out = c.run_dir / STAGE
-    log = c.run_dir / "logs" / f"{STAGE}.log"
-    try:
-        rc = await c.runner.run(STAGE, bbot_argv(c, org), c.timeout(STAGE, 45),
-                                line_filter=lambda ln: any(t in ln for t in ("[WARN]", "[ERRR]", "[SUCC]")) and not any(t in ln for t in LEAKY))
-    except StageFailed as exc:
-        if str(exc) != "timeout":
-            raise
-        c.runner.event(STAGE, "The scan stopped early; keeping what it found.", "warn")
-        rc = 0
-    finally:
-        scrub_log(log)
-    raw = out / "scan" / "output.json"
-    if not raw.exists():
-        raise StageFailed(f"BBOT produced no output (exit code {rc}); see the log")
     found: list[dict] = []
-    for ev in parse_bbot_events(raw):
-        r = redact_event(ev)
-        if r and r not in found:
-            found.append(r)
-    shutil.rmtree(out / "scan", ignore_errors=True)         # the raw events hold the secrets themselves
+    try:
+        try:
+            rc = await c.runner.run(STAGE, bbot_argv(c, org), c.timeout(STAGE, 45),
+                                    line_filter=lambda ln: any(t in ln for t in ("[WARN]", "[ERRR]", "[SUCC]")) and not any(t in ln for t in LEAKY))
+        except StageFailed as exc:
+            if str(exc) != "timeout":
+                raise
+            c.runner.event(STAGE, "The scan stopped early; keeping what it found.", "warn")
+            rc = 0
+        raw = out / "scan" / "output.json"
+        if not raw.exists():
+            raise StageFailed(f"BBOT produced no output (exit code {rc}); see the log")
+        for ev in parse_bbot_events(raw):
+            r = redact_event(ev)
+            if r and r not in found:
+                found.append(r)
+    finally:                                                 # whatever happened: cancelled, failed or done
+        shutil.rmtree(out / "scan", ignore_errors=True)      # the raw events hold the secrets themselves
+        scrub_log(c.run_dir / "logs" / f"{STAGE}.log")
+        for p in BBOT_LOG_DIR.glob("*.log"):
+            scrub_log(p)
     found = found[:MAX_FINDINGS]
     (out / "findings.json").write_text(json.dumps(found, indent=1))
     db = c.db()

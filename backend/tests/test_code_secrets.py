@@ -22,7 +22,11 @@ UNVERIFIED = {"type": "FINDING", "module": "trufflehog", "data": {"description":
 
 
 @pytest.fixture
-def stage(tmp_path):
+def stage(tmp_path, monkeypatch):
+    bbot_logs = tmp_path / "home/.bbot/logs"
+    bbot_logs.mkdir(parents=True)
+    (bbot_logs / "bbot.log").write_text(f"[INFO] hello\n[VULN] Verified Secret Found. Secret: [{SECRET}]\n[INFO] bye\n")
+    monkeypatch.setattr(cs, "BBOT_LOG_DIR", bbot_logs)
     db_path = tmp_path / "asm.db"
     migrate(db_path)
     db = DB(db_path)
@@ -81,6 +85,7 @@ def test_only_verified_secrets_are_findings_and_no_value_is_stored(stage):
     assert SECRET not in blob and "xoxb-not-verified" not in blob
     assert not (tmp / "code_secrets/scan").exists() and (tmp / "code_secrets/findings.json").exists()
     assert "[SUCC] done" in (tmp / "logs/code_secrets.log").read_text()
+    assert (tmp / "home/.bbot/logs/bbot.log").read_text() == "[INFO] hello\n[INFO] bye\n"     # BBOT's own log too
 
 
 def test_command_is_allowed_verified_only_and_scoped_to_the_org(stage):
@@ -125,6 +130,16 @@ def test_declined_confirmation_scans_nothing(stage):
         def stage_call():
             return asyncio.to_thread(stage, {"github_org": "acme-corp"}, False)
         asyncio.run(both())
+
+
+@pytest.mark.parametrize("boom", [rmod.StageFailed("bbot crashed"), RuntimeError("parse blew up"), rmod.StageCancelled()])
+def test_raw_output_and_logs_are_removed_when_the_run_fails_or_is_cancelled(stage, monkeypatch, boom):
+    monkeypatch.setattr(cs, "parse_bbot_events", lambda p: (_ for _ in ()).throw(boom))
+    with pytest.raises(type(boom)):
+        stage({"github_org": "acme-corp"})
+    tmp = cs.BBOT_LOG_DIR.parents[1].parent
+    assert not (tmp / "code_secrets/scan").exists()
+    assert SECRET not in (tmp / "logs/code_secrets.log").read_text() + (tmp / "home/.bbot/logs/bbot.log").read_text()
 
 
 def test_registered_active_off_by_default():
