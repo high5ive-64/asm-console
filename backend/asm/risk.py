@@ -60,7 +60,10 @@ def _band(score: int) -> str:
 
 
 def score_finding(*, severity: str, exploit: str | None, exposure_pts: int, exposure_reasons: list[str],
-                  criticality: str | None, age_days: int | None, w: dict = DEFAULT_WEIGHTS) -> dict:
+                  criticality: str | None, age_days: int | None, w: dict = DEFAULT_WEIGHTS,
+                  floor: tuple[int, str] | None = None) -> dict:
+    """floor: (minimum score, reason) for a P0 case (findings.p0_floor); applied after criticality, so no tag
+    or weight can rank it lower."""
     sev_pts = w["severity"].get(severity, UNKNOWN_SEVERITY_POINTS)
     bonus = w["exploit"].get(exploit, 0) if exploit in ("act_now", "verify") else 0
     base = sev_pts + bonus + exposure_pts
@@ -82,6 +85,9 @@ def score_finding(*, severity: str, exploit: str | None, exposure_pts: int, expo
     if w != DEFAULT_WEIGHTS:
         reasons.append(CUSTOM_REASON)
     score = max(0, min(100, round(base * factor)))
+    if floor and score < floor[0]:
+        score = floor[0]
+        reasons.insert(0, floor[1])
     return {"score": score, "band": _band(score), "reasons": reasons}
 
 

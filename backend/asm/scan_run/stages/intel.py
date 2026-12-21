@@ -345,7 +345,9 @@ async def st_intel(c: Ctx) -> dict:
                         verdict = _version_in_range(cp, (nvd.get(v) or {}).get("ranges", [])) if running else None
                         vtag = {"in": f" · running {running} is in the affected range",
                                 "out": f" · running {running} appears outside the affected ranges"}.get(verdict, "")
-                        if v in kev:
+                        if v in kev and verdict == "out":
+                            rest.append(v)   # the fingerprinted version is outside every affected range: not a KEV hit
+                        elif v in kev:
                             # a version that matches the affected range turns a fingerprint guess into a confirmed hit
                             conf = "confirmed" if verdict == "in" else "probable"
                             _finding(db, c.scan_id, "vulns", "high",

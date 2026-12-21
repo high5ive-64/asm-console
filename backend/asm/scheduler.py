@@ -13,7 +13,24 @@ from .db import DB, now
 from .runner import TASKS
 from .scan_run.run import run_scan
 from .scope import snapshot_scope
-from .stages import STAGE_KEYS
+from .stages import ACTIVE_WHEN, STAGE_KEYS, STAGES
+
+_ACTIVE_STAGES = {st.key for st in STAGES if st.traffic == "active"}
+# switches that send traffic beyond the authorised hosts or active traffic at them, outside the stage registry's switches
+_EXTRA_ACTIVE = ("lookalike_probe", "opensquat_portcheck")
+
+
+def without_active(opts: dict) -> dict:
+    """The options with every active switch off and every active stage dropped: an unattended run has nobody to
+    confirm active traffic, so a schedule only ever repeats the passive and light-touch work."""
+    out = json.loads(json.dumps(opts))
+    for layer in (out, out.get("run") or {}):
+        for k in (*ACTIVE_WHEN.values(), *_EXTRA_ACTIVE):
+            if k in layer:
+                layer[k] = False
+        if layer.get("stages"):
+            layer["stages"] = [k for k in layer["stages"] if k not in _ACTIVE_STAGES]
+    return out
 
 POLL_SECONDS = 60
 log = logging.getLogger("asm.scheduler")
@@ -100,8 +117,8 @@ def clone_scan(state, db: DB, template_id: str, origin: str | None = None) -> st
     tmpl = db.one("SELECT * FROM scans WHERE id = ?", template_id)
     if not tmpl:
         raise ValueError("template scan not found")
-    opts = json.loads(tmpl["options"] or "{}")
-    chosen = set(opts.get("stages") or STAGE_KEYS) | {"consolidate"}
+    opts = without_active(json.loads(tmpl["options"] or "{}"))
+    chosen = (set(opts.get("stages") or STAGE_KEYS) - _ACTIVE_STAGES) | {"consolidate"}   # no stage list = every stage
     new_sid = pysecrets.token_hex(8)
     day = datetime.now(UTC).strftime("%Y-%m-%d")
     run_dir = state.cfg.runs_dir / f"{day}-{new_sid}"
