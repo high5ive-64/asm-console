@@ -33,8 +33,7 @@ STAGES: list[StageDef] = [
              "certificates, robots.txt and security.txt. Third-party-hosted and non-resolving names get "
              "DNS-only dangling-record / takeover checks. Screenshots run in their own stage so they no longer "
              "hold up the web scan.", service="Free, open source",
-             switches=("bbot_active", "bbot_active_max_hosts", "asn_lookup"), active_switch="bbot_active", tools={"bbot:baddns": "BBOT takeover check", "bbot:nuclei": "BBOT active (nuclei)", "asn": "ASN / netblock (BBOT)"}, folder="bbot",
-             coverage=("Certificate transparency", "CT", "Subdomains and names from public certificate-transparency logs (crt.sh and BBOT's CT modules) — read from third-party datasets, no traffic to your hosts.")),
+             switches=("bbot_active", "bbot_active_max_hosts", "asn_lookup"), active_switch="bbot_active", tools={"bbot:baddns": "BBOT takeover check", "bbot:nuclei": "BBOT active (nuclei)", "asn": "ASN / netblock (BBOT)"}, folder="bbot"),
     StageDef("screenshots", "Screenshots (gowitness)", "light",
              "Headless-browser screenshots of every live web host. Runs in parallel with the ZAP web scan so it no "
              "longer sits on the critical path.", service="Free, open source",
@@ -160,7 +159,7 @@ STAGE_DEPS["consolidate"] = {k for k in STAGE_KEYS if k != "consolidate"}
 ACTIVE_WHEN: dict[str, str] = {s.key: s.active_switch for s in STAGES if s.active_switch}
 SWITCH_KEYS: set[str] = {k for s in STAGES for k in s.switches}
 # (stage_key, display name, short chip code, is_active_optin, detail): the coverage card's sources, in card order
-COVERAGE_ORDER = ("dns", "bbot_light", "tls", "tech", "ports", "gau", "email", "port_check")
+COVERAGE_ORDER = ("dns", "tls", "tech", "ports", "gau", "email", "port_check")
 SOURCE_DEFS = sorted(((s.key, s.coverage[0], s.coverage[1], s.traffic == "active", s.coverage[2]) for s in STAGES if s.coverage),
                      key=lambda d: COVERAGE_ORDER.index(d[0]) if d[0] in COVERAGE_ORDER else len(COVERAGE_ORDER))
 
