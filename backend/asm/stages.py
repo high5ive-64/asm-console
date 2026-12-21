@@ -65,7 +65,7 @@ STAGES: list[StageDef] = [
     StageDef("tls", "TLS and certificates", "light",
              "One TLS handshake per host: expired, expiring, self-signed and mismatched certificates, legacy protocols.",
              service="Free, open source",
-             tools={"tlsx": "tlsx"}, folder="tls", coverage=("TLS certificates (crt.sh)", "TLS", "Certificate transparency logs (crt.sh) — hostnames and SANs from publicly issued certificates.")),
+             tools={"tlsx": "tlsx"}, folder="tls", coverage=("TLS handshake (tlsx)", "TLS", "One live TLS handshake per host (tlsx) — certificate expiry, self-signed and mismatched certificates, legacy protocols.")),
     StageDef("tls_deep", "Deep TLS review (testssl.sh)", "light",
              "testssl.sh on a handful of key hosts (5 by default): protocols, cipher strength, certificate chain, HSTS "
              "and security headers. Vulnerability probes are off unless you switch them on below.",

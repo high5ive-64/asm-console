@@ -10130,8 +10130,8 @@
     },
     {
      "active": false,
-     "detail": "Certificate transparency logs (crt.sh) \u2014 hostnames and SANs from publicly issued certificates.",
-     "name": "TLS certificates (crt.sh)",
+     "detail": "One live TLS handshake per host (tlsx) \u2014 certificate expiry, self-signed and mismatched certificates, legacy protocols.",
+     "name": "TLS handshake (tlsx)",
      "ok": true,
      "short": "TLS"
     },
@@ -17455,9 +17455,9 @@
    {
     "active_switch": "",
     "coverage": [
-     "TLS certificates (crt.sh)",
+     "TLS handshake (tlsx)",
      "TLS",
-     "Certificate transparency logs (crt.sh) \u2014 hostnames and SANs from publicly issued certificates."
+     "One live TLS handshake per host (tlsx) \u2014 certificate expiry, self-signed and mismatched certificates, legacy protocols."
     ],
     "default": true,
     "deps": [],
