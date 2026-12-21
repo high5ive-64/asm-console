@@ -89,3 +89,31 @@ def test_migration_backfills_old_rows(db):
     conn.commit()
     assert conn.execute("SELECT fingerprint FROM findings WHERE id = ?", (fid,)).fetchone()["fingerprint"] == want
     conn.close()
+
+
+def _host_joins(db, titles=("Exposed Redis on port 6379",) * 2):
+    """Scan a has the finding on one host, scan b on two (so its fingerprint differs); a ticket closed on host a."""
+    for sid, day, hosts in (("a", "01-01", ["a.acme.com"]), ("b", "02-01", ["a.acme.com", "b.acme.com"])):
+        _scan(db, sid, day)
+        db.run("INSERT INTO assets (scan_id,host,ips,in_cmdb,is_live,web_url,tech,tls,ports,cdn,third_party,http_status,edge,found_by) "
+               "VALUES (?,?,'[]',0,1,NULL,'[]','{}','[]',0,0,200,'{}','[]')", sid, "a.acme.com")
+        fmod.record(db, sid, "exposure", "high", titles[0 if sid == "a" else 1], hosts, "naabu")
+    db.run("INSERT INTO triage (scan_id, host, decision, ticket, ticket_state) VALUES ('b', 'a.acme.com', 'ours_unrecorded', 'https://t/1', 'closed')")
+
+
+def test_a_host_joining_a_finding_is_neither_new_nor_resolved_in_changes(db):
+    from asm.scan_view import ScanView
+    _host_joins(db)
+    ch = ScanView.load(db, "b").changes(ScanView.load(db, "a"))
+    assert ch["findings"]["new"] == [] and ch["findings"]["resolved"] == []
+
+
+def test_a_host_joining_a_finding_keeps_the_ticket_outcome_and_history(db):
+    from asm.scan_view import ScanView, scan_history
+    from asm.scan_view.serialise import _outcomes
+    _host_joins(db)
+    view = ScanView.load(db, "b")
+    # the finding the ticket covered is still open on the host: reopened, not verified
+    assert _outcomes(db, view, {"a.acme.com": {"ticket_state": "closed"}}, ["a.acme.com"]) == {"a.acme.com": "reopened"}
+    h = scan_history(db, dict(db.one("SELECT * FROM scans WHERE id = 'b'")))
+    assert [(r["new"], r["fixed"]) for r in h] == [(1, 0), (0, 0)]

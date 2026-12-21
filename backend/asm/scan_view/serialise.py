@@ -23,7 +23,7 @@ from ..findings import CLOSED_STATUSES, exploit_tag, p0_floor
 from ..findings import STATUSES as FINDING_STATUSES
 from ..surface import classify_host
 from .age import _priority_sla, previous_scan, scan_row
-from .grouping import finding_key as _finding_key
+from .grouping import aligned_keys
 from . import work as wk
 from .model import ScanView
 
@@ -676,8 +676,11 @@ def _outcomes(db: DB, view: ScanView, tri: dict, hosts: list[str]) -> dict[str, 
     if prev is None:
         return {}
     covered = [f for f in prev.findings if f["status"] not in CLOSED_STATUSES or (f["status"] == "resolved" and f.get("resolved_by") == "ticket")]
-    return {h: wk.outcome_of("closed", {_finding_key(f) for f in covered if h in (f["hosts"] or [f["host"]])},
-                             {_finding_key(f) for f in view.open if h in (f["hosts"] or [f["host"]])}) for h in closed}
+    # this scan's open findings in the covered ones' keys: a host joining a finding doesn't make it a different one
+    ck = aligned_keys(covered)
+    ok = aligned_keys(view.open, zip(covered, ck, strict=True))
+    return {h: wk.outcome_of("closed", {k for f, k in zip(covered, ck, strict=True) if h in (f["hosts"] or [f["host"]])},
+                             {k for f, k in zip(view.open, ok, strict=True) if h in (f["hosts"] or [f["host"]])}) for h in closed}
 
 
 def scan_history(db: DB, scan: dict) -> list[dict]:
@@ -685,8 +688,12 @@ def scan_history(db: DB, scan: dict) -> list[dict]:
     rows = db.all("SELECT s.id, s.finished_at, s.created_at FROM scans s JOIN metrics m ON m.scan_id = s.id "
                   "WHERE s.root_domain = ? AND s.rowid <= (SELECT rowid FROM scans WHERE id = ?) "
                   "ORDER BY s.rowid DESC LIMIT 5", scan["root_domain"], scan["id"])[::-1]   # one extra: the first shown needs the scan before it
-    snaps = [(r["id"], r["finished_at"] or r["created_at"],
-              {_finding_key(f) for f in fmod.load(db, r["id"]) if f["status"] not in CLOSED_STATUSES}) for r in rows]
+    snaps, before = [], []   # each scan's open findings keyed as the scan before keys the ones they match (see aligned_keys)
+    for r in rows:
+        cur = [f for f in fmod.load(db, r["id"]) if f["status"] not in CLOSED_STATUSES]
+        ks = aligned_keys(cur, before)
+        snaps.append((r["id"], r["finished_at"] or r["created_at"], set(ks)))
+        before = list(zip(cur, ks, strict=True))
     return wk.history_of(snaps)
 
 def hosts_work_rows(db: DB, sid: str, view: ScanView, hosts: set[str]) -> dict[str, dict]:
