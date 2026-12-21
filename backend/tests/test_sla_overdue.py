@@ -2,7 +2,6 @@
 when the clock of a host it is still open on is."""
 from datetime import datetime, timedelta, UTC
 
-import pytest
 
 from test_pipeline import ready_scan, tools  # noqa: F401  (fixture)
 from asm import findings

@@ -8,7 +8,7 @@ from ..db import DB
 from ..surface import is_agent_surface
 import json
 from .age import previous_scan, scan_row
-from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, _ident, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
+from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, finding_key, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
 
 KNOWN_DECISIONS = {"ours_unrecorded", "third_party_ours", "not_ours", "should_not_exist"}
@@ -293,7 +293,7 @@ def _changes(new: ScanView, old: ScanView) -> dict:
         assets = {a["host"]: a for a in v.assets}
         fs: dict = {}
         for r in v.open:
-            k = (r["area"], _ident(r["title"]), r["host"] or "")
+            k = finding_key(r)
             if k not in fs or SEV_ORDER[r["severity"]] < SEV_ORDER[fs[k]["severity"]]:
                 fs[k] = r
         ports = {(h, p) for h, a in assets.items() if not a["cdn"] for p in json.loads(a["ports"])}

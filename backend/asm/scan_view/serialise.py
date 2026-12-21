@@ -23,7 +23,7 @@ from ..findings import CLOSED_STATUSES, exploit_tag, p0_floor
 from ..findings import STATUSES as FINDING_STATUSES
 from ..surface import classify_host
 from .age import _priority_sla, previous_scan, scan_row
-from .grouping import _ident
+from .grouping import finding_key as _finding_key
 from . import work as wk
 from .model import ScanView
 
@@ -666,10 +666,6 @@ def finding_sla(f: dict, rows: dict[str, dict]) -> dict:
     if c is None:
         return {"age_days": None, "sla_days": None, "overdue": False}
     return {"age_days": c["age_days"], "sla_days": c["target_days"], "overdue": c["overdue"] and f.get("status") not in CLOSED_STATUSES}
-
-
-def _finding_key(r: dict) -> tuple:
-    return (r["area"], _ident(r["title"]), r["host"] or "")
 
 
 def _outcomes(db: DB, view: ScanView, tri: dict, hosts: list[str]) -> dict[str, str | None]:

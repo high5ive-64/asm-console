@@ -94,6 +94,18 @@ def _ident(title: str) -> str:
     return t.split(" Confidence: [", 1)[0].rstrip(" .")
 
 
+def finding_keys(r) -> list[tuple]:
+    """How a finding is recognised in another scan (#265): its fingerprint, then the old (area, title, first host)
+    key, so a row without a fingerprint, or a finding whose host set changed, still matches as it used to."""
+    t = ("title", r["area"], _ident(r["title"]), r["host"] or "")
+    return [("fp", r["fingerprint"]), t] if r["fingerprint"] else [t]
+
+
+def finding_key(r) -> tuple:
+    """The one key to compare findings by across scans: the fingerprint, or the title key where there is none."""
+    return finding_keys(r)[0]
+
+
 # ---- tags: what a link's filter means ------------------------------------------------------------
 # Each overview count and the findings list its link opens use the same predicate, so they can't disagree.
 # A finding carries every tag that holds for it; the UI filters on `tag`, it never re-derives the meaning.

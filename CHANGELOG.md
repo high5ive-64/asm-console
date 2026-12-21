@@ -398,6 +398,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **A finding keeps its first-seen date and its false-positive verdict when its title count, its host order or the CVEs in a roll-up change** (#265). Findings now carry a `fingerprint` (migration `029`, backfilled): source tool, area, the title without its counts and plurals (so the CVE, port or signature stays) and the sorted host set. A rescan matches on it first and falls back to the old area + title + first-host key, so a host joining a finding still matches. A renamed host or an IP change still counts as a new finding.
 - **The SLA clock no longer moves when the oldest finding is resolved** (#264). Each host's clock start is kept (`host_clock`, migration `028`) and stops only when nothing is open on the host. A host that joins an old finding starts from the day it joined (`finding_hosts.first_seen`), and a raised priority can only bring the due date forward instead of making the host overdue at once.
 - A KEV CVE whose fingerprinted version is **outside** every affected range no longer raises a high "Known-exploited vulnerability" finding; it joins the low-likelihood CVE list (#258).
 - A stage that failed in the previous scan no longer resets first-seen dates (the SLA clock), false-positive verdicts or regression flags for its findings: they carry over from the last scan where the stage ran (#259).
