@@ -154,7 +154,10 @@ Work turns a host's risk into something a person can act on:
    - a host connected to a crown jewel (it shares its server, or sits on an attack path with it) moves **up one band**; a crown jewel itself keeps its band and says so;
    - a host nobody has identified yet is never below **P3**, so an unknown host isn't buried;
    - a host with no open issues is **P4**; a host marked *not ours* leaves the queue; *shouldn't exist* becomes a decommission, not a patch.
-2. **The SLA clock** gives each priority a target: P1 7 days, P2 14, P3 30, P4 90 (change them under Settings → Defaults → Work priority SLA). It counts from the **earliest date any of the host's findings was first seen**, not from when someone opened the ticket, and shows "3 d left of 7" or "overdue 47 d" with a due date.
+2. **The SLA clock** gives each priority a target: P1 7 days, P2 14, P3 30, P4 90 (change them under Settings → Defaults → Work priority SLA). It starts on the **earliest date any of the host's open findings was first seen on that host**, not when someone opened the ticket, and shows "3 d left of 7" or "overdue 47 d" with a due date. It is the only SLA ([#264](https://github.com/high5ive-64/asm-console/issues/264)): a finding is overdue when a host it is still open on is. The clock is kept per host, so:
+   - resolving the host's oldest finding doesn't restart it; it stops only when nothing is open on the host;
+   - a host that joins an old finding starts from the day it joined, not already overdue;
+   - a raised priority can only bring the due date forward (P3 on day 20 raised to P1 is due in 7 days, not overdue at once; an overdue host stays overdue), and a lowered one keeps the start date with the longer target.
 3. The Triage list sorts by priority, then by least time left, then by most issues.
 
 Every priority shows why it is what it is, under the host in the queue and again in the brief, so an analyst can check the call instead of trusting it.

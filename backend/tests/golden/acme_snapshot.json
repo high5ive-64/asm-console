@@ -2486,7 +2486,7 @@
      "issue": "vulns|Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211",
      "kev": true,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 70,
@@ -2498,7 +2498,7 @@
       "no TLS"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 7,
      "source_tool": "intel-cve",
      "status": "observation",
      "status_at": null,
@@ -2532,7 +2532,7 @@
      "issue": "vulns|Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966",
      "kev": true,
      "note": "Confirmed on the gateway; patch window booked.",
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 70,
@@ -2543,7 +2543,7 @@
       "act-now exploitability"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 7,
      "source_tool": "intel-cve",
      "status": "verified",
      "status_at": "2026-12-04T15:03:47+00:00",
@@ -2590,7 +2590,7 @@
       "crown-jewel asset"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 7,
      "source_tool": "intel-cve",
      "status": "observation",
      "status_at": null,
@@ -2635,7 +2635,7 @@
       "low-value asset"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 14,
      "source_tool": "bbot:baddns",
      "status": "observation",
      "status_at": null,
@@ -2667,7 +2667,7 @@
      "issue": "exposure|Exposed Git repository config",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 70,
@@ -2678,7 +2678,7 @@
       "no TLS"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 7,
      "source_tool": "webfiles",
      "status": "observation",
      "status_at": null,
@@ -2687,7 +2687,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 12,
+     "age_days": 19,
      "area": "exposure",
      "attack": [
       "T1133"
@@ -2708,7 +2708,7 @@
      "issue": "exposure|Exposed environment file (.env)",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 70,
@@ -2719,7 +2719,7 @@
       "no TLS"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 7,
      "source_tool": "webfiles",
      "status": "observation",
      "status_at": null,
@@ -2759,7 +2759,7 @@
       "agent/MCP surface"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 14,
      "source_tool": "agent-probe",
      "status": "observation",
      "status_at": null,
@@ -2768,7 +2768,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 26,
+     "age_days": 52,
      "area": "exposure",
      "attack": [
       "T1589.001"
@@ -2789,7 +2789,7 @@
      "issue": "exposure|PostgreSQL exposed on port 5432",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 56,
@@ -2800,7 +2800,7 @@
       "crown-jewel asset"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 7,
      "source_tool": "internetdb",
      "status": "observation",
      "status_at": null,
@@ -2842,7 +2842,7 @@
       "agent/MCP surface"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 14,
      "source_tool": "bbot:lightfuzz",
      "status": "observation",
      "status_at": null,
@@ -2874,7 +2874,7 @@
      "issue": "vulns|Likely-exploited vulnerability reported: CVE-2020-11022",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 35,
@@ -2884,7 +2884,7 @@
       "exploitability to verify"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 7,
      "source_tool": "intel-cve",
      "status": "observation",
      "status_at": null,
@@ -2925,7 +2925,7 @@
       "medium severity"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 30,
      "source_tool": "urlscan",
      "status": "observation",
      "status_at": null,
@@ -2967,7 +2967,7 @@
       "medium severity"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 30,
      "source_tool": "dnstwist",
      "status": "observation",
      "status_at": null,
@@ -2978,7 +2978,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 12,
+     "age_days": 26,
      "area": "email",
      "attack": [
       "T1566"
@@ -3008,7 +3008,7 @@
       "medium severity"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 30,
      "source_tool": "checkdmarc",
      "status": "observation",
      "status_at": null,
@@ -3019,7 +3019,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 19,
+     "age_days": 26,
      "area": "email",
      "attack": [
       "T1566"
@@ -3049,7 +3049,7 @@
       "medium severity"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 30,
      "source_tool": "checkdmarc",
      "status": "observation",
      "status_at": null,
@@ -3081,7 +3081,7 @@
      "issue": "tls|TLS certificate expires within 30 days",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 23,
@@ -3090,7 +3090,7 @@
       "medium severity"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 7,
      "source_tool": "tlsx",
      "status": "observation",
      "status_at": null,
@@ -3102,7 +3102,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 26,
+     "age_days": null,
      "area": "vulns",
      "attack": [
       "T1190"
@@ -3136,7 +3136,7 @@
       "medium severity"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": null,
      "source_tool": "intel-cve",
      "status": "resolved",
      "status_at": "2026-12-12T12:00:00+00:00",
@@ -3176,7 +3176,7 @@
       "agent/MCP surface"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 14,
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
@@ -3208,7 +3208,7 @@
      "issue": "web|Application Error Disclosure",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 29,
@@ -3218,7 +3218,7 @@
       "agent/MCP surface"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 7,
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
@@ -3229,7 +3229,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 26,
+     "age_days": 52,
      "area": "web",
      "attack": [
       "T1190"
@@ -3255,7 +3255,7 @@
      "issue": "web|Content Security Policy (CSP) Header Not Set",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 40,
@@ -3266,7 +3266,7 @@
       "crown-jewel asset"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 7,
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
@@ -3277,7 +3277,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 26,
+     "age_days": 52,
      "area": "web",
      "attack": [
       "T1190"
@@ -3299,7 +3299,7 @@
      "issue": "web|Missing Anti-clickjacking Header",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 1,
      "resolved_by": null,
      "risk": 40,
@@ -3310,7 +3310,7 @@
       "crown-jewel asset"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 7,
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
@@ -3352,7 +3352,7 @@
       "medium severity"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 30,
      "source_tool": "bbot:nuclei",
      "status": "false_positive",
      "status_at": "2026-12-04T15:03:47+00:00",
@@ -3391,7 +3391,7 @@
       "low severity"
      ],
      "severity": "low",
-     "sla_days": 180,
+     "sla_days": 30,
      "source_tool": "checkdmarc",
      "status": "observation",
      "status_at": null,
@@ -3400,7 +3400,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 26,
+     "age_days": 52,
      "area": "tls",
      "attack": [
       "T1557"
@@ -3426,7 +3426,7 @@
      "issue": "tls|TLS (HSTS): not offered",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 27,
@@ -3437,7 +3437,7 @@
       "crown-jewel asset"
      ],
      "severity": "low",
-     "sla_days": 180,
+     "sla_days": 7,
      "source_tool": "testssl",
      "status": "observation",
      "status_at": null,
@@ -3467,7 +3467,7 @@
      "issue": "web|Cookie No HttpOnly Flag",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 13,
@@ -3476,7 +3476,7 @@
       "low severity"
      ],
      "severity": "low",
-     "sla_days": 180,
+     "sla_days": 7,
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
@@ -3485,7 +3485,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 7,
+     "age_days": 12,
      "area": "web",
      "attack": [
       "T1190"
@@ -3516,7 +3516,7 @@
       "agent/MCP surface"
      ],
      "severity": "low",
-     "sla_days": 180,
+     "sla_days": 14,
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
@@ -3555,7 +3555,7 @@
       "informational"
      ],
      "severity": "info",
-     "sla_days": null,
+     "sla_days": 30,
      "source_tool": "checkdmarc",
      "status": "observation",
      "status_at": null,
@@ -3594,7 +3594,7 @@
       "informational"
      ],
      "severity": "info",
-     "sla_days": null,
+     "sla_days": 30,
      "source_tool": "reenrich",
      "status": "observation",
      "status_at": null,
@@ -3603,7 +3603,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 26,
+     "age_days": null,
      "area": "vulns",
      "attack": [
       "T1190"
@@ -4522,7 +4522,7 @@
      "title": "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": "203.0.113.20:443",
     "file": null,
@@ -4580,7 +4580,7 @@
     "act-now exploitability"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 7,
    "status": "verified",
    "title": "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966",
    "tool": "intel-cve",
@@ -4810,7 +4810,7 @@
     "crown-jewel asset"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 7,
    "status": "observation",
    "title": "Known-exploited vulnerability for vmware spring_framework 5.3.17: CVE-2022-22965",
    "tool": "intel-cve",
@@ -4987,7 +4987,7 @@
      "title": "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": "203.0.113.70:80",
     "file": null,
@@ -5046,7 +5046,7 @@
     "no TLS"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 7,
    "status": "observation",
    "title": "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211",
    "tool": "intel-cve",
@@ -5223,7 +5223,7 @@
      "title": "Likely-exploited vulnerability reported: CVE-2020-11022"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": "jQuery 3.4.1",
     "file": null,
@@ -5270,7 +5270,7 @@
     "exploitability to verify"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 7,
    "status": "observation",
    "title": "Likely-exploited vulnerability reported: CVE-2020-11022",
    "tool": "intel-cve",
@@ -5311,7 +5311,7 @@
    "paths": []
   },
   "/findings/74": {
-   "age_days": 26,
+   "age_days": null,
    "area": "vulns",
    "cve_facts": [],
    "cves": [
@@ -5394,7 +5394,7 @@
     "medium severity"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": null,
    "status": "resolved",
    "title": "Vulnerability reported for nginx 1.18.0: CVE-2021-23017",
    "tool": "intel-cve",
@@ -5442,7 +5442,7 @@
    "paths": []
   },
   "/findings/75": {
-   "age_days": 26,
+   "age_days": null,
    "area": "vulns",
    "cve_facts": [],
    "cves": [],
@@ -5566,7 +5566,7 @@
    "paths": []
   },
   "/findings/76": {
-   "age_days": 26,
+   "age_days": 52,
    "area": "exposure",
    "cve_facts": [],
    "cves": [],
@@ -5610,7 +5610,7 @@
      "title": "PostgreSQL exposed on port 5432"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": "203.0.113.30:5432",
     "file": null,
@@ -5663,7 +5663,7 @@
     "crown-jewel asset"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 7,
    "status": "observation",
    "title": "PostgreSQL exposed on port 5432",
    "tool": "internetdb",
@@ -5749,7 +5749,7 @@
      "title": "Exposed Git repository config"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": "http://staging.acme.com/.git/config",
     "file": null,
@@ -5782,7 +5782,7 @@
     "no TLS"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 7,
    "status": "observation",
    "title": "Exposed Git repository config",
    "tool": "webfiles",
@@ -5830,7 +5830,7 @@
    "paths": []
   },
   "/findings/78": {
-   "age_days": 12,
+   "age_days": 19,
    "area": "exposure",
    "cve_facts": [],
    "cves": [],
@@ -5868,7 +5868,7 @@
      "title": "Exposed environment file (.env)"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": "http://staging.acme.com/.env (variables: DB_HOST, DB_PASSWORD, STRIPE_SECRET_KEY, JWT_SECRET)",
     "file": null,
@@ -5901,7 +5901,7 @@
     "no TLS"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 7,
    "status": "observation",
    "title": "Exposed environment file (.env)",
    "tool": "webfiles",
@@ -6046,7 +6046,7 @@
     "low-value asset"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 14,
    "status": "observation",
    "title": "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover",
    "tool": "bbot:baddns",
@@ -6395,7 +6395,7 @@
    ]
   },
   "/findings/81": {
-   "age_days": 7,
+   "age_days": 12,
    "area": "web",
    "cve_facts": [],
    "cves": [],
@@ -6485,7 +6485,7 @@
     "agent/MCP surface"
    ],
    "severity": "low",
-   "sla_days": 180,
+   "sla_days": 14,
    "status": "observation",
    "title": "Cookie Without Secure Flag (1 instances)",
    "tool": "zap",
@@ -6571,7 +6571,7 @@
      "title": "TLS certificate expires within 30 days"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": "vpn.acme.com:443 notAfter 2026-12-21",
     "file": null,
@@ -6617,7 +6617,7 @@
     "medium severity"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 7,
    "status": "observation",
    "title": "TLS certificate expires within 30 days",
    "tool": "tlsx",
@@ -6658,7 +6658,7 @@
    "paths": []
   },
   "/findings/83": {
-   "age_days": 26,
+   "age_days": 52,
    "area": "tls",
    "cve_facts": [],
    "cves": [],
@@ -6710,7 +6710,7 @@
      "title": "TLS (HSTS): not offered"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": null,
     "file": null,
@@ -6763,7 +6763,7 @@
     "crown-jewel asset"
    ],
    "severity": "low",
-   "sla_days": 180,
+   "sla_days": 7,
    "status": "observation",
    "title": "TLS (HSTS): not offered",
    "tool": "testssl",
@@ -6869,7 +6869,7 @@
    "paths": []
   },
   "/findings/84": {
-   "age_days": 12,
+   "age_days": 26,
    "area": "email",
    "cve_facts": [],
    "cves": [],
@@ -6980,7 +6980,7 @@
     "medium severity"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 30,
    "status": "observation",
    "title": "DMARC policy is p=none: spoofed mail is not blocked",
    "tool": "checkdmarc",
@@ -7132,7 +7132,7 @@
    ]
   },
   "/findings/85": {
-   "age_days": 19,
+   "age_days": 26,
    "area": "email",
    "cve_facts": [],
    "cves": [],
@@ -7243,7 +7243,7 @@
     "medium severity"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 30,
    "status": "observation",
    "title": "SPF needs flattening: 12 DNS lookups (limit 10)",
    "tool": "checkdmarc",
@@ -7380,7 +7380,7 @@
     "low severity"
    ],
    "severity": "low",
-   "sla_days": 180,
+   "sla_days": 30,
    "status": "observation",
    "title": "No valid MTA-STS policy: mail to you can be downgraded to plaintext",
    "tool": "checkdmarc",
@@ -7517,7 +7517,7 @@
     "informational"
    ],
    "severity": "info",
-   "sla_days": null,
+   "sla_days": 30,
    "status": "observation",
    "title": "No TLS-RPT record (SMTP TLS failure reports)",
    "tool": "checkdmarc",
@@ -7558,7 +7558,7 @@
    "paths": []
   },
   "/findings/88": {
-   "age_days": 26,
+   "age_days": 52,
    "area": "web",
    "cve_facts": [],
    "cves": [],
@@ -7610,7 +7610,7 @@
      "title": "Content Security Policy (CSP) Header Not Set (4 instances)"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": null,
     "file": null,
@@ -7658,7 +7658,7 @@
     "crown-jewel asset"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 7,
    "status": "observation",
    "title": "Content Security Policy (CSP) Header Not Set (4 instances)",
    "tool": "zap",
@@ -7764,7 +7764,7 @@
    "paths": []
   },
   "/findings/89": {
-   "age_days": 26,
+   "age_days": 52,
    "area": "web",
    "cve_facts": [],
    "cves": [],
@@ -7806,7 +7806,7 @@
      "title": "Missing Anti-clickjacking Header (2 instances)"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": null,
     "file": null,
@@ -7859,7 +7859,7 @@
     "crown-jewel asset"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 7,
    "status": "observation",
    "title": "Missing Anti-clickjacking Header (2 instances)",
    "tool": "zap",
@@ -7963,7 +7963,7 @@
      "title": "Cookie No HttpOnly Flag (2 instances)"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": null,
     "file": null,
@@ -8014,7 +8014,7 @@
     "low severity"
    ],
    "severity": "low",
-   "sla_days": 180,
+   "sla_days": 7,
    "status": "observation",
    "title": "Cookie No HttpOnly Flag (2 instances)",
    "tool": "zap",
@@ -8104,7 +8104,7 @@
      "title": "Application Error Disclosure (2 instances)"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": null,
     "file": null,
@@ -8136,7 +8136,7 @@
     "agent/MCP surface"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 7,
    "status": "observation",
    "title": "Application Error Disclosure (3 instances)",
    "tool": "zap",
@@ -8280,7 +8280,7 @@
     "medium severity"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 30,
    "status": "false_positive",
    "title": "template: [swagger-api], name: [Public Swagger API - Detect]",
    "tool": "bbot:nuclei",
@@ -8417,7 +8417,7 @@
     "agent/MCP surface"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 14,
    "status": "observation",
    "title": "Server-Side Request Forgery (OOB Interaction) Type: [GETPARAM] Parameter Name: [url] Probe: [http://] Interaction: [dns]",
    "tool": "bbot:lightfuzz",
@@ -8514,7 +8514,7 @@
      "title": "Application Error Disclosure (2 instances)"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": null,
     "file": null,
@@ -8546,7 +8546,7 @@
     "agent/MCP surface"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 7,
    "status": "observation",
    "title": "Application Error Disclosure (2 instances)",
    "tool": "zap",
@@ -8722,7 +8722,7 @@
     "agent/MCP surface"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 14,
    "status": "observation",
    "title": "MCP server lists its tools without authentication (4 tools)",
    "tool": "agent-probe",
@@ -8854,7 +8854,7 @@
     "medium severity"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 30,
    "status": "observation",
    "title": "Registered lookalike with mail servers (look-alike characters): acrne-corp.example",
    "tool": "dnstwist",
@@ -9090,7 +9090,7 @@
     "medium severity"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 30,
    "status": "observation",
    "title": "Live page on a lookalike domain: acme-login.example",
    "tool": "urlscan",
@@ -9200,7 +9200,7 @@
     "informational"
    ],
    "severity": "info",
-   "sla_days": null,
+   "sla_days": 30,
    "status": "observation",
    "title": "Historical subdomain, no longer resolves (historical/unresolved)",
    "tool": "reenrich",
