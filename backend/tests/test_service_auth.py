@@ -11,7 +11,7 @@ from asm.api_run import OptionsIn
 from asm.db import DB, migrate
 from asm.findings import p0_floor
 from asm.scan_run.context import StageSkip
-from asm.scan_run.intake import _upsert_asset
+from asm.scan_run.intake import _finding, _upsert_asset
 from asm.scan_run.stages import service_auth as sa
 from asm.scheduler import without_active
 from asm.stages import STAGES
@@ -111,6 +111,8 @@ def ctx(tmp_path, monkeypatch):
     try:
         db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) VALUES ('s1', 'acme.com', 'running', '2026-01-01', ?)", str(tmp_path))
         _upsert_asset(db, "s1", "db.acme.com", ips=[IP], ports=[22, 6379, 9200])
+        for port in (22, 6379, 9200):
+            _finding(db, "s1", "exposure", "high", f"x on {port}", "db.acme.com", "internetdb", f"{IP}:{port}")
     finally:
         db.close()
     monkeypatch.setattr(sa, "_own_ips", lambda c: {IP: ["db.acme.com"]})
@@ -155,3 +157,15 @@ def test_nothing_to_check_skips_and_sends_nothing(ctx, monkeypatch):
     with pytest.raises(StageSkip):
         asyncio.run(sa.st_service_auth(ctx))
     assert sent == []
+
+
+def test_each_ip_is_greeted_only_on_the_ports_seen_open_on_it(ctx, monkeypatch):
+    other = "198.51.100.8"                                  # same host, second IP: only Memcached is open there
+    db = ctx.db()
+    try:
+        _upsert_asset(db, "s1", "db.acme.com", ips=[IP, other], ports=[6379, 9200, 11211])
+        _finding(db, "s1", "exposure", "high", "x", "db.acme.com", "internetdb", f"{other}:11211")
+    finally:
+        db.close()
+    monkeypatch.setattr(sa, "_own_ips", lambda c: {IP: ["db.acme.com"], other: ["db.acme.com"]})
+    assert sa.targets(ctx) == [(IP, 6379, ["db.acme.com"]), (IP, 9200, ["db.acme.com"]), (other, 11211, ["db.acme.com"])]

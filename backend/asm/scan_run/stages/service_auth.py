@@ -85,19 +85,21 @@ def probe(ip: str, port: int, ua: str) -> tuple[str, str]:
 
 
 def targets(c: Ctx) -> list[tuple[str, int, list[str]]]:
-    """(ip, port, hosts) for each open data-service port on one of your own public IPs."""
+    """(ip, port, hosts) for each data-service port reported open on that very IP, which is one of your own public IPs.
+    The per-IP record is the port stages' "ip:port" findings: a host's ports are pooled over its IPs, so they can't say which."""
     own = _own_ips(c)
     db = c.db()
     try:
-        rows = db.all("SELECT ips, ports FROM assets WHERE scan_id = ?", c.scan_id)
+        rows = db.all("SELECT evidence_ref FROM findings WHERE scan_id = ? AND source_tool IN ('internetdb', 'internetdb-extra', 'naabu')",
+                      c.scan_id)
     finally:
         db.close()
-    seen: dict[str, set[int]] = {}
+    seen: set[tuple[str, int]] = set()
     for r in rows:
-        for ip in json.loads(r["ips"]):
-            if ip in own:
-                seen.setdefault(ip, set()).update(int(p) for p in json.loads(r["ports"]) if int(p) in DATA_SERVICE_PORTS)
-    return [(ip, p, own[ip]) for ip in sorted(seen) for p in sorted(seen[ip])][:MAX_TARGETS]
+        ip, _, port = str(r["evidence_ref"] or "").rpartition(":")
+        if ip in own and port.isdigit() and int(port) in DATA_SERVICE_PORTS:
+            seen.add((ip, int(port)))
+    return [(ip, p, own[ip]) for ip, p in sorted(seen)][:MAX_TARGETS]
 
 
 async def st_service_auth(c: Ctx) -> dict:
