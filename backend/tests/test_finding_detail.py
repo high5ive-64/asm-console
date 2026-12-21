@@ -50,10 +50,11 @@ def test_raw_dir_hint_covers_extended_tools():
 
 def test_mitre_links_and_path_framing():
     links = refs.mitre_links(["T1190", "T1584.001", "T1190"])
-    assert links == [
-        {"id": "T1190", "url": "https://attack.mitre.org/techniques/T1190/"},
-        {"id": "T1584.001", "url": "https://attack.mitre.org/techniques/T1584/001/"},
+    assert [(m["id"], m["url"]) for m in links] == [
+        ("T1190", "https://attack.mitre.org/techniques/T1190/"),
+        ("T1584.001", "https://attack.mitre.org/techniques/T1584/001/"),
     ]
+    assert links[0]["name"] == "Exploit Public-Facing Application" and links[0]["tactic"] == "Initial Access"
     fr = refs.path_framing("agent-abuse", "observed")
     assert "agent" in fr["precondition"].lower() and fr["likelihood_reason"]
     assert any(r["url"] for r in fr["references"])

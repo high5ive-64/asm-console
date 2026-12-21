@@ -190,7 +190,7 @@ def routes(state) -> list[Route]:
         fid = request.path_params["fid"]
         db = state.db()
         try:
-            return JSONResponse(build_finding_view(db, sid, fid, _run_dir))
+            return JSONResponse(build_finding_view(db, sid, fid, _run_dir, data_dir=state.cfg.data_dir))
         except LookupError as e:
             return err(404, str(e))
         finally:
@@ -217,7 +217,11 @@ def routes(state) -> list[Route]:
             if members & {x for x in step_fids if x is not None}:
                 out.append({"id": pth["id"], "title": pth["title"], "category": pth["category"],
                             "severity": pth["severity"], "likelihood": pth["likelihood"], "score": pth["score"],
-                            "mitre": pth.get("mitre", []), "mitre_links": refs.mitre_links(pth.get("mitre", []))})
+                            "mitre": pth.get("mitre", []), "mitre_links": refs.mitre_links(pth.get("mitre", [])),
+                            # the path's steps with the ATT&CK techniques each uses, and which step is this finding itself
+                            "steps": [{"technique": s["technique"], "description": s["description"],
+                                       "mitre": refs.mitre_links(s.get("mitre", [])),
+                                       "here": s.get("evidence", {}).get("finding_id") in members} for s in pth["steps"]]})
         return JSONResponse({"paths": out})
 
     async def ips_view(request: Request) -> Response:

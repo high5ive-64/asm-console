@@ -23,6 +23,7 @@ import zipfile
 from datetime import datetime, UTC
 from pathlib import Path
 
+from .cvefacts import load_kev as _load_kev_cache, load_nvd as _load_nvd
 from .db import DB
 from .redaction import Redactor, SHARE_PACK, for_scan
 from .scan_view import SEV_ORDER, group_title, load_with_previous
@@ -51,26 +52,6 @@ LIK_WORD = {"observed": "Observed", "plausible": "Plausible", "theoretical": "Th
 
 
 # --------------------------------------------------------------------------- data
-
-def _load_kev_cache(data_dir) -> dict:
-    if not data_dir:
-        return {}
-    p = Path(data_dir) / "cache" / "kev.json"
-    try:
-        raw = json.loads(p.read_text())
-        return {v["cveID"]: v for v in raw.get("vulnerabilities", []) if v.get("cveID")}
-    except Exception:
-        return {}
-
-
-def _load_nvd(data_dir, cve: str) -> dict:
-    if not data_dir:
-        return {}
-    try:
-        return json.loads((Path(data_dir) / "cache" / "nvd" / f"{cve}.json").read_text())
-    except Exception:
-        return {}
-
 
 def _cve_register(findings: list[dict], kev_cache: dict, data_dir=None) -> dict:
     """CVE -> {hosts, kev, epss, product, vuln_name, kev_meta, cvss, severity, cwes}."""

@@ -174,8 +174,9 @@ def _parse_nvd(cve_obj: dict) -> dict:
                 ranges.append({"cpe": m.get("criteria", ""),
                                "startInc": m.get("versionStartIncluding"), "startExc": m.get("versionStartExcluding"),
                                "endInc": m.get("versionEndIncluding"), "endExc": m.get("versionEndExcluding")})
+    summary = next((d.get("value", "") for d in cve_obj.get("descriptions", []) or [] if d.get("lang") == "en"), "")
     return {"cvss": cvss, "severity": severity, "vector": vector, "cwes": cwes[:4],
-            "published": (cve_obj.get("published") or "")[:10], "ranges": ranges[:40]}
+            "published": (cve_obj.get("published") or "")[:10], "ranges": ranges[:40], "summary": summary[:700]}
 
 
 async def _nvd(c: Ctx, cves: list[str]) -> dict[str, dict]:

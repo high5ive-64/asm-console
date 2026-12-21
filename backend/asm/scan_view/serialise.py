@@ -6,6 +6,7 @@ from __future__ import annotations
 from .. import findings as fmod
 from .. import report_refs as refs
 from .. import risk
+from ..cvefacts import cve_facts
 from ..db import DB
 from ..scope import is_inventory_ip as is_pub
 from ..surface import dedup_tech, is_agent_surface
@@ -389,8 +390,9 @@ def _issue_risk(members: list[dict], crit: dict, abh: dict, risky: dict, takeove
                               criticality=criticality, age_days=_age_days(first_seen), w=w)
 
 
-def build_finding_view(db: DB, sid: str, fid: int, run_dir_of) -> dict:
-    """One finding expanded into everything the detail pane needs. Raises LookupError when the scan or finding is missing."""
+def build_finding_view(db: DB, sid: str, fid: int, run_dir_of, data_dir=None) -> dict:
+    """One finding expanded into everything the detail pane needs. Raises LookupError when the scan or finding is missing.
+    `data_dir` is where the KEV and NVD caches live: without it the CVE facts (affected versions, KEV due date) are left out."""
     view = ScanView.load(db, sid)
     if view is None:
         raise LookupError("scan not found")
@@ -445,6 +447,9 @@ def build_finding_view(db: DB, sid: str, fid: int, run_dir_of) -> dict:
         "title": row["title"], "tool": row["source_tool"], "host": row["host"],
         "evidence_ref": row["evidence_ref"], "status": row["status"],
         "hosts": hosts, "cves": cves, "kev": kev, "epss": epss, "cvss": facts["cvss"],
+        # the strongest EPSS score (0..1) and what the KEV and NVD caches say about each CVE: affected versions, fix, due date
+        "epss_score": max((m["epss"] for m in members if m.get("epss") is not None), default=None),
+        "cve_facts": cve_facts(data_dir, cves),
         # per host (#139): the findings of this issue naming it, and whether it's resolved in every one of them
         "host_findings": (hf := {h: [m["id"] for m in members if h in m["hosts"]] for h in hosts}),
         "hosts_resolved": [h for h, ids in hf.items() if ids and all(h in m.get("hosts_resolved", []) for m in members if m["id"] in ids)],

@@ -1019,18 +1019,30 @@
      "mitre_links": [
       {
        "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "Initial Access",
+       "tactic_id": "TA0001",
        "url": "https://attack.mitre.org/techniques/T1190/"
       },
       {
        "id": "T1210",
+       "name": "Exploitation of Remote Services",
+       "tactic": "Lateral Movement",
+       "tactic_id": "TA0008",
        "url": "https://attack.mitre.org/techniques/T1210/"
       },
       {
        "id": "T1592",
+       "name": "Gather Victim Host Information",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1592/"
       },
       {
        "id": "T1595",
+       "name": "Active Scanning",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1595/"
       }
      ],
@@ -1055,10 +1067,16 @@
        "mitre_links": [
         {
          "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1595/"
         },
         {
          "id": "T1592",
+         "name": "Gather Victim Host Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1592/"
         }
        ],
@@ -1075,10 +1093,16 @@
        "mitre_links": [
         {
          "id": "T1190",
+         "name": "Exploit Public-Facing Application",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
          "url": "https://attack.mitre.org/techniques/T1190/"
         },
         {
          "id": "T1210",
+         "name": "Exploitation of Remote Services",
+         "tactic": "Lateral Movement",
+         "tactic_id": "TA0008",
          "url": "https://attack.mitre.org/techniques/T1210/"
         }
        ],
@@ -1113,18 +1137,30 @@
      "mitre_links": [
       {
        "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "Initial Access",
+       "tactic_id": "TA0001",
        "url": "https://attack.mitre.org/techniques/T1190/"
       },
       {
        "id": "T1210",
+       "name": "Exploitation of Remote Services",
+       "tactic": "Lateral Movement",
+       "tactic_id": "TA0008",
        "url": "https://attack.mitre.org/techniques/T1210/"
       },
       {
        "id": "T1592",
+       "name": "Gather Victim Host Information",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1592/"
       },
       {
        "id": "T1595",
+       "name": "Active Scanning",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1595/"
       }
      ],
@@ -1149,10 +1185,16 @@
        "mitre_links": [
         {
          "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1595/"
         },
         {
          "id": "T1592",
+         "name": "Gather Victim Host Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1592/"
         }
        ],
@@ -1169,10 +1211,16 @@
        "mitre_links": [
         {
          "id": "T1190",
+         "name": "Exploit Public-Facing Application",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
          "url": "https://attack.mitre.org/techniques/T1190/"
         },
         {
          "id": "T1210",
+         "name": "Exploitation of Remote Services",
+         "tactic": "Lateral Movement",
+         "tactic_id": "TA0008",
          "url": "https://attack.mitre.org/techniques/T1210/"
         }
        ],
@@ -1207,18 +1255,30 @@
      "mitre_links": [
       {
        "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "Initial Access",
+       "tactic_id": "TA0001",
        "url": "https://attack.mitre.org/techniques/T1190/"
       },
       {
        "id": "T1210",
+       "name": "Exploitation of Remote Services",
+       "tactic": "Lateral Movement",
+       "tactic_id": "TA0008",
        "url": "https://attack.mitre.org/techniques/T1210/"
       },
       {
        "id": "T1592",
+       "name": "Gather Victim Host Information",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1592/"
       },
       {
        "id": "T1595",
+       "name": "Active Scanning",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1595/"
       }
      ],
@@ -1243,10 +1303,16 @@
        "mitre_links": [
         {
          "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1595/"
         },
         {
          "id": "T1592",
+         "name": "Gather Victim Host Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1592/"
         }
        ],
@@ -1263,10 +1329,16 @@
        "mitre_links": [
         {
          "id": "T1190",
+         "name": "Exploit Public-Facing Application",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
          "url": "https://attack.mitre.org/techniques/T1190/"
         },
         {
          "id": "T1210",
+         "name": "Exploitation of Remote Services",
+         "tactic": "Lateral Movement",
+         "tactic_id": "TA0008",
          "url": "https://attack.mitre.org/techniques/T1210/"
         }
        ],
@@ -1301,18 +1373,30 @@
      "mitre_links": [
       {
        "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "Initial Access",
+       "tactic_id": "TA0001",
        "url": "https://attack.mitre.org/techniques/T1190/"
       },
       {
        "id": "T1210",
+       "name": "Exploitation of Remote Services",
+       "tactic": "Lateral Movement",
+       "tactic_id": "TA0008",
        "url": "https://attack.mitre.org/techniques/T1210/"
       },
       {
        "id": "T1592",
+       "name": "Gather Victim Host Information",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1592/"
       },
       {
        "id": "T1595",
+       "name": "Active Scanning",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1595/"
       }
      ],
@@ -1337,10 +1421,16 @@
        "mitre_links": [
         {
          "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1595/"
         },
         {
          "id": "T1592",
+         "name": "Gather Victim Host Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1592/"
         }
        ],
@@ -1357,10 +1447,16 @@
        "mitre_links": [
         {
          "id": "T1190",
+         "name": "Exploit Public-Facing Application",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
          "url": "https://attack.mitre.org/techniques/T1190/"
         },
         {
          "id": "T1210",
+         "name": "Exploitation of Remote Services",
+         "tactic": "Lateral Movement",
+         "tactic_id": "TA0008",
          "url": "https://attack.mitre.org/techniques/T1210/"
         }
        ],
@@ -1396,14 +1492,23 @@
      "mitre_links": [
       {
        "id": "T1584.001",
+       "name": "Compromise Infrastructure: Domains",
+       "tactic": "Resource Development",
+       "tactic_id": "TA0042",
        "url": "https://attack.mitre.org/techniques/T1584/001/"
       },
       {
        "id": "T1590.002",
+       "name": "Gather Victim Network Information: DNS",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1590/002/"
       },
       {
        "id": "T1656",
+       "name": "Impersonation",
+       "tactic": "Defense Evasion",
+       "tactic_id": "TA0005",
        "url": "https://attack.mitre.org/techniques/T1656/"
       }
      ],
@@ -1427,6 +1532,9 @@
        "mitre_links": [
         {
          "id": "T1590.002",
+         "name": "Gather Victim Network Information: DNS",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1590/002/"
         }
        ],
@@ -1445,10 +1553,16 @@
        "mitre_links": [
         {
          "id": "T1584.001",
+         "name": "Compromise Infrastructure: Domains",
+         "tactic": "Resource Development",
+         "tactic_id": "TA0042",
          "url": "https://attack.mitre.org/techniques/T1584/001/"
         },
         {
          "id": "T1656",
+         "name": "Impersonation",
+         "tactic": "Defense Evasion",
+         "tactic_id": "TA0005",
          "url": "https://attack.mitre.org/techniques/T1656/"
         }
        ],
@@ -1493,22 +1607,37 @@
      "mitre_links": [
       {
        "id": "T1566",
+       "name": "Phishing",
+       "tactic": "Initial Access",
+       "tactic_id": "TA0001",
        "url": "https://attack.mitre.org/techniques/T1566/"
       },
       {
        "id": "T1583.001",
+       "name": "Acquire Infrastructure: Domains",
+       "tactic": "Resource Development",
+       "tactic_id": "TA0042",
        "url": "https://attack.mitre.org/techniques/T1583/001/"
       },
       {
        "id": "T1585.002",
+       "name": "Establish Accounts: Email Accounts",
+       "tactic": "Resource Development",
+       "tactic_id": "TA0042",
        "url": "https://attack.mitre.org/techniques/T1585/002/"
       },
       {
        "id": "T1598",
+       "name": "Phishing for Information",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1598/"
       },
       {
        "id": "T1656",
+       "name": "Impersonation",
+       "tactic": "Defense Evasion",
+       "tactic_id": "TA0005",
        "url": "https://attack.mitre.org/techniques/T1656/"
       }
      ],
@@ -1533,10 +1662,16 @@
        "mitre_links": [
         {
          "id": "T1656",
+         "name": "Impersonation",
+         "tactic": "Defense Evasion",
+         "tactic_id": "TA0005",
          "url": "https://attack.mitre.org/techniques/T1656/"
         },
         {
          "id": "T1585.002",
+         "name": "Establish Accounts: Email Accounts",
+         "tactic": "Resource Development",
+         "tactic_id": "TA0042",
          "url": "https://attack.mitre.org/techniques/T1585/002/"
         }
        ],
@@ -1554,6 +1689,9 @@
        "mitre_links": [
         {
          "id": "T1583.001",
+         "name": "Acquire Infrastructure: Domains",
+         "tactic": "Resource Development",
+         "tactic_id": "TA0042",
          "url": "https://attack.mitre.org/techniques/T1583/001/"
         }
        ],
@@ -1573,10 +1711,16 @@
        "mitre_links": [
         {
          "id": "T1566",
+         "name": "Phishing",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
          "url": "https://attack.mitre.org/techniques/T1566/"
         },
         {
          "id": "T1598",
+         "name": "Phishing for Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1598/"
         }
        ],
@@ -1629,14 +1773,23 @@
      "mitre_links": [
       {
        "id": "T1133",
+       "name": "External Remote Services",
+       "tactic": "Initial Access",
+       "tactic_id": "TA0001",
        "url": "https://attack.mitre.org/techniques/T1133/"
       },
       {
        "id": "T1213",
+       "name": "Data from Information Repositories",
+       "tactic": "Collection",
+       "tactic_id": "TA0009",
        "url": "https://attack.mitre.org/techniques/T1213/"
       },
       {
        "id": "T1590",
+       "name": "Gather Victim Network Information",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1590/"
       }
      ],
@@ -1662,10 +1815,16 @@
        "mitre_links": [
         {
          "id": "T1590",
+         "name": "Gather Victim Network Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1590/"
         },
         {
          "id": "T1133",
+         "name": "External Remote Services",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
          "url": "https://attack.mitre.org/techniques/T1133/"
         }
        ],
@@ -1685,6 +1844,9 @@
        "mitre_links": [
         {
          "id": "T1213",
+         "name": "Data from Information Repositories",
+         "tactic": "Collection",
+         "tactic_id": "TA0009",
          "url": "https://attack.mitre.org/techniques/T1213/"
         }
        ],
@@ -1737,18 +1899,30 @@
      "mitre_links": [
       {
        "id": "T1498",
+       "name": "Network Denial of Service",
+       "tactic": "Impact",
+       "tactic_id": "TA0040",
        "url": "https://attack.mitre.org/techniques/T1498/"
       },
       {
        "id": "T1499",
+       "name": "Endpoint Denial of Service",
+       "tactic": "Impact",
+       "tactic_id": "TA0040",
        "url": "https://attack.mitre.org/techniques/T1499/"
       },
       {
        "id": "T1499.003",
+       "name": "Endpoint Denial of Service: Application Exhaustion Flood",
+       "tactic": "Impact",
+       "tactic_id": "TA0040",
        "url": "https://attack.mitre.org/techniques/T1499/003/"
       },
       {
        "id": "T1595",
+       "name": "Active Scanning",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1595/"
       }
      ],
@@ -1785,6 +1959,9 @@
        "mitre_links": [
         {
          "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1595/"
         }
        ],
@@ -1801,10 +1978,16 @@
        "mitre_links": [
         {
          "id": "T1498",
+         "name": "Network Denial of Service",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1498/"
         },
         {
          "id": "T1499",
+         "name": "Endpoint Denial of Service",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1499/"
         }
        ],
@@ -1826,6 +2009,9 @@
        "mitre_links": [
         {
          "id": "T1499.003",
+         "name": "Endpoint Denial of Service: Application Exhaustion Flood",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1499/003/"
         }
        ],
@@ -4293,11 +4479,13 @@
   "/findings/70": {
    "age_days": 26,
    "area": "vulns",
+   "cve_facts": [],
    "cves": [
     "CVE-2023-4966"
    ],
    "cvss": 9.4,
    "epss": true,
+   "epss_score": 0.94,
    "evidence": {},
    "evidence_ref": "203.0.113.20:443",
    "exploit": "act_now",
@@ -4438,23 +4626,79 @@
      "mitre_links": [
       {
        "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "Initial Access",
+       "tactic_id": "TA0001",
        "url": "https://attack.mitre.org/techniques/T1190/"
       },
       {
        "id": "T1210",
+       "name": "Exploitation of Remote Services",
+       "tactic": "Lateral Movement",
+       "tactic_id": "TA0008",
        "url": "https://attack.mitre.org/techniques/T1210/"
       },
       {
        "id": "T1592",
+       "name": "Gather Victim Host Information",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1592/"
       },
       {
        "id": "T1595",
+       "name": "Active Scanning",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1595/"
       }
      ],
      "score": 12.6,
      "severity": "high",
+     "steps": [
+      {
+       "description": "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966",
+       "here": true,
+       "mitre": [
+        {
+         "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
+         "url": "https://attack.mitre.org/techniques/T1595/"
+        },
+        {
+         "id": "T1592",
+         "name": "Gather Victim Host Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
+         "url": "https://attack.mitre.org/techniques/T1592/"
+        }
+       ],
+       "technique": "Match an exposed service to a known-exploited CVE"
+      },
+      {
+       "description": "CVE-2023-4966 is on CISA's Known-Exploited list (verify the version match first).",
+       "here": false,
+       "mitre": [
+        {
+         "id": "T1190",
+         "name": "Exploit Public-Facing Application",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
+         "url": "https://attack.mitre.org/techniques/T1190/"
+        },
+        {
+         "id": "T1210",
+         "name": "Exploitation of Remote Services",
+         "tactic": "Lateral Movement",
+         "tactic_id": "TA0008",
+         "url": "https://attack.mitre.org/techniques/T1210/"
+        }
+       ],
+       "technique": "Exploit the public-facing service"
+      }
+     ],
      "title": "Known-exploited CVE as a breach entry point (portal.acme.com)"
     }
    ]
@@ -4462,11 +4706,13 @@
   "/findings/71": {
    "age_days": 52,
    "area": "vulns",
+   "cve_facts": [],
    "cves": [
     "CVE-2022-22965"
    ],
    "cvss": 9.8,
    "epss": true,
+   "epss_score": 0.97,
    "evidence": {},
    "evidence_ref": "203.0.113.30:443",
    "exploit": "act_now",
@@ -4617,23 +4863,79 @@
      "mitre_links": [
       {
        "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "Initial Access",
+       "tactic_id": "TA0001",
        "url": "https://attack.mitre.org/techniques/T1190/"
       },
       {
        "id": "T1210",
+       "name": "Exploitation of Remote Services",
+       "tactic": "Lateral Movement",
+       "tactic_id": "TA0008",
        "url": "https://attack.mitre.org/techniques/T1210/"
       },
       {
        "id": "T1592",
+       "name": "Gather Victim Host Information",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1592/"
       },
       {
        "id": "T1595",
+       "name": "Active Scanning",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1595/"
       }
      ],
      "score": 12.6,
      "severity": "high",
+     "steps": [
+      {
+       "description": "Known-exploited vulnerability for vmware spring_framework 5.3.17: CVE-2022-22965",
+       "here": true,
+       "mitre": [
+        {
+         "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
+         "url": "https://attack.mitre.org/techniques/T1595/"
+        },
+        {
+         "id": "T1592",
+         "name": "Gather Victim Host Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
+         "url": "https://attack.mitre.org/techniques/T1592/"
+        }
+       ],
+       "technique": "Match an exposed service to a known-exploited CVE"
+      },
+      {
+       "description": "CVE-2022-22965 is on CISA's Known-Exploited list (verify the version match first).",
+       "here": false,
+       "mitre": [
+        {
+         "id": "T1190",
+         "name": "Exploit Public-Facing Application",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
+         "url": "https://attack.mitre.org/techniques/T1190/"
+        },
+        {
+         "id": "T1210",
+         "name": "Exploitation of Remote Services",
+         "tactic": "Lateral Movement",
+         "tactic_id": "TA0008",
+         "url": "https://attack.mitre.org/techniques/T1210/"
+        }
+       ],
+       "technique": "Exploit the public-facing service"
+      }
+     ],
      "title": "Known-exploited CVE as a breach entry point (billing.acme.com)"
     }
    ]
@@ -4641,11 +4943,13 @@
   "/findings/72": {
    "age_days": 19,
    "area": "vulns",
+   "cve_facts": [],
    "cves": [
     "CVE-2019-0211"
    ],
    "cvss": 7.8,
    "epss": true,
+   "epss_score": 0.86,
    "evidence": {},
    "evidence_ref": "203.0.113.70:80",
    "exploit": "act_now",
@@ -4794,23 +5098,79 @@
      "mitre_links": [
       {
        "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "Initial Access",
+       "tactic_id": "TA0001",
        "url": "https://attack.mitre.org/techniques/T1190/"
       },
       {
        "id": "T1210",
+       "name": "Exploitation of Remote Services",
+       "tactic": "Lateral Movement",
+       "tactic_id": "TA0008",
        "url": "https://attack.mitre.org/techniques/T1210/"
       },
       {
        "id": "T1592",
+       "name": "Gather Victim Host Information",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1592/"
       },
       {
        "id": "T1595",
+       "name": "Active Scanning",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1595/"
       }
      ],
      "score": 12.6,
      "severity": "high",
+     "steps": [
+      {
+       "description": "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211",
+       "here": true,
+       "mitre": [
+        {
+         "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
+         "url": "https://attack.mitre.org/techniques/T1595/"
+        },
+        {
+         "id": "T1592",
+         "name": "Gather Victim Host Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
+         "url": "https://attack.mitre.org/techniques/T1592/"
+        }
+       ],
+       "technique": "Match an exposed service to a known-exploited CVE"
+      },
+      {
+       "description": "CVE-2019-0211 is on CISA's Known-Exploited list (verify the version match first).",
+       "here": false,
+       "mitre": [
+        {
+         "id": "T1190",
+         "name": "Exploit Public-Facing Application",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
+         "url": "https://attack.mitre.org/techniques/T1190/"
+        },
+        {
+         "id": "T1210",
+         "name": "Exploitation of Remote Services",
+         "tactic": "Lateral Movement",
+         "tactic_id": "TA0008",
+         "url": "https://attack.mitre.org/techniques/T1210/"
+        }
+       ],
+       "technique": "Exploit the public-facing service"
+      }
+     ],
      "title": "Known-exploited CVE as a breach entry point (staging.acme.com)"
     }
    ]
@@ -4818,11 +5178,13 @@
   "/findings/73": {
    "age_days": 26,
    "area": "vulns",
+   "cve_facts": [],
    "cves": [
     "CVE-2020-11022"
    ],
    "cvss": 6.1,
    "epss": true,
+   "epss_score": 0.12,
    "evidence": {},
    "evidence_ref": "jQuery 3.4.1",
    "exploit": "verify",
@@ -4944,11 +5306,13 @@
   "/findings/74": {
    "age_days": 26,
    "area": "vulns",
+   "cve_facts": [],
    "cves": [
     "CVE-2021-23017"
    ],
    "cvss": 7.7,
    "epss": true,
+   "epss_score": 0.02,
    "evidence": {},
    "evidence_ref": "203.0.113.40:443",
    "exploit": "defer",
@@ -5073,9 +5437,11 @@
   "/findings/75": {
    "age_days": 26,
    "area": "vulns",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {},
    "evidence_ref": null,
    "exploit": null,
@@ -5195,9 +5561,11 @@
   "/findings/76": {
    "age_days": 26,
    "area": "exposure",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {
     "host": "billing.acme.com",
     "location": "203.0.113.30:5432",
@@ -5338,9 +5706,11 @@
   "/findings/77": {
    "age_days": 19,
    "area": "exposure",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {},
    "evidence_ref": "http://staging.acme.com/.git/config",
    "exploit": null,
@@ -5454,9 +5824,11 @@
   "/findings/78": {
    "age_days": 12,
    "area": "exposure",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {},
    "evidence_ref": "http://staging.acme.com/.env (variables: DB_HOST, DB_PASSWORD, STRIPE_SECRET_KEY, JWT_SECRET)",
    "exploit": null,
@@ -5570,9 +5942,11 @@
   "/findings/79": {
    "age_days": 67,
    "area": "exposure",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {
     "location": "legacy.acme.com CNAME acme-legacy.herokuapp.com",
     "locator": "discovered by BBOT",
@@ -5720,19 +6094,65 @@
      "mitre_links": [
       {
        "id": "T1584.001",
+       "name": "Compromise Infrastructure: Domains",
+       "tactic": "Resource Development",
+       "tactic_id": "TA0042",
        "url": "https://attack.mitre.org/techniques/T1584/001/"
       },
       {
        "id": "T1590.002",
+       "name": "Gather Victim Network Information: DNS",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1590/002/"
       },
       {
        "id": "T1656",
+       "name": "Impersonation",
+       "tactic": "Defense Evasion",
+       "tactic_id": "TA0005",
        "url": "https://attack.mitre.org/techniques/T1656/"
       }
      ],
      "score": 12.6,
      "severity": "high",
+     "steps": [
+      {
+       "description": "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover",
+       "here": true,
+       "mitre": [
+        {
+         "id": "T1590.002",
+         "name": "Gather Victim Network Information: DNS",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
+         "url": "https://attack.mitre.org/techniques/T1590/002/"
+        }
+       ],
+       "technique": "Find a dangling DNS record"
+      },
+      {
+       "description": "legacy.acme.com resolves to an unclaimed third-party target an attacker can register.",
+       "here": false,
+       "mitre": [
+        {
+         "id": "T1584.001",
+         "name": "Compromise Infrastructure: Domains",
+         "tactic": "Resource Development",
+         "tactic_id": "TA0042",
+         "url": "https://attack.mitre.org/techniques/T1584/001/"
+        },
+        {
+         "id": "T1656",
+         "name": "Impersonation",
+         "tactic": "Defense Evasion",
+         "tactic_id": "TA0005",
+         "url": "https://attack.mitre.org/techniques/T1656/"
+        }
+       ],
+       "technique": "Claim the abandoned target and serve content from a trusted name"
+      }
+     ],
      "title": "Subdomain takeover of a trusted name (legacy.acme.com)"
     }
    ]
@@ -5740,11 +6160,13 @@
   "/findings/80": {
    "age_days": 12,
    "area": "vulns",
+   "cve_facts": [],
    "cves": [
     "CVE-2024-3400"
    ],
    "cvss": 10.0,
    "epss": true,
+   "epss_score": 0.95,
    "evidence": {},
    "evidence_ref": "203.0.113.100:443",
    "exploit": "act_now",
@@ -5885,23 +6307,79 @@
      "mitre_links": [
       {
        "id": "T1190",
+       "name": "Exploit Public-Facing Application",
+       "tactic": "Initial Access",
+       "tactic_id": "TA0001",
        "url": "https://attack.mitre.org/techniques/T1190/"
       },
       {
        "id": "T1210",
+       "name": "Exploitation of Remote Services",
+       "tactic": "Lateral Movement",
+       "tactic_id": "TA0008",
        "url": "https://attack.mitre.org/techniques/T1210/"
       },
       {
        "id": "T1592",
+       "name": "Gather Victim Host Information",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1592/"
       },
       {
        "id": "T1595",
+       "name": "Active Scanning",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1595/"
       }
      ],
      "score": 12.6,
      "severity": "high",
+     "steps": [
+      {
+       "description": "Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400",
+       "here": true,
+       "mitre": [
+        {
+         "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
+         "url": "https://attack.mitre.org/techniques/T1595/"
+        },
+        {
+         "id": "T1592",
+         "name": "Gather Victim Host Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
+         "url": "https://attack.mitre.org/techniques/T1592/"
+        }
+       ],
+       "technique": "Match an exposed service to a known-exploited CVE"
+      },
+      {
+       "description": "CVE-2024-3400 is on CISA's Known-Exploited list (verify the version match first).",
+       "here": false,
+       "mitre": [
+        {
+         "id": "T1190",
+         "name": "Exploit Public-Facing Application",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
+         "url": "https://attack.mitre.org/techniques/T1190/"
+        },
+        {
+         "id": "T1210",
+         "name": "Exploitation of Remote Services",
+         "tactic": "Lateral Movement",
+         "tactic_id": "TA0008",
+         "url": "https://attack.mitre.org/techniques/T1210/"
+        }
+       ],
+       "technique": "Exploit the public-facing service"
+      }
+     ],
      "title": "Known-exploited CVE as a breach entry point (vpn.acme.com)"
     }
    ]
@@ -5909,9 +6387,11 @@
   "/findings/81": {
    "age_days": 7,
    "area": "web",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {},
    "evidence_ref": null,
    "exploit": null,
@@ -6045,9 +6525,11 @@
   "/findings/82": {
    "age_days": 12,
    "area": "tls",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {},
    "evidence_ref": "vpn.acme.com:443 notAfter 2026-12-21",
    "exploit": null,
@@ -6168,9 +6650,11 @@
   "/findings/83": {
    "age_days": 26,
    "area": "tls",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {},
    "evidence_ref": null,
    "exploit": null,
@@ -6377,9 +6861,11 @@
   "/findings/84": {
    "age_days": 12,
    "area": "email",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {
     "fields": [
      {
@@ -6537,27 +7023,100 @@
      "mitre_links": [
       {
        "id": "T1566",
+       "name": "Phishing",
+       "tactic": "Initial Access",
+       "tactic_id": "TA0001",
        "url": "https://attack.mitre.org/techniques/T1566/"
       },
       {
        "id": "T1583.001",
+       "name": "Acquire Infrastructure: Domains",
+       "tactic": "Resource Development",
+       "tactic_id": "TA0042",
        "url": "https://attack.mitre.org/techniques/T1583/001/"
       },
       {
        "id": "T1585.002",
+       "name": "Establish Accounts: Email Accounts",
+       "tactic": "Resource Development",
+       "tactic_id": "TA0042",
        "url": "https://attack.mitre.org/techniques/T1585/002/"
       },
       {
        "id": "T1598",
+       "name": "Phishing for Information",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1598/"
       },
       {
        "id": "T1656",
+       "name": "Impersonation",
+       "tactic": "Defense Evasion",
+       "tactic_id": "TA0005",
        "url": "https://attack.mitre.org/techniques/T1656/"
       }
      ],
      "score": 9.45,
      "severity": "medium",
+     "steps": [
+      {
+       "description": "DMARC policy is p=none: spoofed mail is not blocked",
+       "here": true,
+       "mitre": [
+        {
+         "id": "T1656",
+         "name": "Impersonation",
+         "tactic": "Defense Evasion",
+         "tactic_id": "TA0005",
+         "url": "https://attack.mitre.org/techniques/T1656/"
+        },
+        {
+         "id": "T1585.002",
+         "name": "Establish Accounts: Email Accounts",
+         "tactic": "Resource Development",
+         "tactic_id": "TA0042",
+         "url": "https://attack.mitre.org/techniques/T1585/002/"
+        }
+       ],
+       "technique": "Spoof a domain that doesn't enforce DMARC"
+      },
+      {
+       "description": "Lookalike with mail servers: acrne-corp.example",
+       "here": false,
+       "mitre": [
+        {
+         "id": "T1583.001",
+         "name": "Acquire Infrastructure: Domains",
+         "tactic": "Resource Development",
+         "tactic_id": "TA0042",
+         "url": "https://attack.mitre.org/techniques/T1583/001/"
+        }
+       ],
+       "technique": "Or send from a registered lookalike with live mail"
+      },
+      {
+       "description": "If an AI agent reads inbound mail, crafted content becomes injected instructions it may act on.",
+       "here": false,
+       "mitre": [
+        {
+         "id": "T1566",
+         "name": "Phishing",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
+         "url": "https://attack.mitre.org/techniques/T1566/"
+        },
+        {
+         "id": "T1598",
+         "name": "Phishing for Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
+         "url": "https://attack.mitre.org/techniques/T1598/"
+        }
+       ],
+       "technique": "Deliver a phishing payload to staff or to an AI mail/agent workflow"
+      }
+     ],
      "title": "Email spoofing / lookalike into a phishing or agent-injection attack"
     }
    ]
@@ -6565,9 +7124,11 @@
   "/findings/85": {
    "age_days": 19,
    "area": "email",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {
     "fields": [
      {
@@ -6715,9 +7276,11 @@
   "/findings/86": {
    "age_days": 26,
    "area": "email",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {
     "fields": [
      {
@@ -6850,9 +7413,11 @@
   "/findings/87": {
    "age_days": 26,
    "area": "email",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {
     "fields": [
      {
@@ -6985,9 +7550,11 @@
   "/findings/88": {
    "age_days": 26,
    "area": "web",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {},
    "evidence_ref": null,
    "exploit": null,
@@ -7189,9 +7756,11 @@
   "/findings/89": {
    "age_days": 26,
    "area": "web",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {},
    "evidence_ref": null,
    "exploit": null,
@@ -7348,9 +7917,11 @@
   "/findings/90": {
    "age_days": 26,
    "area": "web",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {},
    "evidence_ref": null,
    "exploit": null,
@@ -7476,9 +8047,11 @@
   "/findings/91": {
    "age_days": 19,
    "area": "web",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {},
    "evidence_ref": null,
    "exploit": null,
@@ -7626,9 +8199,11 @@
   "/findings/92": {
    "age_days": 26,
    "area": "web",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {
     "location": "https://api.acme.com/swagger/index.html",
     "locator": "discovered by BBOT",
@@ -7745,9 +8320,11 @@
   "/findings/93": {
    "age_days": 12,
    "area": "web",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {
     "location": "https://agent.acme.com/tools/fetch?url=",
     "locator": "discovered by BBOT",
@@ -7880,9 +8457,11 @@
   "/findings/94": {
    "age_days": 19,
    "area": "web",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {},
    "evidence_ref": null,
    "exploit": null,
@@ -8030,9 +8609,11 @@
   "/findings/95": {
    "age_days": 12,
    "area": "exposure",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {},
    "evidence_ref": "An unauthenticated MCP initialize and tools/list on /mcp succeeded (acme-agent). Tools: read_ticket, search_docs, fetch_url, run_report. No tool was called.",
    "exploit": null,
@@ -8181,9 +8762,11 @@
   "/findings/96": {
    "age_days": 19,
    "area": "brand",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {},
    "evidence_ref": null,
    "exploit": null,
@@ -8314,27 +8897,100 @@
      "mitre_links": [
       {
        "id": "T1566",
+       "name": "Phishing",
+       "tactic": "Initial Access",
+       "tactic_id": "TA0001",
        "url": "https://attack.mitre.org/techniques/T1566/"
       },
       {
        "id": "T1583.001",
+       "name": "Acquire Infrastructure: Domains",
+       "tactic": "Resource Development",
+       "tactic_id": "TA0042",
        "url": "https://attack.mitre.org/techniques/T1583/001/"
       },
       {
        "id": "T1585.002",
+       "name": "Establish Accounts: Email Accounts",
+       "tactic": "Resource Development",
+       "tactic_id": "TA0042",
        "url": "https://attack.mitre.org/techniques/T1585/002/"
       },
       {
        "id": "T1598",
+       "name": "Phishing for Information",
+       "tactic": "Reconnaissance",
+       "tactic_id": "TA0043",
        "url": "https://attack.mitre.org/techniques/T1598/"
       },
       {
        "id": "T1656",
+       "name": "Impersonation",
+       "tactic": "Defense Evasion",
+       "tactic_id": "TA0005",
        "url": "https://attack.mitre.org/techniques/T1656/"
       }
      ],
      "score": 9.45,
      "severity": "medium",
+     "steps": [
+      {
+       "description": "DMARC policy is p=none: spoofed mail is not blocked",
+       "here": false,
+       "mitre": [
+        {
+         "id": "T1656",
+         "name": "Impersonation",
+         "tactic": "Defense Evasion",
+         "tactic_id": "TA0005",
+         "url": "https://attack.mitre.org/techniques/T1656/"
+        },
+        {
+         "id": "T1585.002",
+         "name": "Establish Accounts: Email Accounts",
+         "tactic": "Resource Development",
+         "tactic_id": "TA0042",
+         "url": "https://attack.mitre.org/techniques/T1585/002/"
+        }
+       ],
+       "technique": "Spoof a domain that doesn't enforce DMARC"
+      },
+      {
+       "description": "Lookalike with mail servers: acrne-corp.example",
+       "here": true,
+       "mitre": [
+        {
+         "id": "T1583.001",
+         "name": "Acquire Infrastructure: Domains",
+         "tactic": "Resource Development",
+         "tactic_id": "TA0042",
+         "url": "https://attack.mitre.org/techniques/T1583/001/"
+        }
+       ],
+       "technique": "Or send from a registered lookalike with live mail"
+      },
+      {
+       "description": "If an AI agent reads inbound mail, crafted content becomes injected instructions it may act on.",
+       "here": false,
+       "mitre": [
+        {
+         "id": "T1566",
+         "name": "Phishing",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
+         "url": "https://attack.mitre.org/techniques/T1566/"
+        },
+        {
+         "id": "T1598",
+         "name": "Phishing for Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
+         "url": "https://attack.mitre.org/techniques/T1598/"
+        }
+       ],
+       "technique": "Deliver a phishing payload to staff or to an AI mail/agent workflow"
+      }
+     ],
      "title": "Email spoofing / lookalike into a phishing or agent-injection attack"
     }
    ]
@@ -8342,9 +8998,11 @@
   "/findings/97": {
    "age_days": 12,
    "area": "brand",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {},
    "evidence_ref": null,
    "exploit": null,
@@ -8465,9 +9123,11 @@
   "/findings/98": {
    "age_days": 26,
    "area": "surface",
+   "cve_facts": [],
    "cves": [],
    "cvss": null,
    "epss": false,
+   "epss_score": null,
    "evidence": {},
    "evidence_ref": null,
    "exploit": null,
@@ -11842,10 +12502,16 @@
        "mitre": [
         {
          "id": "T1656",
+         "name": "Impersonation",
+         "tactic": "Defense Evasion",
+         "tactic_id": "TA0005",
          "url": "https://attack.mitre.org/techniques/T1656/"
         },
         {
          "id": "T1585.002",
+         "name": "Establish Accounts: Email Accounts",
+         "tactic": "Resource Development",
+         "tactic_id": "TA0042",
          "url": "https://attack.mitre.org/techniques/T1585/002/"
         }
        ],
@@ -11856,6 +12522,9 @@
        "mitre": [
         {
          "id": "T1583.001",
+         "name": "Acquire Infrastructure: Domains",
+         "tactic": "Resource Development",
+         "tactic_id": "TA0042",
          "url": "https://attack.mitre.org/techniques/T1583/001/"
         }
        ],
@@ -11866,10 +12535,16 @@
        "mitre": [
         {
          "id": "T1566",
+         "name": "Phishing",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
          "url": "https://attack.mitre.org/techniques/T1566/"
         },
         {
          "id": "T1598",
+         "name": "Phishing for Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1598/"
         }
        ],
@@ -11898,6 +12573,9 @@
        "mitre": [
         {
          "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1595/"
         }
        ],
@@ -11908,10 +12586,16 @@
        "mitre": [
         {
          "id": "T1498",
+         "name": "Network Denial of Service",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1498/"
         },
         {
          "id": "T1499",
+         "name": "Endpoint Denial of Service",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1499/"
         }
        ],
@@ -11922,6 +12606,9 @@
        "mitre": [
         {
          "id": "T1499.003",
+         "name": "Endpoint Denial of Service: Application Exhaustion Flood",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1499/003/"
         }
        ],
@@ -12484,10 +13171,16 @@
        "mitre": [
         {
          "id": "T1590",
+         "name": "Gather Victim Network Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1590/"
         },
         {
          "id": "T1133",
+         "name": "External Remote Services",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
          "url": "https://attack.mitre.org/techniques/T1133/"
         }
        ],
@@ -12498,6 +13191,9 @@
        "mitre": [
         {
          "id": "T1213",
+         "name": "Data from Information Repositories",
+         "tactic": "Collection",
+         "tactic_id": "TA0009",
          "url": "https://attack.mitre.org/techniques/T1213/"
         }
        ],
@@ -12526,6 +13222,9 @@
        "mitre": [
         {
          "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1595/"
         }
        ],
@@ -12536,10 +13235,16 @@
        "mitre": [
         {
          "id": "T1498",
+         "name": "Network Denial of Service",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1498/"
         },
         {
          "id": "T1499",
+         "name": "Endpoint Denial of Service",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1499/"
         }
        ],
@@ -12550,6 +13255,9 @@
        "mitre": [
         {
          "id": "T1499.003",
+         "name": "Endpoint Denial of Service: Application Exhaustion Flood",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1499/003/"
         }
        ],
@@ -12785,6 +13493,9 @@
        "mitre": [
         {
          "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1595/"
         }
        ],
@@ -12795,10 +13506,16 @@
        "mitre": [
         {
          "id": "T1498",
+         "name": "Network Denial of Service",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1498/"
         },
         {
          "id": "T1499",
+         "name": "Endpoint Denial of Service",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1499/"
         }
        ],
@@ -12809,6 +13526,9 @@
        "mitre": [
         {
          "id": "T1499.003",
+         "name": "Endpoint Denial of Service: Application Exhaustion Flood",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1499/003/"
         }
        ],
@@ -13458,10 +14178,16 @@
        "mitre": [
         {
          "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1595/"
         },
         {
          "id": "T1592",
+         "name": "Gather Victim Host Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1592/"
         }
        ],
@@ -13472,10 +14198,16 @@
        "mitre": [
         {
          "id": "T1190",
+         "name": "Exploit Public-Facing Application",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
          "url": "https://attack.mitre.org/techniques/T1190/"
         },
         {
          "id": "T1210",
+         "name": "Exploitation of Remote Services",
+         "tactic": "Lateral Movement",
+         "tactic_id": "TA0008",
          "url": "https://attack.mitre.org/techniques/T1210/"
         }
        ],
@@ -13504,6 +14236,9 @@
        "mitre": [
         {
          "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1595/"
         }
        ],
@@ -13514,10 +14249,16 @@
        "mitre": [
         {
          "id": "T1498",
+         "name": "Network Denial of Service",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1498/"
         },
         {
          "id": "T1499",
+         "name": "Endpoint Denial of Service",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1499/"
         }
        ],
@@ -13528,6 +14269,9 @@
        "mitre": [
         {
          "id": "T1499.003",
+         "name": "Endpoint Denial of Service: Application Exhaustion Flood",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1499/003/"
         }
        ],
@@ -13827,6 +14571,9 @@
        "mitre": [
         {
          "id": "T1590.002",
+         "name": "Gather Victim Network Information: DNS",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1590/002/"
         }
        ],
@@ -13837,10 +14584,16 @@
        "mitre": [
         {
          "id": "T1584.001",
+         "name": "Compromise Infrastructure: Domains",
+         "tactic": "Resource Development",
+         "tactic_id": "TA0042",
          "url": "https://attack.mitre.org/techniques/T1584/001/"
         },
         {
          "id": "T1656",
+         "name": "Impersonation",
+         "tactic": "Defense Evasion",
+         "tactic_id": "TA0005",
          "url": "https://attack.mitre.org/techniques/T1656/"
         }
        ],
@@ -14688,10 +15441,16 @@
        "mitre": [
         {
          "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1595/"
         },
         {
          "id": "T1592",
+         "name": "Gather Victim Host Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1592/"
         }
        ],
@@ -14702,10 +15461,16 @@
        "mitre": [
         {
          "id": "T1190",
+         "name": "Exploit Public-Facing Application",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
          "url": "https://attack.mitre.org/techniques/T1190/"
         },
         {
          "id": "T1210",
+         "name": "Exploitation of Remote Services",
+         "tactic": "Lateral Movement",
+         "tactic_id": "TA0008",
          "url": "https://attack.mitre.org/techniques/T1210/"
         }
        ],
@@ -14734,6 +15499,9 @@
        "mitre": [
         {
          "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1595/"
         }
        ],
@@ -14744,10 +15512,16 @@
        "mitre": [
         {
          "id": "T1498",
+         "name": "Network Denial of Service",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1498/"
         },
         {
          "id": "T1499",
+         "name": "Endpoint Denial of Service",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1499/"
         }
        ],
@@ -14758,6 +15532,9 @@
        "mitre": [
         {
          "id": "T1499.003",
+         "name": "Endpoint Denial of Service: Application Exhaustion Flood",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1499/003/"
         }
        ],
@@ -15268,10 +16045,16 @@
        "mitre": [
         {
          "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1595/"
         },
         {
          "id": "T1592",
+         "name": "Gather Victim Host Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1592/"
         }
        ],
@@ -15282,10 +16065,16 @@
        "mitre": [
         {
          "id": "T1190",
+         "name": "Exploit Public-Facing Application",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
          "url": "https://attack.mitre.org/techniques/T1190/"
         },
         {
          "id": "T1210",
+         "name": "Exploitation of Remote Services",
+         "tactic": "Lateral Movement",
+         "tactic_id": "TA0008",
          "url": "https://attack.mitre.org/techniques/T1210/"
         }
        ],
@@ -15314,6 +16103,9 @@
        "mitre": [
         {
          "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1595/"
         }
        ],
@@ -15324,10 +16116,16 @@
        "mitre": [
         {
          "id": "T1498",
+         "name": "Network Denial of Service",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1498/"
         },
         {
          "id": "T1499",
+         "name": "Endpoint Denial of Service",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1499/"
         }
        ],
@@ -15338,6 +16136,9 @@
        "mitre": [
         {
          "id": "T1499.003",
+         "name": "Endpoint Denial of Service: Application Exhaustion Flood",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1499/003/"
         }
        ],
@@ -15762,10 +16563,16 @@
        "mitre": [
         {
          "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1595/"
         },
         {
          "id": "T1592",
+         "name": "Gather Victim Host Information",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1592/"
         }
        ],
@@ -15776,10 +16583,16 @@
        "mitre": [
         {
          "id": "T1190",
+         "name": "Exploit Public-Facing Application",
+         "tactic": "Initial Access",
+         "tactic_id": "TA0001",
          "url": "https://attack.mitre.org/techniques/T1190/"
         },
         {
          "id": "T1210",
+         "name": "Exploitation of Remote Services",
+         "tactic": "Lateral Movement",
+         "tactic_id": "TA0008",
          "url": "https://attack.mitre.org/techniques/T1210/"
         }
        ],
@@ -15808,6 +16621,9 @@
        "mitre": [
         {
          "id": "T1595",
+         "name": "Active Scanning",
+         "tactic": "Reconnaissance",
+         "tactic_id": "TA0043",
          "url": "https://attack.mitre.org/techniques/T1595/"
         }
        ],
@@ -15818,10 +16634,16 @@
        "mitre": [
         {
          "id": "T1498",
+         "name": "Network Denial of Service",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1498/"
         },
         {
          "id": "T1499",
+         "name": "Endpoint Denial of Service",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1499/"
         }
        ],
@@ -15832,6 +16654,9 @@
        "mitre": [
         {
          "id": "T1499.003",
+         "name": "Endpoint Denial of Service: Application Exhaustion Flood",
+         "tactic": "Impact",
+         "tactic_id": "TA0040",
          "url": "https://attack.mitre.org/techniques/T1499/003/"
         }
        ],

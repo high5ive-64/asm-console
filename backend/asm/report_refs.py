@@ -291,14 +291,16 @@ LIKELIHOOD_REASON = {
 # builders above, so changing a reference scheme (e.g. the NIST mirror) is a one-line change.
 
 def mitre_links(ids: list[str]) -> list[dict]:
-    """ATT&CK technique ids -> [{id, url}] for clickable chips in the kill chain."""
+    """ATT&CK technique ids -> [{id, url}] for clickable chips in the kill chain, plus the technique's name and tactic when known."""
     out, seen = [], set()
     for t in ids or []:
         t = t.strip().upper()
         if not t or t in seen:
             continue
         seen.add(t)
-        out.append({"id": t, "url": mitre_url(t)})
+        meta = ATTACK.get(t)
+        out.append({"id": t, "url": mitre_url(t),
+                    **({"name": meta[0], "tactic_id": meta[1], "tactic": meta[2]} if meta else {})})
     return out
 
 
@@ -405,10 +407,31 @@ ATTACK: dict[str, tuple[str, str, str]] = {
     "T1133":     ("External Remote Services", "TA0001", "Initial Access"),
     "T1566":     ("Phishing", "TA0001", "Initial Access"),
     "T1557":     ("Adversary-in-the-Middle", "TA0006", "Credential Access"),
+    # the techniques the attack-path model names (attackpaths.py): a path step shows its name and tactic on the finding page
+    "T1590.002": ("Gather Victim Network Information: DNS", "TA0043", "Reconnaissance"),
+    "T1592":     ("Gather Victim Host Information", "TA0043", "Reconnaissance"),
+    "T1598":     ("Phishing for Information", "TA0043", "Reconnaissance"),
+    "T1585.002": ("Establish Accounts: Email Accounts", "TA0042", "Resource Development"),
+    "T1078":     ("Valid Accounts", "TA0001", "Initial Access"),
+    "T1078.004": ("Valid Accounts: Cloud Accounts", "TA0001", "Initial Access"),
+    "T1659":     ("Content Injection", "TA0001", "Initial Access"),
+    "T1559":     ("Inter-Process Communication", "TA0002", "Execution"),
+    "T1656":     ("Impersonation", "TA0005", "Defense Evasion"),
+    "T1552.001": ("Unsecured Credentials: Credentials In Files", "TA0006", "Credential Access"),
+    "T1552.004": ("Unsecured Credentials: Private Keys", "TA0006", "Credential Access"),
+    "T1552.005": ("Unsecured Credentials: Cloud Instance Metadata API", "TA0006", "Credential Access"),
+    "T1021":     ("Remote Services", "TA0008", "Lateral Movement"),
+    "T1210":     ("Exploitation of Remote Services", "TA0008", "Lateral Movement"),
+    "T1213":     ("Data from Information Repositories", "TA0009", "Collection"),
+    "T1071":     ("Application Layer Protocol", "TA0011", "Command and Control"),
+    "T1567":     ("Exfiltration Over Web Service", "TA0010", "Exfiltration"),
+    "T1498":     ("Network Denial of Service", "TA0040", "Impact"),
+    "T1499":     ("Endpoint Denial of Service", "TA0040", "Impact"),
+    "T1499.003": ("Endpoint Denial of Service: Application Exhaustion Flood", "TA0040", "Impact"),
 }
 
-# ATT&CK kill-chain order for display (only the tactics this tool maps into).
-_TACTIC_ORDER = ["TA0043", "TA0042", "TA0001", "TA0006"]
+# ATT&CK kill-chain order for display; a tactic nothing maps into is simply never shown.
+_TACTIC_ORDER = ["TA0043", "TA0042", "TA0001", "TA0002", "TA0005", "TA0006", "TA0008", "TA0009", "TA0011", "TA0010", "TA0040"]
 
 # First matching rule wins; order matters (specific exploit signals before generic ones).
 _ATTACK_RULES: list[tuple[re.Pattern, list[str]]] = [

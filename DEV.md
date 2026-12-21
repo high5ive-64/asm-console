@@ -98,6 +98,8 @@ snapshot and refuses anything not listed in `src/demo_paths.json`, the same list
 
 ### The finding's Triage tab
 
+`FindingPage`'s Detail tab (`DetailTab`) is four numbered questions from `FindingVerdict.tsx` (`RealCheck`, `ThreatSummary`, `Techniques`, then the fix) beside `UrgencyCard`. What it decides is in `findingFacts.ts`, pure and unit-tested: `urgencyGate` (the four lights and the verdict) and `hostActions` / `briefActions` (the ranked actions, which `ActionsRequired.tsx` draws at the top of the Triage tab). The only write from the Detail tab is the person's verdict, `PATCH /findings` with `verified` or `false_positive` and a required note. CVE facts come from `cvefacts.py` (the NVD and KEV caches); technique names and tactics from `report_refs.ATTACK`, which a test keeps in step with `attackpaths.py`. New fields are optional in the UI, so the demo snapshot works with or without them.
+
 `FindingPage`'s Triage tab shows `FindingWork` (the rail and per-host table), a chip per affected host and, for the chosen host, `HostTriage` and `AssetContext`
 (`pages/results/`). Both read one payload, `GET /triage/brief` (`scan_view/brief.py::build_brief`), through `useCardData`; `BriefView` (the slide-out) renders the same `HostTriage`.
 `HostTriage` saves each choice on click with `PUT /triage` (`decision`, `criticality`, `owner`, `team`, `note`, `actions`), for the host or, when **Apply to all** is ticked, for every host of the finding. Where a suggestion comes from lives in `build_brief`
