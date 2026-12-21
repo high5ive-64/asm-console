@@ -9801,7 +9801,7 @@
    ],
    "not_collected": [
     "public cloud storage buckets",
-    "leaked secrets in code (no stage collects these yet)"
+    "leaked secrets in public GitHub repositories (opt-in)"
    ],
    "partial": false,
    "previous": {
@@ -17551,6 +17551,25 @@
    },
    {
     "active_switch": "",
+    "coverage": null,
+    "default": false,
+    "deps": [],
+    "description": "OFF BY DEFAULT, and asks you to confirm before it runs. BBOT lists the public repositories of the GitHub organisation you name and trufflehog scans them for secrets, keeping only those it VERIFIES: it tests each against the service that issued it, so that service sees the request. Secret values are never stored: a finding names the detector, repository, file and line, and a four-character hint.",
+    "folder": "code_secrets",
+    "key": "code_secrets",
+    "service": "Free, open source (built into BBOT)",
+    "switches": [
+     "github_org"
+    ],
+    "title": "Leaked secrets in GitHub repos (trufflehog, active)",
+    "tool_folders": {},
+    "tools": {
+     "trufflehog": "Code secrets (trufflehog)"
+    },
+    "traffic": "active"
+   },
+   {
+    "active_switch": "",
     "coverage": [
      "Shodan InternetDB",
      "Shodan",
@@ -17984,6 +18003,11 @@
     "folder": "tls",
     "label": "tlsx",
     "stage": "tls"
+   },
+   "trufflehog": {
+    "folder": "code_secrets",
+    "label": "Code secrets (trufflehog)",
+    "stage": "code_secrets"
    },
    "urlscan": {
     "folder": "urlscan",

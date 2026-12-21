@@ -54,7 +54,8 @@ SAFE_BBOT_FLAGS = {"passive", "safe", "subdomain-enum", "cloud-enum", "code-enum
 ACTIVE_BBOT_FLAGS = {"active", "loud", "invasive", "web-heavy", "deadly"}
 ALLOWED_BBOT_FLAGS = SAFE_BBOT_FLAGS | ACTIVE_BBOT_FLAGS
 BBOT_OUTPUTS = {"json", "csv", "asset_inventory", "txt", "subdomains"}
-BBOT_CONFIG_KEYS = {"web.user_agent"}
+BBOT_CONFIG_KEYS = {"web.user_agent", "modules.trufflehog.only_verified", "modules.github_org.include_members",
+                   "modules.github_org.include_member_repos"}
 ZAP_CONFIG_KEYS = {"network.connection.defaultUserAgent", "selenium.firefoxDriver", "selenium.firefoxBinary"}
 DIG_TYPES = {"A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA"}
 GAU_PROVIDERS = {"wayback", "commoncrawl", "otx", "urlscan"}
@@ -135,7 +136,9 @@ def _config(keys: set[str]) -> Check:
 
 def _target(v: str, ctx: Ctx) -> None:
     """BBOT targets/whitelists/blacklists: a domain or a file in the run folder."""
-    if "/" in v:
+    if v.startswith("ORG:"):          # a GitHub organisation, for BBOT's github_org module
+        _regex(r"ORG:[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})", "GitHub organisation")(v, ctx)
+    elif "/" in v:
         _path(v, ctx)
     else:
         _domain(v, ctx)

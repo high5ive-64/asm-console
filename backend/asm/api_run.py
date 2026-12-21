@@ -121,6 +121,8 @@ class OptionsIn(BaseModel):
     lookalike_probe: bool = False
     # SpiderFoot use case: passive (default) or one that lets modules touch your targets
     spiderfoot_usecase: str = Field("passive", pattern=r"^(passive|footprint|investigate|all)$")
+    # code secrets: the GitHub organisation to scan (typed by you, never guessed)
+    github_org: str = Field("", pattern=r"^([A-Za-z0-9][A-Za-z0-9-]{0,38})?$")
     # feeds
     netlas_max_requests: int = Field(5, ge=1, le=50)
 
@@ -192,6 +194,7 @@ def readiness(state) -> dict[str, dict]:
         note("tech", False, "Wappalyzer fingerprints aren't installed in this image (rebuild the container)")
     note("port_check", True, "Active: TCP connects to your own IPs. Only with authorisation for port scanning")
     note("agent_probe", True, "Active: unauthenticated requests to your AI-agent / MCP endpoints. Asks you to confirm first")
+    note("code_secrets", True, "Active: verifies each secret it finds with the service that issued it. Needs a GitHub organisation name; asks you to confirm first")
     for k, tool in (("dns", "dnsx"), ("port_check", "naabu"), ("cdn", "cdncheck"), ("takeover", "dnsreaper"), ("tls_deep", "testssl.sh"), ("squat", "opensquat"),
                     ("cloudlist", "cloudlist")):
         if not shutil.which(tool) and not (k == "cloudlist" and imp and not clouds):

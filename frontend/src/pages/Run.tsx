@@ -243,6 +243,8 @@ function OptionsStep(props: { scanId: string; onDone: () => void; onBack: () => 
                     <Invasive>
                       {s.key === "port_check"
                         ? "This stage sends packets that probe your servers directly (port scanning). Only tick it if your authorisation covers active scanning."
+                        : s.key === "code_secrets"
+                        ? "This stage verifies each secret it finds by testing it with the service that issued it, so that service sees the request. It asks you to confirm before it starts. Only tick it if your authorisation covers active testing and you own the GitHub organisation you name."
                         : s.key === "agent_probe"
                         ? "This stage sends unauthenticated requests to your AI-agent and MCP endpoints. It asks you to confirm before it starts. Only tick it if your authorisation covers active testing."
                         : "This stage is set to ACTIVE mode: it sends scan/attack traffic to your hosts. Only with authorisation for active testing. The switch is in this stage's options below."}
@@ -409,6 +411,14 @@ function OptionsStep(props: { scanId: string; onDone: () => void; onBack: () => 
                 active testing.
               </Invasive>
             )}
+          </Card>
+        )}
+        {has("code_secrets") && (
+          <Card title="Leaked secrets in GitHub repositories">
+            <Field label="GitHub organisation" hint="The organisation's public repositories are scanned and any secret found is tested with the service that issued it. Secret values are never stored." error={errors.github_org}>
+              <input type="text" aria-label="GitHub organisation" maxLength={39} placeholder="acme-corp" value={o.github_org}
+                onChange={(e) => setO({ ...o, github_org: e.target.value.trim() })} />
+            </Field>
           </Card>
         )}
         {has("feeds") && (
@@ -1164,6 +1174,12 @@ function StageSwitches(props: { scanId: string; stage: string; editable: boolean
           </label>
           {o.spiderfoot_usecase !== "passive" && <Invasive>SpiderFoot modules outside the passive set contact your hosts directly. Only with authorisation for active testing.</Invasive>}
         </>
+      )}
+      {props.stage === "code_secrets" && (
+        <label className="small">
+          GitHub organisation{" "}
+          <input type="text" maxLength={39} disabled={dis} value={o.github_org} onChange={(e) => save({ github_org: e.target.value.trim() })} />
+        </label>
       )}
       {props.stage === "feeds" && (
         <label className="small">
