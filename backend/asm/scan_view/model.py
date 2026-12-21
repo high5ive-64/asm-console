@@ -8,7 +8,7 @@ from ..db import DB
 from ..surface import is_agent_surface
 import json
 from .age import previous_scan, scan_row
-from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, _ident, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
+from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
 
 KNOWN_DECISIONS = {"ours_unrecorded", "third_party_ours", "not_ours", "should_not_exist"}
@@ -291,19 +291,19 @@ def compute_changes(db: DB, sid: str, against: str) -> dict:
 
 
 def _changes(new: ScanView, old: ScanView) -> dict:
-    def snap(v: ScanView):
+    def snap(v: ScanView, against=()):
         assets = {a["host"]: a for a in v.assets}
         fs: dict = {}
-        for r in v.open:
-            k = (r["area"], _ident(r["title"]), r["host"] or "")
+        ks = aligned_keys(v.open, against)   # in the older scan's keys, so a finding that gained a host isn't new
+        for k, r in zip(ks, v.open, strict=True):
             if k not in fs or SEV_ORDER[r["severity"]] < SEV_ORDER[fs[k]["severity"]]:
                 fs[k] = r
         ports = {(h, p) for h, a in assets.items() if not a["cdn"] for p in json.loads(a["ports"])}
-        return assets, fs, ports
+        return assets, fs, ports, list(zip(v.open, ks, strict=True))
 
     against = old.scan["id"]
-    a_new, f_new, p_new = snap(new)
-    a_old, f_old, p_old = snap(old)
+    a_old, f_old, p_old, pairs_old = snap(old)
+    a_new, f_new, p_new, _ = snap(new, pairs_old)
     live_new = {h for h, a in a_new.items() if a["is_live"]}
     live_old = {h for h, a in a_old.items() if a["is_live"]}
     row = lambda r: {"area": r["area"], "severity": r["severity"], "title": r["title"], "host": r["host"], "tool": r["source_tool"],
