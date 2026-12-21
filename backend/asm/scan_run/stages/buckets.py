@@ -3,8 +3,8 @@
 Candidate names come from each in-scope root domain: the brand label, the dashed domain and the brand plus a short
 fixed suffix list, capped. For each name: S3 and GCS get a HEAD (a 404 ends it), then one list request; Azure Blob is
 checked only if the account's name resolves, then a list of a few common container names. Only a response that
-actually lists objects is a finding (confirmed). We read the first page of the listing and nothing else: no object is
-ever fetched. Every request goes through the DNS-pinned client (public addresses only, no redirects, no proxy) and is
+actually lists objects is a finding (confirmed). We read the first page of the listing only to count it: no object name is kept and no
+object is ever fetched. Every request goes through the DNS-pinned client (public addresses only, no redirects, no proxy) and is
 spaced out, one at a time.
 """
 from __future__ import annotations
@@ -59,11 +59,12 @@ def _fetch(method: str, url: str, ip: str, ua: str) -> tuple[int | None, str]:
 
 
 def _listing(body: str, marker: str) -> dict | None:
-    """What a listing response shows: its first object names and whether there are more. None if it isn't a listing."""
+    """What a listing response shows: how many objects its first page holds and whether there are more. Object names
+    are counted, never kept (the bucket may belong to someone else). None if it isn't a listing."""
     if marker not in body[:2000]:
         return None
-    keys = re.findall(r"<(?:Key|Name)>([^<]{1,200})</(?:Key|Name)>", body.split(marker, 1)[1])
-    return {"keys": [k[:80] for k in keys[:SHOW_KEYS]], "more": "<IsTruncated>true" in body or "<NextMarker>" in body}
+    count = len(re.findall(r"<Blob>" if "Enumeration" in marker else r"<Key>", body))   # not S3's bucket <Name>
+    return {"count": count, "more": "<IsTruncated>true" in body or "<NextMarker>" in body}
 
 
 async def _probe(c: Ctx, log, name: str) -> list[dict]:
@@ -109,10 +110,10 @@ def _record(c: Ctx, hits: list[tuple[str, str, dict]]) -> None:
         with db.tx():
             _clear(db, c.scan_id, TOOL)
             for root, name, h in hits:
-                shown = ", ".join(h["keys"]) + (" …" if h["more"] else "") if h["keys"] else "no objects returned"
+                n = f"{h['count']} object{'s' if h['count'] != 1 else ''} on its first page" + (" (more exist)" if h["more"] else "")
                 _finding(db, c.scan_id, "exposure", "high", f"Public {h['provider']} bucket is listable: {name}", root, TOOL,
-                         f"An unauthenticated list request to {h['url']} returned an object listing. First object names: {shown}. "
-                         "Nothing was downloaded beyond the listing. A bucket named like your brand is not proof it is yours: check ownership.",
+                         f"An unauthenticated list request to {h['url']} returned an object listing: {n}. "
+                         "Object names were not kept and nothing was downloaded. A bucket named like your brand is not proof it is yours: check ownership.",
                          efile="buckets/probe-log.jsonl", confidence="confirmed")
     finally:
         db.close()
