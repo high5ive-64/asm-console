@@ -167,8 +167,12 @@ STAGE_DEPS["consolidate"] = {k for k in STAGE_KEYS if k != "consolidate"}
 ACTIVE_WHEN: dict[str, str] = {s.key: s.active_switch for s in STAGES if s.active_switch}
 SWITCH_KEYS: set[str] = {k for s in STAGES for k in s.switches}
 # (stage_key, display name, short chip code, is_active_optin, detail): the coverage card's sources, in card order
-COVERAGE_ORDER = ("dns", "tls", "tech", "ports", "gau", "email", "buckets", "port_check")
-SOURCE_DEFS = sorted(((s.key, s.coverage[0], s.coverage[1], s.traffic == "active", s.coverage[2]) for s in STAGES if s.coverage),
+COVERAGE_ORDER = ("dns", "discovery", "tls", "tech", "ports", "gau", "email", "buckets", "port_check")
+# Discovery is not a StageDef, so its one source is listed here; its tick follows the "ct" count it stores
+# (1 when crt.sh answered), see scan_view/model.py.
+_CT_SOURCE = ("discovery", "Certificate transparency", "CT", False,
+              "Subdomains and names from public certificate-transparency logs (crt.sh) — a third-party lookup, no traffic to your hosts.")
+SOURCE_DEFS = sorted([*((s.key, s.coverage[0], s.coverage[1], s.traffic == "active", s.coverage[2]) for s in STAGES if s.coverage), _CT_SOURCE],
                      key=lambda d: COVERAGE_ORDER.index(d[0]) if d[0] in COVERAGE_ORDER else len(COVERAGE_ORDER))
 
 _TOOL_STAGE: dict[str, StageDef] = {t: s for s in STAGES for t in s.tools}

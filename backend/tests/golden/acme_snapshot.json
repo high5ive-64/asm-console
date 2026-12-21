@@ -10120,6 +10120,13 @@
     },
     {
      "active": false,
+     "detail": "Subdomains and names from public certificate-transparency logs (crt.sh) \u2014 a third-party lookup, no traffic to your hosts.",
+     "name": "Certificate transparency",
+     "ok": true,
+     "short": "CT"
+    },
+    {
+     "active": false,
      "detail": "One live TLS handshake per host (tlsx) \u2014 certificate expiry, self-signed and mismatched certificates, legacy protocols.",
      "name": "TLS handshake (tlsx)",
      "ok": true,

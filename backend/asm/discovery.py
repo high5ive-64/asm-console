@@ -347,7 +347,7 @@ async def run_discovery(state, scan_id: str, sources: set[str], expand: str | No
                     col.add(host, "subdomain-enum", f"found by {module}")
 
         # 2. Certificate transparency: subdomains always; other names on the same certs if enabled
-        await _cert_transparency(runner, providers, col, target, "certificates" in sources)
+        ct_answered = await _cert_transparency(runner, providers, col, target, "certificates" in sources)
 
         # 3. Shared DNS infrastructure (MX, NS, SPF includes)
         if "dns_infra" in sources:
@@ -365,6 +365,7 @@ async def run_discovery(state, scan_id: str, sources: set[str], expand: str | No
 
         # 6. Store
         counts = _store(state, scan_id, col)
+        counts["ct"] = int(ct_answered)   # the coverage card's Certificate transparency tick: did crt.sh answer?
         runner.event(stage, f"Discovery complete: {counts['subdomain']} subdomains, {counts['related']} related-domain suggestions.")
         runner.set_stage(stage, "done", summary=json.dumps(counts))
         _set_scan(state, scan_id, "awaiting_scope")
@@ -392,7 +393,8 @@ def _set_scan(state, scan_id: str, status: str) -> None:
         db.close()
 
 
-async def _cert_transparency(runner, providers, col: Collector, target: str, related: bool) -> None:
+async def _cert_transparency(runner, providers, col: Collector, target: str, related: bool) -> bool:
+    """Fold crt.sh's names into the collector; True when crt.sh answered (the coverage card reads this)."""
     url = "https://crt.sh/?q=" + urllib.parse.quote(f"%.{target}") + "&output=json"
     data = None
     for attempt in range(3):
@@ -404,7 +406,7 @@ async def _cert_transparency(runner, providers, col: Collector, target: str, rel
             await asyncio.sleep(CRT_BACKOFF_S * (attempt + 1))
     if not isinstance(data, list):
         runner.event("discovery", "Certificate transparency unavailable this run (crt.sh did not respond).", "warn")
-        return
+        return False
     n_sub, n_rel = 0, 0
     for entry in data[:20000]:
         names = [n.strip().lower() for n in str(entry.get("name_value", "")).split("\n") if n.strip()]
@@ -417,6 +419,7 @@ async def _cert_transparency(runner, providers, col: Collector, target: str, rel
                 col.add(n, "certificates", f"same certificate as {anchor.lstrip('*.')}")
                 n_rel += 1
     runner.event("discovery", f"Certificate transparency: {len(data)} certificates, {n_sub} subdomain names, {n_rel} other names.")
+    return True
 
 
 async def _dns_infra(runner, providers, col: Collector, target: str, third: list[str]) -> None:

@@ -256,7 +256,7 @@ def _overview(v: ScanView) -> dict:
     partial = bool(failed_stages) or scan["status"] == "completed_with_errors"
     return {"rag": rag, "reasons": reasons, "rules": rules, "what_if": what_if, "values": values, "top_risks": top, "not_collected": not_collected,
             "partial": partial, "failed_stages": failed_stages,
-            "sources": [{"name": n, "short": sh, "ok": ran(k), "active": act, "detail": det} for k, n, sh, act, det in SOURCE_DEFS],
+            "sources": [{"name": n, "short": sh, "ok": ran(k) and bool(summ(k).get("ct", 1)), "active": act, "detail": det} for k, n, sh, act, det in SOURCE_DEFS],
             "severity": sev, "status": scan["status"], "finished_at": scan["finished_at"],
             "tech": [{"name": _tech_display(e["name"]), "count": e["count"]} for e in tech_top], "agent_hosts": agent_hosts,
             "vuln_matrix": {"matrix": vuln_matrix, "order": list(VCONF_ORDER), "act_now": vuln_act_now}}
