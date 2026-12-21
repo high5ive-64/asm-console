@@ -226,5 +226,9 @@ To bump a tool, change its value in both files, and for ZAP also `ZAP_SHA256` (c
 release notes on GitHub, not from your own download). Go versions need the `v` prefix. Refresh a base
 image digest with `docker buildx imagetools inspect <tag>`. `make versions` shows what the image has.
 
-Not yet pinned: uro, openSquat, `DNSREAPER_REF=main`, `WAPPALYZER_REF` and BBOT's own module
-downloads (the nuclei templates and the tools `--install-all-deps` fetches).
+Also pinned: uro, openSquat, dnsReaper and Wappalyzer (`DNSREAPER_REF` and `WAPPALYZER_REF` are full commit
+SHAs, fetched with `git fetch`, so bump them by copying a new SHA). `TESTSSL_REF=3.2` is a branch name, so it can still move.
+
+The tools BBOT installs with `--install-all-deps` (nuclei, gowitness, trufflehog and the rest) take the versions
+set in the BBOT release, so pinning `BBOT_VERSION` pins them. Not pinned: the nuclei templates, which are
+fetched at build time and refreshed by BBOT at the start of an active scan, and the OS packages from apt.

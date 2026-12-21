@@ -43,12 +43,12 @@ ARG GECKODRIVER_VERSION=0.36.0
 ARG TYPST_VERSION=0.13.1
 ARG BBOT_VERSION=3.1.1
 ARG DNSTWIST_VERSION=20250130
-ARG URO_VERSION=
+ARG URO_VERSION=1.0.2
 ARG TESTSSL_REF=3.2
-ARG DNSREAPER_REF=main
+ARG DNSREAPER_REF=c1588b22772d157f207e9334a7f4d7c24afbfd0a
 ARG CHECKDMARC_VERSION=6.0.4
-ARG OPENSQUAT_VERSION=
-ARG WAPPALYZER_REF=
+ARG OPENSQUAT_VERSION=2.3.1
+ARG WAPPALYZER_REF=206b81ff73111aa98af217f35b8f3003e2730617
 
 ENV DEBIAN_FRONTEND=noninteractive PIP_NO_CACHE_DIR=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
@@ -89,6 +89,7 @@ COPY backend/requirements.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt \
  && pip install "bbot${BBOT_VERSION:+==${BBOT_VERSION}}" "dnstwist${DNSTWIST_VERSION:+==${DNSTWIST_VERSION}}" "uro${URO_VERSION:+==${URO_VERSION}}"
 
+# gitpin URL REF DIR checks out a tag, branch or full commit SHA (git clone --branch can't take a SHA).
 # v0.6 tools. Python ones get their own virtualenvs so their pinned dependencies can't clash with BBOT's.
 #   checkdmarc (SPF/DMARC/MTA-STS/BIMI), openSquat (newly registered lookalikes), dnsReaper (takeover signatures)
 # dnsReaper's venv gets setuptools<80: its google-cloud-dns dependency still imports pkg_resources, which
@@ -98,14 +99,15 @@ RUN set -eux; \
     ln -s /opt/venvs/checkdmarc/bin/checkdmarc /usr/local/bin/checkdmarc; \
     python -m venv /opt/venvs/opensquat && /opt/venvs/opensquat/bin/pip install "opensquat${OPENSQUAT_VERSION:+==${OPENSQUAT_VERSION}}"; \
     ln -s /opt/venvs/opensquat/bin/opensquat /usr/local/bin/opensquat; \
-    git clone --depth 1 --branch "${DNSREAPER_REF}" https://github.com/punk-security/dnsReaper /opt/dnsreaper; \
+    gitpin() { git init -q "$3" && git -C "$3" fetch -q --depth 1 "$1" "$2" && git -C "$3" checkout -q FETCH_HEAD; }; \
+    gitpin https://github.com/punk-security/dnsReaper "${DNSREAPER_REF}" /opt/dnsreaper; \
     python -m venv /opt/venvs/dnsreaper; \
     /opt/venvs/dnsreaper/bin/pip install "setuptools<80" -r /opt/dnsreaper/requirements.txt; \
     printf '#!/bin/sh\ncd /opt/dnsreaper && exec /opt/venvs/dnsreaper/bin/python main.py "$@"\n' > /usr/local/bin/dnsreaper; \
     chmod 755 /usr/local/bin/dnsreaper; \
     git clone --depth 1 --branch "${TESTSSL_REF}" https://github.com/testssl/testssl.sh /opt/testssl; \
     ln -s /opt/testssl/testssl.sh /usr/local/bin/testssl.sh; \
-    git clone --depth 1 ${WAPPALYZER_REF:+--branch "$WAPPALYZER_REF"} https://github.com/dochne/wappalyzer /opt/wappalyzer; \
+    gitpin https://github.com/dochne/wappalyzer "${WAPPALYZER_REF}" /opt/wappalyzer; \
     test -n "$(find /opt/wappalyzer -path '*technologies*' -name 'a.json' | head -1)"; \
     checkdmarc -v; opensquat -h >/dev/null; dnsreaper --help >/dev/null; testssl.sh --version >/dev/null
 
