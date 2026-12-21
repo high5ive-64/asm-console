@@ -140,7 +140,7 @@ That total is then multiplied by the host's **criticality**: crown jewel × 1.3,
 | **70, critical** | a CISA KEV CVE whose version was fingerprinted on the host; a confirmed subdomain takeover (dnsReaper *confirmed*, or baddns *CONFIRMED*); a `.env`, `.git` or `.svn` file served publicly |
 | **45, high** | a KEV CVE known only from a service banner (version not confirmed); a takeover that is not confirmed; a database or Docker API port open to the internet (Redis, Elasticsearch, MongoDB, Memcached, Docker; authentication is not checked) |
 
-The floor is the first reason listed. A KEV CVE whose fingerprinted version is outside every affected range is not raised as a KEV finding; it joins the low-likelihood CVE list ([#258](https://github.com/high5ive-64/asm-console/issues/258)). Settings refuse weights that would let a critical finding on a live host score below medium ([#263](https://github.com/high5ive-64/asm-console/issues/263)).
+The floor is the first reason listed. A KEV CVE whose fingerprinted version is outside every affected range is not raised as a KEV finding; it joins the low-likelihood CVE list ([#258](https://github.com/high5ive-64/asm-console/issues/258)). Settings refuse weights that would let a critical finding on a live host score below medium ([#263](https://github.com/high5ive-64/asm-console/issues/263)). The intel stage records when KEV and EPSS were fetched (`kev_fetched`, `epss_fetched` in its summary). A stale KEV cache is reported with its real age, CVEs whose EPSS lookup failed are listed as *low* ("EPSS unavailable") rather than as low exploit likelihood, and the stage fails if KEV was never fetched ([#262](https://github.com/high5ive-64/asm-console/issues/262)).
 
 A host scores at least as high as its worst finding, with a floor from its own exposure × criticality. Every score lists its reasons ("high severity, act-now exploitability, risky open port, crown-jewel asset"), and every weight can be tuned in Settings. The bands stay fixed, so a band means the same thing on every install. The separate red / amber / green verdict is rule-based, see [the RAG verdict](#the-rag-verdict).
 
@@ -154,7 +154,10 @@ Work turns a host's risk into something a person can act on:
    - a host connected to a crown jewel (it shares its server, or sits on an attack path with it) moves **up one band**; a crown jewel itself keeps its band and says so;
    - a host nobody has identified yet is never below **P3**, so an unknown host isn't buried;
    - a host with no open issues is **P4**; a host marked *not ours* leaves the queue; *shouldn't exist* becomes a decommission, not a patch.
-2. **The SLA clock** gives each priority a target: P1 7 days, P2 14, P3 30, P4 90 (change them under Settings → Defaults → Work priority SLA). It counts from the **earliest date any of the host's findings was first seen**, not from when someone opened the ticket, and shows "3 d left of 7" or "overdue 47 d" with a due date.
+2. **The SLA clock** gives each priority a target: P1 7 days, P2 14, P3 30, P4 90 (change them under Settings → Defaults → Work priority SLA). It starts on the **earliest date any of the host's open findings was first seen on that host**, not when someone opened the ticket, and shows "3 d left of 7" or "overdue 47 d" with a due date. It is the only SLA ([#264](https://github.com/high5ive-64/asm-console/issues/264)): a finding is overdue when a host it is still open on is. The clock is kept per host, so:
+   - resolving the host's oldest finding doesn't restart it; it stops only when nothing is open on the host;
+   - a host that joins an old finding starts from the day it joined, not already overdue;
+   - a raised priority can only bring the due date forward (P3 on day 20 raised to P1 is due in 7 days, not overdue at once; an overdue host stays overdue), and a lowered one keeps the start date with the longer target.
 3. The Triage list sorts by priority, then by least time left, then by most issues.
 
 Every priority shows why it is what it is, under the host in the queue and again in the brief, so an analyst can check the call instead of trusting it.

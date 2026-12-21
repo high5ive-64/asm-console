@@ -12,15 +12,9 @@ async function save(page: Page, toast: string) {
   await expect(page.getByText(toast)).toBeVisible();
 }
 
-test("a remediation SLA saves and survives a reload (#28)", async ({ page }) => {
+test("the per-severity SLA is gone: the priority SLA is the only clock (#264)", async ({ page }) => {
   await openDefaults(page);
-  const critical = card(page, "Remediation SLA (days)").getByLabel("Critical");
-  await critical.fill("3");
-  await save(page, "Settings saved");
-  await openDefaults(page);
-  await expect(card(page, "Remediation SLA (days)").getByLabel("Critical")).toHaveValue("3");
-  await card(page, "Remediation SLA (days)").getByLabel("Critical").fill("7");
-  await save(page, "Settings saved");
+  await expect(page.getByText("Remediation SLA (days)")).toHaveCount(0);
 });
 
 test("the Work priority SLA saves, survives a reload and refuses a bad value (#205)", async ({ page }) => {

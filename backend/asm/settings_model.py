@@ -37,7 +37,6 @@ DEFAULT_TIMEOUTS = {
 
 
 # remediation targets per severity, in days from first seen (#28); info findings have no target
-DEFAULT_SLA = {"critical": 7, "high": 30, "medium": 90, "low": 180}
 DEFAULT_PRIORITY_SLA = {"P1": 7, "P2": 14, "P3": 30, "P4": 90}   # days to remediate a host by Work priority (#205)
 
 
@@ -128,7 +127,6 @@ class Settings(BaseModel):
     stage_timeout_minutes: dict[str, int] = Field(default_factory=lambda: dict(DEFAULT_TIMEOUTS))
     third_party_providers: list[str] = Field(default_factory=lambda: list(DEFAULT_THIRD_PARTY))
     large_scope_warning: int = Field(500, ge=10, le=100000)
-    sla_days: dict[str, int] = Field(default_factory=lambda: dict(DEFAULT_SLA))
     priority_sla_days: dict[str, int] = Field(default_factory=lambda: dict(DEFAULT_PRIORITY_SLA))
     risk_weights: RiskWeights = Field(default_factory=RiskWeights)
 
@@ -146,18 +144,6 @@ class Settings(BaseModel):
         for k, m in v.items():
             if not 1 <= int(m) <= 1440:
                 raise ValueError(f"timeout for {k} must be 1-1440 minutes")
-        return v
-
-    @field_validator("sla_days")
-    @classmethod
-    def sane_sla(cls, v: dict[str, int]) -> dict[str, int]:
-        unknown = set(v) - set(DEFAULT_SLA)
-        if unknown:
-            raise ValueError(f"unknown severity: {', '.join(sorted(unknown))}")
-        v = {**DEFAULT_SLA, **v}
-        for k, d in v.items():
-            if not 1 <= int(d) <= 3650:
-                raise ValueError(f"SLA for {k} must be 1-3650 days")
         return v
 
     @field_validator("priority_sla_days")
