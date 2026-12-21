@@ -7,7 +7,8 @@ them and never parsed back out of the title:
   epss        FIRST EPSS probability (0..1) of exploitation in the next 30 days, when known
   cves        the CVE ids the finding concerns (JSON list)
   confidence  for version-matched CVE findings: did we confirm the running version is in the affected
-              range ("confirmed"), fingerprint a version ("probable"), or have none ("unconfirmed")
+              range ("confirmed"), fingerprint a version ("probable"), or have none ("unconfirmed");
+              for baddns takeover findings, baddns's own verdict (CONFIRMED / HIGH or PROBABLE / other)
   hosts       every host the finding affects (finding_hosts table); `host` keeps the first, for display
 
 Status is triage, set by people (or by a linked ticket closing): observation, verified, false_positive or
@@ -152,6 +153,34 @@ def exploit_tag(f: dict) -> str | None:
     if f.get("kev") or cvss is None or cvss >= 7:
         return "act_now"
     return "verify"
+
+
+CRITICAL_FLOOR, HIGH_FLOOR = 70, 45          # the critical and high bands' lower edges (risk._band)
+DATA_SERVICE_PORTS = {2375, 6379, 9200, 11211, 27017}   # open = data readable unless auth is on; auth is not checked
+BADDNS_TOOLS = ("baddns-live", "bbot:baddns")   # confidence parsed from baddns's own CONFIRMED/HIGH/... label
+
+
+def p0_floor(f: dict) -> tuple[int, str] | None:
+    """The minimum score a finding may have, with its reason, or None. Every scanned host is internet-facing.
+    A CVE whose running version was not confirmed (banner-only) floors one band lower: validation counts."""
+    if f.get("status") in CLOSED_STATUSES:
+        return None
+    if f.get("kev"):
+        if f.get("confidence") in ("confirmed", "probable"):
+            return CRITICAL_FLOOR, "P0: CISA KEV on an internet-facing asset"
+        return HIGH_FLOOR, "CISA KEV on an internet-facing asset, version not confirmed"
+    tool, sev = f.get("source_tool"), f.get("severity")
+    # dnsReaper records only its "confirmed" verdict as high (takeover.DNSREAPER_SEV)
+    if (tool == "dnsreaper" and sev in ("critical", "high")) or (tool in BADDNS_TOOLS and f.get("confidence") == "confirmed"):
+        return CRITICAL_FLOOR, "P0: confirmed subdomain takeover"
+    if tool in BADDNS_TOOLS and sev in ("critical", "high"):
+        return HIGH_FLOOR, "possible subdomain takeover, not confirmed"
+    if tool == "webfiles":   # only a real .env / .git / .svn body raises one (webfiles.LEAKS)
+        return CRITICAL_FLOOR, "P0: secret or repository file served publicly"
+    port = str(f.get("evidence_ref") or "").rpartition(":")[2]
+    if tool in ("internetdb", "internetdb-extra", "naabu") and port.isdigit() and int(port) in DATA_SERVICE_PORTS:
+        return HIGH_FLOOR, "data service reachable from the internet; authentication not checked"
+    return None
 
 
 # ---- migration 010: lift facts out of the titles of findings written before they were fields ----------

@@ -18,7 +18,7 @@ from .grouping import SEV_ORDER, member_facts
 from .model import compute_overview
 from ..db import now
 from ..evidence import build_evidence
-from ..findings import CLOSED_STATUSES, exploit_tag
+from ..findings import CLOSED_STATUSES, exploit_tag, p0_floor
 from ..findings import STATUSES as FINDING_STATUSES
 from ..surface import classify_host
 from .age import _priority_sla, _sla_days, previous_scan, scan_row, sla_status
@@ -387,7 +387,8 @@ def _issue_risk(members: list[dict], crit: dict, abh: dict, risky: dict, takeove
     criticality = max((crit.get(h) or "standard" for h in hosts), key=lambda v: _CRIT_ORDER.get(v, 1), default="standard")
     first_seen = min((m["first_seen"] for m in members if m.get("first_seen") is not None), default=None)
     return risk.score_finding(severity=severity, exploit=facts["exploit"], exposure_pts=ep, exposure_reasons=er,
-                              criticality=criticality, age_days=_age_days(first_seen), w=w)
+                              criticality=criticality, age_days=_age_days(first_seen), w=w,
+                              floor=max((fl for m in members if (fl := p0_floor(m))), default=None))
 
 
 def build_finding_view(db: DB, sid: str, fid: int, run_dir_of, data_dir=None) -> dict:
@@ -493,7 +494,7 @@ def build_assets_view(db: DB, sid: str, run_dir_of) -> dict:
         for host in r["hosts"] or [r["host"]]:     # every host the finding names, not only its first (#101)
             ep, er = _exposure(abh, risky, takeover, host, weights)
             sc = risk.score_finding(severity=r["severity"], exploit=exploit_tag(r), exposure_pts=ep, exposure_reasons=er,
-                                    criticality=crit.get(host), age_days=_age_days(r["first_seen"]), w=weights)["score"]
+                                    criticality=crit.get(host), age_days=_age_days(r["first_seen"]), w=weights, floor=p0_floor(r))["score"]
             if sc > worst.get(host, 0):
                 worst[host] = sc
     out = []
@@ -618,7 +619,7 @@ def host_work(db: DB, sid: str, view: ScanView, hosts: list[str]) -> dict[str, d
         for h in r["hosts"] or [r["host"]]:
             ep, er = _exposure(abh, risky, takeover, h, weights)
             sc = risk.score_finding(severity=r["severity"], exploit=exploit_tag(r), exposure_pts=ep, exposure_reasons=er,
-                                    criticality=crit.get(h), age_days=_age_days(r["first_seen"]), w=weights)["score"]
+                                    criticality=crit.get(h), age_days=_age_days(r["first_seen"]), w=weights, floor=p0_floor(r))["score"]
             worst[h] = max(worst.get(h, 0), sc)
             opens[h] = opens.get(h, 0) + 1
             if r.get("first_seen") and (h not in first or r["first_seen"] < first[h]):

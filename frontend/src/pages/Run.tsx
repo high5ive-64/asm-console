@@ -545,16 +545,6 @@ function ReviewStep(props: {
     api<Estimate>(`/api/scans/${id}/estimate`).then(setEst);
   }, [props.scan.id]);
   if (!auth || !opts || !est) return <Empty>Loading…</Empty>;
-  const start = async () => {
-    setBusy(true);
-    try {
-      await api(`/api/scans/${props.scan.id}/start`, { method: "POST" });
-      props.onStarted();
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Could not start", "bad");
-      setBusy(false);
-    }
-  };
   const chosen = opts.stages.filter((s) => opts.options.stages.includes(s.key));
   const light = chosen.filter((s) => s.traffic === "light");
   const ro = !!props.readOnly;
@@ -573,6 +563,17 @@ function ReviewStep(props: {
   const lightExtras = [has("email") && oo.email_starttls && "STARTTLS test on your mail servers (port 25)"].filter(Boolean) as string[];
   const paid = chosen.filter((s) => serviceBadge(s.service)?.label === "Paid").map((s) => s.title)
     .concat(has("squat") && oo.opensquat_premium ? ["openSquat premium feed"] : []);
+  const start = async () => {
+    setBusy(true);
+    try {
+      // the Review page is where invasive options are shown and confirmed; the server refuses an active run without it (#260)
+      await api(`/api/scans/${props.scan.id}/start${invasive.length ? "?confirm=active" : ""}`, { method: "POST" });
+      props.onStarted();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Could not start", "bad");
+      setBusy(false);
+    }
+  };
   const scopeCard = (
     <Card title="Scope">
       <dl className="kv">

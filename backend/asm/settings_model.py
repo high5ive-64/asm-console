@@ -101,6 +101,9 @@ class RiskWeights(_Strict):
     def documented_order(self) -> RiskWeights:
         """Keep the documented order: a worse severity, verdict or criticality never counts for less (equal is fine)."""
         s = self.severity
+        if s.critical + self.exposure.live < 25:   # 25: the medium band's lower edge (risk._band)
+            raise ValueError("critical severity points plus live-host points must be at least 25, "
+                             "so a critical finding on a live host never reads as low")
         for hi, lo in (("critical", "high"), ("high", "medium"), ("medium", "low"), ("low", "info")):
             if getattr(s, hi) < getattr(s, lo):
                 raise ValueError(f"{hi} severity points must be at least {lo}'s")
