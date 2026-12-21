@@ -85,8 +85,8 @@ STAGES: list[StageDef] = [
              "Looks for storage buckets named after your brand (up to 40 guessed names such as acme, acme-backup, "
              "acme-assets) on Amazon S3, Google Cloud Storage and Azure Blob. Unauthenticated HEAD and list requests "
              "go to the providers, not to your hosts; a bucket is reported only if it lists its objects. The "
-             "listing's first page is read and no object is ever downloaded. A matching name may belong to someone "
-             "else: check ownership.", service="Free, built in",
+             "listing's first page is counted, no object name is kept and no object is ever downloaded. A matching name may belong to someone "
+             "else: check ownership. OFF BY DEFAULT: tick it for a scan you are authorised to run.", default=False, service="Free, built in",
              tools={"buckets": "Public cloud storage"}, folder="buckets",
              coverage=("Public cloud storage", "Buckets", "Brand-named S3, GCS and Azure Blob buckets checked for anonymous listing — HEAD and list requests to the providers, never object downloads.")),
     StageDef("code_secrets", "Leaked secrets in GitHub repos (trufflehog, active)", "active",

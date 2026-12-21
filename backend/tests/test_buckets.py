@@ -68,9 +68,13 @@ def test_listable_buckets_are_confirmed_findings_and_only_the_listing_is_read(ru
     assert titles == {"Public S3 bucket is listable: acme-backup", "Public Azure Blob bucket is listable: acme"}
     s3 = next(r for r in rows if "S3" in r["title"])
     assert s3["severity"] == "high" and s3["confidence"] == "confirmed" and s3["host"] == "acme.com"
-    assert "db/2026.sql.gz, notes.txt …" in s3["evidence_ref"] and "Nothing was downloaded" in s3["evidence_ref"]
+    assert "2 objects on its first page (more exist)" in s3["evidence_ref"]      # S3's <Name> is not an object
+    az = next(r for r in rows if "Azure" in r["title"])
+    assert "1 object on its first page" in az["evidence_ref"] and "more exist" not in az["evidence_ref"]
+    assert "db/2026" not in json.dumps(rows) and "report.pdf" not in json.dumps(rows) and "not kept" in s3["evidence_ref"]
     # only HEAD and list requests: never a request for an object
     assert all(m == "HEAD" or "max-keys" in u or "comp=list" in u for m, u in calls)
+    assert "db/2026" not in (tmp / "buckets/probe-log.jsonl").read_text()
     log = [json.loads(line) for line in (tmp / "buckets/probe-log.jsonl").read_text().splitlines()]
     assert log and all({"ts", "target", "kind", "status", "result"} <= set(e) for e in log)
 
@@ -108,6 +112,6 @@ def test_scope_excluded_roots_and_no_brand_skip(run):
         run({}, roots=("ab.io",))
 
 
-def test_registered_light_tier_and_default_on():
+def test_registered_light_tier_and_opt_in():
     s = next(s for s in STAGES if s.key == "buckets")
-    assert s.traffic == "light" and s.default and s.coverage and "buckets" in s.tools
+    assert s.traffic == "light" and s.default is False and s.coverage and "buckets" in s.tools
