@@ -33,7 +33,8 @@ STAGES: list[StageDef] = [
              "certificates, robots.txt and security.txt. Third-party-hosted and non-resolving names get "
              "DNS-only dangling-record / takeover checks. Screenshots run in their own stage so they no longer "
              "hold up the web scan.", service="Free, open source",
-             switches=("bbot_active", "bbot_active_max_hosts", "asn_lookup"), active_switch="bbot_active", tools={"bbot:baddns": "BBOT takeover check", "bbot:nuclei": "BBOT active (nuclei)", "asn": "ASN / netblock (BBOT)"}, folder="bbot"),
+             switches=("bbot_active", "bbot_active_max_hosts", "asn_lookup"), active_switch="bbot_active", tools={"bbot:baddns": "BBOT takeover check", "bbot:nuclei": "BBOT active (nuclei)", "asn": "ASN / netblock (BBOT)"}, folder="bbot",
+             coverage=("Certificate transparency", "CT", "Subdomains and names from public certificate-transparency logs (crt.sh and BBOT's CT modules) — read from third-party datasets, no traffic to your hosts.")),
     StageDef("screenshots", "Screenshots (gowitness)", "light",
              "Headless-browser screenshots of every live web host. Runs in parallel with the ZAP web scan so it no "
              "longer sits on the critical path.", service="Free, open source",
@@ -65,7 +66,7 @@ STAGES: list[StageDef] = [
     StageDef("tls", "TLS and certificates", "light",
              "One TLS handshake per host: expired, expiring, self-signed and mismatched certificates, legacy protocols.",
              service="Free, open source",
-             tools={"tlsx": "tlsx"}, folder="tls", coverage=("TLS certificates (crt.sh)", "TLS", "Certificate transparency logs (crt.sh) — hostnames and SANs from publicly issued certificates.")),
+             tools={"tlsx": "tlsx"}, folder="tls", coverage=("TLS handshake (tlsx)", "TLS", "One live TLS handshake per host (tlsx) — certificate expiry, self-signed and mismatched certificates, legacy protocols.")),
     StageDef("tls_deep", "Deep TLS review (testssl.sh)", "light",
              "testssl.sh on a handful of key hosts (5 by default): protocols, cipher strength, certificate chain, HSTS "
              "and security headers. Vulnerability probes are off unless you switch them on below.",
@@ -159,7 +160,7 @@ STAGE_DEPS["consolidate"] = {k for k in STAGE_KEYS if k != "consolidate"}
 ACTIVE_WHEN: dict[str, str] = {s.key: s.active_switch for s in STAGES if s.active_switch}
 SWITCH_KEYS: set[str] = {k for s in STAGES for k in s.switches}
 # (stage_key, display name, short chip code, is_active_optin, detail): the coverage card's sources, in card order
-COVERAGE_ORDER = ("dns", "tls", "tech", "ports", "gau", "email", "port_check")
+COVERAGE_ORDER = ("dns", "bbot_light", "tls", "tech", "ports", "gau", "email", "port_check")
 SOURCE_DEFS = sorted(((s.key, s.coverage[0], s.coverage[1], s.traffic == "active", s.coverage[2]) for s in STAGES if s.coverage),
                      key=lambda d: COVERAGE_ORDER.index(d[0]) if d[0] in COVERAGE_ORDER else len(COVERAGE_ORDER))
 

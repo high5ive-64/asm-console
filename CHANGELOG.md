@@ -392,6 +392,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **The coverage card no longer says the TLS stage reads crt.sh** (#267). It now reads **TLS handshake (tlsx)**, which is what the stage does (one handshake per host). Certificate-transparency discovery gets its own **Certificate transparency** entry.
 - **A finding's Triage tab no longer scrolls sideways on a phone.** The lifecycle rail's hidden step labels were positioned against the page instead of the rail, so they widened the whole page at 390px; the rail is now their positioned container. Browser test in `e2e/finding-triage.e2e.ts`.
 - **High-severity hosts no longer get a green dot in the port and technology slide-outs** (#195). Those two lists reused `.sg-dot`, whose "high" is green
   because it was made for AI-suggestion confidence, so the worst hosts looked fine. All four severity lists now use one helper, `sevDotClass` in

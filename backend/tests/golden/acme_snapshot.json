@@ -10119,8 +10119,15 @@
     },
     {
      "active": false,
-     "detail": "Certificate transparency logs (crt.sh) \u2014 hostnames and SANs from publicly issued certificates.",
-     "name": "TLS certificates (crt.sh)",
+     "detail": "Subdomains and names from public certificate-transparency logs (crt.sh and BBOT's CT modules) \u2014 read from third-party datasets, no traffic to your hosts.",
+     "name": "Certificate transparency",
+     "ok": true,
+     "short": "CT"
+    },
+    {
+     "active": false,
+     "detail": "One live TLS handshake per host (tlsx) \u2014 certificate expiry, self-signed and mismatched certificates, legacy protocols.",
+     "name": "TLS handshake (tlsx)",
      "ok": true,
      "short": "TLS"
     },
@@ -17278,7 +17285,11 @@
   "stages": [
    {
     "active_switch": "bbot_active",
-    "coverage": null,
+    "coverage": [
+     "Certificate transparency",
+     "CT",
+     "Subdomains and names from public certificate-transparency logs (crt.sh and BBOT's CT modules) \u2014 read from third-party datasets, no traffic to your hosts."
+    ],
     "default": true,
     "deps": [],
     "description": "BBOT visits each in-scope host with ordinary requests: which hosts are live, technologies, TLS certificates, robots.txt and security.txt. Third-party-hosted and non-resolving names get DNS-only dangling-record / takeover checks. Screenshots run in their own stage so they no longer hold up the web scan.",
@@ -17436,9 +17447,9 @@
    {
     "active_switch": "",
     "coverage": [
-     "TLS certificates (crt.sh)",
+     "TLS handshake (tlsx)",
      "TLS",
-     "Certificate transparency logs (crt.sh) \u2014 hostnames and SANs from publicly issued certificates."
+     "One live TLS handshake per host (tlsx) \u2014 certificate expiry, self-signed and mismatched certificates, legacy protocols."
     ],
     "default": true,
     "deps": [],
