@@ -26,6 +26,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from demo_companies import EXTRA
 ALLOWED_ROOTS = {"acme.com", *(c.domain for c in EXTRA)}      # synthetic demo targets: exported without redaction
+# The seed's dates are fixed, so the export's clock must be too, or ages, SLA days and vpn.acme.com's certificate
+# (it expires 2026-12-21) drift with the day it is run. Same instant as the visual snapshots (frontend/e2e/visual.sh).
+DEMO_NOW = "2026-12-12T12:00:00Z"
 ACME_META = {"slug": "acme", "label": "Acme", "file": "demo_snapshot.json",
              "blurb": "Mid-size software company. A mixed estate with a few serious findings and one regression."}
 
@@ -56,7 +59,18 @@ def main() -> int:
     ap.add_argument("--all", metavar="DIR", default=None,
                     help="export the other invented companies' latest scans to DIR/<slug>.json, plus DIR/index.json for all five (#185)")
     ap.add_argument("--allow-real", action="store_true", help="export a REAL scan, redacted (never for the public demo)")
+    ap.add_argument("--as-of", default=DEMO_NOW,
+                    help=f"export as if it were this instant (default {DEMO_NOW}); 'now' uses the real clock")
     args = ap.parse_args()
+    if args.as_of == "now":
+        return export(args)
+    import time_machine  # backend/requirements-dev.txt
+
+    with time_machine.travel(args.as_of, tick=False):
+        return export(args)
+
+
+def export(args) -> int:
     if not args.all:
         return run(args)
     os.makedirs(args.all, exist_ok=True)

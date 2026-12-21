@@ -218,7 +218,10 @@ IPs only; `backend/tests/test_demo_export.py` enforces it), then re-run both com
     git add frontend/src/demo_snapshot.json frontend/src/demo_companies && git commit -m "Re-export demo data"
 
 One export run works with a freshly seeded data folder; the exporter reads its data directory
-from `ASM_DATA_DIR`. The acme.com snapshot also feeds the in-app `/demo` tab, bundled by
+from `ASM_DATA_DIR`. It runs as of a fixed instant, `2026-12-12T12:00:00Z` (`--as-of`, the same one
+the visual snapshots freeze at; `--as-of now` for the real clock), because the seed's dates are fixed:
+on the real clock, ages, SLA days and vpn.acme.com's certificate (expiring 2026-12-21) would depend on
+the day you export. So the same seed always exports the same files, byte for byte. The acme.com snapshot also feeds the in-app `/demo` tab, bundled by
 `make build`. The browser tests seed only acme.com (`--only acme`), so the other companies never touch them.
 
 ## Pinning tool versions
