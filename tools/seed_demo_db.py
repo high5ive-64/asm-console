@@ -329,6 +329,8 @@ def seed_scan(db, fmod, stamp, out: Path, co: Company, n: int) -> str:
         for f in co.findings:
             if f["seen"]:
                 db.run("UPDATE findings SET first_seen = ? WHERE scan_id = ? AND title = ?", f["seen"], sid, f["title"])
+                db.run("UPDATE finding_hosts SET first_seen = ? WHERE finding_id IN "      # per host too (#264)
+                       "(SELECT id FROM findings WHERE scan_id = ? AND title = ?)", f["seen"], sid, f["title"])
         for h in co.hosts:
             if h["seen"]:
                 db.run("UPDATE assets SET first_seen = ? WHERE scan_id = ? AND host = ?", h["seen"], sid, h["host"])

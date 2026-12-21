@@ -192,6 +192,7 @@ def readiness(state) -> dict[str, dict]:
         note("tech", False, "Wappalyzer fingerprints aren't installed in this image (rebuild the container)")
     note("port_check", True, "Active: TCP connects to your own IPs. Only with authorisation for port scanning")
     note("agent_probe", True, "Active: unauthenticated requests to your AI-agent / MCP endpoints. Asks you to confirm first")
+    note("service_auth", True, "Active: one greeting to each open data-service port on your own IPs. Asks you to confirm first")
     for k, tool in (("dns", "dnsx"), ("port_check", "naabu"), ("cdn", "cdncheck"), ("takeover", "dnsreaper"), ("tls_deep", "testssl.sh"), ("squat", "opensquat"),
                     ("cloudlist", "cloudlist")):
         if not shutil.which(tool) and not (k == "cloudlist" and imp and not clouds):
@@ -484,6 +485,12 @@ def routes(state) -> list[Route]:
                 opts["run"] = OptionsIn().model_dump()
             run_dir = Path(scan["run_dir"])
             resuming = scan["status"] in ("interrupted", "cancelled")
+            # the same server-side confirm a stage re-run needs (#260): the UI's warning is not the gate. A resume
+            # continues a run that was already confirmed when it started.
+            chosen_now = opts["run"].get("stages") or STAGE_KEYS
+            if (not resuming and any(_active_now(k, opts["run"]) for k in chosen_now)
+                    and request.query_params.get("confirm") != "active"):
+                return err(428, "this run sends active traffic; confirm it explicitly")
             if not resuming:
                 snap = snapshot_scope(db, sid, run_dir)
                 if not snap["light_hosts"] and not snap["dns_hosts"]:

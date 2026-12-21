@@ -32,12 +32,11 @@ DEFAULT_TIMEOUTS = {
     "discovery": 90, "bbot_light": 90, "zap": 240, "tls": 30, "ports": 30,
     "email": 10, "gau": 30, "lookalikes": 30, "hibp": 10, "cloud": 15, "consolidate": 10,
     "cdn": 5, "takeover": 30, "tls_deep": 60, "cloudlist": 15, "intel": 20, "feeds": 10, "squat": 20,
-    "urlscan": 10, "spiderfoot": 120, "tech": 20, "dns": 15, "port_check": 30, "agent_probe": 15, "screenshots": 90, "reenrich": 60,
+    "urlscan": 10, "spiderfoot": 120, "tech": 20, "dns": 15, "port_check": 30, "agent_probe": 15, "service_auth": 10, "screenshots": 90, "reenrich": 60,
 }
 
 
 # remediation targets per severity, in days from first seen (#28); info findings have no target
-DEFAULT_SLA = {"critical": 7, "high": 30, "medium": 90, "low": 180}
 DEFAULT_PRIORITY_SLA = {"P1": 7, "P2": 14, "P3": 30, "P4": 90}   # days to remediate a host by Work priority (#205)
 
 
@@ -101,6 +100,9 @@ class RiskWeights(_Strict):
     def documented_order(self) -> RiskWeights:
         """Keep the documented order: a worse severity, verdict or criticality never counts for less (equal is fine)."""
         s = self.severity
+        if s.critical + self.exposure.live < 25:   # 25: the medium band's lower edge (risk._band)
+            raise ValueError("critical severity points plus live-host points must be at least 25, "
+                             "so a critical finding on a live host never reads as low")
         for hi, lo in (("critical", "high"), ("high", "medium"), ("medium", "low"), ("low", "info")):
             if getattr(s, hi) < getattr(s, lo):
                 raise ValueError(f"{hi} severity points must be at least {lo}'s")
@@ -125,7 +127,6 @@ class Settings(BaseModel):
     stage_timeout_minutes: dict[str, int] = Field(default_factory=lambda: dict(DEFAULT_TIMEOUTS))
     third_party_providers: list[str] = Field(default_factory=lambda: list(DEFAULT_THIRD_PARTY))
     large_scope_warning: int = Field(500, ge=10, le=100000)
-    sla_days: dict[str, int] = Field(default_factory=lambda: dict(DEFAULT_SLA))
     priority_sla_days: dict[str, int] = Field(default_factory=lambda: dict(DEFAULT_PRIORITY_SLA))
     risk_weights: RiskWeights = Field(default_factory=RiskWeights)
 
@@ -143,18 +144,6 @@ class Settings(BaseModel):
         for k, m in v.items():
             if not 1 <= int(m) <= 1440:
                 raise ValueError(f"timeout for {k} must be 1-1440 minutes")
-        return v
-
-    @field_validator("sla_days")
-    @classmethod
-    def sane_sla(cls, v: dict[str, int]) -> dict[str, int]:
-        unknown = set(v) - set(DEFAULT_SLA)
-        if unknown:
-            raise ValueError(f"unknown severity: {', '.join(sorted(unknown))}")
-        v = {**DEFAULT_SLA, **v}
-        for k, d in v.items():
-            if not 1 <= int(d) <= 3650:
-                raise ValueError(f"SLA for {k} must be 1-3650 days")
         return v
 
     @field_validator("priority_sla_days")

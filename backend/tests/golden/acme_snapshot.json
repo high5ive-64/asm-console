@@ -477,12 +477,12 @@
      "is_live": false,
      "ports": [],
      "ports_confirmed": null,
-     "risk": 27,
-     "risk_band": "medium",
+     "risk": 45,
+     "risk_band": "high",
      "risk_reasons": [
       "takeover-prone",
       "low-value asset",
-      "worst finding scores 27"
+      "worst finding scores 45"
      ],
      "risky_ports": [],
      "screenshot": null,
@@ -648,10 +648,10 @@
       443
      ],
      "ports_confirmed": null,
-     "risk": 65,
-     "risk_band": "high",
+     "risk": 70,
+     "risk_band": "critical",
      "risk_reasons": [
-      "worst finding scores 65"
+      "worst finding scores 70"
      ],
      "risky_ports": [],
      "screenshot": null,
@@ -761,11 +761,11 @@
       80
      ],
      "ports_confirmed": null,
-     "risk": 69,
-     "risk_band": "high",
+     "risk": 70,
+     "risk_band": "critical",
      "risk_reasons": [
       "no TLS",
-      "worst finding scores 69"
+      "worst finding scores 70"
      ],
      "risky_ports": [],
      "screenshot": null,
@@ -2486,18 +2486,19 @@
      "issue": "vulns|Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211",
      "kev": true,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
-     "risk": 69,
-     "risk_band": "high",
+     "risk": 70,
+     "risk_band": "critical",
      "risk_reasons": [
+      "P0: CISA KEV on an internet-facing asset",
       "high severity",
       "act-now exploitability",
       "no TLS"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 7,
      "source_tool": "intel-cve",
      "status": "observation",
      "status_at": null,
@@ -2531,17 +2532,18 @@
      "issue": "vulns|Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966",
      "kev": true,
      "note": "Confirmed on the gateway; patch window booked.",
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
-     "risk": 65,
-     "risk_band": "high",
+     "risk": 70,
+     "risk_band": "critical",
      "risk_reasons": [
+      "P0: CISA KEV on an internet-facing asset",
       "high severity",
       "act-now exploitability"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 7,
      "source_tool": "intel-cve",
      "status": "verified",
      "status_at": "2026-12-04T15:03:47+00:00",
@@ -2588,7 +2590,7 @@
       "crown-jewel asset"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 7,
      "source_tool": "intel-cve",
      "status": "observation",
      "status_at": null,
@@ -2623,16 +2625,17 @@
      "overdue": true,
      "regression": 0,
      "resolved_by": null,
-     "risk": 27,
-     "risk_band": "medium",
+     "risk": 45,
+     "risk_band": "high",
      "risk_reasons": [
+      "possible subdomain takeover, not confirmed",
       "high severity",
       "takeover-prone",
       "open 67d",
       "low-value asset"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 14,
      "source_tool": "bbot:baddns",
      "status": "observation",
      "status_at": null,
@@ -2664,17 +2667,18 @@
      "issue": "exposure|Exposed Git repository config",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
-     "risk": 39,
-     "risk_band": "medium",
+     "risk": 70,
+     "risk_band": "critical",
      "risk_reasons": [
+      "P0: secret or repository file served publicly",
       "high severity",
       "no TLS"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 7,
      "source_tool": "webfiles",
      "status": "observation",
      "status_at": null,
@@ -2683,7 +2687,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 12,
+     "age_days": 19,
      "area": "exposure",
      "attack": [
       "T1133"
@@ -2704,17 +2708,18 @@
      "issue": "exposure|Exposed environment file (.env)",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
-     "risk": 39,
-     "risk_band": "medium",
+     "risk": 70,
+     "risk_band": "critical",
      "risk_reasons": [
+      "P0: secret or repository file served publicly",
       "high severity",
       "no TLS"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 7,
      "source_tool": "webfiles",
      "status": "observation",
      "status_at": null,
@@ -2754,7 +2759,7 @@
       "agent/MCP surface"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 14,
      "source_tool": "agent-probe",
      "status": "observation",
      "status_at": null,
@@ -2763,7 +2768,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 26,
+     "age_days": 52,
      "area": "exposure",
      "attack": [
       "T1589.001"
@@ -2784,7 +2789,7 @@
      "issue": "exposure|PostgreSQL exposed on port 5432",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 56,
@@ -2795,7 +2800,7 @@
       "crown-jewel asset"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 7,
      "source_tool": "internetdb",
      "status": "observation",
      "status_at": null,
@@ -2837,7 +2842,7 @@
       "agent/MCP surface"
      ],
      "severity": "high",
-     "sla_days": 30,
+     "sla_days": 14,
      "source_tool": "bbot:lightfuzz",
      "status": "observation",
      "status_at": null,
@@ -2869,7 +2874,7 @@
      "issue": "vulns|Likely-exploited vulnerability reported: CVE-2020-11022",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 35,
@@ -2879,7 +2884,7 @@
       "exploitability to verify"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 7,
      "source_tool": "intel-cve",
      "status": "observation",
      "status_at": null,
@@ -2920,7 +2925,7 @@
       "medium severity"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 30,
      "source_tool": "urlscan",
      "status": "observation",
      "status_at": null,
@@ -2962,7 +2967,7 @@
       "medium severity"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 30,
      "source_tool": "dnstwist",
      "status": "observation",
      "status_at": null,
@@ -2973,7 +2978,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 12,
+     "age_days": 26,
      "area": "email",
      "attack": [
       "T1566"
@@ -3003,7 +3008,7 @@
       "medium severity"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 30,
      "source_tool": "checkdmarc",
      "status": "observation",
      "status_at": null,
@@ -3014,7 +3019,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 19,
+     "age_days": 26,
      "area": "email",
      "attack": [
       "T1566"
@@ -3044,7 +3049,7 @@
       "medium severity"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 30,
      "source_tool": "checkdmarc",
      "status": "observation",
      "status_at": null,
@@ -3076,7 +3081,7 @@
      "issue": "tls|TLS certificate expires within 30 days",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 23,
@@ -3085,7 +3090,7 @@
       "medium severity"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 7,
      "source_tool": "tlsx",
      "status": "observation",
      "status_at": null,
@@ -3097,7 +3102,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 26,
+     "age_days": null,
      "area": "vulns",
      "attack": [
       "T1190"
@@ -3131,7 +3136,7 @@
       "medium severity"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": null,
      "source_tool": "intel-cve",
      "status": "resolved",
      "status_at": "2026-12-12T12:00:00+00:00",
@@ -3171,7 +3176,7 @@
       "agent/MCP surface"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 14,
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
@@ -3203,7 +3208,7 @@
      "issue": "web|Application Error Disclosure",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 29,
@@ -3213,7 +3218,7 @@
       "agent/MCP surface"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 7,
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
@@ -3224,7 +3229,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 26,
+     "age_days": 52,
      "area": "web",
      "attack": [
       "T1190"
@@ -3250,7 +3255,7 @@
      "issue": "web|Content Security Policy (CSP) Header Not Set",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 40,
@@ -3261,7 +3266,7 @@
       "crown-jewel asset"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 7,
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
@@ -3272,7 +3277,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 26,
+     "age_days": 52,
      "area": "web",
      "attack": [
       "T1190"
@@ -3294,7 +3299,7 @@
      "issue": "web|Missing Anti-clickjacking Header",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 1,
      "resolved_by": null,
      "risk": 40,
@@ -3305,7 +3310,7 @@
       "crown-jewel asset"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 7,
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
@@ -3347,7 +3352,7 @@
       "medium severity"
      ],
      "severity": "medium",
-     "sla_days": 90,
+     "sla_days": 30,
      "source_tool": "bbot:nuclei",
      "status": "false_positive",
      "status_at": "2026-12-04T15:03:47+00:00",
@@ -3386,7 +3391,7 @@
       "low severity"
      ],
      "severity": "low",
-     "sla_days": 180,
+     "sla_days": 30,
      "source_tool": "checkdmarc",
      "status": "observation",
      "status_at": null,
@@ -3395,7 +3400,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 26,
+     "age_days": 52,
      "area": "tls",
      "attack": [
       "T1557"
@@ -3421,7 +3426,7 @@
      "issue": "tls|TLS (HSTS): not offered",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 27,
@@ -3432,7 +3437,7 @@
       "crown-jewel asset"
      ],
      "severity": "low",
-     "sla_days": 180,
+     "sla_days": 7,
      "source_tool": "testssl",
      "status": "observation",
      "status_at": null,
@@ -3462,7 +3467,7 @@
      "issue": "web|Cookie No HttpOnly Flag",
      "kev": false,
      "note": null,
-     "overdue": false,
+     "overdue": true,
      "regression": 0,
      "resolved_by": null,
      "risk": 13,
@@ -3471,7 +3476,7 @@
       "low severity"
      ],
      "severity": "low",
-     "sla_days": 180,
+     "sla_days": 7,
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
@@ -3480,7 +3485,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 7,
+     "age_days": 12,
      "area": "web",
      "attack": [
       "T1190"
@@ -3511,7 +3516,7 @@
       "agent/MCP surface"
      ],
      "severity": "low",
-     "sla_days": 180,
+     "sla_days": 14,
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
@@ -3550,7 +3555,7 @@
       "informational"
      ],
      "severity": "info",
-     "sla_days": null,
+     "sla_days": 30,
      "source_tool": "checkdmarc",
      "status": "observation",
      "status_at": null,
@@ -3589,7 +3594,7 @@
       "informational"
      ],
      "severity": "info",
-     "sla_days": null,
+     "sla_days": 30,
      "source_tool": "reenrich",
      "status": "observation",
      "status_at": null,
@@ -3598,7 +3603,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 26,
+     "age_days": null,
      "area": "vulns",
      "attack": [
       "T1190"
@@ -3693,7 +3698,7 @@
       "owners": [
        "Marcus Webb"
       ],
-      "priority": "P3",
+      "priority": "P2",
       "stages": {
        "waiting": 1
       },
@@ -4517,7 +4522,7 @@
      "title": "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": "203.0.113.20:443",
     "file": null,
@@ -4567,14 +4572,15 @@
     }
    ],
    "regression": false,
-   "risk": 65,
-   "risk_band": "high",
+   "risk": 70,
+   "risk_band": "critical",
    "risk_reasons": [
+    "P0: CISA KEV on an internet-facing asset",
     "high severity",
     "act-now exploitability"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 7,
    "status": "verified",
    "title": "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966",
    "tool": "intel-cve",
@@ -4804,7 +4810,7 @@
     "crown-jewel asset"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 7,
    "status": "observation",
    "title": "Known-exploited vulnerability for vmware spring_framework 5.3.17: CVE-2022-22965",
    "tool": "intel-cve",
@@ -4981,7 +4987,7 @@
      "title": "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": "203.0.113.70:80",
     "file": null,
@@ -5031,15 +5037,16 @@
     }
    ],
    "regression": false,
-   "risk": 69,
-   "risk_band": "high",
+   "risk": 70,
+   "risk_band": "critical",
    "risk_reasons": [
+    "P0: CISA KEV on an internet-facing asset",
     "high severity",
     "act-now exploitability",
     "no TLS"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 7,
    "status": "observation",
    "title": "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211",
    "tool": "intel-cve",
@@ -5216,7 +5223,7 @@
      "title": "Likely-exploited vulnerability reported: CVE-2020-11022"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": "jQuery 3.4.1",
     "file": null,
@@ -5263,7 +5270,7 @@
     "exploitability to verify"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 7,
    "status": "observation",
    "title": "Likely-exploited vulnerability reported: CVE-2020-11022",
    "tool": "intel-cve",
@@ -5304,7 +5311,7 @@
    "paths": []
   },
   "/findings/74": {
-   "age_days": 26,
+   "age_days": null,
    "area": "vulns",
    "cve_facts": [],
    "cves": [
@@ -5387,7 +5394,7 @@
     "medium severity"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": null,
    "status": "resolved",
    "title": "Vulnerability reported for nginx 1.18.0: CVE-2021-23017",
    "tool": "intel-cve",
@@ -5435,7 +5442,7 @@
    "paths": []
   },
   "/findings/75": {
-   "age_days": 26,
+   "age_days": null,
    "area": "vulns",
    "cve_facts": [],
    "cves": [],
@@ -5559,7 +5566,7 @@
    "paths": []
   },
   "/findings/76": {
-   "age_days": 26,
+   "age_days": 52,
    "area": "exposure",
    "cve_facts": [],
    "cves": [],
@@ -5603,7 +5610,7 @@
      "title": "PostgreSQL exposed on port 5432"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": "203.0.113.30:5432",
     "file": null,
@@ -5656,7 +5663,7 @@
     "crown-jewel asset"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 7,
    "status": "observation",
    "title": "PostgreSQL exposed on port 5432",
    "tool": "internetdb",
@@ -5742,7 +5749,7 @@
      "title": "Exposed Git repository config"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": "http://staging.acme.com/.git/config",
     "file": null,
@@ -5767,14 +5774,15 @@
     }
    ],
    "regression": false,
-   "risk": 39,
-   "risk_band": "medium",
+   "risk": 70,
+   "risk_band": "critical",
    "risk_reasons": [
+    "P0: secret or repository file served publicly",
     "high severity",
     "no TLS"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 7,
    "status": "observation",
    "title": "Exposed Git repository config",
    "tool": "webfiles",
@@ -5822,7 +5830,7 @@
    "paths": []
   },
   "/findings/78": {
-   "age_days": 12,
+   "age_days": 19,
    "area": "exposure",
    "cve_facts": [],
    "cves": [],
@@ -5860,7 +5868,7 @@
      "title": "Exposed environment file (.env)"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": "http://staging.acme.com/.env (variables: DB_HOST, DB_PASSWORD, STRIPE_SECRET_KEY, JWT_SECRET)",
     "file": null,
@@ -5885,14 +5893,15 @@
     }
    ],
    "regression": false,
-   "risk": 39,
-   "risk_band": "medium",
+   "risk": 70,
+   "risk_band": "critical",
    "risk_reasons": [
+    "P0: secret or repository file served publicly",
     "high severity",
     "no TLS"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 7,
    "status": "observation",
    "title": "Exposed environment file (.env)",
    "tool": "webfiles",
@@ -6027,16 +6036,17 @@
     }
    ],
    "regression": false,
-   "risk": 27,
-   "risk_band": "medium",
+   "risk": 45,
+   "risk_band": "high",
    "risk_reasons": [
+    "possible subdomain takeover, not confirmed",
     "high severity",
     "takeover-prone",
     "open 67d",
     "low-value asset"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 14,
    "status": "observation",
    "title": "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover",
    "tool": "bbot:baddns",
@@ -6046,19 +6056,19 @@
     "owners": [
      "Marcus Webb"
     ],
-    "priority": "P3",
+    "priority": "P2",
     "rows": [
      {
       "host": "legacy.acme.com",
       "outcome": null,
       "owner": "Marcus Webb",
-      "priority": "P3",
+      "priority": "P2",
       "sla": {
        "age_days": 67,
-       "due": "2026-11-05",
-       "left_days": -37,
+       "due": "2026-10-20",
+       "left_days": -53,
        "overdue": true,
-       "target_days": 30
+       "target_days": 14
       },
       "stage": "waiting",
       "team": "Web Engineering",
@@ -6385,7 +6395,7 @@
    ]
   },
   "/findings/81": {
-   "age_days": 7,
+   "age_days": 12,
    "area": "web",
    "cve_facts": [],
    "cves": [],
@@ -6475,7 +6485,7 @@
     "agent/MCP surface"
    ],
    "severity": "low",
-   "sla_days": 180,
+   "sla_days": 14,
    "status": "observation",
    "title": "Cookie Without Secure Flag (1 instances)",
    "tool": "zap",
@@ -6561,7 +6571,7 @@
      "title": "TLS certificate expires within 30 days"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": "vpn.acme.com:443 notAfter 2026-12-21",
     "file": null,
@@ -6607,7 +6617,7 @@
     "medium severity"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 7,
    "status": "observation",
    "title": "TLS certificate expires within 30 days",
    "tool": "tlsx",
@@ -6648,7 +6658,7 @@
    "paths": []
   },
   "/findings/83": {
-   "age_days": 26,
+   "age_days": 52,
    "area": "tls",
    "cve_facts": [],
    "cves": [],
@@ -6700,7 +6710,7 @@
      "title": "TLS (HSTS): not offered"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": null,
     "file": null,
@@ -6753,7 +6763,7 @@
     "crown-jewel asset"
    ],
    "severity": "low",
-   "sla_days": 180,
+   "sla_days": 7,
    "status": "observation",
    "title": "TLS (HSTS): not offered",
    "tool": "testssl",
@@ -6859,7 +6869,7 @@
    "paths": []
   },
   "/findings/84": {
-   "age_days": 12,
+   "age_days": 26,
    "area": "email",
    "cve_facts": [],
    "cves": [],
@@ -6970,7 +6980,7 @@
     "medium severity"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 30,
    "status": "observation",
    "title": "DMARC policy is p=none: spoofed mail is not blocked",
    "tool": "checkdmarc",
@@ -7122,7 +7132,7 @@
    ]
   },
   "/findings/85": {
-   "age_days": 19,
+   "age_days": 26,
    "area": "email",
    "cve_facts": [],
    "cves": [],
@@ -7233,7 +7243,7 @@
     "medium severity"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 30,
    "status": "observation",
    "title": "SPF needs flattening: 12 DNS lookups (limit 10)",
    "tool": "checkdmarc",
@@ -7370,7 +7380,7 @@
     "low severity"
    ],
    "severity": "low",
-   "sla_days": 180,
+   "sla_days": 30,
    "status": "observation",
    "title": "No valid MTA-STS policy: mail to you can be downgraded to plaintext",
    "tool": "checkdmarc",
@@ -7507,7 +7517,7 @@
     "informational"
    ],
    "severity": "info",
-   "sla_days": null,
+   "sla_days": 30,
    "status": "observation",
    "title": "No TLS-RPT record (SMTP TLS failure reports)",
    "tool": "checkdmarc",
@@ -7548,7 +7558,7 @@
    "paths": []
   },
   "/findings/88": {
-   "age_days": 26,
+   "age_days": 52,
    "area": "web",
    "cve_facts": [],
    "cves": [],
@@ -7600,7 +7610,7 @@
      "title": "Content Security Policy (CSP) Header Not Set (4 instances)"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": null,
     "file": null,
@@ -7648,7 +7658,7 @@
     "crown-jewel asset"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 7,
    "status": "observation",
    "title": "Content Security Policy (CSP) Header Not Set (4 instances)",
    "tool": "zap",
@@ -7754,7 +7764,7 @@
    "paths": []
   },
   "/findings/89": {
-   "age_days": 26,
+   "age_days": 52,
    "area": "web",
    "cve_facts": [],
    "cves": [],
@@ -7796,7 +7806,7 @@
      "title": "Missing Anti-clickjacking Header (2 instances)"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": null,
     "file": null,
@@ -7849,7 +7859,7 @@
     "crown-jewel asset"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 7,
    "status": "observation",
    "title": "Missing Anti-clickjacking Header (2 instances)",
    "tool": "zap",
@@ -7953,7 +7963,7 @@
      "title": "Cookie No HttpOnly Flag (2 instances)"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": null,
     "file": null,
@@ -8004,7 +8014,7 @@
     "low severity"
    ],
    "severity": "low",
-   "sla_days": 180,
+   "sla_days": 7,
    "status": "observation",
    "title": "Cookie No HttpOnly Flag (2 instances)",
    "tool": "zap",
@@ -8094,7 +8104,7 @@
      "title": "Application Error Disclosure (2 instances)"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": null,
     "file": null,
@@ -8126,7 +8136,7 @@
     "agent/MCP surface"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 7,
    "status": "observation",
    "title": "Application Error Disclosure (3 instances)",
    "tool": "zap",
@@ -8270,7 +8280,7 @@
     "medium severity"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 30,
    "status": "false_positive",
    "title": "template: [swagger-api], name: [Public Swagger API - Detect]",
    "tool": "bbot:nuclei",
@@ -8407,7 +8417,7 @@
     "agent/MCP surface"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 14,
    "status": "observation",
    "title": "Server-Side Request Forgery (OOB Interaction) Type: [GETPARAM] Parameter Name: [url] Probe: [http://] Interaction: [dns]",
    "tool": "bbot:lightfuzz",
@@ -8504,7 +8514,7 @@
      "title": "Application Error Disclosure (2 instances)"
     }
    ],
-   "overdue": false,
+   "overdue": true,
    "raw": {
     "evidence": null,
     "file": null,
@@ -8536,7 +8546,7 @@
     "agent/MCP surface"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 7,
    "status": "observation",
    "title": "Application Error Disclosure (2 instances)",
    "tool": "zap",
@@ -8712,7 +8722,7 @@
     "agent/MCP surface"
    ],
    "severity": "high",
-   "sla_days": 30,
+   "sla_days": 14,
    "status": "observation",
    "title": "MCP server lists its tools without authentication (4 tools)",
    "tool": "agent-probe",
@@ -8844,7 +8854,7 @@
     "medium severity"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 30,
    "status": "observation",
    "title": "Registered lookalike with mail servers (look-alike characters): acrne-corp.example",
    "tool": "dnstwist",
@@ -9080,7 +9090,7 @@
     "medium severity"
    ],
    "severity": "medium",
-   "sla_days": 90,
+   "sla_days": 30,
    "status": "observation",
    "title": "Live page on a lookalike domain: acme-login.example",
    "tool": "urlscan",
@@ -9190,7 +9200,7 @@
     "informational"
    ],
    "severity": "info",
-   "sla_days": null,
+   "sla_days": 30,
    "status": "observation",
    "title": "Historical subdomain, no longer resolves (historical/unresolved)",
    "tool": "reenrich",
@@ -10119,8 +10129,8 @@
     },
     {
      "active": false,
-     "detail": "Certificate transparency logs (crt.sh) \u2014 hostnames and SANs from publicly issued certificates.",
-     "name": "TLS certificates (crt.sh)",
+     "detail": "One live TLS handshake per host (tlsx) \u2014 certificate expiry, self-signed and mismatched certificates, legacy protocols.",
+     "name": "TLS handshake (tlsx)",
      "ok": true,
      "short": "TLS"
     },
@@ -10980,6 +10990,38 @@
       "hosts": 1,
       "owners": 1
      },
+     "fix": "Decommission this host and remove its DNS record",
+     "hosts": [
+      {
+       "findings": 1,
+       "host": "legacy.acme.com",
+       "owner": "Marcus Webb",
+       "priority": "P2",
+       "sla": {
+        "age_days": 67,
+        "due": "2026-10-20",
+        "left_days": -53,
+        "overdue": true,
+        "target_days": 14
+       },
+       "stage": "waiting",
+       "team": "Web Engineering",
+       "ticket": "ACME-471",
+       "ticket_state": null
+      }
+     ],
+     "key": "fix-c069ac5797",
+     "priority": "P2",
+     "titles": [
+      "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover"
+     ]
+    },
+    {
+     "counts": {
+      "findings": 1,
+      "hosts": 1,
+      "owners": 1
+     },
      "fix": "Block requests to link-local/metadata and RFC1918 ranges, enforce an allowlist of fetchable destinations, require IMDSv2, and isolate transform workers.",
      "hosts": [
       {
@@ -11036,38 +11078,6 @@
      "priority": "P2",
      "titles": [
       "MCP server lists its tools without authentication (4 tools)"
-     ]
-    },
-    {
-     "counts": {
-      "findings": 1,
-      "hosts": 1,
-      "owners": 1
-     },
-     "fix": "Decommission this host and remove its DNS record",
-     "hosts": [
-      {
-       "findings": 1,
-       "host": "legacy.acme.com",
-       "owner": "Marcus Webb",
-       "priority": "P3",
-       "sla": {
-        "age_days": 67,
-        "due": "2026-11-05",
-        "left_days": -37,
-        "overdue": true,
-        "target_days": 30
-       },
-       "stage": "waiting",
-       "team": "Web Engineering",
-       "ticket": "ACME-471",
-       "ticket_state": null
-      }
-     ],
-     "key": "fix-c069ac5797",
-     "priority": "P3",
-     "titles": [
-      "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover"
      ]
     },
     {
@@ -11614,17 +11624,17 @@
       "crown_links": [],
       "first_seen": "2026-10-06T09:00:00+00:00",
       "outcome": null,
-      "priority": "P3",
+      "priority": "P2",
       "sla": {
        "age_days": 67,
-       "due": "2026-11-05",
-       "left_days": -37,
+       "due": "2026-10-20",
+       "left_days": -53,
        "overdue": true,
-       "target_days": 30
+       "target_days": 14
       },
       "stage": "waiting",
       "why": [
-       "asset risk is medium",
+       "asset risk is high",
        "should not exist: decommission it"
       ]
      }
@@ -11780,8 +11790,7 @@
       },
       "stage": "owner",
       "why": [
-       "asset risk is high",
-       "connected to a crown jewel"
+       "asset risk is critical"
       ]
      }
     },
@@ -11877,8 +11886,7 @@
       },
       "stage": "waiting",
       "why": [
-       "asset risk is high",
-       "connected to a crown jewel"
+       "asset risk is critical"
       ]
      }
     },
@@ -14318,7 +14326,7 @@
     ],
     "risk_if": {
      "crown_jewel": 100,
-     "low": 47,
+     "low": 70,
      "standard": 78
     }
    },
@@ -14520,9 +14528,10 @@
       }
      ],
      "regression": false,
-     "risk": 27,
-     "risk_band": "medium",
+     "risk": 45,
+     "risk_band": "high",
      "risk_reasons": [
+      "possible subdomain takeover, not confirmed",
       "high severity",
       "takeover-prone",
       "open 67d",
@@ -14604,13 +14613,13 @@
     }
    ],
    "risk": {
-    "band": "medium",
+    "band": "high",
     "reasons": [
      "takeover-prone",
      "low-value asset",
-     "worst finding scores 27"
+     "worst finding scores 45"
     ],
-    "score": 27
+    "score": 45
    },
    "scan": {
     "finished_at": "2026-12-04T15:03:47+00:00",
@@ -14640,7 +14649,7 @@
     ],
     "risk_if": {
      "crown_jewel": 58,
-     "low": 27,
+     "low": 45,
      "standard": 45
     }
    },
@@ -14673,19 +14682,19 @@
       "closes": [],
       "custom": false,
       "on": true,
-      "text": "Reply by 2026-11-05 to confirm it is done or give a date"
+      "text": "Reply by 2026-10-20 to confirm it is done or give a date"
      }
     ],
     "crown_links": [],
     "first_seen": "2026-10-06T09:00:00+00:00",
     "outcome": null,
-    "priority": "P3",
+    "priority": "P2",
     "sla": {
      "age_days": 67,
-     "due": "2026-11-05",
-     "left_days": -37,
+     "due": "2026-10-20",
+     "left_days": -53,
      "overdue": true,
-     "target_days": 30
+     "target_days": 14
     },
     "stage": "waiting",
     "suggested_owners": [
@@ -14706,7 +14715,7 @@
      }
     ],
     "why": [
-     "asset risk is medium",
+     "asset risk is high",
      "should not exist: decommission it"
     ]
    }
@@ -15002,9 +15011,10 @@
       }
      ],
      "regression": false,
-     "risk": 65,
-     "risk_band": "high",
+     "risk": 70,
+     "risk_band": "critical",
      "risk_reasons": [
+      "P0: CISA KEV on an internet-facing asset",
       "high severity",
       "act-now exploitability"
      ],
@@ -15545,11 +15555,11 @@
     }
    ],
    "risk": {
-    "band": "high",
+    "band": "critical",
     "reasons": [
-     "worst finding scores 65"
+     "worst finding scores 70"
     ],
-    "score": 65
+    "score": 70
    },
    "scan": {
     "finished_at": "2026-12-04T15:03:47+00:00",
@@ -15584,8 +15594,8 @@
     ],
     "risk_if": {
      "crown_jewel": 84,
-     "low": 39,
-     "standard": 65
+     "low": 70,
+     "standard": 70
     }
    },
    "ticket": {
@@ -15678,8 +15688,7 @@
      }
     ],
     "why": [
-     "asset risk is high",
-     "connected to a crown jewel"
+     "asset risk is critical"
     ]
    }
   },
@@ -15748,6 +15757,120 @@
    },
    "host": "staging.acme.com",
    "issues": [
+    {
+     "area": "exposure",
+     "attack": [
+      {
+       "id": "T1133",
+       "name": "External Remote Services",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1133/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [
+      "http://staging.acme.com/.git/config"
+     ],
+     "exploit": null,
+     "fid": 77,
+     "first_seen": "2026-11-23T10:48:31+00:00",
+     "guidance": {
+      "fix": "",
+      "what": "",
+      "why": ""
+     },
+     "kev": false,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-7: Boundary Protection",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST CM-7: Least Functionality",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1133: External Remote Services",
+       "url": "https://attack.mitre.org/techniques/T1133/"
+      }
+     ],
+     "regression": false,
+     "risk": 70,
+     "risk_band": "critical",
+     "risk_reasons": [
+      "P0: secret or repository file served publicly",
+      "high severity",
+      "no TLS"
+     ],
+     "severity": "high",
+     "title": "Exposed Git repository config",
+     "tool": "webfiles"
+    },
+    {
+     "area": "exposure",
+     "attack": [
+      {
+       "id": "T1133",
+       "name": "External Remote Services",
+       "tactic": "TA0001",
+       "tactic_name": "Initial Access",
+       "url": "https://attack.mitre.org/techniques/T1133/"
+      }
+     ],
+     "confidence": null,
+     "cves": [],
+     "cvss": null,
+     "epss": null,
+     "evidence": [
+      "http://staging.acme.com/.env (variables: DB_HOST, DB_PASSWORD, STRIPE_SECRET_KEY, JWT_SECRET)"
+     ],
+     "exploit": null,
+     "fid": 78,
+     "first_seen": "2026-11-30T10:12:05+00:00",
+     "guidance": {
+      "fix": "",
+      "what": "",
+      "why": ""
+     },
+     "kev": false,
+     "other_hosts": [],
+     "references": [
+      {
+       "kind": "nist",
+       "label": "NIST SC-7: Boundary Protection",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/"
+      },
+      {
+       "kind": "nist",
+       "label": "NIST CM-7: Least Functionality",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/"
+      },
+      {
+       "kind": "attack",
+       "label": "ATT&CK T1133: External Remote Services",
+       "url": "https://attack.mitre.org/techniques/T1133/"
+      }
+     ],
+     "regression": false,
+     "risk": 70,
+     "risk_band": "critical",
+     "risk_reasons": [
+      "P0: secret or repository file served publicly",
+      "high severity",
+      "no TLS"
+     ],
+     "severity": "high",
+     "title": "Exposed environment file (.env)",
+     "tool": "webfiles"
+    },
     {
      "area": "vulns",
      "attack": [
@@ -15821,9 +15944,10 @@
       }
      ],
      "regression": false,
-     "risk": 69,
-     "risk_band": "high",
+     "risk": 70,
+     "risk_band": "critical",
      "risk_reasons": [
+      "P0: CISA KEV on an internet-facing asset",
       "high severity",
       "act-now exploitability",
       "no TLS"
@@ -15831,118 +15955,6 @@
      "severity": "high",
      "title": "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211",
      "tool": "intel-cve"
-    },
-    {
-     "area": "exposure",
-     "attack": [
-      {
-       "id": "T1133",
-       "name": "External Remote Services",
-       "tactic": "TA0001",
-       "tactic_name": "Initial Access",
-       "url": "https://attack.mitre.org/techniques/T1133/"
-      }
-     ],
-     "confidence": null,
-     "cves": [],
-     "cvss": null,
-     "epss": null,
-     "evidence": [
-      "http://staging.acme.com/.git/config"
-     ],
-     "exploit": null,
-     "fid": 77,
-     "first_seen": "2026-11-23T10:48:31+00:00",
-     "guidance": {
-      "fix": "",
-      "what": "",
-      "why": ""
-     },
-     "kev": false,
-     "other_hosts": [],
-     "references": [
-      {
-       "kind": "nist",
-       "label": "NIST SC-7: Boundary Protection",
-       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/"
-      },
-      {
-       "kind": "nist",
-       "label": "NIST CM-7: Least Functionality",
-       "url": "https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/"
-      },
-      {
-       "kind": "attack",
-       "label": "ATT&CK T1133: External Remote Services",
-       "url": "https://attack.mitre.org/techniques/T1133/"
-      }
-     ],
-     "regression": false,
-     "risk": 39,
-     "risk_band": "medium",
-     "risk_reasons": [
-      "high severity",
-      "no TLS"
-     ],
-     "severity": "high",
-     "title": "Exposed Git repository config",
-     "tool": "webfiles"
-    },
-    {
-     "area": "exposure",
-     "attack": [
-      {
-       "id": "T1133",
-       "name": "External Remote Services",
-       "tactic": "TA0001",
-       "tactic_name": "Initial Access",
-       "url": "https://attack.mitre.org/techniques/T1133/"
-      }
-     ],
-     "confidence": null,
-     "cves": [],
-     "cvss": null,
-     "epss": null,
-     "evidence": [
-      "http://staging.acme.com/.env (variables: DB_HOST, DB_PASSWORD, STRIPE_SECRET_KEY, JWT_SECRET)"
-     ],
-     "exploit": null,
-     "fid": 78,
-     "first_seen": "2026-11-30T10:12:05+00:00",
-     "guidance": {
-      "fix": "",
-      "what": "",
-      "why": ""
-     },
-     "kev": false,
-     "other_hosts": [],
-     "references": [
-      {
-       "kind": "nist",
-       "label": "NIST SC-7: Boundary Protection",
-       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/"
-      },
-      {
-       "kind": "nist",
-       "label": "NIST CM-7: Least Functionality",
-       "url": "https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/"
-      },
-      {
-       "kind": "attack",
-       "label": "ATT&CK T1133: External Remote Services",
-       "url": "https://attack.mitre.org/techniques/T1133/"
-      }
-     ],
-     "regression": false,
-     "risk": 39,
-     "risk_band": "medium",
-     "risk_reasons": [
-      "high severity",
-      "no TLS"
-     ],
-     "severity": "high",
-     "title": "Exposed environment file (.env)",
-     "tool": "webfiles"
     },
     {
      "area": "web",
@@ -16149,12 +16161,12 @@
     }
    ],
    "risk": {
-    "band": "high",
+    "band": "critical",
     "reasons": [
      "no TLS",
-     "worst finding scores 69"
+     "worst finding scores 70"
     ],
-    "score": 69
+    "score": 70
    },
    "scan": {
     "finished_at": "2026-12-04T15:03:47+00:00",
@@ -16189,8 +16201,8 @@
     ],
     "risk_if": {
      "crown_jewel": 90,
-     "low": 41,
-     "standard": 69
+     "low": 70,
+     "standard": 70
     }
    },
    "ticket": {
@@ -16212,14 +16224,6 @@
     "actions": [
      {
       "closes": [
-       "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211"
-      ],
-      "custom": false,
-      "on": true,
-      "text": "Confirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change."
-     },
-     {
-      "closes": [
        "Exposed Git repository config"
       ],
       "custom": false,
@@ -16233,6 +16237,14 @@
       "custom": false,
       "on": true,
       "text": "Review and fix: Exposed environment file (.env)"
+     },
+     {
+      "closes": [
+       "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211"
+      ],
+      "custom": false,
+      "on": true,
+      "text": "Confirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change."
      },
      {
       "closes": [
@@ -16281,8 +16293,7 @@
      }
     ],
     "why": [
-     "asset risk is high",
-     "connected to a crown jewel"
+     "asset risk is critical"
     ]
    }
   },
@@ -16706,7 +16717,7 @@
     ],
     "risk_if": {
      "crown_jewel": 98,
-     "low": 45,
+     "low": 70,
      "standard": 75
     }
    },
@@ -17137,8 +17148,8 @@
    },
    "provider": null,
    "sections": {
-    "description": "## Description\n\n**legacy.acme.com** is on the external attack surface of acme.com (Outsider ASM scan `acme000000000004`, 2026-12-04). It has 1 open issue: 1 high.\n\n**Exposure:** not answering on the web, hosted by a third party.\n\n### Findings\n\n**1. Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover**\n- Severity: high; risk 27 (medium) \u2014 high severity; takeover-prone; open 67d; low-value asset\n- ATT&CK: [T1584.001 Compromise Infrastructure: Domains](https://attack.mitre.org/techniques/T1584/001/) (Resource Development)\n- First seen 2026-10-06\n- Evidence: `legacy.acme.com CNAME acme-legacy.herokuapp.com`",
-    "remediation": "## Remediation\n\nRecommended next steps, highest risk first.\n\n### 1. Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover (high, risk 27)\n\nRemove the dangling DNS record, or re-claim the target at the provider. Add dangling-record detection to DNS change control.\n\nWhy it matters: Subdomain takeover gives an attacker a trusted hostname: phishing, cookie theft on the parent domain, OAuth redirect abuse, and \u2014 for an AI-agent estate \u2014 a trusted source an agent may ingest as instructions.\n\nReferences:\n\n- [NIST CM-8: System Component Inventory](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-8/)\n- [NIST SC-7: Boundary Protection](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/)\n- [NIST SC-20: Secure Name/Address Resolution Service (Authoritative Source)](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-20/)\n- [CWE-350](https://cwe.mitre.org/data/definitions/350.html)\n- [A05:2021 Security Misconfiguration](https://owasp.org/Top10/A05_2021-Security_Misconfiguration/)\n- [ATT&CK T1584.001: Compromise Infrastructure: Domains](https://attack.mitre.org/techniques/T1584/001/)\n- [OWASP: Subdomain takeover](https://owasp.org/www-community/attacks/Subdomain_takeover)\n\n### Break the attack paths\n\n- Subdomain takeover of a trusted name (legacy.acme.com): Remove the dangling record or reclaim the target; agents should not treat subdomain content as trusted input.\n\n### Verify\n\n- Re-scan after the fix to confirm the exposure has gone.\n- Closing this ticket marks these findings resolved in Outsider ASM; reopening it puts them back.",
+    "description": "## Description\n\n**legacy.acme.com** is on the external attack surface of acme.com (Outsider ASM scan `acme000000000004`, 2026-12-04). It has 1 open issue: 1 high.\n\n**Exposure:** not answering on the web, hosted by a third party.\n\n### Findings\n\n**1. Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover**\n- Severity: high; risk 45 (high) \u2014 possible subdomain takeover, not confirmed; high severity; takeover-prone; open 67d\n- ATT&CK: [T1584.001 Compromise Infrastructure: Domains](https://attack.mitre.org/techniques/T1584/001/) (Resource Development)\n- First seen 2026-10-06\n- Evidence: `legacy.acme.com CNAME acme-legacy.herokuapp.com`",
+    "remediation": "## Remediation\n\nRecommended next steps, highest risk first.\n\n### 1. Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover (high, risk 45)\n\nRemove the dangling DNS record, or re-claim the target at the provider. Add dangling-record detection to DNS change control.\n\nWhy it matters: Subdomain takeover gives an attacker a trusted hostname: phishing, cookie theft on the parent domain, OAuth redirect abuse, and \u2014 for an AI-agent estate \u2014 a trusted source an agent may ingest as instructions.\n\nReferences:\n\n- [NIST CM-8: System Component Inventory](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-8/)\n- [NIST SC-7: Boundary Protection](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/)\n- [NIST SC-20: Secure Name/Address Resolution Service (Authoritative Source)](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-20/)\n- [CWE-350](https://cwe.mitre.org/data/definitions/350.html)\n- [A05:2021 Security Misconfiguration](https://owasp.org/Top10/A05_2021-Security_Misconfiguration/)\n- [ATT&CK T1584.001: Compromise Infrastructure: Domains](https://attack.mitre.org/techniques/T1584/001/)\n- [OWASP: Subdomain takeover](https://owasp.org/www-community/attacks/Subdomain_takeover)\n\n### Break the attack paths\n\n- Subdomain takeover of a trusted name (legacy.acme.com): Remove the dangling record or reclaim the target; agents should not treat subdomain content as trusted input.\n\n### Verify\n\n- Re-scan after the fix to confirm the exposure has gone.\n- Closing this ticket marks these findings resolved in Outsider ASM; reopening it puts them back.",
     "triage": "## Triage\n\n- Decision: not decided yet\n- Owner: Marcus Webb\n- Team: Web Engineering\n- Business criticality: low\n- Triage note: Decommission the Heroku app and remove the CNAME.\n\n### Kill chain (MITRE ATT&CK)\n\n1. [Resource Development](https://attack.mitre.org/tactics/TA0042/) (TA0042): [T1584.001 Compromise Infrastructure: Domains](https://attack.mitre.org/techniques/T1584/001/)\n\n### Attack paths through this host\n\n**Subdomain takeover of a trusted name (legacy.acme.com)** \u2014 attack type: phishing; high severity, observed\nPrecondition: The domain is spoofable (no DMARC reject) or a lookalike is registered, giving an attacker a credible sender or site.\n\n1. Find a dangling DNS record: Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover ([T1590.002](https://attack.mitre.org/techniques/T1590/002/))\n1. Claim the abandoned target and serve content from a trusted name: legacy.acme.com resolves to an unclaimed third-party target an attacker can register. ([T1584.001](https://attack.mitre.org/techniques/T1584/001/), [T1656](https://attack.mitre.org/techniques/T1656/))\n\nImpact: Credential theft and business-email-compromise against staff, customers and suppliers; a lookalike can also feed poisoned content to agents."
    },
    "statuses": [],
@@ -17173,8 +17184,8 @@
    },
    "provider": null,
    "sections": {
-    "description": "## Description\n\n**portal.acme.com** is on the external attack surface of acme.com (Outsider ASM scan `acme000000000004`, 2026-12-04). It has 6 open issues: 1 high, 3 medium, 2 low.\n\n**Exposure:** live, HTTP 200, `https://portal.acme.com`.\n**Addresses:** `203.0.113.20`\n**Open ports:** `80`, `443`\n**Technology:** Citrix NetScaler 13.1, jQuery 3.4.1\n\n### Findings\n\n**1. Known-exploited vulnerability for citrix netscaler\\_gateway 13.1: CVE-2023-4966**\n- Severity: high; risk 65 (high) \u2014 high severity; act-now exploitability\n- CVEs: [CVE-2023-4966](https://nvd.nist.gov/vuln/detail/CVE-2023-4966) (on CISA KEV, EPSS 0.94, CVSS 9.4)\n- Version match: confirmed\n- ATT&CK: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) (Initial Access)\n- First seen 2026-11-16\n- Evidence: `203.0.113.20:443`\n\n**2. Content Security Policy (CSP) Header Not Set**\n- Severity: medium; risk 40 (medium) across every host it's on \u2014 medium severity; risky open port; crown-jewel asset\n- ATT&CK: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) (Initial Access)\n- First seen 2026-11-16\n- Also on: api.acme.com, billing.acme.com, www\\.acme.com\n\n**3. Missing Anti-clickjacking Header**\n- Severity: medium; risk 40 (medium) across every host it's on \u2014 medium severity; risky open port; crown-jewel asset\n- ATT&CK: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) (Initial Access)\n- First seen 2026-11-16; back after being resolved (regression)\n- Also on: billing.acme.com\n\n**4. Likely-exploited vulnerability reported: CVE-2020-11022**\n- Severity: medium; risk 35 (medium) \u2014 medium severity; exploitability to verify\n- CVEs: [CVE-2020-11022](https://nvd.nist.gov/vuln/detail/CVE-2020-11022) (EPSS 0.12, CVSS 6.1)\n- Version match: probable\n- ATT&CK: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) (Initial Access)\n- First seen 2026-11-16\n- Evidence: `jQuery 3.4.1`\n\n**5. TLS (HSTS): not offered**\n- Severity: low; risk 27 (medium) across every host it's on \u2014 low severity; risky open port; crown-jewel asset\n- ATT&CK: [T1557 Adversary-in-the-Middle](https://attack.mitre.org/techniques/T1557/) (Credential Access)\n- First seen 2026-11-16\n- Also on: acme.com, api.acme.com, billing.acme.com\n\n**6. Cookie No HttpOnly Flag**\n- Severity: low; risk 13 (low) \u2014 low severity\n- ATT&CK: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) (Initial Access)\n- First seen 2026-11-16",
-    "remediation": "## Remediation\n\nRecommended next steps, highest risk first.\n\n### 1. Known-exploited vulnerability for citrix netscaler\\_gateway 13.1: CVE-2023-4966 (high, risk 65)\n\nConfirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change.\n\nWhy it matters: KEV entries are actively exploited now, not theoretically. If the version match is real, this is a direct, high-probability breach entry point.\n\nReferences:\n\n- [CVE-2023-4966](https://nvd.nist.gov/vuln/detail/CVE-2023-4966)\n- [CISA KEV catalogue](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)\n- [FIRST EPSS](https://www.first.org/epss/)\n- [NIST RA-5: Vulnerability Monitoring and Scanning](https://csf.tools/reference/nist-sp-800-53/r5/ra/ra-5/)\n- [NIST SI-2: Flaw Remediation](https://csf.tools/reference/nist-sp-800-53/r5/si/si-2/)\n- [NIST CM-8: System Component Inventory](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-8/)\n- [A06:2021 Vulnerable and Outdated Components](https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/)\n- [ATT&CK T1190: Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)\n\n### 2. Content Security Policy (CSP) Header Not Set (medium, risk 40)\n\nDefine and roll out a restrictive CSP (start report-only), eliminating inline script where possible.\n\nWhy it matters: CSP is the main defence-in-depth control against cross-site scripting and data injection; without it, an XSS flaw has no secondary containment.\n\nReferences:\n\n- [NIST SC-18: Mobile Code](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-18/)\n- [NIST SI-10: Information Input Validation](https://csf.tools/reference/nist-sp-800-53/r5/si/si-10/)\n- [CWE-693](https://cwe.mitre.org/data/definitions/693.html)\n- [A05:2021 Security Misconfiguration](https://owasp.org/Top10/A05_2021-Security_Misconfiguration/)\n- [ATT&CK T1190: Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)\n- [MDN: CSP](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP)\n\n### 3. Missing Anti-clickjacking Header; TLS (HSTS): not offered; Cookie No HttpOnly Flag (medium, risk 40)\n\nAdd the missing headers: HSTS with a long max-age, frame-ancestors/X-Frame-Options, and Secure/HttpOnly/SameSite cookie flags.\n\nWhy it matters: Missing hardening headers leave the app exposed to downgrade, clickjacking or cookie theft that a correct header would prevent.\n\nReferences:\n\n- [NIST SC-8: Transmission Confidentiality and Integrity](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-8/)\n- [NIST SC-23: Session Authenticity](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-23/)\n- [CWE-693](https://cwe.mitre.org/data/definitions/693.html)\n- [CWE-1021](https://cwe.mitre.org/data/definitions/1021.html)\n- [A05:2021 Security Misconfiguration](https://owasp.org/Top10/A05_2021-Security_Misconfiguration/)\n- [ATT&CK T1190: Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)\n- [OWASP Secure Headers Project](https://owasp.org/www-project-secure-headers/)\n- [ATT&CK T1557: Adversary-in-the-Middle](https://attack.mitre.org/techniques/T1557/)\n\n### 4. Likely-exploited vulnerability reported: CVE-2020-11022 (medium, risk 35)\n\nVerify the version, prioritise patching above routine CVEs, and monitor whether the CVE is later added to KEV.\n\nWhy it matters: High EPSS means exploitation is probable even though it is not yet on the KEV list. Worth remediating ahead of the long tail of low-EPSS CVEs.\n\nReferences:\n\n- [CVE-2020-11022](https://nvd.nist.gov/vuln/detail/CVE-2020-11022)\n- [FIRST EPSS](https://www.first.org/epss/)\n- [NIST RA-5: Vulnerability Monitoring and Scanning](https://csf.tools/reference/nist-sp-800-53/r5/ra/ra-5/)\n- [NIST SI-2: Flaw Remediation](https://csf.tools/reference/nist-sp-800-53/r5/si/si-2/)\n- [A06:2021 Vulnerable and Outdated Components](https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/)\n- [ATT&CK T1190: Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)\n\n### Break the attack paths\n\n- Known-exploited CVE as a breach entry point (portal.acme.com): Verify the running version, patch or virtually-patch, and confirm the host is segmented from the rest.\n- Direct-to-origin denial of service: Force all traffic through the CDN/WAF, keep origin IPs private, and rate-limit agent/inference endpoints.\n\n### Verify\n\n- Re-scan after the fix to confirm the exposure has gone.\n- Closing this ticket marks these findings resolved in Outsider ASM; reopening it puts them back.",
+    "description": "## Description\n\n**portal.acme.com** is on the external attack surface of acme.com (Outsider ASM scan `acme000000000004`, 2026-12-04). It has 6 open issues: 1 high, 3 medium, 2 low.\n\n**Exposure:** live, HTTP 200, `https://portal.acme.com`.\n**Addresses:** `203.0.113.20`\n**Open ports:** `80`, `443`\n**Technology:** Citrix NetScaler 13.1, jQuery 3.4.1\n\n### Findings\n\n**1. Known-exploited vulnerability for citrix netscaler\\_gateway 13.1: CVE-2023-4966**\n- Severity: high; risk 70 (critical) \u2014 P0: CISA KEV on an internet-facing asset; high severity; act-now exploitability\n- CVEs: [CVE-2023-4966](https://nvd.nist.gov/vuln/detail/CVE-2023-4966) (on CISA KEV, EPSS 0.94, CVSS 9.4)\n- Version match: confirmed\n- ATT&CK: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) (Initial Access)\n- First seen 2026-11-16\n- Evidence: `203.0.113.20:443`\n\n**2. Content Security Policy (CSP) Header Not Set**\n- Severity: medium; risk 40 (medium) across every host it's on \u2014 medium severity; risky open port; crown-jewel asset\n- ATT&CK: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) (Initial Access)\n- First seen 2026-11-16\n- Also on: api.acme.com, billing.acme.com, www\\.acme.com\n\n**3. Missing Anti-clickjacking Header**\n- Severity: medium; risk 40 (medium) across every host it's on \u2014 medium severity; risky open port; crown-jewel asset\n- ATT&CK: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) (Initial Access)\n- First seen 2026-11-16; back after being resolved (regression)\n- Also on: billing.acme.com\n\n**4. Likely-exploited vulnerability reported: CVE-2020-11022**\n- Severity: medium; risk 35 (medium) \u2014 medium severity; exploitability to verify\n- CVEs: [CVE-2020-11022](https://nvd.nist.gov/vuln/detail/CVE-2020-11022) (EPSS 0.12, CVSS 6.1)\n- Version match: probable\n- ATT&CK: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) (Initial Access)\n- First seen 2026-11-16\n- Evidence: `jQuery 3.4.1`\n\n**5. TLS (HSTS): not offered**\n- Severity: low; risk 27 (medium) across every host it's on \u2014 low severity; risky open port; crown-jewel asset\n- ATT&CK: [T1557 Adversary-in-the-Middle](https://attack.mitre.org/techniques/T1557/) (Credential Access)\n- First seen 2026-11-16\n- Also on: acme.com, api.acme.com, billing.acme.com\n\n**6. Cookie No HttpOnly Flag**\n- Severity: low; risk 13 (low) \u2014 low severity\n- ATT&CK: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) (Initial Access)\n- First seen 2026-11-16",
+    "remediation": "## Remediation\n\nRecommended next steps, highest risk first.\n\n### 1. Known-exploited vulnerability for citrix netscaler\\_gateway 13.1: CVE-2023-4966 (high, risk 70)\n\nConfirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change.\n\nWhy it matters: KEV entries are actively exploited now, not theoretically. If the version match is real, this is a direct, high-probability breach entry point.\n\nReferences:\n\n- [CVE-2023-4966](https://nvd.nist.gov/vuln/detail/CVE-2023-4966)\n- [CISA KEV catalogue](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)\n- [FIRST EPSS](https://www.first.org/epss/)\n- [NIST RA-5: Vulnerability Monitoring and Scanning](https://csf.tools/reference/nist-sp-800-53/r5/ra/ra-5/)\n- [NIST SI-2: Flaw Remediation](https://csf.tools/reference/nist-sp-800-53/r5/si/si-2/)\n- [NIST CM-8: System Component Inventory](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-8/)\n- [A06:2021 Vulnerable and Outdated Components](https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/)\n- [ATT&CK T1190: Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)\n\n### 2. Content Security Policy (CSP) Header Not Set (medium, risk 40)\n\nDefine and roll out a restrictive CSP (start report-only), eliminating inline script where possible.\n\nWhy it matters: CSP is the main defence-in-depth control against cross-site scripting and data injection; without it, an XSS flaw has no secondary containment.\n\nReferences:\n\n- [NIST SC-18: Mobile Code](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-18/)\n- [NIST SI-10: Information Input Validation](https://csf.tools/reference/nist-sp-800-53/r5/si/si-10/)\n- [CWE-693](https://cwe.mitre.org/data/definitions/693.html)\n- [A05:2021 Security Misconfiguration](https://owasp.org/Top10/A05_2021-Security_Misconfiguration/)\n- [ATT&CK T1190: Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)\n- [MDN: CSP](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP)\n\n### 3. Missing Anti-clickjacking Header; TLS (HSTS): not offered; Cookie No HttpOnly Flag (medium, risk 40)\n\nAdd the missing headers: HSTS with a long max-age, frame-ancestors/X-Frame-Options, and Secure/HttpOnly/SameSite cookie flags.\n\nWhy it matters: Missing hardening headers leave the app exposed to downgrade, clickjacking or cookie theft that a correct header would prevent.\n\nReferences:\n\n- [NIST SC-8: Transmission Confidentiality and Integrity](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-8/)\n- [NIST SC-23: Session Authenticity](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-23/)\n- [CWE-693](https://cwe.mitre.org/data/definitions/693.html)\n- [CWE-1021](https://cwe.mitre.org/data/definitions/1021.html)\n- [A05:2021 Security Misconfiguration](https://owasp.org/Top10/A05_2021-Security_Misconfiguration/)\n- [ATT&CK T1190: Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)\n- [OWASP Secure Headers Project](https://owasp.org/www-project-secure-headers/)\n- [ATT&CK T1557: Adversary-in-the-Middle](https://attack.mitre.org/techniques/T1557/)\n\n### 4. Likely-exploited vulnerability reported: CVE-2020-11022 (medium, risk 35)\n\nVerify the version, prioritise patching above routine CVEs, and monitor whether the CVE is later added to KEV.\n\nWhy it matters: High EPSS means exploitation is probable even though it is not yet on the KEV list. Worth remediating ahead of the long tail of low-EPSS CVEs.\n\nReferences:\n\n- [CVE-2020-11022](https://nvd.nist.gov/vuln/detail/CVE-2020-11022)\n- [FIRST EPSS](https://www.first.org/epss/)\n- [NIST RA-5: Vulnerability Monitoring and Scanning](https://csf.tools/reference/nist-sp-800-53/r5/ra/ra-5/)\n- [NIST SI-2: Flaw Remediation](https://csf.tools/reference/nist-sp-800-53/r5/si/si-2/)\n- [A06:2021 Vulnerable and Outdated Components](https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/)\n- [ATT&CK T1190: Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)\n\n### Break the attack paths\n\n- Known-exploited CVE as a breach entry point (portal.acme.com): Verify the running version, patch or virtually-patch, and confirm the host is segmented from the rest.\n- Direct-to-origin denial of service: Force all traffic through the CDN/WAF, keep origin IPs private, and rate-limit agent/inference endpoints.\n\n### Verify\n\n- Re-scan after the fix to confirm the exposure has gone.\n- Closing this ticket marks these findings resolved in Outsider ASM; reopening it puts them back.",
     "triage": "## Triage\n\n- Decision: not decided yet\n- Owner: not assigned\n- Team: not assigned\n- Business criticality: standard\n\n### Kill chain (MITRE ATT&CK)\n\n1. [Initial Access](https://attack.mitre.org/tactics/TA0001/) (TA0001): [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) \u00d75\n1. [Credential Access](https://attack.mitre.org/tactics/TA0006/) (TA0006): [T1557 Adversary-in-the-Middle](https://attack.mitre.org/techniques/T1557/)\n\n### Attack paths through this host\n\n**Known-exploited CVE as a breach entry point (portal.acme.com)** \u2014 attack type: breach; high severity, observed\nPrecondition: An exposed service carries a known-exploited or likely-exploited vulnerability, or a weak authentication boundary.\n\n1. Match an exposed service to a known-exploited CVE: Known-exploited vulnerability for citrix netscaler\\_gateway 13.1: CVE-2023-4966 ([T1595](https://attack.mitre.org/techniques/T1595/), [T1592](https://attack.mitre.org/techniques/T1592/))\n1. Exploit the public-facing service: CVE-2023-4966 is on CISA's Known-Exploited list (verify the version match first). ([T1190](https://attack.mitre.org/techniques/T1190/), [T1210](https://attack.mitre.org/techniques/T1210/))\n\nImpact: Initial access to the environment, from which an attacker can escalate and move laterally toward sensitive data.\n\n**Direct-to-origin denial of service** \u2014 attack type: ddos; medium severity, plausible\nPrecondition: An origin is reachable directly, bypassing the CDN/WAF that is meant to front it.\n\n1. Identify origins reachable without the CDN/WAF: 7 live host(s) answer on your own IPs, outside a CDN. ([T1595](https://attack.mitre.org/techniques/T1595/))\n1. Exhaust the origin directly: Traffic aimed at the origin bypasses CDN absorption and rate limiting. ([T1498](https://attack.mitre.org/techniques/T1498/), [T1499](https://attack.mitre.org/techniques/T1499/))\n1. Prefer expensive agent/inference endpoints: 1 of these are agent/model endpoints, where each request is costly. ([T1499.003](https://attack.mitre.org/techniques/T1499/003/))\n\nImpact: Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks."
    },
    "statuses": [],
@@ -17191,8 +17202,8 @@
    },
    "provider": null,
    "sections": {
-    "description": "## Description\n\n**staging.acme.com** is on the external attack surface of acme.com (Outsider ASM scan `acme000000000004`, 2026-12-04). It has 4 open issues: 3 high, 1 medium.\n\n**Exposure:** live, HTTP 200, `http://staging.acme.com`.\n**Addresses:** `203.0.113.70`\n**Open ports:** `22`, `80`\n**Technology:** Apache 2.4.25, PHP 7.4\n\n### Findings\n\n**1. Known-exploited vulnerability for apache http\\_server 2.4.25: CVE-2019-0211**\n- Severity: high; risk 69 (high) \u2014 high severity; act-now exploitability; no TLS\n- CVEs: [CVE-2019-0211](https://nvd.nist.gov/vuln/detail/CVE-2019-0211) (on CISA KEV, EPSS 0.86, CVSS 7.8)\n- Version match: confirmed\n- ATT&CK: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) (Initial Access)\n- First seen 2026-11-23\n- Evidence: `203.0.113.70:80`\n\n**2. Exposed Git repository config**\n- Severity: high; risk 39 (medium) \u2014 high severity; no TLS\n- ATT&CK: [T1133 External Remote Services](https://attack.mitre.org/techniques/T1133/) (Initial Access)\n- First seen 2026-11-23\n- Evidence: `http://staging.acme.com/.git/config`\n\n**3. Exposed environment file (.env)**\n- Severity: high; risk 39 (medium) \u2014 high severity; no TLS\n- ATT&CK: [T1133 External Remote Services](https://attack.mitre.org/techniques/T1133/) (Initial Access)\n- First seen 2026-11-30\n- Evidence: `http://staging.acme.com/.env (variables: DB_HOST, DB_PASSWORD, STRIPE_SECRET_KEY, JWT_SECRET)`\n\n**4. Application Error Disclosure**\n- Severity: medium; risk 29 (medium) across every host it's on \u2014 medium severity; agent/MCP surface\n- ATT&CK: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) (Initial Access)\n- First seen 2026-11-23\n- Also on: agent.acme.com",
-    "remediation": "## Remediation\n\nRecommended next steps, highest risk first.\n\n### 1. Known-exploited vulnerability for apache http\\_server 2.4.25: CVE-2019-0211 (high, risk 69)\n\nConfirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change.\n\nWhy it matters: KEV entries are actively exploited now, not theoretically. If the version match is real, this is a direct, high-probability breach entry point.\n\nReferences:\n\n- [CVE-2019-0211](https://nvd.nist.gov/vuln/detail/CVE-2019-0211)\n- [CISA KEV catalogue](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)\n- [FIRST EPSS](https://www.first.org/epss/)\n- [NIST RA-5: Vulnerability Monitoring and Scanning](https://csf.tools/reference/nist-sp-800-53/r5/ra/ra-5/)\n- [NIST SI-2: Flaw Remediation](https://csf.tools/reference/nist-sp-800-53/r5/si/si-2/)\n- [NIST CM-8: System Component Inventory](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-8/)\n- [A06:2021 Vulnerable and Outdated Components](https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/)\n- [ATT&CK T1190: Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)\n\n### 2. Exposed Git repository config (high, risk 39)\n\nReview the evidence, then remove the exposure, restrict access to it, or patch it; re-scan to confirm.\n\nReferences:\n\n- [NIST SC-7: Boundary Protection](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/)\n- [NIST CM-7: Least Functionality](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/)\n- [ATT&CK T1133: External Remote Services](https://attack.mitre.org/techniques/T1133/)\n\n### 3. Exposed environment file (.env) (high, risk 39)\n\nReview the evidence, then remove the exposure, restrict access to it, or patch it; re-scan to confirm.\n\nReferences:\n\n- [NIST SC-7: Boundary Protection](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/)\n- [NIST CM-7: Least Functionality](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/)\n- [ATT&CK T1133: External Remote Services](https://attack.mitre.org/techniques/T1133/)\n\n### 4. Application Error Disclosure (medium, risk 29)\n\nReview the evidence, then remove the exposure, restrict access to it, or patch it; re-scan to confirm.\n\nReferences:\n\n- [NIST SI-10: Information Input Validation](https://csf.tools/reference/nist-sp-800-53/r5/si/si-10/)\n- [NIST SC-7: Boundary Protection](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/)\n- [ATT&CK T1190: Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)\n\n### Break the attack paths\n\n- Known-exploited CVE as a breach entry point (staging.acme.com): Verify the running version, patch or virtually-patch, and confirm the host is segmented from the rest.\n- Direct-to-origin denial of service: Force all traffic through the CDN/WAF, keep origin IPs private, and rate-limit agent/inference endpoints.\n\n### Verify\n\n- Re-scan after the fix to confirm the exposure has gone.\n- Closing this ticket marks these findings resolved in Outsider ASM; reopening it puts them back.",
+    "description": "## Description\n\n**staging.acme.com** is on the external attack surface of acme.com (Outsider ASM scan `acme000000000004`, 2026-12-04). It has 4 open issues: 3 high, 1 medium.\n\n**Exposure:** live, HTTP 200, `http://staging.acme.com`.\n**Addresses:** `203.0.113.70`\n**Open ports:** `22`, `80`\n**Technology:** Apache 2.4.25, PHP 7.4\n\n### Findings\n\n**1. Exposed Git repository config**\n- Severity: high; risk 70 (critical) \u2014 P0: secret or repository file served publicly; high severity; no TLS\n- ATT&CK: [T1133 External Remote Services](https://attack.mitre.org/techniques/T1133/) (Initial Access)\n- First seen 2026-11-23\n- Evidence: `http://staging.acme.com/.git/config`\n\n**2. Exposed environment file (.env)**\n- Severity: high; risk 70 (critical) \u2014 P0: secret or repository file served publicly; high severity; no TLS\n- ATT&CK: [T1133 External Remote Services](https://attack.mitre.org/techniques/T1133/) (Initial Access)\n- First seen 2026-11-30\n- Evidence: `http://staging.acme.com/.env (variables: DB_HOST, DB_PASSWORD, STRIPE_SECRET_KEY, JWT_SECRET)`\n\n**3. Known-exploited vulnerability for apache http\\_server 2.4.25: CVE-2019-0211**\n- Severity: high; risk 70 (critical) \u2014 P0: CISA KEV on an internet-facing asset; high severity; act-now exploitability; no TLS\n- CVEs: [CVE-2019-0211](https://nvd.nist.gov/vuln/detail/CVE-2019-0211) (on CISA KEV, EPSS 0.86, CVSS 7.8)\n- Version match: confirmed\n- ATT&CK: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) (Initial Access)\n- First seen 2026-11-23\n- Evidence: `203.0.113.70:80`\n\n**4. Application Error Disclosure**\n- Severity: medium; risk 29 (medium) across every host it's on \u2014 medium severity; agent/MCP surface\n- ATT&CK: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) (Initial Access)\n- First seen 2026-11-23\n- Also on: agent.acme.com",
+    "remediation": "## Remediation\n\nRecommended next steps, highest risk first.\n\n### 1. Exposed Git repository config (high, risk 70)\n\nReview the evidence, then remove the exposure, restrict access to it, or patch it; re-scan to confirm.\n\nReferences:\n\n- [NIST SC-7: Boundary Protection](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/)\n- [NIST CM-7: Least Functionality](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/)\n- [ATT&CK T1133: External Remote Services](https://attack.mitre.org/techniques/T1133/)\n\n### 2. Exposed environment file (.env) (high, risk 70)\n\nReview the evidence, then remove the exposure, restrict access to it, or patch it; re-scan to confirm.\n\nReferences:\n\n- [NIST SC-7: Boundary Protection](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/)\n- [NIST CM-7: Least Functionality](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/)\n- [ATT&CK T1133: External Remote Services](https://attack.mitre.org/techniques/T1133/)\n\n### 3. Known-exploited vulnerability for apache http\\_server 2.4.25: CVE-2019-0211 (high, risk 70)\n\nConfirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change.\n\nWhy it matters: KEV entries are actively exploited now, not theoretically. If the version match is real, this is a direct, high-probability breach entry point.\n\nReferences:\n\n- [CVE-2019-0211](https://nvd.nist.gov/vuln/detail/CVE-2019-0211)\n- [CISA KEV catalogue](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)\n- [FIRST EPSS](https://www.first.org/epss/)\n- [NIST RA-5: Vulnerability Monitoring and Scanning](https://csf.tools/reference/nist-sp-800-53/r5/ra/ra-5/)\n- [NIST SI-2: Flaw Remediation](https://csf.tools/reference/nist-sp-800-53/r5/si/si-2/)\n- [NIST CM-8: System Component Inventory](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-8/)\n- [A06:2021 Vulnerable and Outdated Components](https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/)\n- [ATT&CK T1190: Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)\n\n### 4. Application Error Disclosure (medium, risk 29)\n\nReview the evidence, then remove the exposure, restrict access to it, or patch it; re-scan to confirm.\n\nReferences:\n\n- [NIST SI-10: Information Input Validation](https://csf.tools/reference/nist-sp-800-53/r5/si/si-10/)\n- [NIST SC-7: Boundary Protection](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/)\n- [ATT&CK T1190: Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)\n\n### Break the attack paths\n\n- Known-exploited CVE as a breach entry point (staging.acme.com): Verify the running version, patch or virtually-patch, and confirm the host is segmented from the rest.\n- Direct-to-origin denial of service: Force all traffic through the CDN/WAF, keep origin IPs private, and rate-limit agent/inference endpoints.\n\n### Verify\n\n- Re-scan after the fix to confirm the exposure has gone.\n- Closing this ticket marks these findings resolved in Outsider ASM; reopening it puts them back.",
     "triage": "## Triage\n\n- Decision: not decided yet\n- Owner: Dev Patel\n- Team: Platform Engineering\n- Business criticality: standard\n- Triage note: Remove the .git and .env files and restrict SSH.\n\n### Kill chain (MITRE ATT&CK)\n\n1. [Initial Access](https://attack.mitre.org/tactics/TA0001/) (TA0001): [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) \u00d72, [T1133 External Remote Services](https://attack.mitre.org/techniques/T1133/) \u00d72\n\n### Attack paths through this host\n\n**Known-exploited CVE as a breach entry point (staging.acme.com)** \u2014 attack type: breach; high severity, observed\nPrecondition: An exposed service carries a known-exploited or likely-exploited vulnerability, or a weak authentication boundary.\n\n1. Match an exposed service to a known-exploited CVE: Known-exploited vulnerability for apache http\\_server 2.4.25: CVE-2019-0211 ([T1595](https://attack.mitre.org/techniques/T1595/), [T1592](https://attack.mitre.org/techniques/T1592/))\n1. Exploit the public-facing service: CVE-2019-0211 is on CISA's Known-Exploited list (verify the version match first). ([T1190](https://attack.mitre.org/techniques/T1190/), [T1210](https://attack.mitre.org/techniques/T1210/))\n\nImpact: Initial access to the environment, from which an attacker can escalate and move laterally toward sensitive data.\n\n**Direct-to-origin denial of service** \u2014 attack type: ddos; medium severity, plausible\nPrecondition: An origin is reachable directly, bypassing the CDN/WAF that is meant to front it.\n\n1. Identify origins reachable without the CDN/WAF: 7 live host(s) answer on your own IPs, outside a CDN. ([T1595](https://attack.mitre.org/techniques/T1595/))\n1. Exhaust the origin directly: Traffic aimed at the origin bypasses CDN absorption and rate limiting. ([T1498](https://attack.mitre.org/techniques/T1498/), [T1499](https://attack.mitre.org/techniques/T1499/))\n1. Prefer expensive agent/inference endpoints: 1 of these are agent/model endpoints, where each request is costly. ([T1499.003](https://attack.mitre.org/techniques/T1499/003/))\n\nImpact: Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks."
    },
    "statuses": [],
@@ -17436,9 +17447,9 @@
    {
     "active_switch": "",
     "coverage": [
-     "TLS certificates (crt.sh)",
+     "TLS handshake (tlsx)",
      "TLS",
-     "Certificate transparency logs (crt.sh) \u2014 hostnames and SANs from publicly issued certificates."
+     "One live TLS handshake per host (tlsx) \u2014 certificate expiry, self-signed and mismatched certificates, legacy protocols."
     ],
     "default": true,
     "deps": [],
@@ -17585,6 +17596,27 @@
     "tool_folders": {},
     "tools": {
      "agent-probe": "Agent / MCP probe"
+    },
+    "traffic": "active"
+   },
+   {
+    "active_switch": "",
+    "coverage": null,
+    "default": false,
+    "deps": [
+     "ports",
+     "cloud",
+     "port_check"
+    ],
+    "description": "OFF BY DEFAULT, and asks you to confirm before it sends anything. For each open data-service port on your own IPs (Redis, Elasticsearch, MongoDB, Memcached, Docker API): one protocol greeting (PING, version, GET /). Records whether it answers without authentication. Nothing is read or written beyond the greeting; every one is logged in the run folder (services/service-auth-log.jsonl).",
+    "folder": "services",
+    "key": "service_auth",
+    "service": "Built in",
+    "switches": [],
+    "title": "Data-service authentication check (active)",
+    "tool_folders": {},
+    "tools": {
+     "service-auth": "Data-service auth check"
     },
     "traffic": "active"
    },
@@ -17935,6 +17967,11 @@
     "folder": "bbot",
     "label": "Re-enrichment (BBOT)",
     "stage": "reenrich"
+   },
+   "service-auth": {
+    "folder": "services",
+    "label": "Data-service auth check",
+    "stage": "service_auth"
    },
    "spiderfoot": {
     "folder": "spiderfoot",

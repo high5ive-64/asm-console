@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 from .. import findings as fmod
 import re
+from collections.abc import Iterable
 
 
 _TECH_VER_RE = re.compile(r"[\s:]+v?\d[\w.\-]*$", re.I)
@@ -92,6 +93,29 @@ def group_title(title: str) -> str:
 def _ident(title: str) -> str:
     t = INSTANCES_RE.sub("", title)
     return t.split(" Confidence: [", 1)[0].rstrip(" .")
+
+
+def finding_keys(r) -> list[tuple]:
+    """How a finding is recognised in another scan (#265): its fingerprint, then the old (area, title, first host)
+    key, so a row without a fingerprint, or a finding whose host set changed, still matches as it used to."""
+    t = ("title", r["area"], _ident(r["title"]), r["host"] or "")
+    return [("fp", r["fingerprint"]), t] if r["fingerprint"] else [t]
+
+
+def finding_key(r) -> tuple:
+    """The one key to compare findings by across scans: the fingerprint, or the title key where there is none."""
+    return finding_keys(r)[0]
+
+
+def aligned_keys(rows: list, against: Iterable[tuple] = ()) -> list[tuple]:
+    """finding_key per row, but a row that matches a row of `against` (pairs of (row, key), from another scan) takes
+    that row's key, by any of its finding_keys(): the same match stamp_first_seen makes. So a host joining a
+    finding, which changes its fingerprint, doesn't make it new in a comparison of two scans."""
+    idx: dict = {}
+    for r, k in against:
+        for kk in finding_keys(r):
+            idx.setdefault(kk, k)
+    return [next((idx[kk] for kk in finding_keys(r) if kk in idx), finding_key(r)) for r in rows]
 
 
 # ---- tags: what a link's filter means ------------------------------------------------------------

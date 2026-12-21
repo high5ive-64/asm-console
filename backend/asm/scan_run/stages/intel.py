@@ -5,6 +5,7 @@ import asyncio
 import json
 import re
 import time
+from datetime import UTC, datetime
 import urllib.parse
 
 from ..context import Ctx, StageSkip
@@ -19,7 +20,12 @@ KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulner
 EPSS_URL = "https://api.first.org/data/v1/epss"
 
 
-async def _kev(c: Ctx) -> dict[str, dict]:
+def _iso(ts: float | None) -> str | None:
+    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if ts else None
+
+
+async def _kev(c: Ctx) -> tuple[dict[str, dict], float]:
+    """KEV catalogue and when it was fetched. Raises if it was never fetched, so the stage shows as failed."""
     cache = c.state.cfg.data_dir / "cache" / "kev.json"
     if not cache.exists() or time.time() - cache.stat().st_mtime > 86400:
         try:
@@ -28,18 +34,20 @@ async def _kev(c: Ctx) -> dict[str, dict]:
             cache.write_text(json.dumps(data))
         except Exception as exc:
             if not cache.exists():
-                c.runner.event("intel", f"Couldn't download the CISA KEV catalogue: {exc}", "warn")
-                return {}
-            c.runner.event("intel", "Using yesterday's cached KEV catalogue (download failed).", "warn")
+                raise RuntimeError(f"CISA KEV catalogue never fetched and the download failed: {exc}") from exc
+            days = int((time.time() - cache.stat().st_mtime) // 86400)
+            c.runner.event("intel", f"Using the cached KEV catalogue from {days} day{'s' if days != 1 else ''} ago "
+                                    "(download failed).", "warn")
     data = json.loads(cache.read_text())
-    return {v["cveID"]: v for v in data.get("vulnerabilities", []) if v.get("cveID")}
+    return {v["cveID"]: v for v in data.get("vulnerabilities", []) if v.get("cveID")}, cache.stat().st_mtime
 
 
 EPSS_TTL = 86400              # EPSS is a once-a-day model, so a day-old score is fine to reuse
 
 
-async def _epss(c: Ctx, cves: list[str]) -> dict[str, float]:
-    """EPSS score per CVE, cached for a day so repeat scans don't re-query the same CVEs."""
+async def _epss(c: Ctx, cves: list[str]) -> tuple[dict[str, float], float | None, set[str]]:
+    """EPSS score per CVE (cached for a day so repeat scans don't re-query), when the scores were fetched, and
+    the CVEs whose lookup failed (an outage, not 'FIRST has no score')."""
     cache = c.state.cfg.data_dir / "cache" / "epss.json"
     blob: dict = {}
     if cache.exists():
@@ -53,12 +61,14 @@ async def _epss(c: Ctx, cves: list[str]) -> dict[str, float]:
         fetched = time.time()
     out = {v: float(scores[v]) for v in cves if v in scores}
     need = [v for v in cves if v not in out]
+    failed: set[str] = set()
     for i in range(0, len(need), 80):
         batch = need[i:i + 80]
         try:
             data = await c.providers.http_json(f"{EPSS_URL}?cve={','.join(batch)}", timeout=60)
         except Exception as exc:
             c.runner.event("intel", f"EPSS lookup failed for {len(batch)} CVEs: {exc}", "warn")
+            failed.update(batch)
             continue
         for r in (data or {}).get("data", []):
             try:
@@ -70,7 +80,7 @@ async def _epss(c: Ctx, cves: list[str]) -> dict[str, float]:
         cache.write_text(json.dumps({"fetched": fetched, "scores": scores}))
     except Exception:
         pass
-    return out
+    return out, (fetched if scores else None), failed
 
 
 NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
@@ -291,15 +301,16 @@ async def st_intel(c: Ctx) -> dict:
     cve_re = re.compile(r"^CVE-\d{4}-\d{4,}$")
     all_cves = sorted({v for d in per_ip.values() for v in d["vulns"] if cve_re.match(v)} |
                       {v for m in tech_cves.values() for s in m.values() for v in s if cve_re.match(v)})
-    kev = await _kev(c) if all_cves else {}
-    epss = await _epss(c, all_cves) if all_cves else {}
+    kev, kev_at = await _kev(c) if all_cves else ({}, None)
+    epss, epss_at, epss_failed = await _epss(c, all_cves) if all_cves else ({}, None, set())
     # enrich the CVEs that actually matter (KEV or likely-exploited) with CVSS / CWE / affected-version
     # ranges from NVD, so the findings carry authoritative scores and can be version-checked.
     actionable = sorted({v for v in all_cves if v in kev or epss.get(v, 0) >= EPSS_LIKELY})
     nvd = await _nvd(c, actionable) if actionable else {}
     counts = {"ips_checked": len(targets), "shodan_lookups": used_shodan, "cves": len(all_cves),
               "kev": sum(1 for v in all_cves if v in kev), "epss_likely": sum(1 for v in all_cves if v not in kev and epss.get(v, 0) >= EPSS_LIKELY),
-              "nvd_enriched": sum(1 for v in actionable if nvd.get(v, {}).get("cvss") is not None)}
+              "nvd_enriched": sum(1 for v in actionable if nvd.get(v, {}).get("cvss") is not None),
+              "kev_fetched": _iso(kev_at), "epss_fetched": _iso(epss_at), "epss_unavailable": len(epss_failed)}
     report = {}
     db = c.db()
     try:
@@ -314,7 +325,7 @@ async def st_intel(c: Ctx) -> dict:
                 report[ip] = {"hosts": hosts, "cves": [{"cve": v, "kev": v in kev, "epss": epss.get(v),
                                                         "cvss": (nvd.get(v) or {}).get("cvss")} for v in cves],
                               "products": d["products"], "cpes": d["cpes"]}
-                rest = []
+                rest, unknown = [], []
                 for v in cves:
                     if v in kev:
                         k = kev[v]
@@ -329,6 +340,8 @@ async def st_intel(c: Ctx) -> dict:
                                  f"Likely-exploited vulnerability reported: {v}", where,
                                  "intel-cve", f"{ip}{_cvss_tail(v, nvd)}", efile="intel/cves.json",
                                  epss=epss[v], cves=[v], cvss=(nvd.get(v) or {}).get("cvss"), confidence="unconfirmed")
+                    elif v in epss_failed:
+                        unknown.append(v)
                     else:
                         rest.append(v)
                 if rest:
@@ -336,16 +349,23 @@ async def st_intel(c: Ctx) -> dict:
                              f"{len(rest)} CVE{'s' if len(rest) != 1 else ''} suggested by service banners (low exploit likelihood)",
                              where, "intel-cve", f"{ip}: " + ", ".join(rest[:20]), efile="intel/cves.json",
                              cves=rest, confidence="unconfirmed")
+                if unknown:
+                    _finding(db, c.scan_id, "vulns", "low",
+                             f"{len(unknown)} CVE{'s' if len(unknown) != 1 else ''} suggested by service banners (EPSS unavailable)",
+                             where, "intel-cve", f"{ip}: " + ", ".join(unknown[:20]) + " · exploit likelihood unknown, EPSS lookup failed",
+                             efile="intel/cves.json", cves=unknown, confidence="unconfirmed")
             for h, by in tech_cves.items():
                 for cp, cves in by.items():
                     product = " ".join(cp.split(":")[3:6])
                     running = _cpe_version(cp)
-                    rest = []
+                    rest, unknown = [], []
                     for v in sorted(cves):
                         verdict = _version_in_range(cp, (nvd.get(v) or {}).get("ranges", [])) if running else None
                         vtag = {"in": f" · running {running} is in the affected range",
                                 "out": f" · running {running} appears outside the affected ranges"}.get(verdict, "")
-                        if v in kev:
+                        if v in kev and verdict == "out":
+                            rest.append(v)   # the fingerprinted version is outside every affected range: not a KEV hit
+                        elif v in kev:
                             # a version that matches the affected range turns a fingerprint guess into a confirmed hit
                             conf = "confirmed" if verdict == "in" else "probable"
                             _finding(db, c.scan_id, "vulns", "high",
@@ -357,6 +377,8 @@ async def st_intel(c: Ctx) -> dict:
                                      f"Likely-exploited vulnerability for {product}: {v}",
                                      h, "intel-cve", f"{cp}{_cvss_tail(v, nvd)}{vtag}", efile="intel/cves.json",
                                      epss=epss[v], cves=[v], cvss=(nvd.get(v) or {}).get("cvss"), confidence="probable", cpe=cp)
+                        elif v in epss_failed:
+                            unknown.append(v)
                         else:
                             rest.append(v)
                     if rest:
@@ -364,6 +386,11 @@ async def st_intel(c: Ctx) -> dict:
                                  f"{len(rest)} CVE{'s' if len(rest) != 1 else ''} listed for {product} (low exploit likelihood)",
                                  h, "intel-cve", ", ".join(rest[:20]), efile="intel/cves.json",
                                  cves=rest, confidence="probable", cpe=cp)
+                    if unknown:
+                        _finding(db, c.scan_id, "vulns", "low",
+                                 f"{len(unknown)} CVE{'s' if len(unknown) != 1 else ''} listed for {product} (EPSS unavailable)",
+                                 h, "intel-cve", ", ".join(unknown[:20]) + " · exploit likelihood unknown, EPSS lookup failed",
+                                 efile="intel/cves.json", cves=unknown, confidence="probable", cpe=cp)
                 report.setdefault("by_host", {})[h] = {cp: sorted(v) for cp, v in by.items()}
     finally:
         db.close()
