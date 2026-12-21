@@ -81,6 +81,14 @@ STAGES: list[StageDef] = [
              "real 200 (HTML catch-alls are ignored). Ordinary GETs, no attack traffic; secret values are never "
              "stored.", service="Free, open source",
              deps=("bbot_light", "reenrich"), tools={"webfiles": "web files & leaks"}, folder="urls"),
+    StageDef("buckets", "Public cloud storage (S3, GCS, Azure)", "light",
+             "Looks for storage buckets named after your brand (up to 40 guessed names such as acme, acme-backup, "
+             "acme-assets) on Amazon S3, Google Cloud Storage and Azure Blob. Unauthenticated HEAD and list requests "
+             "go to the providers, not to your hosts; a bucket is reported only if it lists its objects. The "
+             "listing's first page is counted, no object name is kept and no object is ever downloaded. A matching name may belong to someone "
+             "else: check ownership. OFF BY DEFAULT: tick it for a scan you are authorised to run.", default=False, service="Free, built in",
+             tools={"buckets": "Public cloud storage"}, folder="buckets",
+             coverage=("Public cloud storage", "Buckets", "Brand-named S3, GCS and Azure Blob buckets checked for anonymous listing — HEAD and list requests to the providers, never object downloads.")),
     StageDef("ports", "Exposed services", "none",
              "Open ports from Shodan's InternetDB for in-scope IPs. No packets are sent to your hosts.",
              service="Free, no key",
@@ -166,7 +174,7 @@ STAGE_DEPS["consolidate"] = {k for k in STAGE_KEYS if k != "consolidate"}
 ACTIVE_WHEN: dict[str, str] = {s.key: s.active_switch for s in STAGES if s.active_switch}
 SWITCH_KEYS: set[str] = {k for s in STAGES for k in s.switches}
 # (stage_key, display name, short chip code, is_active_optin, detail): the coverage card's sources, in card order
-COVERAGE_ORDER = ("dns", "tls", "tech", "ports", "gau", "email", "port_check")
+COVERAGE_ORDER = ("dns", "tls", "tech", "ports", "gau", "email", "buckets", "port_check")
 SOURCE_DEFS = sorted(((s.key, s.coverage[0], s.coverage[1], s.traffic == "active", s.coverage[2]) for s in STAGES if s.coverage),
                      key=lambda d: COVERAGE_ORDER.index(d[0]) if d[0] in COVERAGE_ORDER else len(COVERAGE_ORDER))
 

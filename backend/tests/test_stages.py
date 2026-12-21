@@ -57,7 +57,7 @@ def test_labels_and_coverage():
     # server-only and keyed to the stage that actually ran.
     probe = next(d for d in SOURCE_DEFS if d[2] == "Probe")
     assert probe[0] == "port_check" and probe[3] is True
-    assert [d[0] for d in SOURCE_DEFS] == ["dns", "tls", "tech", "ports", "gau", "email", "port_check"]
+    assert [d[0] for d in SOURCE_DEFS] == ["dns", "tls", "tech", "ports", "gau", "email", "buckets", "port_check"]
 
 
 def test_stages_route(authed):

@@ -222,7 +222,9 @@ def _overview(v: ScanView) -> dict:
     not_collected = []
     if not ran("hibp"):
         not_collected.append("breach exposure (XposedOrNot / HIBP)")
-    not_collected.append("readable storage buckets and leaked secrets (no stage collects these yet)")
+    if not ran("buckets"):
+        not_collected.append("public cloud storage buckets")
+    not_collected.append("leaked secrets in code (no stage collects these yet)")
 
     values = {
         "hosts_in_scope": len(in_scope),
