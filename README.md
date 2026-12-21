@@ -133,6 +133,15 @@ Every finding gets a **0–100 business-risk score**, built from four things:
 
 That total is then multiplied by the host's **criticality**: crown jewel × 1.3, standard × 1.0, low × 0.6 (set in Triage, or filled from your CMDB). The score is capped at 100 and read as a band: **critical** 70 and up, **high** 45–69, **medium** 25–44, **low** below 25.
 
+**Floors** come last, so no weight or criticality tag can rank these cases lower ([#257](https://github.com/high5ive-64/asm-console/issues/257)):
+
+| Floor | Finding |
+|---|---|
+| **70, critical** | a CISA KEV CVE whose version was fingerprinted on the host; a confirmed subdomain takeover (dnsReaper *confirmed*, or baddns *CONFIRMED*); a `.env`, `.git` or `.svn` file served publicly |
+| **45, high** | a KEV CVE known only from a service banner (version not confirmed); a takeover that is not confirmed; a database or Docker API port open to the internet (Redis, Elasticsearch, MongoDB, Memcached, Docker; authentication is not checked) |
+
+The floor is the first reason listed. A KEV CVE whose fingerprinted version is outside every affected range is not raised as a KEV finding; it joins the low-likelihood CVE list ([#258](https://github.com/high5ive-64/asm-console/issues/258)). Settings refuse weights that would let a critical finding on a live host score below medium ([#263](https://github.com/high5ive-64/asm-console/issues/263)). The intel stage records when KEV and EPSS were fetched (`kev_fetched`, `epss_fetched` in its summary). A stale KEV cache is reported with its real age, CVEs whose EPSS lookup failed are listed as *low* ("EPSS unavailable") rather than as low exploit likelihood, and the stage fails if KEV was never fetched ([#262](https://github.com/high5ive-64/asm-console/issues/262)).
+
 A host scores at least as high as its worst finding, with a floor from its own exposure × criticality. Every score lists its reasons ("high severity, act-now exploitability, risky open port, crown-jewel asset"), and every weight can be tuned in Settings. The bands stay fixed, so a band means the same thing on every install. The separate red / amber / green verdict is rule-based, see [the RAG verdict](#the-rag-verdict).
 
 Open **Risk → Dashboard** (the Security posture card on the Overview links there) to see the score checked rather than trusted: the rules that set the rating and what closing them would change, the findings and assets with the highest scores and their reasons, whether there is a clear attack path, which crown jewels have open issues or sit next to a risky host, and which findings are past their SLA or have come back. Sensitive data shows as "not collected", because the app records no personal-data signal yet (#219).
@@ -145,7 +154,10 @@ Work turns a host's risk into something a person can act on:
    - a host connected to a crown jewel (it shares its server, or sits on an attack path with it) moves **up one band**; a crown jewel itself keeps its band and says so;
    - a host nobody has identified yet is never below **P3**, so an unknown host isn't buried;
    - a host with no open issues is **P4**; a host marked *not ours* leaves the queue; *shouldn't exist* becomes a decommission, not a patch.
-2. **The SLA clock** gives each priority a target: P1 7 days, P2 14, P3 30, P4 90 (change them under Settings → Defaults → Work priority SLA). It counts from the **earliest date any of the host's findings was first seen**, not from when someone opened the ticket, and shows "3 d left of 7" or "overdue 47 d" with a due date.
+2. **The SLA clock** gives each priority a target: P1 7 days, P2 14, P3 30, P4 90 (change them under Settings → Defaults → Work priority SLA). It starts on the **earliest date any of the host's open findings was first seen on that host**, not when someone opened the ticket, and shows "3 d left of 7" or "overdue 47 d" with a due date. It is the only SLA ([#264](https://github.com/high5ive-64/asm-console/issues/264)): a finding is overdue when a host it is still open on is. The clock is kept per host, so:
+   - resolving the host's oldest finding doesn't restart it; it stops only when nothing is open on the host;
+   - a host that joins an old finding starts from the day it joined, not already overdue;
+   - a raised priority can only bring the due date forward (P3 on day 20 raised to P1 is due in 7 days, not overdue at once; an overdue host stays overdue), and a lowered one keeps the start date with the longer target.
 3. The Triage list sorts by priority, then by least time left, then by most issues.
 
 Every priority shows why it is what it is, under the host in the queue and again in the brief, so an analyst can check the call instead of trusting it.
@@ -388,7 +400,7 @@ Breach exposure stays domain-level by default; harvested emails are listed on th
 - **Secrets** are AES-256-GCM encrypted at rest (key name bound as associated data), never returned by the API, and masked out of every log line. The master key is generated on first run in `secrets/master.key` with `0600` permissions; `secrets/` is git-ignored.
 - **Command execution** is allowlist-gated: every argv is validated (binary, flags, numeric ranges, file paths confined to the run folder) and run without a shell. Credential brute-forcers and raw port scanners are blocked *and absent from the image*.
 - **Outbound fetches** are SSRF-guarded — requests and redirects are refused if the target resolves to a loopback, link-local (incl. cloud metadata), private or reserved address.
-- **Active traffic** can't run without a completed, SOC-notified authorisation record, and each active stage requires an explicit confirmation.
+- **Active traffic** can't run without a completed, SOC-notified authorisation record, and each active stage requires an explicit confirmation. The server enforces it: starting a run that has an active stage or switch on, or re-running an active stage, is refused without `?confirm=active`, which the Review page and the re-run button send. **Scheduled runs never send active traffic**: a schedule repeats only the passive and light-touch work, whatever the template had switched on ([#260](https://github.com/high5ive-64/asm-console/issues/260)).
 - **Container** runs as a non-root user with all Linux capabilities dropped and `no-new-privileges`.
 - **AI generation is read-only and local.** Outbound model calls are refused to anything but a loopback/private host; the model is never given tools or actions; prompts are masked against the secret store; and a human approves anything before it enters a report.
 

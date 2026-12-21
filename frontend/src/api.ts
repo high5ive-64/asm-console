@@ -123,8 +123,6 @@ export interface Settings {
   stage_timeout_minutes: Record<string, number>;
   third_party_providers: string[];
   large_scope_warning: number;
-  /** Remediation target in days from first seen, per severity (critical/high/medium/low). */
-  sla_days: Record<string, number>;
   priority_sla_days: Record<string, number>;
   /** Risk-score weights (#30): every table value behind the 0-100 score. Defaults in riskWeights.ts. */
   risk_weights: RiskWeights;
