@@ -482,24 +482,12 @@ function DefaultsTab() {
           <input value={s.spiderfoot_url} onChange={(e) => set("spiderfoot_url", e.target.value)} />
         </Field>
       </Card>
-      <Card title="Remediation SLA (days)">
-        <p className="muted small">
-          How long a finding may stay open, counted from when it was first seen for the target. Past this, it is flagged
-          overdue in the findings list and detail. Info findings have no target.
-        </p>
-        <div className="grid-3">
-          {(["critical", "high", "medium", "low"] as const).map((sev) => (
-            <Field key={sev} label={sev[0].toUpperCase() + sev.slice(1)} error={errors.sla_days}>
-              <input type="number" min={1} max={3650} value={s.sla_days[sev] ?? ""}
-                onChange={(e) => set("sla_days", { ...s.sla_days, [sev]: Number(e.target.value) })} />
-            </Field>
-          ))}
-        </div>
-      </Card>
       <Card title="Work priority SLA (days)">
         <p className="muted small">
           How long a host may wait on its owner, by the priority the Work tab gives it (P1 is the most urgent), counted from the
-          first time one of its findings was seen. The Work list shows the days left, or how many it is overdue.
+          first time one of its open findings was seen on it. This is the only SLA: a finding is overdue when a host it is
+          still open on is. Resolving the oldest finding doesn't restart the clock, and a raised priority only brings the
+          due date forward.
         </p>
         <div className="grid-4">
           {(["P1", "P2", "P3", "P4"] as const).map((pri) => (

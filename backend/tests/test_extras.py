@@ -212,7 +212,10 @@ def _run(client, h, sid, **opts):
     client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
     r = client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ALL_NEW, **opts}, headers=h)
     assert r.status_code == 200, r.text
-    assert client.post(f"/api/scans/{sid}/start", headers=h).status_code == 202
+    r = client.post(f"/api/scans/{sid}/start", headers=h)
+    if r.status_code == 428:   # an active run needs the explicit confirm the Review page sends (#260)
+        r = client.post(f"/api/scans/{sid}/start?confirm=active", headers=h)
+    assert r.status_code == 202, r.text
     st = wait_done(client, sid, timeout=60)
     return st, {s["key"]: s for s in st["stages"]}
 

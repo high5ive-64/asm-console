@@ -8,6 +8,7 @@ write path one thing instead of every stage re-deriving it.
 from __future__ import annotations
 
 import json
+import re
 import urllib.parse
 from datetime import datetime, UTC
 from pathlib import Path
@@ -18,7 +19,7 @@ from .. import findings
 # Ports whose mere reachability is worth a person's time, with the severity and label a finding carries.
 RISKY_PORTS = {
     3389: ("high", "RDP"), 445: ("high", "SMB"), 139: ("high", "NetBIOS/SMB"), 135: ("high", "MS RPC"),
-    23: ("high", "Telnet"), 2375: ("high", "Docker API (unauthenticated)"), 6379: ("high", "Redis"),
+    23: ("high", "Telnet"), 2375: ("high", "Docker API"), 6379: ("high", "Redis"),
     9200: ("high", "Elasticsearch"), 27017: ("high", "MongoDB"), 11211: ("high", "Memcached"),
     5900: ("high", "VNC"), 1433: ("high", "MSSQL"), 1521: ("high", "Oracle DB"), 3306: ("high", "MySQL"),
     5432: ("high", "PostgreSQL"), 5985: ("high", "WinRM"), 21: ("medium", "FTP"), 22: ("medium", "SSH"),
@@ -115,6 +116,17 @@ def _sev(raw: str | None) -> str:
         if r.startswith(s):
             return s
     return "info"
+
+
+_BBOT_CONFIDENCE_RE = re.compile(r"Confidence: \[([A-Za-z]+)\]")
+
+
+def bbot_confidence(d: dict, desc: str) -> str:
+    """A BBOT/baddns finding's own confidence as a findings confidence: CONFIRMED -> confirmed, HIGH or
+    PROBABLE -> probable, anything else or none -> unconfirmed. BBOT puts it in the data or the description."""
+    m = _BBOT_CONFIDENCE_RE.search(desc or "")
+    raw = str(d.get("confidence") or (m.group(1) if m else "")).upper()
+    return "confirmed" if raw == "CONFIRMED" else "probable" if raw in ("HIGH", "PROBABLE") else "unconfirmed"
 
 
 def _rotate(path: Path) -> None:

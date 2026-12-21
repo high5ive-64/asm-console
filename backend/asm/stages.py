@@ -89,6 +89,13 @@ STAGES: list[StageDef] = [
              "else: check ownership. OFF BY DEFAULT: tick it for a scan you are authorised to run.", default=False, service="Free, built in",
              tools={"buckets": "Public cloud storage"}, folder="buckets",
              coverage=("Public cloud storage", "Buckets", "Brand-named S3, GCS and Azure Blob buckets checked for anonymous listing — HEAD and list requests to the providers, never object downloads.")),
+    StageDef("code_secrets", "Leaked secrets in GitHub repos (trufflehog, active)", "active",
+             "OFF BY DEFAULT, and asks you to confirm before it runs. BBOT lists the public repositories of the GitHub "
+             "organisation you name and trufflehog scans them for secrets, keeping only those it VERIFIES: it tests "
+             "each against the service that issued it, so that service sees the request. Secret values are never "
+             "stored: a finding names the detector, repository, file and line, and a four-character hint.",
+             default=False, service="Free, open source (built into BBOT)",
+             switches=("github_org",), tools={"trufflehog": "Code secrets (trufflehog)"}, folder="code_secrets"),
     StageDef("ports", "Exposed services", "none",
              "Open ports from Shodan's InternetDB for in-scope IPs. No packets are sent to your hosts.",
              service="Free, no key",
@@ -106,6 +113,13 @@ STAGES: list[StageDef] = [
              "calls, redirects not followed; every request is logged in the run folder (agent/probe-log.jsonl).",
              default=False, service="Built in",
              deps=("bbot_light", "reenrich"), tools={"agent-probe": "Agent / MCP probe"}, folder="agent"),
+    StageDef("service_auth", "Data-service authentication check (active)", "active",
+             "OFF BY DEFAULT, and asks you to confirm before it sends anything. For each open data-service port on your "
+             "own IPs (Redis, Elasticsearch, MongoDB, Memcached, Docker API): one protocol greeting (PING, version, GET /). "
+             "Records whether it answers without authentication. Nothing is read or written beyond the greeting; every one "
+             "is logged in the run folder (services/service-auth-log.jsonl).",
+             default=False, service="Built in",
+             deps=("ports", "cloud", "port_check"), tools={"service-auth": "Data-service auth check"}, folder="services"),
     StageDef("cloudlist", "Cloud inventory (cloudlist)", "none",
              "Assets listed straight from your cloud accounts: public IPs and DNS names that discovery can't see. Uses an "
              "uploaded cloudlist export or read-only keys from Settings; skipped if neither is there.",

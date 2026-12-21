@@ -78,7 +78,8 @@ async def st_takeover(c: Ctx) -> dict:
                 if not _under(b["host"], c.roots):
                     continue
                 counts["baddns_live_hits"] += 1
-                _finding(db, c.scan_id, "exposure", b["severity"], b["title"], b["host"], "baddns-live", b.get("url"), efile=b.get("efile"))
+                _finding(db, c.scan_id, "exposure", b["severity"], b["title"], b["host"], "baddns-live", b.get("url"), efile=b.get("efile"),
+                         confidence=b.get("confidence"))
             for r in found:
                 key = (r["domain"], r["signature"])
                 if key in seen or not _under(r["domain"], c.roots):

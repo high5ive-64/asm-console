@@ -11,7 +11,7 @@ from ...runner import StageFailed
 from ...scope import is_public_ip
 from ..bbot import DNS_ONLY_MODULES, _bbot_pass
 from ..events import ev_data, ev_url
-from ..intake import REENRICH_EVIDENCE, REENRICH_PASS, _clear, _clear_prefix, _finding, _sev, _upsert_asset
+from ..intake import REENRICH_EVIDENCE, REENRICH_PASS, _clear, _clear_prefix, _finding, _sev, _upsert_asset, bbot_confidence
 
 
 # baddns (takeover checks) runs only in the DNS-only pass: those are the CNAME-to-third-party and
@@ -174,7 +174,8 @@ async def st_bbot_light(c: Ctx) -> dict:
                             sev = _sev(d.get("severity"))
                         else:
                             sev = "high" if "takeover" in desc.lower() else "info"
-                        _finding(db, c.scan_id, area, sev, desc, host, f"bbot:{mod}", d.get("url"), efile=rel)
+                        _finding(db, c.scan_id, area, sev, desc, host, f"bbot:{mod}", d.get("url"), efile=rel,
+                                 confidence=bbot_confidence(d, desc) if "baddns" in mod else None)
                         counts["findings"] += 1
     finally:
         db.close()

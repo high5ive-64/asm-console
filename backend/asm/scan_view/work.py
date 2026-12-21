@@ -60,6 +60,28 @@ def priority_of(*, band: str, decision: str | None, open_issues: int, crown_link
     return PRIORITIES[i], why
 
 
+def _dt(iso: str) -> datetime:
+    d = datetime.fromisoformat(iso)
+    return d if d.tzinfo else d.replace(tzinfo=UTC)
+
+
+def clock_since(stored: tuple[str, str] | None, priority: str | None, first_seen: str | None,
+                sla: dict[str, int], now: datetime) -> str | None:
+    """When the host's priority clock started (#264). `stored` is the last (priority, since); `first_seen` the host's
+    oldest open finding. Resolving that finding doesn't move the clock; a raised priority can only bring the due date
+    forward (it never resets an overdue clock); a lowered one keeps the start and gives the longer target. None: no clock."""
+    if priority is None or first_seen is None:
+        return None
+    if stored is None:
+        return first_seen
+    # shortcut: a reopened older finding doesn't pull the start back; take min(since, first_seen) if that matters
+    old_pri, since = stored
+    if priority >= old_pri or old_pri not in sla or priority not in sla:   # same or lower ("P1" < "P2")
+        return since
+    moved = _dt(since) + timedelta(days=sla[old_pri] - sla[priority])
+    return min(moved, now).isoformat()
+
+
 def sla_of(priority: str | None, first_seen: str | None, sla: dict[str, int]) -> dict | None:
     """The clock: target days for the priority, age since first seen, days left (negative once overdue) and the due date."""
     age = _age_days(first_seen)

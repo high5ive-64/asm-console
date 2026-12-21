@@ -2,19 +2,20 @@
 # Outsider ASM: one image with the app and every CLI tool. Built for linux/arm64 (Apple silicon)
 # and linux/amd64. Nothing is installed at runtime.
 
-ARG PYTHON_IMAGE=python:3.12-slim-bookworm
+# Base images are pinned by digest (tag kept for readers). Bump with: docker buildx imagetools inspect <tag>
+ARG PYTHON_IMAGE=python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
 
 # ---------- Go tools ----------------------------------------------------------
 # Latest Go 1.x; GOTOOLCHAIN=auto lets Go fetch a newer toolchain if a tool's go.mod needs one.
-FROM golang:1-bookworm AS gotools
+FROM golang:1-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS gotools
 RUN apt-get update && apt-get install -y --no-install-recommends libpcap-dev && rm -rf /var/lib/apt/lists/*
-ARG TLSX_VERSION=latest
-ARG GAU_VERSION=latest
-ARG SMAP_VERSION=latest
-ARG CDNCHECK_VERSION=latest
-ARG CLOUDLIST_VERSION=latest
-ARG DNSX_VERSION=latest
-ARG NAABU_VERSION=latest
+ARG TLSX_VERSION=v1.5.0
+ARG GAU_VERSION=v2.2.4
+ARG SMAP_VERSION=v1.0.0-beta
+ARG CDNCHECK_VERSION=v1.4.0
+ARG CLOUDLIST_VERSION=v1.5.1
+ARG DNSX_VERSION=v1.3.1
+ARG NAABU_VERSION=v2.8.0
 ENV CGO_ENABLED=0 GOBIN=/out GOTOOLCHAIN=auto
 RUN go install github.com/projectdiscovery/tlsx/cmd/tlsx@${TLSX_VERSION} \
  && go install github.com/lc/gau/v2/cmd/gau@${GAU_VERSION} \
@@ -26,7 +27,7 @@ RUN go install github.com/projectdiscovery/tlsx/cmd/tlsx@${TLSX_VERSION} \
 RUN CGO_ENABLED=1 go install github.com/projectdiscovery/naabu/v2/cmd/naabu@${NAABU_VERSION}
 
 # ---------- Frontend ------------------------------------------------------------
-FROM node:22-bookworm-slim AS frontend
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS frontend
 WORKDIR /fe
 COPY frontend/package.json frontend/package-lock.json* ./
 RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
@@ -36,18 +37,18 @@ RUN npm run build
 # ---------- Runtime -------------------------------------------------------------
 FROM ${PYTHON_IMAGE}
 ARG TARGETARCH
-ARG ZAP_VERSION
-ARG ZAP_SHA256=
-ARG GECKODRIVER_VERSION
-ARG TYPST_VERSION
-ARG BBOT_VERSION=
-ARG DNSTWIST_VERSION=
-ARG URO_VERSION=
+ARG ZAP_VERSION=2.17.0
+ARG ZAP_SHA256=efe799aaa3627db683b43f00c9c210aea0b75c00cc8f0a0f0434d12bb3ddde5a
+ARG GECKODRIVER_VERSION=0.36.0
+ARG TYPST_VERSION=0.13.1
+ARG BBOT_VERSION=3.1.1
+ARG DNSTWIST_VERSION=20250130
+ARG URO_VERSION=1.0.2
 ARG TESTSSL_REF=3.2
-ARG DNSREAPER_REF=main
-ARG CHECKDMARC_VERSION=
-ARG OPENSQUAT_VERSION=
-ARG WAPPALYZER_REF=
+ARG DNSREAPER_REF=c1588b22772d157f207e9334a7f4d7c24afbfd0a
+ARG CHECKDMARC_VERSION=6.0.4
+ARG OPENSQUAT_VERSION=2.3.1
+ARG WAPPALYZER_REF=206b81ff73111aa98af217f35b8f3003e2730617
 
 ENV DEBIAN_FRONTEND=noninteractive PIP_NO_CACHE_DIR=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
@@ -61,11 +62,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       openssl bsdextrautils procps libpcap0.8 \
  && rm -rf /var/lib/apt/lists/*
 
-# ZAP (cross-platform Linux package), checksum-verified when ZAP_SHA256 is set
+# ZAP (cross-platform Linux package); the build fails unless the download matches ZAP_SHA256
 RUN set -eux; \
     curl -fsSL -o /tmp/zap.tgz "https://github.com/zaproxy/zaproxy/releases/download/v${ZAP_VERSION}/ZAP_${ZAP_VERSION}_Linux.tar.gz"; \
-    if [ -n "${ZAP_SHA256}" ]; then echo "${ZAP_SHA256}  /tmp/zap.tgz" | sha256sum -c -; \
-    else echo "WARNING: ZAP_SHA256 not set; computed: $(sha256sum /tmp/zap.tgz)"; fi; \
+    test -n "${ZAP_SHA256}" || { echo "ERROR: ZAP_SHA256 is required"; exit 1; }; \
+    echo "${ZAP_SHA256}  /tmp/zap.tgz" | sha256sum -c -; \
     mkdir -p /opt/zap && tar -xzf /tmp/zap.tgz -C /opt/zap --strip-components=1 && rm /tmp/zap.tgz; \
     ln -s /opt/zap/zap.sh /usr/local/bin/zap.sh
 
@@ -88,6 +89,7 @@ COPY backend/requirements.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt \
  && pip install "bbot${BBOT_VERSION:+==${BBOT_VERSION}}" "dnstwist${DNSTWIST_VERSION:+==${DNSTWIST_VERSION}}" "uro${URO_VERSION:+==${URO_VERSION}}"
 
+# gitpin URL REF DIR checks out a tag, branch or full commit SHA (git clone --branch can't take a SHA).
 # v0.6 tools. Python ones get their own virtualenvs so their pinned dependencies can't clash with BBOT's.
 #   checkdmarc (SPF/DMARC/MTA-STS/BIMI), openSquat (newly registered lookalikes), dnsReaper (takeover signatures)
 # dnsReaper's venv gets setuptools<80: its google-cloud-dns dependency still imports pkg_resources, which
@@ -97,14 +99,15 @@ RUN set -eux; \
     ln -s /opt/venvs/checkdmarc/bin/checkdmarc /usr/local/bin/checkdmarc; \
     python -m venv /opt/venvs/opensquat && /opt/venvs/opensquat/bin/pip install "opensquat${OPENSQUAT_VERSION:+==${OPENSQUAT_VERSION}}"; \
     ln -s /opt/venvs/opensquat/bin/opensquat /usr/local/bin/opensquat; \
-    git clone --depth 1 --branch "${DNSREAPER_REF}" https://github.com/punk-security/dnsReaper /opt/dnsreaper; \
+    gitpin() { git init -q "$3" && git -C "$3" fetch -q --depth 1 "$1" "$2" && git -C "$3" checkout -q FETCH_HEAD; }; \
+    gitpin https://github.com/punk-security/dnsReaper "${DNSREAPER_REF}" /opt/dnsreaper; \
     python -m venv /opt/venvs/dnsreaper; \
     /opt/venvs/dnsreaper/bin/pip install "setuptools<80" -r /opt/dnsreaper/requirements.txt; \
     printf '#!/bin/sh\ncd /opt/dnsreaper && exec /opt/venvs/dnsreaper/bin/python main.py "$@"\n' > /usr/local/bin/dnsreaper; \
     chmod 755 /usr/local/bin/dnsreaper; \
     git clone --depth 1 --branch "${TESTSSL_REF}" https://github.com/testssl/testssl.sh /opt/testssl; \
     ln -s /opt/testssl/testssl.sh /usr/local/bin/testssl.sh; \
-    git clone --depth 1 ${WAPPALYZER_REF:+--branch "$WAPPALYZER_REF"} https://github.com/dochne/wappalyzer /opt/wappalyzer; \
+    gitpin https://github.com/dochne/wappalyzer "${WAPPALYZER_REF}" /opt/wappalyzer; \
     test -n "$(find /opt/wappalyzer -path '*technologies*' -name 'a.json' | head -1)"; \
     checkdmarc -v; opensquat -h >/dev/null; dnsreaper --help >/dev/null; testssl.sh --version >/dev/null
 

@@ -10,6 +10,7 @@ from ..cvefacts import cve_facts
 from ..db import DB
 from ..scope import is_inventory_ip as is_pub
 from ..surface import dedup_tech, is_agent_surface
+from datetime import UTC, datetime
 from pathlib import Path
 import json
 import re
@@ -18,11 +19,11 @@ from .grouping import SEV_ORDER, member_facts
 from .model import compute_overview
 from ..db import now
 from ..evidence import build_evidence
-from ..findings import CLOSED_STATUSES, exploit_tag
+from ..findings import CLOSED_STATUSES, exploit_tag, p0_floor
 from ..findings import STATUSES as FINDING_STATUSES
 from ..surface import classify_host
-from .age import _priority_sla, _sla_days, previous_scan, scan_row, sla_status
-from .grouping import _ident
+from .age import _priority_sla, previous_scan, scan_row
+from .grouping import aligned_keys
 from . import work as wk
 from .model import ScanView
 
@@ -387,7 +388,8 @@ def _issue_risk(members: list[dict], crit: dict, abh: dict, risky: dict, takeove
     criticality = max((crit.get(h) or "standard" for h in hosts), key=lambda v: _CRIT_ORDER.get(v, 1), default="standard")
     first_seen = min((m["first_seen"] for m in members if m.get("first_seen") is not None), default=None)
     return risk.score_finding(severity=severity, exploit=facts["exploit"], exposure_pts=ep, exposure_reasons=er,
-                              criticality=criticality, age_days=_age_days(first_seen), w=w)
+                              criticality=criticality, age_days=_age_days(first_seen), w=w,
+                              floor=max((fl for m in members if (fl := p0_floor(m))), default=None))
 
 
 def build_finding_view(db: DB, sid: str, fid: int, run_dir_of, data_dir=None) -> dict:
@@ -403,15 +405,12 @@ def build_finding_view(db: DB, sid: str, fid: int, run_dir_of, data_dir=None) ->
     row, members = found
     criticality_by_host = {r["host"]: r["criticality"]
                            for r in db.all("SELECT host, criticality FROM triage WHERE scan_id = ?", sid)}
-    sla = _sla_days(db)
     weights = _risk_weights(db)
     group = row["group"]
     facts = member_facts(members)
     hosts, cves, kev, epss = facts["hosts"], facts["cves"], facts["kev"], facts["epss"]
     guide = refs.guidance_for(group, row["area"], row["source_tool"])
     references = refs.finding_references(guide, cves=cves, kev=kev, epss=epss)
-    _severity = min((m["severity"] for m in members), key=lambda s: SEV_ORDER.get(s, 9), default=row["severity"])
-    _first_seen = min((m["first_seen"] for m in members if m.get("first_seen") is not None), default=None)
     _rk = _issue_risk(members, criticality_by_host, {a["host"]: a for a in view.assets},
                       view.risky_ports_by_host(), view.hosts_tagged("takeover"), weights)
     # raw-output pointer: prefer the exact artifact file the pipeline recorded for this finding
@@ -452,10 +451,10 @@ def build_finding_view(db: DB, sid: str, fid: int, run_dir_of, data_dir=None) ->
         "cve_facts": cve_facts(data_dir, cves),
         # per host (#139): the findings of this issue naming it, and whether it's resolved in every one of them
         "host_findings": (hf := {h: [m["id"] for m in members if h in m["hosts"]] for h in hosts}),
-        "hosts_resolved": [h for h, ids in hf.items() if ids and all(h in m.get("hosts_resolved", []) for m in members if m["id"] in ids)],
+        "hosts_resolved": (hres := [h for h, ids in hf.items() if ids and all(h in m.get("hosts_resolved", []) for m in members if m["id"] in ids)]),
         "exploit": facts["exploit"],
         "first_seen": row["first_seen"], "regression": bool(row["regression"]),
-        **sla_status(_severity, _first_seen, row["status"], sla),
+        **finding_sla({"hosts": hosts, "hosts_resolved": hres, "status": row["status"]}, by_host),
         "risk": _rk["score"], "risk_band": _rk["band"], "risk_reasons": _rk["reasons"],
         "guidance": {"what": guide.get("what", ""), "why": guide.get("why", ""), "fix": guide.get("fix", "")},
         "references": references,
@@ -493,7 +492,7 @@ def build_assets_view(db: DB, sid: str, run_dir_of) -> dict:
         for host in r["hosts"] or [r["host"]]:     # every host the finding names, not only its first (#101)
             ep, er = _exposure(abh, risky, takeover, host, weights)
             sc = risk.score_finding(severity=r["severity"], exploit=exploit_tag(r), exposure_pts=ep, exposure_reasons=er,
-                                    criticality=crit.get(host), age_days=_age_days(r["first_seen"]), w=weights)["score"]
+                                    criticality=crit.get(host), age_days=_age_days(r["first_seen"]), w=weights, floor=p0_floor(r))["score"]
             if sc > worst.get(host, 0):
                 worst[host] = sc
     out = []
@@ -530,8 +529,9 @@ def build_findings_view(db: DB, sid: str) -> dict:
     if view is None:
         raise LookupError("scan not found")
     crit = {r["host"]: r["criticality"] for r in db.all("SELECT host, criticality FROM triage WHERE scan_id = ?", sid)}
-    sla = _sla_days(db)
     weights = _risk_weights(db)
+    rows = hosts_work_rows(db, sid, view, {h for f in view.findings for h in (f.get("hosts") or [f["host"]]) if h}
+                           | {h for i in view.issues for h in i["hosts"]})
     keep = ("id", "area", "severity", "title", "group", "issue", "tags", "host", "hosts", "source_tool",
             "evidence_ref", "status", "resolved_by", "note", "status_at", "kev", "epss", "cves", "cvss", "first_seen", "regression",
             "hosts_resolved")
@@ -555,9 +555,8 @@ def build_findings_view(db: DB, sid: str) -> dict:
         out.append({**{k: r[k] for k in keep}, "version_confidence": r["confidence"], "exploit": ex,
                     "attack": refs.attack_for(r["group"], r["area"], r["source_tool"]),
                     "risk": rk["score"], "risk_band": rk["band"], "risk_reasons": rk["reasons"],
-                    **sla_status(r["severity"], r["first_seen"], r["status"], sla)})
+                    **finding_sla(r, rows)})
     out.sort(key=lambda x: (SEV_ORDER.get(x["severity"], 9), 0 if x["exploit"] == "act_now" else 1 if x["exploit"] == "verify" else 2, x["area"], x["group"], x["host"] or ""))
-    rows = hosts_work_rows(db, sid, view, {h for i in view.issues for h in i["hosts"]})
     issues = [{**{k: i[k] for k in ("key", "title", "area", "severity", "tool", "hosts", "count", "fid", "findings",
                                    "by_severity", "kev", "tags")},
                "work": wk.work_summary([rows[h] for h in i["hosts"]])} for i in view.issues]
@@ -572,13 +571,13 @@ def build_export_view(db: DB, sid: str) -> dict:
     scan = view.scan
     risky = view.risky_ports_by_host()
     sev_by_host = view.severity_by_host()
-    sla = _sla_days(db)
+    rows = hosts_work_rows(db, sid, view, {h for f in view.open for h in (f.get("hosts") or [f["host"]]) if h})
     findings = [{
         "id": r["id"], "area": r["area"], "severity": r["severity"], "title": r["title"],
         "host": r["host"], "hosts": r.get("hosts") or ([r["host"]] if r["host"] else []),
         "source_tool": r["source_tool"], "status": r["status"], "cves": r["cves"],
         "kev": bool(r["kev"]), "epss": r["epss"], "cvss": r["cvss"], "exploit": exploit_tag(r),
-        "first_seen": r["first_seen"], **sla_status(r["severity"], r["first_seen"], r["status"], sla),
+        "first_seen": r["first_seen"], **finding_sla(r, rows),
     } for r in view.findings if r["status"] not in CLOSED_STATUSES]
     assets = []
     for a in view.assets:
@@ -614,15 +613,19 @@ def host_work(db: DB, sid: str, view: ScanView, hosts: list[str]) -> dict[str, d
     worst: dict[str, int] = {}
     first: dict[str, str] = {}
     opens: dict[str, int] = {}
+    seen = {(r["finding_id"], r["host"]): r["first_seen"] for r in db.all(   # per host (#264): joining an old finding late
+        "SELECT fh.finding_id, fh.host, fh.first_seen FROM finding_hosts fh JOIN findings f ON f.id = fh.finding_id "
+        "WHERE f.scan_id = ?", sid)}
     for r in view.open:
         for h in r["hosts"] or [r["host"]]:
             ep, er = _exposure(abh, risky, takeover, h, weights)
             sc = risk.score_finding(severity=r["severity"], exploit=exploit_tag(r), exposure_pts=ep, exposure_reasons=er,
-                                    criticality=crit.get(h), age_days=_age_days(r["first_seen"]), w=weights)["score"]
+                                    criticality=crit.get(h), age_days=_age_days(r["first_seen"]), w=weights, floor=p0_floor(r))["score"]
             worst[h] = max(worst.get(h, 0), sc)
             opens[h] = opens.get(h, 0) + 1
-            if r.get("first_seen") and (h not in first or r["first_seen"] < first[h]):
-                first[h] = r["first_seen"]
+            fs = seen.get((r["id"], h)) or r.get("first_seen")
+            if fs and (h not in first or fs < first[h]):
+                first[h] = fs
     crowns = {h for h, c in crit.items() if c == "crown_jewel"}
     links: dict[str, list[str]] = {}
     if crowns:
@@ -630,6 +633,8 @@ def host_work(db: DB, sid: str, view: ScanView, hosts: list[str]) -> dict[str, d
         paths = [p["nodes"] for p in attackpaths.simulate(db, sid)["paths"]]
         links = wk.crown_links(crowns, paths, {c: attackpaths.co_hosting_for(g, c) for c in crowns})
     outcomes = _outcomes(db, view, tri, hosts)
+    clocks = {r["host"]: (r["priority"], r["since"]) for r in db.all("SELECT host, priority, since FROM host_clock WHERE scan_id = ?", sid)}
+    moment = datetime.now(UTC)
     out = {}
     for h in hosts:
         t = tri.get(h)
@@ -640,14 +645,27 @@ def host_work(db: DB, sid: str, view: ScanView, hosts: list[str]) -> dict[str, d
                                 worst_finding_score=worst.get(h, 0), w=weights)["band"]
         pri, why = wk.priority_of(band=band, decision=dec, open_issues=opens.get(h, 0),
                                   crown_linked=bool(links.get(h)), is_crown=h in crowns, in_cmdb=in_cmdb)
+        since = wk.clock_since(clocks.get(h), pri, first.get(h) if opens.get(h) else None, sla, moment)
+        if since is None and h in clocks:      # nothing open: the clock stops, and a new finding starts a new one
+            db.run("DELETE FROM host_clock WHERE scan_id = ? AND host = ?", sid, h)
+        elif since is not None and clocks.get(h) != (pri, since):
+            db.run("INSERT OR REPLACE INTO host_clock (scan_id, host, priority, since) VALUES (?, ?, ?, ?)", sid, h, pri, since)
         out[h] = {"stage": wk.stage_of(dec, owner, team, ticket, in_cmdb), "priority": pri, "why": why,
                   "crown_links": links.get(h, []), "first_seen": first.get(h),
-                  "sla": wk.sla_of(pri, first.get(h), sla), "outcome": outcomes.get(h)}
+                  "sla": wk.sla_of(pri, since, sla), "outcome": outcomes.get(h)}
     return out
 
 
-def _finding_key(r: dict) -> tuple:
-    return (r["area"], _ident(r["title"]), r["host"] or "")
+def finding_sla(f: dict, rows: dict[str, dict]) -> dict:
+    """A finding's SLA is its hosts' priority clocks (#264): the one with the fewest days left among the hosts it is
+    still open on. A closed finding is never overdue."""
+    hosts = f.get("hosts") or ([f["host"]] if f.get("host") else [])
+    done = set(f.get("hosts_resolved") or ())
+    c = min((rows[h]["sla"] for h in hosts if h not in done and h in rows and rows[h]["sla"]),
+            key=lambda x: x["left_days"], default=None)
+    if c is None:
+        return {"age_days": None, "sla_days": None, "overdue": False}
+    return {"age_days": c["age_days"], "sla_days": c["target_days"], "overdue": c["overdue"] and f.get("status") not in CLOSED_STATUSES}
 
 
 def _outcomes(db: DB, view: ScanView, tri: dict, hosts: list[str]) -> dict[str, str | None]:
@@ -658,8 +676,11 @@ def _outcomes(db: DB, view: ScanView, tri: dict, hosts: list[str]) -> dict[str, 
     if prev is None:
         return {}
     covered = [f for f in prev.findings if f["status"] not in CLOSED_STATUSES or (f["status"] == "resolved" and f.get("resolved_by") == "ticket")]
-    return {h: wk.outcome_of("closed", {_finding_key(f) for f in covered if h in (f["hosts"] or [f["host"]])},
-                             {_finding_key(f) for f in view.open if h in (f["hosts"] or [f["host"]])}) for h in closed}
+    # this scan's open findings in the covered ones' keys: a host joining a finding doesn't make it a different one
+    ck = aligned_keys(covered)
+    ok = aligned_keys(view.open, zip(covered, ck, strict=True))
+    return {h: wk.outcome_of("closed", {k for f, k in zip(covered, ck, strict=True) if h in (f["hosts"] or [f["host"]])},
+                             {k for f, k in zip(view.open, ok, strict=True) if h in (f["hosts"] or [f["host"]])}) for h in closed}
 
 
 def scan_history(db: DB, scan: dict) -> list[dict]:
@@ -667,8 +688,13 @@ def scan_history(db: DB, scan: dict) -> list[dict]:
     rows = db.all("SELECT s.id, s.finished_at, s.created_at FROM scans s JOIN metrics m ON m.scan_id = s.id "
                   "WHERE s.root_domain = ? AND s.rowid <= (SELECT rowid FROM scans WHERE id = ?) "
                   "ORDER BY s.rowid DESC LIMIT 5", scan["root_domain"], scan["id"])[::-1]   # one extra: the first shown needs the scan before it
-    snaps = [(r["id"], r["finished_at"] or r["created_at"],
-              {_finding_key(f) for f in fmod.load(db, r["id"]) if f["status"] not in CLOSED_STATUSES}) for r in rows]
+    snaps: list = []
+    before: list = []   # each scan's open findings keyed as the scan before keys the ones they match (see aligned_keys)
+    for r in rows:
+        cur = [f for f in fmod.load(db, r["id"]) if f["status"] not in CLOSED_STATUSES]
+        ks = aligned_keys(cur, before)
+        snaps.append((r["id"], r["finished_at"] or r["created_at"], set(ks)))
+        before = list(zip(cur, ks, strict=True))
     return wk.history_of(snaps)
 
 def hosts_work_rows(db: DB, sid: str, view: ScanView, hosts: set[str]) -> dict[str, dict]:

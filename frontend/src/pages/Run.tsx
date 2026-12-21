@@ -243,6 +243,8 @@ function OptionsStep(props: { scanId: string; onDone: () => void; onBack: () => 
                     <Invasive>
                       {s.key === "port_check"
                         ? "This stage sends packets that probe your servers directly (port scanning). Only tick it if your authorisation covers active scanning."
+                        : s.key === "code_secrets"
+                        ? "This stage verifies each secret it finds by testing it with the service that issued it, so that service sees the request. It asks you to confirm before it starts. Only tick it if your authorisation covers active testing and you own the GitHub organisation you name."
                         : s.key === "agent_probe"
                         ? "This stage sends unauthenticated requests to your AI-agent and MCP endpoints. It asks you to confirm before it starts. Only tick it if your authorisation covers active testing."
                         : "This stage is set to ACTIVE mode: it sends scan/attack traffic to your hosts. Only with authorisation for active testing. The switch is in this stage's options below."}
@@ -411,6 +413,14 @@ function OptionsStep(props: { scanId: string; onDone: () => void; onBack: () => 
             )}
           </Card>
         )}
+        {has("code_secrets") && (
+          <Card title="Leaked secrets in GitHub repositories">
+            <Field label="GitHub organisation" hint="The organisation's public repositories are scanned and any secret found is tested with the service that issued it. Secret values are never stored." error={errors.github_org}>
+              <input type="text" aria-label="GitHub organisation" maxLength={39} placeholder="acme-corp" value={o.github_org}
+                onChange={(e) => setO({ ...o, github_org: e.target.value.trim() })} />
+            </Field>
+          </Card>
+        )}
         {has("feeds") && (
           <Card title="Exposure feeds">
             <Field label="Netlas requests per scan" hint="The free Netlas tier allows 50 requests a day in total; each request returns 20 records." error={errors.netlas_max_requests}>
@@ -545,16 +555,6 @@ function ReviewStep(props: {
     api<Estimate>(`/api/scans/${id}/estimate`).then(setEst);
   }, [props.scan.id]);
   if (!auth || !opts || !est) return <Empty>Loading…</Empty>;
-  const start = async () => {
-    setBusy(true);
-    try {
-      await api(`/api/scans/${props.scan.id}/start`, { method: "POST" });
-      props.onStarted();
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Could not start", "bad");
-      setBusy(false);
-    }
-  };
   const chosen = opts.stages.filter((s) => opts.options.stages.includes(s.key));
   const light = chosen.filter((s) => s.traffic === "light");
   const ro = !!props.readOnly;
@@ -573,6 +573,17 @@ function ReviewStep(props: {
   const lightExtras = [has("email") && oo.email_starttls && "STARTTLS test on your mail servers (port 25)"].filter(Boolean) as string[];
   const paid = chosen.filter((s) => serviceBadge(s.service)?.label === "Paid").map((s) => s.title)
     .concat(has("squat") && oo.opensquat_premium ? ["openSquat premium feed"] : []);
+  const start = async () => {
+    setBusy(true);
+    try {
+      // the Review page is where invasive options are shown and confirmed; the server refuses an active run without it (#260)
+      await api(`/api/scans/${props.scan.id}/start${invasive.length ? "?confirm=active" : ""}`, { method: "POST" });
+      props.onStarted();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Could not start", "bad");
+      setBusy(false);
+    }
+  };
   const scopeCard = (
     <Card title="Scope">
       <dl className="kv">
@@ -1164,6 +1175,12 @@ function StageSwitches(props: { scanId: string; stage: string; editable: boolean
           </label>
           {o.spiderfoot_usecase !== "passive" && <Invasive>SpiderFoot modules outside the passive set contact your hosts directly. Only with authorisation for active testing.</Invasive>}
         </>
+      )}
+      {props.stage === "code_secrets" && (
+        <label className="small">
+          GitHub organisation{" "}
+          <input type="text" maxLength={39} disabled={dis} value={o.github_org} onChange={(e) => save({ github_org: e.target.value.trim() })} />
+        </label>
       )}
       {props.stage === "feeds" && (
         <label className="small">

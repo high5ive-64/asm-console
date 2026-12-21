@@ -5,26 +5,27 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
+      # Names only: values come from docker/versions.env, else the pinned defaults in the Dockerfile.
       args:
-        ZAP_VERSION: ${ZAP_VERSION:-2.17.0}
-        ZAP_SHA256: ${ZAP_SHA256:-}
-        GECKODRIVER_VERSION: ${GECKODRIVER_VERSION:-0.36.0}
-        TYPST_VERSION: ${TYPST_VERSION:-0.13.1}
-        BBOT_VERSION: ${BBOT_VERSION:-}
-        DNSTWIST_VERSION: ${DNSTWIST_VERSION:-}
-        URO_VERSION: ${URO_VERSION:-}
-        TLSX_VERSION: ${TLSX_VERSION:-latest}
-        GAU_VERSION: ${GAU_VERSION:-latest}
-        SMAP_VERSION: ${SMAP_VERSION:-latest}
-        CDNCHECK_VERSION: ${CDNCHECK_VERSION:-latest}
-        CLOUDLIST_VERSION: ${CLOUDLIST_VERSION:-latest}
-        TESTSSL_REF: ${TESTSSL_REF:-3.2}
-        DNSREAPER_REF: ${DNSREAPER_REF:-main}
-        CHECKDMARC_VERSION: ${CHECKDMARC_VERSION:-}
-        OPENSQUAT_VERSION: ${OPENSQUAT_VERSION:-}
-        DNSX_VERSION: ${DNSX_VERSION:-latest}
-        NAABU_VERSION: ${NAABU_VERSION:-latest}
-        WAPPALYZER_REF: ${WAPPALYZER_REF:-}
+        - ZAP_VERSION
+        - ZAP_SHA256
+        - GECKODRIVER_VERSION
+        - TYPST_VERSION
+        - BBOT_VERSION
+        - DNSTWIST_VERSION
+        - URO_VERSION
+        - TLSX_VERSION
+        - GAU_VERSION
+        - SMAP_VERSION
+        - CDNCHECK_VERSION
+        - CLOUDLIST_VERSION
+        - TESTSSL_REF
+        - DNSREAPER_REF
+        - CHECKDMARC_VERSION
+        - OPENSQUAT_VERSION
+        - DNSX_VERSION
+        - NAABU_VERSION
+        - WAPPALYZER_REF
     image: asm-console:local
     container_name: asm-console
     ports:

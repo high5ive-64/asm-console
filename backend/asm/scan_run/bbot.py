@@ -11,7 +11,7 @@ from ..discovery import BBOT_EXCLUDE_FLAGS, parse_bbot_events
 from ..runner import StageFailed
 from .context import Ctx
 from .events import ev_data
-from .intake import _rotate, _sev
+from .intake import _rotate, _sev, bbot_confidence
 
 DNS_ONLY_MODULES = ["baddns"]
 
@@ -159,5 +159,6 @@ async def run_baddns(c: Ctx, hosts: list[str], stage: str = "takeover") -> list[
         if "baddns" not in mod and "takeover" not in desc.lower() and "dangling" not in desc.lower():
             continue
         sev = _sev(d.get("severity")) if d.get("severity") else ("high" if "takeover" in desc.lower() else "medium")
-        found.append({"host": host, "severity": sev, "title": desc[:400], "url": d.get("url"), "efile": rel})
+        found.append({"host": host, "severity": sev, "title": desc[:400], "url": d.get("url"), "efile": rel,
+                      "confidence": bbot_confidence(d, desc)})
     return found
