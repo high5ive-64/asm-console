@@ -128,6 +128,8 @@ JSON diff in the PR:
 
     ASM_UPDATE_GOLDEN=1 python -m pytest tests/test_golden_snapshot.py
 
+Stages that make outbound requests are tested without a network: `tests/test_buckets.py` replaces the stage module's `_fetch`, `_pin` and `_pause` with fakes that return canned listing XML, so no real bucket is ever contacted. Copy that pattern for a new probe stage.
+
 Property tests live in `tests/test_properties.py` (Hypothesis). When one fails it prints the
 smallest failing input; add it as an `@example(...)` once fixed so it is checked every run. CI
 sets `CI=1`, which loads a derandomised profile (`tests/conftest.py`), so a CI run is reproducible.

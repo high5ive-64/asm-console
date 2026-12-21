@@ -9800,7 +9800,8 @@
     }
    ],
    "not_collected": [
-    "readable storage buckets and leaked secrets (no stage collects these yet)"
+    "public cloud storage buckets",
+    "leaked secrets in code (no stage collects these yet)"
    ],
    "partial": false,
    "previous": {
@@ -10151,6 +10152,13 @@
      "name": "Email auth (SPF/DMARC)",
      "ok": true,
      "short": "Email"
+    },
+    {
+     "active": false,
+     "detail": "Brand-named S3, GCS and Azure Blob buckets checked for anonymous listing \u2014 HEAD and list requests to the providers, never object downloads.",
+     "name": "Public cloud storage",
+     "ok": false,
+     "short": "Buckets"
     },
     {
      "active": true,
@@ -17523,6 +17531,27 @@
    {
     "active_switch": "",
     "coverage": [
+     "Public cloud storage",
+     "Buckets",
+     "Brand-named S3, GCS and Azure Blob buckets checked for anonymous listing \u2014 HEAD and list requests to the providers, never object downloads."
+    ],
+    "default": true,
+    "deps": [],
+    "description": "Looks for storage buckets named after your brand (up to 40 guessed names such as acme, acme-backup, acme-assets) on Amazon S3, Google Cloud Storage and Azure Blob. Unauthenticated HEAD and list requests go to the providers, not to your hosts; a bucket is reported only if it lists its objects. The listing's first page is read and no object is ever downloaded. A matching name may belong to someone else: check ownership.",
+    "folder": "buckets",
+    "key": "buckets",
+    "service": "Free, built in",
+    "switches": [],
+    "title": "Public cloud storage (S3, GCS, Azure)",
+    "tool_folders": {},
+    "tools": {
+     "buckets": "Public cloud storage"
+    },
+    "traffic": "light"
+   },
+   {
+    "active_switch": "",
+    "coverage": [
      "Shodan InternetDB",
      "Shodan",
      "Open ports and service exposure from Shodan's free InternetDB \u2014 read-only, no direct probing."
@@ -17850,6 +17879,11 @@
     "folder": "bbot",
     "label": "BBOT active (nuclei)",
     "stage": "bbot_light"
+   },
+   "buckets": {
+    "folder": "buckets",
+    "label": "Public cloud storage",
+    "stage": "buckets"
    },
    "checkdmarc": {
     "folder": "email",
