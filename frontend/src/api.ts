@@ -286,6 +286,7 @@ export interface RunOptions {
   opensquat_portcheck: boolean;
   opensquat_premium: boolean;
   netlas_max_requests: number;
+  github_org: string;
   lookalike_probe: boolean;
   spiderfoot_usecase: "passive" | "footprint" | "investigate" | "all";
   takeover_deep: boolean;

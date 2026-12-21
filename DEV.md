@@ -128,7 +128,7 @@ JSON diff in the PR:
 
     ASM_UPDATE_GOLDEN=1 python -m pytest tests/test_golden_snapshot.py
 
-Stages that make outbound requests are tested without a network: `tests/test_buckets.py` replaces the stage module's `_fetch`, `_pin` and `_pause` with fakes that return canned listing XML, so no real bucket is ever contacted. Copy that pattern for a new probe stage.
+Stages that make outbound requests are tested without a network: `tests/test_buckets.py` replaces the stage module's `_fetch`, `_pin` and `_pause` with fakes that return canned listing XML, so no real bucket is ever contacted. Copy that pattern for a new probe stage. `tests/test_code_secrets.py` does the same for a BBOT-driven stage: it replaces `runner.run` with a function that writes canned `output.json` and log lines, then checks the stored findings, the kept files and the log for any trace of the secret.
 
 Property tests live in `tests/test_properties.py` (Hypothesis). When one fails it prints the
 smallest failing input; add it as an `@example(...)` once fixed so it is checked every run. CI
