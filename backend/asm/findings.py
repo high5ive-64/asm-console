@@ -43,7 +43,7 @@ def fingerprint(tool: str, area: str, title: str, hosts: Iterable[str]) -> str:
     fingerprint; stamp_first_seen falls back to the old title key for those."""
     t = _COUNT_SLOT_RE.sub("", title.split(" Confidence: [", 1)[0]).lower().rstrip(" .")
     t = re.sub(r"(?<=[a-z])e?s?\b", "", t)
-    return hashlib.sha1("\0".join([tool, area, t, *sorted(hosts)]).encode()).hexdigest()[:16]   # noqa: S324 -- an id, not security
+    return hashlib.sha256("\0".join([tool, area, t, *sorted(hosts)]).encode()).hexdigest()[:16]
 
 
 def record(db: DB, scan_id: str, area: str, severity: str, title: str, hosts: str | Iterable[str] | None,

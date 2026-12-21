@@ -688,7 +688,8 @@ def scan_history(db: DB, scan: dict) -> list[dict]:
     rows = db.all("SELECT s.id, s.finished_at, s.created_at FROM scans s JOIN metrics m ON m.scan_id = s.id "
                   "WHERE s.root_domain = ? AND s.rowid <= (SELECT rowid FROM scans WHERE id = ?) "
                   "ORDER BY s.rowid DESC LIMIT 5", scan["root_domain"], scan["id"])[::-1]   # one extra: the first shown needs the scan before it
-    snaps, before = [], []   # each scan's open findings keyed as the scan before keys the ones they match (see aligned_keys)
+    snaps: list = []
+    before: list = []   # each scan's open findings keyed as the scan before keys the ones they match (see aligned_keys)
     for r in rows:
         cur = [f for f in fmod.load(db, r["id"]) if f["status"] not in CLOSED_STATUSES]
         ks = aligned_keys(cur, before)
