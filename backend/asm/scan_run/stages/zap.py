@@ -125,7 +125,8 @@ def build_zap_plan(c: Ctx, targets: list[str]) -> dict:
                                                       "maxDepth": ZAP_SPIDER_MAX_DEPTH, "maxChildren": ZAP_SPIDER_MAX_CHILDREN}})
         if ajax_mode == "all" or (ajax_mode == "spa" and host in spa):   # headless AJAX crawl only where it pays off
             jobs.append({"type": "spiderAjax", "parameters": {"context": name, "url": t, "maxDuration": ajax,
-                                                              "maxCrawlDepth": ZAP_SPIDER_MAX_DEPTH, "browserId": "firefox-headless"}})
+                                                              "maxCrawlDepth": ZAP_SPIDER_MAX_DEPTH, "browserId": "firefox-headless",
+                                                              "scopeCheck": "Strict"}})   # block other hosts, bar .js and .css files
     active = bool(c.options.get("zap_active"))
     if active:
         per = int(c.options.get("zap_active_minutes", 10))
