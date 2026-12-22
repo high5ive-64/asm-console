@@ -67,7 +67,7 @@ async def st_webfiles(c: Ctx) -> dict:
         rows = db.all("SELECT host, web_url FROM assets WHERE scan_id = ? AND is_live = 1 AND web_url IS NOT NULL", c.scan_id)
     finally:
         db.close()
-    targets = [(r["host"], str(r["web_url"]).rstrip("/")) for r in rows if r["web_url"]]
+    targets = [(r["host"], str(r["web_url"]).rstrip("/")) for r in rows if r["web_url"] and r["host"] not in c.dns_hosts]
     if not targets:
         raise StageSkip("no live web hosts")
     sem = asyncio.Semaphore(8)

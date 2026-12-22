@@ -124,3 +124,18 @@ def test_a_front_page_is_not_followed_out_of_scope_but_the_redirect_is_still_rec
     db = c.db()
     assert [tuple(r) for r in db.all("SELECT host, kind, target FROM web_refs")] == [("app.acme.com", "redirect", "login.evil.example")]
     db.close()
+
+
+def test_a_dns_only_host_with_a_saved_web_address_gets_no_request(stage):
+    db = stage.ctx(None).db()
+    db.run("INSERT INTO assets (scan_id, host, is_live, web_url) VALUES ('s1', 'shop.acme.com', 1, 'https://shop.acme.com/')")
+    db.close()
+    assert stage.go({})[0]["hosts"] == 2 and not any("shop." in u for u in stage.follows)
+
+
+@pytest.mark.parametrize("location, target", [("https://evil.example, https://evil.example", "evil.example"), ("/login", None),
+                                              ("http://<b>x y.z/", None), ("http://[bad", None)])
+def test_only_a_plain_host_name_is_recorded_from_a_refused_redirect(location, target):
+    from asm.webrefs import extract_refs
+    refs = extract_refs("app.acme.com", "https://app.acme.com/", {"status": 302, "url": "https://app.acme.com/", "headers": {"location": location}, "body": ""})
+    assert refs == ({("redirect", target)} if target else set())
