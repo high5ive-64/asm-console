@@ -31,7 +31,9 @@ STAGES: list[StageDef] = [
     StageDef("bbot_light", "Live hosts and takeover checks", "light",
              "BBOT visits each in-scope host with ordinary requests: which hosts are live, technologies, TLS "
              "certificates, robots.txt and security.txt. Third-party-hosted and non-resolving names get "
-             "DNS-only dangling-record / takeover checks. Screenshots run in their own stage so they no longer "
+             "DNS-only dangling-record / takeover checks. Also looks up the Microsoft tenant behind each root domain: it asks "
+             "azmap.dev and Microsoft's sign-in service (including whether two standard account names exist; no password is "
+             "sent) and requests one file from the domain's mta-sts host. Screenshots run in their own stage so they no longer "
              "hold up the web scan.", service="Free, open source",
              switches=("bbot_active", "bbot_active_max_hosts", "asn_lookup"), active_switch="bbot_active", tools={"bbot:baddns": "BBOT takeover check", "bbot:nuclei": "BBOT active (nuclei)", "asn": "ASN / netblock (BBOT)"}, folder="bbot"),
     StageDef("screenshots", "Screenshots (gowitness)", "light",

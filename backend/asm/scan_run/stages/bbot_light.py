@@ -7,12 +7,13 @@ import urllib.parse
 
 from ..context import Ctx, StageSkip
 from ...discovery import parse_bbot_events
+from ...domains import is_third_party, registrable_domain
 from ...runner import StageFailed
 from ...scope import in_scope, is_public_ip
 from ..bbot import DNS_ONLY_MODULES, _bbot_pass
 from ..events import ev_data, ev_url
 from ..intake import REENRICH_EVIDENCE, REENRICH_PASS, _clear, _clear_prefix, _finding, _sev, _upsert_asset, bbot_confidence
-from ._common import settle_late_hosts
+from ._common import redirects_from, settle_late_hosts
 
 
 # baddns (takeover checks) runs only in the DNS-only pass: those are the CNAME-to-third-party and
@@ -74,6 +75,33 @@ def asn_kind(name: str, desc: str) -> str:
     return "shared" if any(w in blob for w in SHARED_ASN_WORDS) else "own"
 
 
+async def _tenant_lookup(c: Ctx) -> None:
+    """Which Microsoft (Entra ID) tenant is behind each root domain: asm/tenants.py reads the saved output. BBOT's azure_tenant
+    asks Microsoft and azmap.dev, and also mta-sts.<domain> for its mail policy, so that host has to be one we may contact."""
+    may_ask = redirects_from(c, "")          # in scope, and not excluded or DNS-only
+    domains: list[str] = []
+    skipped: list[str] = []
+    for root in c.roots:
+        host = f"mta-sts.{root}"
+        ok = registrable_domain(root) == root and may_ask(host)      # for shop.acme.com, BBOT would ask mta-sts.acme.com
+        if ok and host not in c.all_hosts:
+            try:
+                got = await c.providers.resolve(host) or {"cname": []}       # None: no such name, so nothing to contact
+                ok = not got.get("error") and not any(is_third_party(t, c.settings.third_party_providers) for t in got["cname"])
+            except Exception:  # noqa: BLE001 - can't tell whose server it is, so leave it alone
+                ok = False
+        (domains if ok else skipped).append(root)
+    if skipped:
+        c.runner.event("bbot_light", f"Microsoft tenant lookup skipped for {', '.join(skipped)}: it would ask the domain's mta-sts host for a "
+                       "file, and that host is out of scope, excluded, on someone else's servers or couldn't be looked up.")
+    if not domains:
+        return
+    try:
+        await _bbot_pass(c, "tenant", domains, ["azure_tenant"])
+    except StageFailed as exc:
+        c.runner.event("bbot_light", f"The Microsoft tenant lookup didn't finish: {exc}", "warn")
+
+
 async def st_bbot_light(c: Ctx) -> dict:
     if not c.use_bbot:
         raise StageSkip("BBOT disabled")
@@ -83,6 +111,7 @@ async def st_bbot_light(c: Ctx) -> dict:
     a = await _bbot_pass(c, "light", c.light_hosts, light_mods)
     b = await _bbot_pass(c, "dnsonly", c.dns_hosts, DNS_ONLY_MODULES)
     passes = [a, b]
+    await _tenant_lookup(c)
     if c.options.get("bbot_active") and c.light_hosts:
         c.runner.event("bbot_light", "ACTIVE scanning is ON: BBOT will send fuzzing, vulnerability-probe and "
                        "exposure-check traffic (nuclei, lightfuzz, telerik, SSRF/host-header probes, and secret / "

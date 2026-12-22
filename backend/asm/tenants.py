@@ -1,5 +1,5 @@
-"""Microsoft (Entra ID) tenants, read from the AZURE_TENANT records BBOT's azure_tenant module leaves in the saved
-discovery output. Read when asked for, never stored: nothing is fetched. The values come from Microsoft and azmap.dev
+"""Microsoft (Entra ID) tenants, read from the AZURE_TENANT records BBOT's azure_tenant module leaves in its saved
+output (the scan's "tenant" pass, or discovery in scans made before #324). Read when asked for, never stored: nothing is fetched. The values come from Microsoft and azmap.dev
 answers, so each is checked for the shape it should have and dropped if it hasn't."""
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ def read_tenants(records: Iterable[object]) -> list[dict]:
 
 def entra_tenants(run_dir: Path) -> list[dict]:
     records = []
-    for path in sorted((run_dir / "bbot").glob("discovery_*/output.json")):
+    for path in sorted([*(run_dir / "bbot").glob("discovery_*/output.json"), *(run_dir / "bbot").glob("tenant/output.json")]):
         with path.open(encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 if '"AZURE_TENANT"' not in line:

@@ -205,7 +205,7 @@ export function ScheduleControl({ scanId, root }: { scanId: string; root: string
   );
 }
 
-/** The Microsoft tenants discovery found (#323). Shown only when there is one: no answer doesn't mean no tenant. */
+/** The Microsoft tenants the scan found (#323). Shown only when there is one: no answer doesn't mean no tenant. */
 function TenantCard(props: { scanId: string }) {
   const { data, err, retry } = useCardData<{ tenants: Tenant[] }>(`/api/scans/${props.scanId}/tenants`);
   if (err) return <CardLoadError title="Microsoft tenant" what="the Microsoft tenant" err={err} retry={retry} />;
@@ -213,7 +213,7 @@ function TenantCard(props: { scanId: string }) {
   return (
     <Card title={data.tenants.length === 1 ? "Microsoft tenant" : `Microsoft tenants (${data.tenants.length})`}>
       <p className="muted small mt-0">
-        The Entra ID (Azure AD) directory behind your domains, from public lookups during discovery. A partner or parent company may own it, so check before adding its domains to the scope.
+        The Entra ID (Azure AD) directory behind your domains, from public lookups. A partner or parent company may own it, so check before adding its domains to the scope.
       </p>
       {data.tenants.map((t) => (
         <dl key={t.id ?? t.names[0]} className="kv small gap-top">
