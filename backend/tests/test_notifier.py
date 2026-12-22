@@ -16,7 +16,7 @@ class _View:
 
 def _changes(before, after, new=(), live=(), ports=()):
     return {"findings": {"new": [{"severity": s} for s in new]}, "live": {"added": list(live)},
-            "ports": {"opened": list(ports)}, "rag": {"before": before, "after": after}, "headline": []}
+            "ports": {"opened": list(ports), "management": []}, "ips": {"added": [], "removed": []}, "rag": {"before": before, "after": after}, "headline": []}
 
 
 def _summary(monkeypatch, cur, prev_id="p1"):

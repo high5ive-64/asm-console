@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from .. import findings as fmod
 from ..db import DB
-from ..surface import is_agent_surface
+from ..surface import MANAGEMENT_PORTS, is_agent_surface
 import json
 from .age import previous_scan, scan_row
 from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
@@ -338,6 +338,30 @@ def compute_changes(db: DB, sid: str, against: str) -> dict:
     return new.changes(old)
 
 
+def _own_ips(v: ScanView) -> dict[str, list[str]]:
+    """address -> hosts, for the target's own addresses: not on a CDN or third-party host, not even as well as on one of yours."""
+    shared = {ip for a in v.assets if a["cdn"] or a["third_party"] for ip in json.loads(a["ips"])}
+    out: dict[str, list[str]] = {}
+    for a in v.assets:
+        for ip in json.loads(a["ips"]):
+            if ip not in shared:
+                out.setdefault(ip, []).append(a["host"])
+    return out
+
+
+def _ip_changes(new: ScanView, old: ScanView) -> dict:
+    """Own addresses that appeared and went. `moved`: every host on a new one was already there, at the same cloud provider,
+    which load balancers do all the time, so it's listed but not worth a message."""
+    own_new, own_old = _own_ips(new), _own_ips(old)
+    if not own_new or not own_old:      # one scan resolved nothing, so everything would look new or gone
+        return {"added": [], "removed": []}
+    seen_new, seen_old = ({ip for a in v.assets for ip in json.loads(a["ips"])} for v in (new, old))
+    cloud_new, cloud_old = ({a["host"]: json.loads(a["edge"] or "{}").get("cloud") for a in v.assets if json.loads(a["ips"])} for v in (new, old))
+    return {"added": [{"ip": ip, "hosts": sorted(hosts), "moved": all(cloud_new[h] and cloud_new[h] == cloud_old.get(h) for h in hosts)}
+                      for ip, hosts in sorted(own_new.items()) if ip not in seen_old],
+            "removed": sorted(own_old.keys() - seen_new)}
+
+
 def _changes(new: ScanView, old: ScanView) -> dict:
     def snap(v: ScanView, against=()):
         assets = {a["host"]: a for a in v.assets}
@@ -365,6 +389,8 @@ def _changes(new: ScanView, old: ScanView) -> dict:
     hosts_added, hosts_removed = sorted(a_new.keys() - a_old.keys()), sorted(a_old.keys() - a_new.keys())
     opened = [{"host": h, "port": p} for h, p in sorted(p_new - p_old)]
     closed = [{"host": h, "port": p} for h, p in sorted(p_old - p_new)]
+    management = [{**o, "service": MANAGEMENT_PORTS[o["port"]]} for o in opened if o["port"] in MANAGEMENT_PORTS]
+    ips = _ip_changes(new, old)
     deltas = {k: {"before": o_old["values"].get(k), "after": v} for k, v in o_new["values"].items() if o_old["values"].get(k) != v}
 
     headline = []
@@ -394,8 +420,11 @@ def _changes(new: ScanView, old: ScanView) -> dict:
             headline.append(f"{len(moved)} host{'s' if len(moved) != 1 else ''} changed CNAME target (check for new providers or takeovers).")
         elif dns_changes:
             headline.append(f"{len(dns_changes)} DNS record change{'s' if len(dns_changes) != 1 else ''} on existing hosts.")
+    if ips["added"] or ips["removed"]:
+        headline.append(f"{len(ips['added'])} new public IP address{'es' if len(ips['added']) != 1 else ''}, {len(ips['removed'])} no longer seen.")
     if opened or closed:
-        headline.append(f"{len(opened)} port{'s' if len(opened) != 1 else ''} newly open, {len(closed)} closed.")
+        headline.append(f"{len(opened)} port{'s' if len(opened) != 1 else ''} newly open, {len(closed)} closed."
+                        + (f" Management ports among them: {', '.join(sorted({m['service'] for m in management}))}." if management else ""))
     if not headline:
         headline.append("No material change since the previous scan.")
     return {
@@ -403,7 +432,8 @@ def _changes(new: ScanView, old: ScanView) -> dict:
         "rag": {"before": o_old["rag"], "after": o_new["rag"]}, "headline": headline,
         "hosts": {"added": hosts_added, "removed": hosts_removed},
         "live": {"added": sorted(live_new - live_old), "removed": sorted(live_old - live_new)},
-        "ports": {"opened": opened, "closed": closed},
+        "ports": {"opened": opened, "closed": closed, "management": management},
+        "ips": ips,
         "findings": {"new": new_f, "resolved": resolved, "changed": changed},
         "dns": dns_changes,
         "metrics": deltas,

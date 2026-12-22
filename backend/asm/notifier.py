@@ -1,7 +1,7 @@
 """Best-effort outbound notification when a scan completes: a summary of new exposure POSTed to a
 configured webhook (Slack / Teams / generic JSON). The webhook URL is an operator-set secret
 (notify_webhook); nothing is sent unless it's configured and something material changed: a worse overall
-status, new high/critical findings, new live hosts or newly opened ports. Improvements are silent, and a
+status, new high/critical findings, new live hosts, new public IP addresses or newly opened ports. Improvements are silent, and a
 first scan is sent only when its status is worse than GREEN or it has high/critical findings.
 
 Separately, an events webhook (notify_events_webhook, opt-in) gets one machine-readable event per *new*
@@ -40,12 +40,14 @@ def _summary(db: DB, sid: str) -> dict | None:
         hi = [f for f in new_f if f["severity"] in ("critical", "high")]
         new_live = ch["live"]["added"]
         opened = ch["ports"]["opened"]
+        new_ips = [x["ip"] for x in ch["ips"]["added"] if not x["moved"]]
         rag = ch["rag"]
         worse = _RANK.get(rag["after"], 0) > _RANK.get(rag["before"], 0)
-        if not (hi or new_live or opened or worse):
+        if not (hi or new_live or new_ips or opened or worse):
             return None
         return {"root": root, "rag": ov["rag"], "first": False, "new_high": len(hi),
                 "new_findings": len(new_f), "new_live": new_live, "opened_ports": opened,
+                "new_ips": new_ips, "management_ports": ch["ports"]["management"],
                 "lines": ch.get("headline") or []}
     sev = ov.get("severity", {})
     new_high = sev.get("critical", 0) + sev.get("high", 0)
@@ -53,7 +55,8 @@ def _summary(db: DB, sid: str) -> dict | None:
         return None   # a clean first scan is silent
     return {"root": root, "rag": ov["rag"], "first": True,
             "new_high": new_high,
-            "new_findings": sum(sev.values()), "new_live": [], "opened_ports": [], "lines": []}
+            "new_findings": sum(sev.values()), "new_live": [], "opened_ports": [],
+            "new_ips": [], "management_ports": [], "lines": []}
 
 
 def _text(s: dict) -> str:
@@ -64,6 +67,11 @@ def _text(s: dict) -> str:
     if s["new_live"]:
         extra = " …" if len(s["new_live"]) > 10 else ""
         parts.append("New live host(s): " + ", ".join(s["new_live"][:10]) + extra)
+    if s["new_ips"]:
+        parts.append("New public IP address(es): " + ", ".join(s["new_ips"][:10]) + (" …" if len(s["new_ips"]) > 10 else ""))
+    if s["management_ports"]:
+        parts.append("Management port(s) newly open: " + ", ".join(f"{m['host']}:{m['port']} ({m['service']})" for m in s["management_ports"][:10])
+                     + (" …" if len(s["management_ports"]) > 10 else ""))
     if s["opened_ports"]:
         parts.append(f"{len(s['opened_ports'])} newly opened port(s).")
     for line in s["lines"][:4]:

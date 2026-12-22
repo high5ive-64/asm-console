@@ -188,7 +188,9 @@ export interface Changes {
   headline?: string[];
   hosts?: { added: string[]; removed: string[] };
   live?: { added: string[]; removed: string[] };
-  ports?: { opened: { host: string; port: number }[]; closed: { host: string; port: number }[] };
+  ports?: { opened: { host: string; port: number }[]; closed: { host: string; port: number }[]; management?: { host: string; port: number; service: string }[] };
+  /** Your own addresses (not CDN or third-party). moved: a host that only changed address at the same cloud provider (#329). */
+  ips?: { added: { ip: string; hosts: string[]; moved: boolean }[]; removed: string[] };
   findings?: { new: ChangeFinding[]; resolved: ChangeFinding[]; changed: ChangeFinding[] };
   dns?: { host: string; type: string; value: string; change: "added" | "removed" }[];
   metrics?: Record<string, { before: number | null; after: number }>;
