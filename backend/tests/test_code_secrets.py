@@ -175,12 +175,12 @@ def test_a_long_line_does_not_stop_the_stage(stage):
 
 # An empty result must mean "looked and found nothing" (#291: the first version said that without looking).
 @pytest.mark.parametrize(("lines", "rc", "why"), [
-    ([log("error fetching repos for org or user", "error", error="account 'x' not found"), *ending(0, 0)], 0, "no repositories"),      # exits 0!
+    ([log("error fetching repos for org or user", "error", error="account 'x' not found"), *ending(0, 0)], 0, "incomplete"),      # exits 0!
     ([log("error running scan", "error", error="error getting user")], 1, "1 error"),
-    ([], 0, "no repositories"),
+    ([], 0, "incomplete"),
     (["trufflehog: error: unknown long flag"], 1, "exit code 1"),
-    ([log("encountered errors during scan", "error", errors=["could not clone repo"] * 2), log("Completed enumeration", num_repos=2),
-      log("finished scanning", verified_secrets=0, bytes=0)], 0, "2 errors"),                                                      # no clone worked
+    ([log("Completed enumeration", num_repos=2), log("encountered errors during scan", "error", errors=["could not clone repo"] * 2),
+      log("error running scan", "error")], 1, "3 errors"),                          # no clone worked: it exits without "finished scanning"
 ])
 def test_a_scan_that_looked_at_nothing_fails(stage, lines, rc, why):
     with pytest.raises(rmod.StageFailed, match=why):

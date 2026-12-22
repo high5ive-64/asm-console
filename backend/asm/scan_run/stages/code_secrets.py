@@ -97,7 +97,6 @@ class Report:
         self.found: list[dict] = []
         self.verified = self.unchecked = self.errors = 0
         self.repos: int | None = None
-        self.read_nothing = False
         self.claimed: int | None = None       # how many verified keys it says it found, once it has finished
 
     def read(self, line: str) -> str:
@@ -127,7 +126,6 @@ class Report:
             return f"GitHub listed {self.repos} {'repository' if self.repos == 1 else 'repositories'}"
         if msg == "finished scanning" and isinstance(d.get("verified_secrets"), int):
             self.claimed = d["verified_secrets"]
-            self.read_nothing = d.get("bytes") == 0
         if msg == "exceeded rate limit":
             return "GitHub's rate limit is reached: waiting for it to reset"
         return msg
@@ -174,9 +172,9 @@ async def st_code_secrets(c: Ctx) -> dict:
         if clones.exists():
             c.runner.event(STAGE, "Couldn't delete the copied repositories, which may contain secrets. Delete this scan to remove them.", "error")
     problem = report.problem(rc, timed_out)
-    if not report.found and (not report.repos or (problem and report.read_nothing)):
+    if not report.found and (problem or not report.repos):         # an empty result from part of a scan proves nothing
         if problem or report.repos is None:
-            raise StageFailed(f"no repositories were scanned: {problem or 'GitHub listed none'}")
+            raise StageFailed(f"nothing was found, but the scan is incomplete: {problem or 'GitHub listed no repositories'}")
         raise StageSkip(f"github.com/{org} has no public repositories to scan")
     if problem:
         c.runner.event(STAGE, f"This scan is incomplete: {problem}. Keeping what it found.", "warn")
