@@ -406,6 +406,7 @@ def test_zap_plan_builder_is_passive_and_scoped():
     from asm.scan_run.context import Ctx
     from asm.scan_run.stages.zap import build_zap_plan, validate_zap_plan
     from asm.settings_model import Settings
+    from dataclasses import replace
     import re
     c = Ctx(state=None, scan_id="x", run_dir=__import__("pathlib").Path("/tmp/r"), runner=None, providers=None,
             settings=Settings(), options={"zap_spider_minutes": 2, "zap_ajax_minutes": 1}, roots=["acme.com"],
@@ -415,6 +416,8 @@ def test_zap_plan_builder_is_passive_and_scoped():
     inc = plan["env"]["contexts"][0]["includePaths"][0]
     assert re.fullmatch(inc, "https://www.acme.com/login") and not re.fullmatch(inc, "https://www.acme.com.evil.io/")
     assert not re.fullmatch(inc, "https://api.acme.com/")      # exact hosts only, not the whole domain
+    ajax = build_zap_plan(replace(c, options={"zap_ajax_hosts": "all"}), ["https://www.acme.com"])["jobs"][1]
+    assert ajax["type"] == "spiderAjax" and ajax["parameters"]["scopeCheck"] == "Strict"   # its browser stays on the host (#319)
     plan["jobs"].append({"type": "activeScan"})
     with pytest.raises(StageFailed):
         validate_zap_plan(plan)
