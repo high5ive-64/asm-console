@@ -311,6 +311,8 @@ async def st_intel(c: Ctx) -> dict:
               "kev": sum(1 for v in all_cves if v in kev), "epss_likely": sum(1 for v in all_cves if v not in kev and epss.get(v, 0) >= EPSS_LIKELY),
               "nvd_enriched": sum(1 for v in actionable if nvd.get(v, {}).get("cvss") is not None),
               "kev_fetched": _iso(kev_at), "epss_fetched": _iso(epss_at), "epss_unavailable": len(epss_failed)}
+    if c.settings.shodan_lookups and not shodan_key:
+        counts["no_key"] = ["Shodan"]
     report = {}
     db = c.db()
     try:

@@ -36,6 +36,7 @@ class Ctx:
     use_bbot: bool = True
     reuse_output: bool = False
     results: dict = field(default_factory=dict)
+    dropped_modules: dict[str, set[str]] = field(default_factory=dict)   # stage -> BBOT modules it asked for that didn't load
 
     @property
     def all_hosts(self) -> set[str]:

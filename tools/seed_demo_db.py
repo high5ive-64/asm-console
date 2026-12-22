@@ -35,7 +35,8 @@ LAST = len(SCANS)
 STAGES = ["discovery", "agent_probe", "bbot_light", "cdn", "cloud", "cloudlist", "consolidate", "dns", "email", "feeds", "gau",
           "hibp", "intel", "lookalikes", "port_check", "ports", "reenrich", "screenshots", "spiderfoot", "squat",
           "takeover", "tech", "tls", "tls_deep", "urlscan", "webfiles", "zap"]
-SKIPPED = {"cloud", "cloudlist", "feeds", "port_check", "spiderfoot"}
+SKIPPED = {"cloud": "no extra IPs supplied and none from cloudlist", "cloudlist": "no cloudlist upload and no cloud keys saved",
+           "feeds": "no LeakIX or Netlas key saved (both have free tiers)", "port_check": "turned off in options", "spiderfoot": "turned off in options"}
 
 
 def iso(d: str, t: str) -> str:
@@ -319,7 +320,7 @@ def seed_scan(db, fmod, stamp, out: Path, co: Company, n: int) -> str:
     for k in STAGES:
         status[k] = "skipped" if k in SKIPPED else "done"
         db.run("INSERT INTO stages (scan_id, stage_key, status, started_at, finished_at, exit_code, summary) VALUES (?, ?, ?, ?, ?, 0, ?)",
-               sid, k, status[k], iso(date, t0), finished, json.dumps(stage_summary(k, counts) if status[k] == "done" else {}))
+               sid, k, status[k], iso(date, t0), finished, json.dumps(stage_summary(k, counts) if status[k] == "done" else {"reason": SKIPPED[k]}))
     db.run("INSERT INTO metrics (scan_id, metrics) VALUES (?, ?)", sid, json.dumps(build_metrics(db, sid, finished, status)))
     stamp(db, sid)
     if co.regress and n == last - 1:   # fixed here, back in the next scan: the latest scan shows a regression (#88)

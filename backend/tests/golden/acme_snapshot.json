@@ -9811,7 +9811,9 @@
    ],
    "not_collected": [
     "public cloud storage buckets",
-    "leaked secrets in public GitHub repositories (opt-in)"
+    "leaked secrets in public GitHub repositories (opt-in)",
+    "LeakIX, Netlas, XposedOrNot domain key or HIBP (skipped: no key)",
+    "cloud inventory (skipped: no cloud keys or export)"
    ],
    "partial": false,
    "previous": {
@@ -10126,63 +10128,72 @@
      "detail": "Passive DNS records (A/AAAA, CNAME, MX, NS, TXT) \u2014 the domain's resolved footprint. No probing.",
      "name": "DNS / passive records",
      "ok": true,
-     "short": "DNS"
+     "short": "DNS",
+     "why": null
     },
     {
      "active": false,
      "detail": "Subdomains and names from public certificate-transparency logs (crt.sh) \u2014 a third-party lookup, no traffic to your hosts.",
      "name": "Certificate transparency",
      "ok": true,
-     "short": "CT"
+     "short": "CT",
+     "why": null
     },
     {
      "active": false,
      "detail": "One live TLS handshake per host (tlsx) \u2014 certificate expiry, self-signed and mismatched certificates, legacy protocols.",
      "name": "TLS handshake (tlsx)",
      "ok": true,
-     "short": "TLS"
+     "short": "TLS",
+     "why": null
     },
     {
      "active": false,
      "detail": "Web technology fingerprints from HTTP responses \u2014 server, frameworks and libraries in use.",
      "name": "HTTP fingerprint",
      "ok": true,
-     "short": "HTTP"
+     "short": "HTTP",
+     "why": null
     },
     {
      "active": false,
      "detail": "Open ports and service exposure from Shodan's free InternetDB \u2014 read-only, no direct probing.",
      "name": "Shodan InternetDB",
      "ok": true,
-     "short": "Shodan"
+     "short": "Shodan",
+     "why": null
     },
     {
      "active": false,
      "detail": "Historical and known URLs (Wayback / gau) \u2014 endpoints and paths seen in the wild.",
      "name": "Historical URLs (Wayback)",
      "ok": true,
-     "short": "URLs"
+     "short": "URLs",
+     "why": null
     },
     {
      "active": false,
      "detail": "Email security posture \u2014 SPF, DKIM and DMARC records that decide whether the domain can be spoofed.",
      "name": "Email auth (SPF/DMARC)",
      "ok": true,
-     "short": "Email"
+     "short": "Email",
+     "why": null
     },
     {
      "active": false,
      "detail": "Brand-named S3, GCS and Azure Blob buckets checked for anonymous listing \u2014 HEAD and list requests to the providers, never object downloads.",
      "name": "Public cloud storage",
      "ok": false,
-     "short": "Buckets"
+     "short": "Buckets",
+     "why": "not part of this scan"
     },
     {
      "active": true,
      "detail": "Active, opt-in port probe (naabu) \u2014 sends traffic to confirm open ports. Off by default (passive mode).",
      "name": "Active port probe (naabu)",
      "ok": false,
-     "short": "Probe"
+     "short": "Probe",
+     "why": "turned off for this scan"
     }
    ],
    "status": "completed",

@@ -11,6 +11,7 @@ from .age import previous_scan, scan_row
 from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
 
+TURNED_OFF = "turned off in options"          # the reason scan_run/run.py stores for a stage nobody ticked
 KNOWN_DECISIONS = {"ours_unrecorded", "third_party_ours", "not_ours", "should_not_exist"}
 
 from ..stages import SOURCE_DEFS  # noqa: E402  (the coverage card's sources come from the stage registry)
@@ -134,6 +135,39 @@ def code_secrets_gap(ran: bool, summary: dict) -> str | None:
     return "all of the organisation's GitHub repositories (the leaked-secrets scan is incomplete)" if summary.get("incomplete") else None
 
 
+def why_missing(row) -> str | None:
+    """Why the coverage card can't tick a source (its stage row, or None), or None when it was collected."""
+    if row is None:
+        return "not part of this scan"
+    summary, status = json.loads(row["summary"] or "{}"), row["status"]
+    if status == "done":
+        return None if summary.get("ct", 1) else "crt.sh didn't answer"
+    if status == "failed":
+        return "failed"
+    if status != "skipped":
+        return "didn't finish"
+    reason = summary.get("reason")
+    return "turned off for this scan" if reason == TURNED_OFF else f"skipped: {reason}" if reason else "skipped"
+
+
+def coverage_gaps(stages: dict) -> list[str]:
+    """What the scan couldn't collect for want of a key, an export, a container or a BBOT module. Fixed wording: these go in reports."""
+    summaries = {k: json.loads(r["summary"] or "{}") for k, r in stages.items()}
+
+    def not_set_up(key: str) -> bool:             # these stages skip themselves for no other reason
+        return key in stages and stages[key]["status"] == "skipped" and summaries[key].get("reason") not in (None, TURNED_OFF)
+    no_key = {name for s in summaries.values() for name in s.get("no_key", [])}
+    if not_set_up("feeds"):
+        no_key |= {"LeakIX", "Netlas"}
+    if summaries.get("hibp", {}).get("sources") == ["XposedOrNot"]:
+        no_key.add("XposedOrNot domain key or HIBP")
+    dropped = {m for s in summaries.values() for m in s.get("modules_dropped", [])}
+    return [*([f"{', '.join(sorted(no_key))} (skipped: no key)"] if no_key else []),
+            *(["cloud inventory (skipped: no cloud keys or export)"] if not_set_up("cloudlist") else []),
+            *(["SpiderFoot (skipped: its container wasn't reachable)"] if not_set_up("spiderfoot") else []),
+            *([f"checks by BBOT modules that didn't load: {', '.join(sorted(dropped))}"] if dropped else [])]
+
+
 def compute_overview(db: DB, sid: str) -> dict:
     view = ScanView.load(db, sid)
     if view is None:
@@ -232,6 +266,7 @@ def _overview(v: ScanView) -> dict:
         not_collected.append("public cloud storage buckets")
     if gap := code_secrets_gap(ran("code_secrets"), summ("code_secrets")):
         not_collected.append(gap)
+    not_collected += coverage_gaps(stages)
 
     values = {
         "hosts_in_scope": len(in_scope),
@@ -263,7 +298,8 @@ def _overview(v: ScanView) -> dict:
     partial = bool(failed_stages) or scan["status"] == "completed_with_errors"
     return {"rag": rag, "reasons": reasons, "rules": rules, "what_if": what_if, "values": values, "top_risks": top, "not_collected": not_collected,
             "partial": partial, "failed_stages": failed_stages,
-            "sources": [{"name": n, "short": sh, "ok": ran(k) and bool(summ(k).get("ct", 1)), "active": act, "detail": det} for k, n, sh, act, det in SOURCE_DEFS],
+            "sources": [{"name": n, "short": sh, "ok": not (why := why_missing(stages.get(k))), "why": why, "active": act, "detail": det}
+                        for k, n, sh, act, det in SOURCE_DEFS],
             "severity": sev, "status": scan["status"], "finished_at": scan["finished_at"],
             "tech": [{"name": _tech_display(e["name"]), "count": e["count"]} for e in tech_top], "agent_hosts": agent_hosts,
             "vuln_matrix": {"matrix": vuln_matrix, "order": list(VCONF_ORDER), "act_now": vuln_act_now}}
