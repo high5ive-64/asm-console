@@ -675,8 +675,8 @@ def _outcomes(db: DB, view: ScanView, tri: dict, hosts: list[str]) -> dict[str, 
     closed = [h for h in hosts if tri.get(h) and tri[h]["ticket_state"] == "closed"]
     if not closed:
         return {}
-    want = {st.key for r in db.all("SELECT DISTINCT f.source_tool, f.evidence_file FROM findings f JOIN scans s ON s.id = f.scan_id WHERE s.root_domain = ?",
-                                   view.scan["root_domain"]) if (st := stage_of_finding(r))}
+    want = {st.key for r in db.all("SELECT DISTINCT f.source_tool, f.evidence_file FROM findings f JOIN scans s ON s.id = f.scan_id WHERE s.root_domain = ? "
+                                   "AND s.rowid < (SELECT rowid FROM scans WHERE id = ?)", view.scan["root_domain"], view.scan["id"]) if (st := stage_of_finding(r))}
     past = [f for _, rows in last_checked(db, view.scan, want) for f in rows]
     covered = [f for f in past if f["status"] not in CLOSED_STATUSES or (f["status"] == "resolved" and f.get("resolved_by") == "ticket")]
     # this scan's open findings in the covered ones' keys: a host joining a finding doesn't make it a different one
