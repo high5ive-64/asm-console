@@ -173,6 +173,8 @@ def exploit_tag(f: dict) -> str | None:
 
 CRITICAL_FLOOR, HIGH_FLOOR = 70, 45          # the critical and high bands' lower edges (risk._band)
 DATA_SERVICE_PORTS = {2375, 6379, 9200, 11211, 27017}   # open = data readable unless auth is on; auth is not checked
+# webfiles titles (webfiles.EXPOSED_FILES) of a served secret or repository; any other web file gets no floor
+P0_FILE_TITLES = ("Exposed Git repository", "Exposed environment file", "Exposed Subversion metadata")
 BADDNS_TOOLS = ("baddns-live", "bbot:baddns")   # confidence parsed from baddns's own CONFIRMED/HIGH/... label
 
 
@@ -191,7 +193,7 @@ def p0_floor(f: dict) -> tuple[int, str] | None:
         return CRITICAL_FLOOR, "P0: confirmed subdomain takeover"
     if tool in BADDNS_TOOLS and sev in ("critical", "high"):
         return HIGH_FLOOR, "possible subdomain takeover, not confirmed"
-    if tool == "webfiles":   # only a real .env / .git / .svn body raises one (webfiles.LEAKS)
+    if tool == "webfiles" and str(f.get("title") or "").startswith(P0_FILE_TITLES):
         return CRITICAL_FLOOR, "P0: secret or repository file served publicly"
     if tool == "trufflehog" and f.get("confidence") == "confirmed":      # its issuer accepted the key
         return CRITICAL_FLOOR, "P0: leaked secret in a public repository, confirmed live"

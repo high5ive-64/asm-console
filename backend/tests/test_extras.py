@@ -134,7 +134,7 @@ KEV = {"vulnerabilities": [{"cveID": "CVE-2023-1111", "vendorProject": "Acme", "
 class XProviders(PipelineProviders):
     calls: list
 
-    async def http_page(self, url, timeout=15, max_bytes=0):
+    async def http_page(self, url, timeout=15, max_bytes=0, follow=None):
         return {"status": 200, "url": url, "headers": {"server": "nginx/1.18.0"}, "cookies": ["PHPSESSID"],
                 "body": '<meta name="generator" content="WordPress 6.1"><script src="/js/jquery-3.4.1.min.js"></script>'}
 
@@ -545,7 +545,7 @@ def test_tech_survives_malformed_stored_url(authed, xtools):
     seen = []
 
     class P(XProviders):
-        async def http_page(self, url, timeout=15, max_bytes=0):
+        async def http_page(self, url, timeout=15, max_bytes=0, follow=None):
             seen.append(url)
             if "boom" in url:
                 raise RuntimeError("odd page")

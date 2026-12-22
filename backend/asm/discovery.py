@@ -7,12 +7,14 @@ resolvers, and optionally WhoisXML. Results become scope_items for you to review
 from __future__ import annotations
 
 import asyncio
+import http.client
 import json
 import os
 import secrets as pysecrets
 import urllib.parse
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -158,14 +160,19 @@ class Providers:
         return await asyncio.to_thread(go)
 
 
-    async def http_page(self, url: str, timeout: int = 15, max_bytes: int = 512 * 1024) -> dict | None:
-        """One ordinary GET (redirects followed): status, lower-cased headers, Set-Cookie names, body text, final URL."""
+    async def http_page(self, url: str, timeout: int = 15, max_bytes: int = 512 * 1024,
+                        follow: Callable[[str], bool] | None = None) -> dict | None:
+        """One ordinary GET (redirects followed): status, lower-cased headers, Set-Cookie names, body text, final URL.
+        With `follow`, a redirect to a hostname it refuses is returned as it came and that host is never contacted."""
         def go():
             current = url
             for _ in range(MAX_REDIRECTS + 1):
                 parts = urllib.parse.urlsplit(current)
                 # SSRF guard: public http(s) hosts only, each hop resolved once and connected to that address (#172)
-                ip = public_ip(parts.hostname or "") if parts.scheme in ("http", "https") else None
+                try:
+                    ip = public_ip(parts.hostname or "") if parts.scheme in ("http", "https") else None
+                except UnicodeError:                  # a redirect to a name DNS can't encode, e.g. a..b
+                    return None
                 if ip is None:
                     return None
                 req = urllib.request.Request(current, headers={"User-Agent": self.ua, "Accept": "text/html,*/*;q=0.8"})
@@ -178,11 +185,21 @@ class Providers:
                 status = getattr(r, "status", None) or r.getcode()
                 location = r.headers.get("Location")
                 if status in (301, 302, 303, 307, 308) and location:
-                    r.close()
-                    current = urllib.parse.urljoin(current, location)
-                    continue
+                    try:
+                        target = urllib.parse.urljoin(current, location)
+                        host = urllib.parse.urlsplit(target).hostname or ""
+                    except ValueError:                # a malformed Location, e.g. an unclosed [
+                        r.close()
+                        return None
+                    if follow is None or follow(host):
+                        r.close()
+                        current = target
+                        continue
                 with r:
-                    body = r.read(max_bytes).decode("utf-8", "replace")
+                    try:
+                        body = r.read(max_bytes).decode("utf-8", "replace")
+                    except (OSError, http.client.HTTPException):      # cut off or stalled part-way
+                        return None
                     hdrs: dict[str, str] = {}
                     for k, v in r.headers.items():
                         k = k.lower()

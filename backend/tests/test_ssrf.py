@@ -76,6 +76,7 @@ def site(monkeypatch):
     def resolve(host, *a, **k):
         if host == "127.0.0.1":                                      # the redirected connect itself
             return real_resolve(host, *a, **k)
+        host.encode("idna")                                          # the real lookup raises UnicodeError on a bad name
         net["lookups"].append(host)
         answers = net["dns"].get(host)
         if answers is None:
@@ -120,6 +121,23 @@ def test_each_redirect_hop_is_checked_and_pinned(site):
     assert site["connects"] == ["93.184.216.34", "8.8.8.8"]
 
 
+@pytest.mark.parametrize("userinfo", ["", "site.example:x@"])           # a name before the @ is not the host
+def test_a_redirect_the_caller_refuses_is_returned_not_followed(site, userinfo):
+    p = site["port"]
+    site["dns"].update({"site.example": ["93.184.216.34"], "other.example": ["8.8.8.8"]})
+    site["routes"]["/.env"] = (302, {"Location": f"http://{userinfo}other.example:{p}/.env"}, b"moved")
+    url = f"http://site.example:{p}/.env"
+    r = asyncio.run(discovery.Providers("asm-test").http_page(url, follow=lambda h: h == "site.example"))
+    assert r and r["status"] == 302 and r["url"] == url
+    assert site["connects"] == ["93.184.216.34"] and site["lookups"] == ["site.example"]   # the other host got nothing
+
+
+def test_a_body_that_breaks_off_is_no_answer(site):
+    site["dns"]["site.example"] = ["93.184.216.34"]
+    site["routes"]["/cut"] = (200, {"Transfer-Encoding": "chunked"}, b"not a chunk size")
+    assert _get(f"http://site.example:{site['port']}/cut") is None
+
+
 def test_a_relative_redirect_is_followed(site):
     p = site["port"]
     site["dns"]["site.example"] = ["93.184.216.34"]
@@ -129,7 +147,7 @@ def test_a_relative_redirect_is_followed(site):
     assert r and r["body"] == "b" and r["url"] == f"http://site.example:{p}/b"
 
 
-@pytest.mark.parametrize("location", ["http://internal.example:{p}/", "http://unresolvable.example/", "file:///etc/passwd"])
+@pytest.mark.parametrize("location", ["http://internal.example:{p}/", "http://unresolvable.example/", "file:///etc/passwd", "http://[broken/", "http://a..site.example/"])
 def test_a_redirect_to_an_internal_unresolvable_or_non_http_target_is_refused(site, location):
     p = site["port"]
     site["dns"].update({"site.example": ["93.184.216.34"], "internal.example": ["10.0.0.5"]})
