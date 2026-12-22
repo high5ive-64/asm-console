@@ -292,6 +292,18 @@ def test_a_restart_cleans_the_scans_it_interrupted(env):
     assert holding(env.data, PLANTED) == []
 
 
+def test_a_file_that_cannot_be_cleaned_does_not_keep_the_copied_repositories(env, monkeypatch):
+    from asm.scan_run import run
+    write_bbot(env.run_dir / "bbot/active")
+    write_bbot(env.run_dir / "code_secrets/scan")
+    monkeypatch.setattr(run, "scrub_tree", lambda p: (_ for _ in ()).throw(PermissionError()))
+    db = DB(env.db_path)
+    db.run("UPDATE scans SET status = 'running'")
+    run.mark_interrupted(db)
+    db.close()
+    assert not (env.run_dir / "code_secrets/scan").exists()
+
+
 def test_a_stopped_tool_has_exited_before_its_files_are_cleaned(env, monkeypatch):
     monkeypatch.setattr(rmod, "validate", lambda argv, ctx: None)
     late = env.run_dir / "late.txt"

@@ -144,6 +144,11 @@ RUN set -eu; \
     done; \
     apt-get purge -y masscan nmap medusa hydra 2>/dev/null || true
 
+# allowlist.TRUFFLEHOG_DETECTORS was read in this version's source. Re-read it (DEV.md) before changing the number.
+RUN set -eu; t=/home/asm/.bbot/tools/trufflehog; \
+    if [ -x "$t" ]; then v="$("$t" --version 2>&1)"; [ "$v" = "trufflehog 3.100.1" ] || { echo "ERROR: unreviewed version: $v"; exit 1; }; \
+    else echo "WARNING: trufflehog is missing; the code-secrets stage will say so"; fi
+
 # Seed nuclei's templates at build time, into the path BBOT's nuclei module uses, so that the template
 # refresh BBOT runs at the start of an authorised active scan is a fast incremental update rather than a
 # full first-time download. (BBOT's nuclei module always refreshes templates at setup and has no config

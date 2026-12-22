@@ -244,5 +244,6 @@ Also pinned: uro, openSquat, dnsReaper and Wappalyzer (`DNSREAPER_REF` and `WAPP
 SHAs, fetched with `git fetch`, so bump them by copying a new SHA). `TESTSSL_REF=3.2` is a branch name, so it can still move.
 
 The tools BBOT installs with `--install-all-deps` (nuclei, gowitness, trufflehog and the rest) take the versions
-set in the BBOT release, so pinning `BBOT_VERSION` pins them. Not pinned: the nuclei templates, which are
+set in the BBOT release, so pinning `BBOT_VERSION` pins them. When that moves trufflehog off 3.100.1, re-read the source of each detector in
+`allowlist.TRUFFLEHOG_DETECTORS`: it must still ask one fixed issuer address one read-only question. The Docker build stops on any other version until you change the number there too. Not pinned: the nuclei templates, which are
 fetched at build time and refreshed by BBOT at the start of an active scan, and the OS packages from apt.

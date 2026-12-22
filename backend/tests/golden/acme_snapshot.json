@@ -17572,7 +17572,7 @@
     "coverage": null,
     "default": false,
     "deps": [],
-    "description": "OFF BY DEFAULT, and asks you to confirm before it runs. BBOT lists the public repositories of the GitHub organisation you name and trufflehog scans them for secrets, keeping only those it VERIFIES: it tests each against the service that issued it, so that service sees the request. Secret values are never stored: a finding names the detector, repository, file and line, and a four-character hint.",
+    "description": "OFF BY DEFAULT, and asks you to confirm before it runs. TruffleHog copies the public repositories of the GitHub organisation you name, scans their history for about 40 kinds of API key, then deletes the copies. It keeps only keys it VERIFIES: it tests each against the service that issued it, so that service sees the request. Key values are never stored: a finding names the detector, repository, file and line, and a four-character hint.",
     "folder": "code_secrets",
     "key": "code_secrets",
     "service": "Free, open source (built into BBOT)",

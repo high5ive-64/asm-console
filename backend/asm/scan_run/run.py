@@ -267,15 +267,16 @@ def estimate_total(per: dict[str, float]) -> float:
 
 
 def mark_interrupted(db: DB) -> int:
-    """On startup: scans left running by a restart are marked interrupted (resumable). BBOT was killed
-    with them, so its files are cleaned of the secrets it found here (#294)."""
+    """On startup: scans left running by a restart are marked interrupted (resumable). Their tools were
+    killed with them, so what those left on disk is cleaned of secrets here (#294, #291)."""
     for r in db.all("SELECT run_dir FROM scans WHERE status IN ('running', 'discovering')"):
-        try:
-            scrub_tree(Path(r["run_dir"]) / "bbot")
-            if (raw := Path(r["run_dir"]) / "code_secrets" / "scan").exists():      # that stage deletes it when it ends
-                shutil.rmtree(raw)
-        except OSError as exc:
-            log.warning("couldn't clean the BBOT files of an interrupted scan: %s", type(exc).__name__)
+        clones = Path(r["run_dir"]) / "code_secrets" / "scan"      # that stage deletes it when it ends
+        for clean, folder in ((scrub_tree, Path(r["run_dir"]) / "bbot"), (shutil.rmtree, clones)):
+            try:
+                if folder.exists():
+                    clean(folder)
+            except OSError as exc:
+                log.warning("couldn't clean the %s files of an interrupted scan: %s", folder.parent.name if folder == clones else folder.name, type(exc).__name__)
     n = db.run("UPDATE scans SET status = 'interrupted' WHERE status = 'running'").rowcount
     db.run("UPDATE scans SET status = 'draft' WHERE status = 'discovering'")
     db.run("UPDATE stages SET status = 'cancelled' WHERE status IN ('running', 'waiting')")
