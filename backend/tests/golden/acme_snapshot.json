@@ -10060,6 +10060,18 @@
      "text": null
     },
     {
+     "count": 0,
+     "label": "Hosts with an admin sign-in page reachable from the internet",
+     "level": "amber",
+     "link": {
+      "filter": {
+       "tag": "admin_page"
+      },
+      "tab": "findings"
+     },
+     "text": null
+    },
+    {
      "count": 1,
      "label": "Domains with SPF over the 10-lookup limit",
      "level": "amber",
@@ -17599,6 +17611,27 @@
    },
    {
     "active_switch": "",
+    "coverage": null,
+    "default": false,
+    "deps": [
+     "bbot_light",
+     "reenrich",
+     "dns"
+    ],
+    "description": "Looks for admin sign-in pages that should not be on the internet: hypervisors, backup servers, firewalls, Windows certificate enrolment and Azure deployment sites (Kudu). Up to 8 ordinary GETs to each of up to 150 live in-scope web hosts, plus redirects on the same host. It never tries to sign in and keeps no page content. OFF BY DEFAULT because it sends more than about one request per host.",
+    "folder": "admin_pages",
+    "key": "admin_pages",
+    "service": "Free, built in",
+    "switches": [],
+    "title": "Admin pages (Kudu, firewalls, hypervisors)",
+    "tool_folders": {},
+    "tools": {
+     "admin-pages": "Admin pages"
+    },
+    "traffic": "light"
+   },
+   {
+    "active_switch": "",
     "coverage": [
      "Public cloud storage",
      "Buckets",
@@ -17986,6 +18019,11 @@
    }
   ],
   "tools": {
+   "admin-pages": {
+    "folder": "admin_pages",
+    "label": "Admin pages",
+    "stage": "admin_pages"
+   },
    "agent-probe": {
     "folder": "agent",
     "label": "Agent / MCP probe",
