@@ -79,7 +79,7 @@ async def settle_late_hosts(c: Ctx, found: Iterable[str] = ()) -> None:
         failed = sum(1 for got in answers.values() if got.get("error"))
         if failed:
             c.runner.event(None, f"{failed} host{'s' if failed != 1 else ''} found during the scan couldn't be looked up in DNS, "
-                           "so this run sends no requests to them", "warn")
+                           "so this run treats them as DNS-only", "warn")
 
 
 def _http_code(exc: Exception) -> int | None:

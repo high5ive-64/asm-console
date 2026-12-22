@@ -108,7 +108,7 @@ def test_a_name_whose_lookup_failed_isnt_redirected_to_and_is_reported(make):
     db = c.db()
     try:
         assert [r["message"] for r in db.all("SELECT message FROM events WHERE level = 'warn'")] == [
-            "2 hosts found during the scan couldn't be looked up in DNS, so this run sends no requests to them"]
+            "2 hosts found during the scan couldn't be looked up in DNS, so this run treats them as DNS-only"]
     finally:
         db.close()
 
