@@ -38,6 +38,7 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
     if not hosts:
         return None
     existing = c.run_dir / "bbot" / name / "output.json"
+    c.runner.scrub(stage, existing.parent)               # an earlier pass that was killed never got to clean up after itself
     if c.reuse_output and existing.exists() and existing.stat().st_size:
         c.runner.event(stage, f"Re-reading the saved output of BBOT pass {name} (not re-scanning).")
         return existing
@@ -128,6 +129,8 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
         # (the runner already logged why it stopped — idle watchdog or the outer time budget).
         c.runner.event(stage, f"BBOT pass {name} stopped early; keeping the results gathered so far.", "warn")
         return out_root / name / "output.json"
+    finally:                                  # finished, timed out or cancelled: BBOT writes secrets it finds into its own files
+        c.runner.scrub(stage, out_root / name)
     out = out_root / name / "output.json"
     if rc != 0:
         c.runner.event(stage, f"BBOT pass {name} exited with code {rc}", "warn")

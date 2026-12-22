@@ -22,6 +22,7 @@ import re
 from collections.abc import Iterable
 
 from .db import DB, now
+from .leaked_secrets import hide
 
 CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}", re.I)
 SEVERITIES = ("critical", "high", "medium", "low", "info")   # worst first; every severity rank derives from this
@@ -57,6 +58,7 @@ def record(db: DB, scan_id: str, area: str, severity: str, title: str, hosts: st
     if cves is None:
         cves = CVE_RE.findall(f"{title} {evidence or ''}")
     cl = sorted({c.upper() for c in cves})
+    title, evidence = hide(title), hide(evidence) if evidence else evidence      # after the CVE ids are read, before anything is kept
     if severity not in SEVERITIES:
         raise ValueError(f"unknown severity {severity!r}")
     if confidence is not None and confidence not in CONFIDENCES:

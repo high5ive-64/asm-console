@@ -334,6 +334,8 @@ async def run_discovery(state, scan_id: str, sources: set[str], expand: str | No
                     runner.event(stage, f"BBOT exited with code {rc}; continuing with other sources.", "warn")
             except StageFailed as exc:
                 runner.event(stage, f"BBOT did not complete ({exc}); continuing with other sources.", "warn")
+            finally:
+                runner.scrub(stage, run_dir / "bbot" / name)
             for ev in parse_bbot_events(run_dir / "bbot" / name / "output.json"):
                 if ev.get("type") != "DNS_NAME":
                     continue
