@@ -915,6 +915,11 @@ export interface EolInfo {
 }
 
 export interface HarvestedEmail { email: string; host: string | null; sources: string[] }
+/** A Microsoft (Entra ID) tenant discovery found; a missing signal means "not seen", not "off". */
+export interface Tenant {
+  id: string | null; names: string[]; brand: string | null; region: string | null; cloud: string | null;
+  sign_in: "Managed" | "Federated" | null; idp_host: string | null; signals: string[]; domains: number; not_in_scope: string[];
+}
 export interface EmailsResponse { emails: HarvestedEmail[]; count: number; flagged: boolean }
 export interface EmailCheckResult { email: string; breaches: string[]; ok: boolean; error?: string }
 export interface EmailPosture {

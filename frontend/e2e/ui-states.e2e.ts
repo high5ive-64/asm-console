@@ -66,13 +66,13 @@ test("a bulk status change to several hosts asks first, and Cancel changes nothi
 });
 
 test("optional Overview cards say they failed, with a retry, instead of vanishing (#107)", async ({ page }) => {
-  const failing = new Set(["agents", "email-posture", "emails", "mitre", "changes"]);
-  await page.route(/\/api\/scans\/[^/]+\/(agents|email-posture|emails|mitre|changes)(\?|$)/, (route) => {
+  const failing = new Set(["agents", "email-posture", "emails", "tenants", "mitre", "changes"]);
+  await page.route(/\/api\/scans\/[^/]+\/(agents|email-posture|emails|tenants|mitre|changes)(\?|$)/, (route) => {
     const ep = /\/api\/scans\/[^/]+\/([a-z-]+)/.exec(new URL(route.request().url()).pathname)![1];
     return failing.has(ep) ? route.fulfill({ status: 500, json: { error: `${ep} is down` } }) : route.fallback();
   });
   await page.goto(`/scans/${LATEST}`);
-  for (const [title, ep] of [["Agent / NHI surface", "agents"], ["Email security posture", "email-posture"], ["Discovered emails", "emails"],
+  for (const [title, ep] of [["Agent / NHI surface", "agents"], ["Email security posture", "email-posture"], ["Discovered emails", "emails"], ["Microsoft tenant", "tenants"],
                              ["ATT&CK coverage", "mitre"], ["What changed", "changes"]] as const) {
     const card = page.locator("section.card", { has: page.getByRole("heading", { name: title, exact: true }) });
     await expect(card.getByRole("alert")).toContainText(`${ep} is down`);

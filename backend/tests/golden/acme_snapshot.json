@@ -10554,6 +10554,28 @@
     }
    ]
   },
+  "/tenants": {
+   "tenants": [
+    {
+     "brand": "Acme Software",
+     "cloud": "commercial",
+     "domains": 2,
+     "id": "00000000-ac3e-4000-8000-000000000001",
+     "idp_host": "sso.acme.com",
+     "names": [
+      "acmesoftware"
+     ],
+     "not_in_scope": [
+      "acme-labs.example"
+     ],
+     "region": "EU",
+     "sign_in": "Federated",
+     "signals": [
+      "Directory sync"
+     ]
+    }
+   ]
+  },
   "/triage": {
    "decisions": {
     "investigating": "Investigating",
