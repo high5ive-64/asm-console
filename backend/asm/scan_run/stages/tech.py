@@ -10,6 +10,7 @@ from pathlib import Path
 from ..context import Ctx, StageSkip
 from ..intake import _upsert_asset, _valid_web_url
 from ...webrefs import extract_refs
+from ._common import redirects_from
 
 
 WAPPALYZER_DIRS = [Path(os.environ.get("ASM_WAPPALYZER_DIR", "/opt/wappalyzer"))]
@@ -174,7 +175,7 @@ async def st_tech(c: Ctx) -> dict:
             if c.runner.cancelled:
                 return
             try:
-                page = await c.providers.http_page(url, timeout=15)
+                page = await c.providers.http_page(url, timeout=15, follow=redirects_from(c, url))
                 if page:
                     results[host] = fingerprint(page, techs)
                     refs[host] = extract_refs(host, url, page)

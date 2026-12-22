@@ -29,7 +29,7 @@ def _name(url: str, base: str) -> str | None:
         name = (urlsplit(urljoin(base, url.strip())).hostname or "").lower().rstrip(".")
     except ValueError:
         return None
-    if "." not in name or name in _NOISE:
+    if "." not in name or name in _NOISE or not re.fullmatch(r"[\w.-]+", name):
         return None
     try:
         ipaddress.ip_address(name)
@@ -42,6 +42,8 @@ def extract_refs(host: str, requested: str, page: dict) -> set[tuple[str, str]]:
     """(kind, host name) pairs the page refers to, other than the host itself, at most MAX_PER_HOST of them."""
     me = host.lower()
     final = page.get("url") or requested
+    if 300 <= (page.get("status") or 0) < 400:              # a redirect that wasn't followed, e.g. out of the scope
+        final = (page.get("headers") or {}).get("location", "").split(", ")[0] or final      # sent twice, it arrives joined
     out: set[tuple[str, str]] = set()
     moved = _name(final, requested)
     if moved and moved != me:

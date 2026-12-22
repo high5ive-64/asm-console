@@ -3,11 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import re
-import urllib.parse
 
-from ...scope import in_scope
 from ..context import Ctx, StageSkip
 from ..intake import _finding, _upsert_asset
+from ._common import redirects_from
 
 
 def _robots_paths(body: str, base: str) -> list[str]:
@@ -68,7 +67,7 @@ async def st_webfiles(c: Ctx) -> dict:
         rows = db.all("SELECT host, web_url FROM assets WHERE scan_id = ? AND is_live = 1 AND web_url IS NOT NULL", c.scan_id)
     finally:
         db.close()
-    targets = [(r["host"], str(r["web_url"]).rstrip("/")) for r in rows if r["web_url"]]
+    targets = [(r["host"], str(r["web_url"]).rstrip("/")) for r in rows if r["web_url"] and r["host"] not in c.dns_hosts]
     if not targets:
         raise StageSkip("no live web hosts")
     sem = asyncio.Semaphore(8)
@@ -78,22 +77,15 @@ async def st_webfiles(c: Ctx) -> dict:
     checked: list[tuple[str, str]] = []             # (host, title) of every file probe that got an answer
 
     async def one(host: str, base: str):
-        own = urllib.parse.urlsplit(base).hostname
-
-        def follow(h: str) -> bool:                 # out-of-scope, excluded and DNS-only hosts get no request
-            h = h.rstrip(".")
-            # plain names only: DNS drops characters such as a soft hyphen, so another spelling could reach a refused host
-            return h == own or (bool(re.fullmatch(r"[a-z0-9_.-]+", h)) and bool(in_scope([h], c.roots, c.exclusions))
-                                and h not in c.dns_hosts)
-
+        follow = redirects_from(c, base)
         async with sem:
-            rp = await c.providers.http_page(f"{base}/robots.txt", timeout=12, max_bytes=256 * 1024)
+            rp = await c.providers.http_page(f"{base}/robots.txt", timeout=12, max_bytes=256 * 1024, follow=follow)
             if rp and rp.get("status") == 200 and isinstance(rp.get("body"), str):
                 body = rp["body"]
                 if "<html" not in body[:200].lower() and any(k in body.lower() for k in ("disallow", "allow", "user-agent")):
                     robots_lines.extend(_robots_paths(body, base))
             for loc in ("/.well-known/security.txt", "/security.txt"):
-                sp = await c.providers.http_page(f"{base}{loc}", timeout=12, max_bytes=64 * 1024)
+                sp = await c.providers.http_page(f"{base}{loc}", timeout=12, max_bytes=64 * 1024, follow=follow)
                 if sp and sp.get("status") == 200 and isinstance(sp.get("body"), str):
                     body = sp["body"]
                     if "contact:" in body.lower() and "<html" not in body[:200].lower():
