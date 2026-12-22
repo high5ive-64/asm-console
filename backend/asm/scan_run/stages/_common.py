@@ -34,7 +34,7 @@ def redirects_from(c: Ctx, url: str) -> Callable[[str], bool]:
         h = h.rstrip(".")
         # plain names only: DNS drops characters such as a soft hyphen, so another spelling could reach a refused host
         return h == own or (bool(re.fullmatch(r"[a-z0-9_.-]+", h)) and bool(in_scope([h], c.roots, c.exclusions))
-                            and h not in c.dns_hosts)
+                            and h not in c.dns_hosts and c.late_hosts.get(h, {}) is not None)    # None: its lookup failed
     return follow
 
 
@@ -49,8 +49,6 @@ async def settle_late_hosts(c: Ctx, found: Iterable[str] = ()) -> None:
         finally:
             db.close()
         late = set(in_scope({*assets, *found}, c.roots, c.exclusions)) - {*c.light_hosts, *c.dns_hosts, *c.roots, *c.late_hosts}
-        known = {h for h in late if assets.get(h)}
-        c.dns_hosts.extend(sorted(known))
         sem = asyncio.Semaphore(8)
         answers: dict[str, dict] = {}
 
@@ -62,15 +60,15 @@ async def settle_late_hosts(c: Ctx, found: Iterable[str] = ()) -> None:
                 try:
                     got = await c.providers.resolve(host) or {"cname": [], "ips": []}       # None: no such name
                 except Exception:  # noqa: BLE001 - a name DNS can't even ask about, such as one with an empty label
-                    got = {"cname": [], "ips": []}
+                    got = {"cname": [], "ips": [], "error": "lookup failed"}
             answers[host] = got
 
-        await asyncio.gather(*(look_up(h) for h in sorted(late - known)))
+        await asyncio.gather(*(look_up(h) for h in sorted(late)))
         db = c.db()
         try:
             with db.tx():
                 for h, got in sorted(answers.items()):
-                    hosted = any(is_third_party(t, c.settings.third_party_providers) for t in got["cname"])
+                    hosted = bool(assets.get(h)) or any(is_third_party(t, c.settings.third_party_providers) for t in got["cname"])
                     if hosted:
                         _upsert_asset(db, c.scan_id, h, third_party=True, ips=[ip for ip in got["ips"] if is_public_ip(ip)])
                     if hosted or (h in assets and not got["ips"]):
@@ -78,6 +76,10 @@ async def settle_late_hosts(c: Ctx, found: Iterable[str] = ()) -> None:
                     c.late_hosts[h] = None if got.get("error") else got
         finally:
             db.close()
+        failed = sum(1 for got in answers.values() if got.get("error"))
+        if failed:
+            c.runner.event(None, f"{failed} host{'s' if failed != 1 else ''} found during the scan couldn't be looked up in DNS, "
+                           "so this run sends no requests to them", "warn")
 
 
 def _http_code(exc: Exception) -> int | None:
