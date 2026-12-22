@@ -5,12 +5,45 @@ import asyncio
 import json
 import urllib.parse
 
+from ...leaked_secrets import hide_all
 from ..context import Ctx, StageSkip
 from ..intake import _clear, _finding
 from ._common import _http_code, _under
 
 
 LEAK_SEV = {"critical": "high", "high": "high", "medium": "medium", "low": "low"}
+
+
+def leakix_evidence(address: str) -> str:
+    return f"{address} (what leaked isn't stored; look it up on LeakIX)".strip()
+
+
+def _d(x) -> dict:
+    return x if isinstance(x, dict) else {}
+
+
+def _stored_leakix(ev: dict) -> dict:
+    """What's kept of a LeakIX event: where, what kind and how bad. Its summary, headers, credentials and samples are the
+    leaked content itself, so only named fields survive (#294)."""
+    out = {k: ev[k] for k in ("event_type", "event_source", "ip", "host", "port", "protocol", "transport", "time") if k in ev}
+    leak, software = _d(ev.get("leak")), _d(_d(ev.get("service")).get("software"))
+    if leak:
+        out["leak"] = {k: leak[k] for k in ("type", "severity", "stage") if k in leak}
+        out["leak"]["dataset"] = {k: v for k, v in _d(leak.get("dataset")).items() if isinstance(v, (int, float))}
+    if software:
+        out["service"] = {"software": {k: software[k] for k in ("name", "version") if k in software}}
+    return out
+
+
+def stored_feeds(raw: dict) -> dict:
+    """The version of the feeds' replies that is written to disk."""
+    out: dict = {}
+    for key, data in raw.items():
+        if not key.startswith("leakix:"):
+            out[key] = hide_all(data)
+            continue
+        out[key] = {k: [_stored_leakix(ev) for ev in _d(data).get(k) or _d(data).get(k.lower()) or [] if isinstance(ev, dict)] for k in ("Services", "Leaks")}
+    return out
 
 
 async def st_feeds(c: Ctx) -> dict:
@@ -58,7 +91,7 @@ async def st_feeds(c: Ctx) -> dict:
                         counts["leakix_leaks"] += 1
                         _finding(db, c.scan_id, "exposure", sev,
                                  f"LeakIX reports an exposed {ev.get('event_source') or 'service'} ({leak.get('type') or 'leak'})",
-                                 host, "leakix", f"{ev.get('ip', '')}:{ev.get('port', '')} {str(ev.get('summary') or '')[:200]}".strip(), efile="intel/feeds_raw.json")
+                                 host, "leakix", leakix_evidence(f"{ev.get('ip', '')}:{ev.get('port', '')}"), efile="intel/feeds_raw.json")
             finally:
                 db.close()
             await asyncio.sleep(1.5)
@@ -94,7 +127,7 @@ async def st_feeds(c: Ctx) -> dict:
                     break
                 await asyncio.sleep(1.0)
     c.file("intel/netlas_cves.json").write_text(json.dumps({k: sorted(set(v)) for k, v in netlas_cves.items()}, indent=2))
-    c.file("intel/feeds_raw.json").write_text(json.dumps(raw, indent=1, default=str)[:20_000_000])
+    c.file("intel/feeds_raw.json").write_text(json.dumps(stored_feeds(raw), indent=1, default=str)[:20_000_000])
     db = c.db()
     try:
         with db.tx():

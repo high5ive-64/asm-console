@@ -10,16 +10,21 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+import shutil
 from pathlib import Path
 
 from ..db import DB, now
 from ..discovery import Providers, _write_bbot_config
+from ..leaked_secrets import scrub_tree
 from ..runner import ACTIVE, Runner, StageCancelled
 from ..secrets_store import SecretStore
 from ..settings_model import Settings
 from ..stages import STAGE_DEPS, STAGE_KEYS, STAGES
 from .context import Ctx, StageSkip
 from .stages import STAGE_FUNCS
+
+log = logging.getLogger("asm.run")
 
 
 # ---- orchestration ----------------------------------------------------------------------
@@ -262,7 +267,15 @@ def estimate_total(per: dict[str, float]) -> float:
 
 
 def mark_interrupted(db: DB) -> int:
-    """On startup: scans left running by a restart are marked interrupted (resumable)."""
+    """On startup: scans left running by a restart are marked interrupted (resumable). BBOT was killed
+    with them, so its files are cleaned of the secrets it found here (#294)."""
+    for r in db.all("SELECT run_dir FROM scans WHERE status IN ('running', 'discovering')"):
+        try:
+            scrub_tree(Path(r["run_dir"]) / "bbot")
+            if (raw := Path(r["run_dir"]) / "code_secrets" / "scan").exists():      # that stage deletes it when it ends
+                shutil.rmtree(raw)
+        except OSError as exc:
+            log.warning("couldn't clean the BBOT files of an interrupted scan: %s", type(exc).__name__)
     n = db.run("UPDATE scans SET status = 'interrupted' WHERE status = 'running'").rowcount
     db.run("UPDATE scans SET status = 'draft' WHERE status = 'discovering'")
     db.run("UPDATE stages SET status = 'cancelled' WHERE status IN ('running', 'waiting')")

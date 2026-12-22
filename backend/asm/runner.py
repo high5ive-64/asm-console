@@ -2,11 +2,12 @@
 
 Every command goes through allowlist.validate() first. Child processes get a minimal
 environment, their own process group (so cancel kills the whole tree), a timeout, and
-secret values are masked out of every stored log line.
+secret values, ours and any a tool discovers, are masked out of every stored log line.
 """
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import shutil
 import signal
@@ -16,6 +17,7 @@ from collections.abc import Callable
 
 from .allowlist import CommandRejected, Ctx, validate
 from .db import DB, now
+from .leaked_secrets import hide, scrub_tree
 from .secrets_store import mask
 
 import re
@@ -49,7 +51,7 @@ class Runner:
 
     # ---- events -----------------------------------------------------------
     def event(self, stage: str | None, message: str, level: str = "info") -> None:
-        msg = mask(message, self.secret_values)[:MAX_LINE]
+        msg = hide(mask(message, self.secret_values))[:MAX_LINE]
         db = DB(self.db_path)
         try:
             db.run("INSERT INTO events (scan_id, stage_key, ts, level, message) VALUES (?, ?, ?, ?, ?)",
@@ -74,6 +76,13 @@ class Runner:
                     db.run(f"UPDATE stages SET {k} = ? WHERE scan_id = ? AND stage_key = ?", v, self.scan_id, stage)
         finally:
             db.close()
+
+    def scrub(self, stage: str, folder: Path) -> None:
+        """Clean a tool's own files of the secrets it found (#294). Reports a failure instead of raising: callers are in a `finally`."""
+        try:
+            scrub_tree(folder)
+        except OSError as exc:
+            self.event(stage, f"Couldn't remove leaked secrets from the files in {folder.name} ({type(exc).__name__}). Delete the scan if they matter.", "error")
 
     # ---- processes --------------------------------------------------------
     async def run(self, stage: str, argv: list[str], timeout_s: int, env: dict[str, str] | None = None,
@@ -140,6 +149,9 @@ class Runner:
             self.procs.discard(proc)
             if proc.returncode is None:
                 self._kill(proc)
+                # the caller cleans the tool's files next, so it must have stopped writing. _kill forces it after 10 s
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(proc.wait(), 15)
         if self.cancelled:
             raise StageCancelled()
         return rc
@@ -151,7 +163,7 @@ class Runner:
         with open(log_path, "a", encoding="utf-8", errors="replace") as fh:
             async for raw in stream:
                 line = ANSI_RE.sub("", raw.decode("utf-8", errors="replace")).rstrip()
-                line = mask(line, self.secret_values)
+                line = hide(mask(line, self.secret_values))
                 fh.write(line + "\n")
                 fh.flush()
                 if activity is not None and line and (is_progress is None or is_progress(line)):

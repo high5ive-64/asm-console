@@ -389,7 +389,7 @@ Outsider ASM is a thin, safety-focused orchestration layer over established open
 
 Breach exposure stays domain-level by default; harvested emails are listed on the Overview, and a per-email breach check unlocks only once a domain is already flagged.
 
-**SpiderFoot sidecar:** `docker compose --env-file docker/versions.env --profile spiderfoot up -d`. Its own UI on `127.0.0.1:5001` has no login and can run active modules, so use it for viewing only.
+**SpiderFoot sidecar:** `docker compose --env-file docker/versions.env --profile spiderfoot up -d`. Its own UI on `127.0.0.1:5001` has no login and can run active modules, so use it for viewing only. It keeps everything it finds, leaked passwords included; Outsider ASM's copy leaves those out.
 
 ## Security
 
@@ -399,6 +399,7 @@ Breach exposure stays domain-level by default; harvested emails are listed on th
 - **Auth.** One-time access token → `HttpOnly`, `SameSite=Strict` session cookie; every state-changing request needs a CSRF token. Export tokens are read-only, scoped to two endpoints, stored as SHA-256 hashes and never create a session.
 - **Strict CSP**, no inline script or style; React escapes all scan-derived text; reports download rather than render.
 - **Secrets** are AES-256-GCM encrypted at rest (key name bound as associated data), never returned by the API, and masked out of every log line. The master key is generated on first run in `secrets/master.key` with `0600` permissions; `secrets/` is git-ignored.
+- **Leaked secrets a scan discovers are not stored.** Findings from SpiderFoot, LeakIX, BBOT and the leaked-secrets stage say where a secret was seen, never its value, and the same goes for the saved tool files and logs. SpiderFoot keeps its own copy in its own database.
 - **Command execution** is allowlist-gated: every argv is validated (binary, flags, numeric ranges, file paths confined to the run folder) and run without a shell. Credential brute-forcers and raw port scanners are blocked *and absent from the image*.
 - **Outbound fetches** are SSRF-guarded — requests and redirects are refused if the target resolves to a loopback, link-local (incl. cloud metadata), private or reserved address.
 - **Active traffic** can't run without a completed, SOC-notified authorisation record, and each active stage requires an explicit confirmation. The server enforces it: starting, resuming, retrying or re-running an active stage, or one with its active switch on, is refused without `?confirm=active`. The refusal names the stages, and the Run page shows them and asks before it repeats the request. **Scheduled runs never send active traffic**: a schedule repeats only the passive and light-touch work, whatever the template had switched on ([#260](https://github.com/high5ive-64/asm-console/issues/260)).

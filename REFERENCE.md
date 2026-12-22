@@ -156,6 +156,7 @@ redirects, 64 KB, 10 seconds. It does not judge the theme; the browser does.
 | `backend/asm/attackpaths.py` | Kill-chain attack paths (MITRE ATT&CK / ATLAS); theoretical, sends no traffic |
 | `backend/asm/risk.py` | The 0–100 business-risk score and its plain-English explanation |
 | `backend/asm/evidence.py` | Maps each finding to its structured per-tool evidence |
+| `backend/asm/leaked_secrets.py` | Keeps discovered secrets out of storage (#294). `hide()` knows how BBOT prints one, plus JSON Web Tokens, and runs in `findings.record()` and on every event and log line; `scrub_tree()` cleans BBOT's own files after each pass. Leak-feed free text is dropped by the SpiderFoot and LeakIX stages instead. Migration `030` applies the same rules to older scans |
 | `backend/asm/redaction.py` | Pseudonymises hosts, IPs and emails for the share pack, AI input, AI export and demo |
 | `backend/asm/reports.py` | Builds the Typst reports (full document and redacted share-zip) |
 | `backend/asm/report_refs.py` | Canonical reference URLs (NVD / KEV / EPSS, CWE, OWASP, NIST, MITRE) |
