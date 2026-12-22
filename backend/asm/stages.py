@@ -226,6 +226,13 @@ def stage_of_tool(tool: str) -> StageDef | None:
     return None
 
 
+def stage_of_finding(f) -> StageDef | None:
+    """The stage that recorded a finding: re-enrichment files BBOT's findings under the same names as the BBOT stage does."""
+    if (f["source_tool"] or "").startswith("bbot:") and (f["evidence_file"] or "").startswith("bbot/reenrich/"):
+        return _TOOL_STAGE["reenrich"]
+    return stage_of_tool(f["source_tool"])
+
+
 def tool_label(tool: str) -> str:
     s = stage_of_tool(tool)
     if s and tool in s.tools:
