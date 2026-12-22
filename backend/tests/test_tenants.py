@@ -37,6 +37,13 @@ def test_the_same_tenant_found_twice_is_one_and_another_is_kept(tmp_path):
     assert second["id"] is None and second["names"] == ["other"] and second["sign_in"] is None
 
 
+def test_a_tenant_federated_for_any_domain_is_not_called_managed():
+    managed = {**RECORD, "account-type": "Managed", "federation-redirect-url": None}
+    for records in ([managed, RECORD], [RECORD, managed]):
+        t = read_tenants(records)[0]
+        assert (t["sign_in"], t["idp_host"]) == ("Federated", "sso.acme.com")
+
+
 def test_no_discovery_output_or_no_tenant_is_an_empty_list(tmp_path):
     assert entra_tenants(tmp_path) == []
     write(tmp_path)

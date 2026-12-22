@@ -56,6 +56,8 @@ def read_tenants(records: Iterable[object]) -> list[dict]:
         if old is not new:                          # each record answers for the domain it was asked about: keep what any of them saw
             for field, value in new.items():
                 old[field] = sorted({*old[field], *value}) if isinstance(value, list) else old[field] or value
+            if new["sign_in"] == "Federated":       # sign-in is set per domain: one federated domain is what matters
+                old["sign_in"] = "Federated"
     return list(found.values())
 
 
