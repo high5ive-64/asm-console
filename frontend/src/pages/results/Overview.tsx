@@ -3,7 +3,7 @@ import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap, Gauge, Ring, SegBar, Sparkline } from "../../components/Charts";
 import { navigate } from "../../router";
-import { api, ApiError, AttackPathsResponse, Asset, WorkSummary, Changes, EmailsResponse, EmailCheckResult, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
+import { api, ApiError, AttackPathsResponse, Asset, WorkSummary, Changes, EmailsResponse, EmailCheckResult, Tenant, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
 import { useScan } from "../../scanData";
 import { AssetClass, CLASS_LABEL, inClass, rankIssues, tilesOf } from "../../transforms";
 import { Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
@@ -202,6 +202,31 @@ export function ScheduleControl({ scanId, root }: { scanId: string; root: string
         </div>
       )}
     </div>
+  );
+}
+
+/** The Microsoft tenants discovery found (#323). Shown only when there is one: no answer doesn't mean no tenant. */
+function TenantCard(props: { scanId: string }) {
+  const { data, err, retry } = useCardData<{ tenants: Tenant[] }>(`/api/scans/${props.scanId}/tenants`);
+  if (err) return <CardLoadError title="Microsoft tenant" what="the Microsoft tenant" err={err} retry={retry} />;
+  if (!data?.tenants.length) return null;
+  return (
+    <Card title={data.tenants.length === 1 ? "Microsoft tenant" : `Microsoft tenants (${data.tenants.length})`}>
+      <p className="muted small mt-0">
+        The Entra ID (Azure AD) directory behind your domains, from public lookups during discovery. A partner or parent company may own it, so check before adding its domains to the scope.
+      </p>
+      {data.tenants.map((t) => (
+        <dl key={t.id ?? t.names[0]} className="kv small gap-top">
+          <dt>Tenant</dt><dd>{[t.brand, t.names.join(", ")].filter(Boolean).join(" · ") || "—"}</dd>
+          {t.id && <><dt>Tenant ID</dt><dd className="mono">{t.id}</dd></>}
+          {t.sign_in && <><dt>Sign-in</dt><dd>{t.sign_in === "Managed" ? "Managed by Microsoft" : "Federated"}{t.idp_host && <> · <span className="mono">{t.idp_host}</span></>}</dd></>}
+          {(t.region || t.cloud) && <><dt>Region</dt><dd>{[t.region, t.cloud].filter(Boolean).join(" · ")}</dd></>}
+          {t.signals.length > 0 && <><dt>Also seen</dt><dd>{t.signals.join(", ")}</dd></>}
+          <dt>Domains</dt><dd>{t.domains} besides its onmicrosoft.com names, {t.not_in_scope_total} not in this scan's scope</dd>
+          {t.not_in_scope.length > 0 && <><dt>Not in scope</dt><dd className="mono">{t.not_in_scope.join(", ")}{t.not_in_scope_total > t.not_in_scope.length ? `, and ${t.not_in_scope_total - t.not_in_scope.length} more` : ""}</dd></>}
+        </dl>
+      ))}
+    </Card>
   );
 }
 
@@ -674,6 +699,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
             <ScanCoverageCard o={o} />
           </div>
           <EmailPostureCard scanId={props.scanId} go={props.go} />
+          <TenantCard scanId={props.scanId} />
           <DiscoveredEmails scanId={props.scanId} />
           {techBlock}
         </>
@@ -730,6 +756,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
         <ScanCoverageCard o={o} />
       </div>
       <EmailPostureCard scanId={props.scanId} go={props.go} />
+      <TenantCard scanId={props.scanId} />
       <DiscoveredEmails scanId={props.scanId} />
       <AgentSurfaceCard scanId={props.scanId} onEntity={props.onEntity} go={props.go} />
 

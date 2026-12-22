@@ -155,7 +155,8 @@ def run(args) -> int:
         snap["meta"] = red.walk(g(""))
         for ep in paths["scan"]:
             if ep:
-                snap["endpoints"][ep] = red.walk(g(ep))
+                # the alias map doesn't know tenant IDs or brand names, so a real scan's stay out
+                snap["endpoints"][ep] = {"tenants": []} if ep == "/tenants" and not synthetic else red.walk(g(ep))
         for a in g("/assets").get("assets", []):
             h = a.get("host")
             for ep in paths["per_asset"] if h else []:

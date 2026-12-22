@@ -175,6 +175,9 @@ ACME = Company(
     scans=SCANS, hosts=HOSTS, findings=FINDINGS, triage=TRIAGE, approver=("Jordan Reyes", "CISO"), scope_ref="SEC-1042",
     mx="mail.acme.com", spf="v=spf1 ip4:203.0.113.90 include:_spf.acme.com ~all", spf_over_from=2, dmarc_steps=[(3, "none")],
     regress=("Missing Anti-clickjacking%", "Header added in the portal release."),
+    tenant={"tenant-names": ["acmesoftware"], "tenant-id": "00000000-ac3e-4000-8000-000000000001", "federation-brand-name": "Acme Software",
+            "domains": ["acme.com", "acme-labs.example", "acmesoftware.onmicrosoft.com"], "tenant-region": "EU", "cloud-type": "commercial",
+            "account-type": "Federated", "federation-redirect-url": "https://sso.acme.com/adfs/ls/", "directory-sync-enabled": True},
     statuses=[("%CVE-2023-4966%", "verified", "Confirmed on the gateway; patch window booked."),
               ("%swagger-api%", "false_positive", "Swagger is intentionally public (developer portal).")],
     versions={"portal.acme.com": {"NetScaler Gateway": "13.1", "jQuery": "3.4.1"},
@@ -221,6 +224,9 @@ def write_run_files(run_dir: Path, co: Company, n: int, hosts: list[dict]) -> No
     (run_dir / "bbot" / "light").mkdir(parents=True, exist_ok=True)
     events = [{"type": "EMAIL_ADDRESS", "data": f"{e}@{co.domain}", "host": co.domain, "module": "emailformat"} for e in co.emails]
     (run_dir / "bbot" / "light" / "output.json").write_text("\n".join(json.dumps(e) for e in events) + "\n")
+    if co.tenant:
+        (run_dir / "bbot" / "discovery_1").mkdir(exist_ok=True)
+        (run_dir / "bbot" / "discovery_1" / "output.json").write_text(json.dumps({"type": "AZURE_TENANT", "data_json": co.tenant, "module": "azure_tenant"}) + "\n")
 
 
 def build_metrics(db, sid: str, finished: str, stage_status: dict) -> dict:

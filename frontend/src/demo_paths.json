@@ -3,6 +3,7 @@
   "scan": [
     "",
     "/overview",
+    "/tenants",
     "/assets",
     "/ips",
     "/dns",

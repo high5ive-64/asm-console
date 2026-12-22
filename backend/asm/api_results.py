@@ -32,6 +32,8 @@ from .scan_view import (
     group_title, overview_summary, previous_scan, scan_history, scan_row,
 )
 from . import eol as eolmod
+from .scope import in_scope
+from .tenants import entra_tenants
 
 TEXT_EXT = {".txt", ".log", ".json", ".yaml", ".yml", ".csv", ".tsv", ".md", ".xml", ".nmap", ".gnmap", ".conf", ""}
 MAX_PREVIEW = 2 * 1024 * 1024
@@ -923,6 +925,26 @@ def routes(state) -> list[Route]:
         emails = _harvested_emails(_run_dir(scan))
         return JSONResponse({"emails": emails, "count": len(emails), "flagged": bool(flagged)})
 
+    async def tenants_view(request: Request) -> Response:
+        """Microsoft tenants discovery found, each with its domains that this scan's scope leaves out."""
+        sid = request.path_params["id"]
+        db = state.db()
+        try:
+            scan = scan_row(db, sid)
+            if not scan:
+                return err(404, "scan not found")
+            items = db.all("SELECT value, kind, decision, third_party FROM scope_items WHERE scan_id = ?", sid)
+        finally:
+            db.close()
+        # the roots a scan would use (scope.snapshot_scope)
+        roots = [scan["root_domain"], *(r["value"] for r in items if r["kind"] == "related" and r["decision"] == "included" and not r["third_party"])]
+        out = []
+        for t in await run_in_threadpool(entra_tenants, _run_dir(scan)):
+            covered = set(in_scope(t["domains"], roots, [r["value"] for r in items if r["kind"] == "exclusion" or r["decision"] == "excluded"]))
+            missing = [d for d in t["domains"] if d not in covered]
+            out.append({**t, "domains": len(t["domains"]), "not_in_scope": missing[:30], "not_in_scope_total": len(missing)})
+        return JSONResponse({"tenants": out})
+
     async def emails_check(request: Request) -> Response:
         sid = request.path_params["id"]
         db = state.db()
@@ -1106,6 +1128,7 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/search", search, methods=["GET"]),
         Route("/api/tech/eol", tech_eol, methods=["GET"]),
         Route("/api/scans/{id:str}/emails", emails_view, methods=["GET"]),
+        Route("/api/scans/{id:str}/tenants", tenants_view, methods=["GET"]),
         Route("/api/scans/{id:str}/emails/check", emails_check, methods=["POST"]),
         Route("/api/scans/{id:str}/email-posture", email_posture_view, methods=["GET"]),
         Route("/api/scans/{id:str}/agents", agents_view, methods=["GET"]),

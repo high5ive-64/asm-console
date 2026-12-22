@@ -160,6 +160,7 @@ redirects, 64 KB, 10 seconds. It does not judge the theme; the browser does.
 | `backend/asm/redaction.py` | Pseudonymises hosts, IPs and emails for the share pack, AI input, AI export and demo |
 | `backend/asm/reports.py` | Builds the Typst reports (full document and redacted share-zip) |
 | `backend/asm/report_refs.py` | Canonical reference URLs (NVD / KEV / EPSS, CWE, OWASP, NIST, MITRE) |
+| `backend/asm/tenants.py` | Microsoft tenants from BBOT's saved `AZURE_TENANT` records (`GET /api/scans/{id}/tenants`): validated, never stored |
 | `backend/asm/tickets/` | GitHub, Jira and ServiceNow ticket providers: create, comment, status write-back and status read |
 | `backend/asm/tickets/draft.py` | A host's ticket draft: the Description, Triage and Remediation sections |
 | `backend/asm/tickets/compose.py` | The ticket Markdown subset, rendered as Markdown (GitHub), ADF (Jira) or plain text (ServiceNow); escapes scan values |
