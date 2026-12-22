@@ -148,7 +148,7 @@ selection to the integration tests: some mutants make them hang.
 `frontend/package.json` `overrides` pins Stryker's `minimatch` to a patched 11.x: Stryker 10.1 ships an
 advisory-flagged 10.x, which the full-tree `npm audit` gate rejects. Drop the override once Stryker updates it.
 
-A test that starts a scan with an active stage or switch on must post `/start?confirm=active`; without it the server
+A test that starts, resumes, retries or re-runs a scan with an active stage or switch on must add `?confirm=active`; without it the server
 answers 428 (#260). `_run` in `tests/test_extras.py` retries with the confirm on a 428. A new score floor goes in
 `findings.p0_floor()` (every caller of `risk.score_finding` passes its result), with a case in `tests/test_p0_floors.py`.
 The `service_auth` stage (`tests/test_service_auth.py`) fakes `_connect` and `_opener`; no test opens a socket. Its `auth_required` verdict is `no`, `yes` or `unknown`; add a service by adding its port to `findings.DATA_SERVICE_PORTS` and a branch to `probe()`.

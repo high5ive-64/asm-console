@@ -767,6 +767,7 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
   const running = data?.status === "running";
   const now = useNow(running);
 
+  const [unconfirmed, setUnconfirmed] = useState<{ path: string; msg: string; why: string } | null>(null);
   const load = useCallback(async () => {
     const d = await api<StagesResp>(`/api/scans/${id}/stages`);
     setData(d);
@@ -805,12 +806,15 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
   const unfinished = new Set(data.stages.filter((x) => ["pending", "running"].includes(x.status)).map((x) => x.key));
 
   const act = async (path: string, msg: string) => {
+    setUnconfirmed(null);
     try {
       await api(path, { method: "POST" });
       toast(msg, "info");
       [300, 1200, 3000].forEach((ms) => setTimeout(load, ms));
       props.reload();
     } catch (e) {
+      // 428: something about to run sends active traffic. The server says which stages; ask, then repeat the request
+      if (e instanceof ApiError && e.status === 428) return setUnconfirmed({ path, msg, why: e.message });
       toast(e instanceof ApiError ? e.message : "Failed", "bad");
     }
   };
@@ -843,6 +847,29 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
             while you decide.
           </p>
           <ZapTargets scanId={id} mode="pick" onDone={() => [300, 1500].forEach((ms) => setTimeout(load, ms))} />
+        </Card>
+      )}
+      {unconfirmed && (
+        <Card
+          title="This will send active traffic"
+          actions={
+            <span className="inline">
+              <Button
+                small
+                kind="danger"
+                onClick={() => act(`${unconfirmed.path}${unconfirmed.path.includes("?") ? "&" : "?"}confirm=active`, unconfirmed.msg)}
+              >
+                Confirm and start
+              </Button>
+              <Button small kind="ghost" onClick={() => setUnconfirmed(null)}>
+                Don't start
+              </Button>
+            </span>
+          }
+        >
+          <p className="muted small" tabIndex={-1} ref={focusOnMount}>
+            {unconfirmed.why}
+          </p>
         </Card>
       )}
       {(data.waiting ?? [])
@@ -1026,7 +1053,7 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
                     </Button>
                   )}
                 </span>
-                {isOpen && <StageDetail scanId={id} s={s} live={s.status === "running"} scanRunning={running} />}
+                {isOpen && <StageDetail scanId={id} s={s} live={s.status === "running"} scanRunning={running} onSwitched={() => setUnconfirmed(null)} />}
               </div>
             );
           })}
@@ -1040,7 +1067,10 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
   );
 }
 
-function StageDetail(props: { scanId: string; s: StageState; live: boolean; scanRunning: boolean }) {
+/** The prompt opens above the button that caused it, so move focus (and the scroll position) to it. */
+const focusOnMount = (el: HTMLElement | null) => el?.focus();
+
+function StageDetail(props: { scanId: string; s: StageState; live: boolean; scanRunning: boolean; onSwitched: () => void }) {
   const reg = useStages(); // which stages carry switches comes from the stage registry
   const { s } = props;
   const zapMode = s.status === "running" ? "view" : props.scanRunning ? null : "edit";
@@ -1061,7 +1091,7 @@ function StageDetail(props: { scanId: string; s: StageState; live: boolean; scan
           ))}
         </dl>
       )}
-      {(!!stageInfo(s.key, reg)?.switches.length || s.traffic === "active") && <StageSwitches scanId={props.scanId} stage={s.key} editable={!props.scanRunning && s.status !== "running"} />}
+      {(!!stageInfo(s.key, reg)?.switches.length || s.traffic === "active") && <StageSwitches scanId={props.scanId} stage={s.key} onSaved={props.onSwitched} editable={!props.scanRunning && s.status !== "running"} />}
       {s.key === "zap" && zapMode && (
         <div className="zap-box">
           <h4>{zapMode === "view" ? "Hosts ZAP is scanning" : "Hosts for the next ZAP run"}</h4>
@@ -1075,7 +1105,7 @@ function StageDetail(props: { scanId: string; s: StageState; live: boolean; scan
 
 
 /** Per-stage switches, editable on a finished scan before a re-run. Non-passive options are off by default and warned. */
-function StageSwitches(props: { scanId: string; stage: string; editable: boolean }) {
+function StageSwitches(props: { scanId: string; stage: string; editable: boolean; onSaved: () => void }) {
   const [o, setO] = useState<RunOptions | null>(null);
   const toast = useToast();
   useEffect(() => {
@@ -1086,6 +1116,7 @@ function StageSwitches(props: { scanId: string; stage: string; editable: boolean
     try {
       const r = await api<{ switches: Partial<RunOptions> }>(`/api/scans/${props.scanId}/switches`, { method: "PATCH", json: changes });
       setO({ ...o, ...r.switches });
+      props.onSaved(); // an open confirmation lists what was active before this change
       toast("Saved. Re-run the stage to use it.", "good");
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn't save", "bad");

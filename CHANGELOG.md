@@ -9,6 +9,7 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Security
+- **Resuming and re-running active stages now needs a confirmation, like starting them.** Resuming a scan, **Retry all** and **Run new stages** used to skip the server's check, so switching on BBOT's active modules after a passive scan and pressing Retry all sent attack traffic unconfirmed. Start, resume, retry, run new stages and re-run all now share one check, made before anything is changed, and the refusal names the stages. The Run page shows them with **Confirm and start** and **Don't start**; before, retrying a stage whose active switch was on only showed an error. API clients that resume or re-run active work must add `?confirm=active`. Closes #288 and #292.
 - **The Docker image is reproducible.** The Go tools, BBOT, dnstwist and checkdmarc have pinned default versions instead of `latest`/empty, the ZAP checksum is required (the build fails without it) and set to ZAP 2.17.0's published SHA-256, and the base images are pinned by digest. `docker-compose.yml` no longer repeats the defaults. uro, openSquat, dnsReaper and Wappalyzer are pinned too (the last two to commit SHAs).
 
 ### Added

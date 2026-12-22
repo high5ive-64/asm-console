@@ -1,0 +1,151 @@
+"""Issues #288, #292: every route that launches stages needs ?confirm=active when a stage about to run is active,
+and a 428 comes before any side effect."""
+import json
+
+import pytest
+
+from test_pipeline import AUTH, ready_scan, tools, wait_done  # noqa: F401  (tools is a fixture)
+from test_schedule_auth import _one, _run, set_valid_until
+from test_stage_rerun_auth import YESTERDAY, runs, seeded, state_of  # noqa: F401
+
+from asm.stages import STAGES
+
+TITLE = {s.key: s.title for s in STAGES}
+# (stage that becomes active, the switch that makes it so; "" = active by its StageDef)
+ACTIVE_CASES = [("port_check", ""), ("bbot_light", "bbot_active"), ("zap", "zap_active"), ("dns", "dns_bruteforce")]
+SWITCHED = ACTIVE_CASES[1:]          # default=True stages, the only ones /run-new can add
+ROUTES = ["resume", "rerun", "run-new", "retry"]
+NO_CONFIRM = ["", "?confirm=1"]
+
+
+def prepare(authed, tools, route, key, switch, stage_status="pending", stages=None):  # noqa: F811
+    """A scan on which `route` would run `key`. stage_status None = the scan has no record of that stage.
+    Returns (client, headers, scan id, path)."""
+    client, h, sid = seeded(authed, tools)
+    run = {"stages": stages or [key, "tls"], **({switch: True} if switch else {})}
+    _run("UPDATE scans SET options = ?, status = ? WHERE id = ?", json.dumps({**run, "run": run}),
+         "interrupted" if route == "resume" else "completed", sid)
+    _run("DELETE FROM stages WHERE scan_id = ? AND stage_key = ?", sid, key)
+    if route in ("resume", "rerun") and stage_status:
+        _run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, ?, ?)", sid, key, stage_status)
+    path = {"resume": "start", "rerun": "rerun", "run-new": "run-new", "retry": f"stages/{key}/retry"}[route]
+    return client, h, sid, f"/api/scans/{sid}/{path}"
+
+
+def snapshot(sid):
+    return state_of(sid), _one("SELECT status, options, finished_at, tool_versions FROM scans WHERE id = ?", sid)
+
+
+def cases():
+    for route in ROUTES:
+        for key, switch in (SWITCHED if route == "run-new" else ACTIVE_CASES):
+            yield pytest.param(route, key, switch, id=f"{route}-{switch or key}")
+
+
+@pytest.mark.parametrize("query", NO_CONFIRM, ids=["none", "confirm=1"])
+@pytest.mark.parametrize("route,key,switch", cases())
+def test_active_launch_without_confirm_is_428_and_changes_nothing(authed, tools, runs, route, key, switch, query):  # noqa: F811
+    client, h, sid, url = prepare(authed, tools, route, key, switch)
+    before = snapshot(sid)
+    r = client.post(url + query, headers=h)
+    assert r.status_code == 428, r.text
+    assert snapshot(sid) == before and runs == []
+
+
+@pytest.mark.parametrize("route,key,switch", cases())
+def test_428_names_the_active_stage_and_no_passive_one(authed, tools, runs, route, key, switch):  # noqa: F811
+    client, h, sid, url = prepare(authed, tools, route, key, switch)
+    r = client.post(url, headers=h)
+    assert r.status_code == 428, r.text
+    error = r.json()["error"]
+    assert TITLE[key] in error
+    assert not [t for k, t in TITLE.items() if k != key and t in error]
+
+
+def test_428_names_every_active_stage(authed, tools, runs):  # noqa: F811
+    client, h, sid, url = prepare(authed, tools, "rerun", "port_check", "bbot_active",
+                                  stages=["port_check", "bbot_light", "tls"])
+    r = client.post(url, headers=h)
+    assert r.status_code == 428, r.text
+    assert TITLE["port_check"] in r.json()["error"] and TITLE["bbot_light"] in r.json()["error"]
+
+
+@pytest.mark.parametrize("route,key,switch", cases())
+def test_confirm_active_launches(authed, tools, runs, route, key, switch):  # noqa: F811
+    client, h, sid, url = prepare(authed, tools, route, key, switch)
+    r = client.post(url + "?confirm=active", headers=h)
+    assert r.status_code == 202, r.text
+    assert len(runs) == 1 and runs[0][0] == sid
+
+
+@pytest.mark.parametrize("scan_status", ["interrupted", "cancelled"])
+@pytest.mark.parametrize("stage_status", ["pending", "cancelled", "failed", None], ids=lambda s: s or "no-record")
+def test_resume_needs_confirm_while_an_active_stage_is_not_done(authed, tools, runs, scan_status, stage_status):  # noqa: F811
+    client, h, sid, url = prepare(authed, tools, "resume", "port_check", "", stage_status)
+    _run("UPDATE scans SET status = ? WHERE id = ?", scan_status, sid)
+    before = snapshot(sid)
+    r = client.post(url, headers=h)
+    assert r.status_code == 428, r.text
+    assert snapshot(sid) == before and runs == []
+
+
+@pytest.mark.parametrize("route,key,switch,status,stages", [
+    ("resume", "port_check", "", "done", None),                 # the active stage already finished
+    ("resume", "bbot_light", "bbot_active", "done", None),
+    ("resume", "email", "", "pending", None),                   # nothing active
+    ("resume", "zap", "zap_active", "pending", ["tls"]),        # switch on, stage not chosen
+    ("rerun", "email", "", "done", None),
+    ("rerun", "zap", "zap_active", "done", ["tls"]),            # switch on, stage not enabled
+    ("run-new", "port_check", "", None, None),                  # off by default: run-new never adds it
+    ("retry", "email", "", None, None),
+], ids=["resume-done", "resume-done-switch", "resume-passive", "resume-not-chosen", "rerun-passive",
+        "rerun-not-enabled", "run-new-off-by-default", "retry-passive"])
+def test_no_confirm_needed_when_nothing_active_would_run(authed, tools, runs, route, key, switch, status, stages):  # noqa: F811
+    client, h, sid, url = prepare(authed, tools, route, key, switch, status, stages)
+    r = client.post(url, headers=h)
+    assert r.status_code == 202, r.text
+    assert len(runs) == 1
+
+
+def test_run_new_needs_no_confirm_when_the_switched_stage_already_has_a_record(authed, tools, runs):  # noqa: F811
+    client, h, sid, url = prepare(authed, tools, "run-new", "bbot_light", "bbot_active")
+    _run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'bbot_light', 'done')", sid)
+    assert client.post(url, headers=h).status_code == 202
+    assert "bbot_light" not in runs[0][1]
+
+
+@pytest.mark.parametrize("query", ["", "?confirm=active"], ids=["unconfirmed", "confirmed"])
+@pytest.mark.parametrize("route", ROUTES)
+def test_expired_authorisation_is_409_before_and_after_confirming(authed, tools, runs, route, query):  # noqa: F811
+    client, h, sid, url = prepare(authed, tools, route, "bbot_light", "bbot_active")
+    set_valid_until(sid, YESTERDAY)
+    before = snapshot(sid)
+    r = client.post(url + query, headers=h)
+    assert r.status_code == 409 and f"expired on {YESTERDAY}" in r.json()["error"], r.text
+    assert snapshot(sid) == before and runs == []
+
+
+def test_rerun_after_switching_bbot_active_on_a_finished_passive_scan_sends_nothing(authed, tools):  # noqa: F811
+    """End to end with stubbed tools: the path the issues describe."""
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light", "tls"]}, headers=h)
+    assert client.post(f"/api/scans/{sid}/start", headers=h).status_code == 202
+    wait_done(client, sid)
+    assert client.request("PATCH", f"/api/scans/{sid}/switches", json={"bbot_active": True}, headers=h).status_code == 200
+    calls = tools / "home" / "bbot_calls.log"
+    before, sent = snapshot(sid), calls.read_text()
+    r = client.post(f"/api/scans/{sid}/rerun", headers=h)
+    assert r.status_code == 428, r.text
+    assert snapshot(sid) == before and calls.read_text() == sent
+
+
+def test_every_active_switch_is_described_in_the_refusal(authed, tools, runs):  # noqa: F811
+    """A stage title can sound passive ("Web hygiene (ZAP passive)"), so the refusal says what the switch adds."""
+    from asm.stages import ACTIVE_LABELS, ACTIVE_WHEN
+    assert set(ACTIVE_LABELS) == set(ACTIVE_WHEN.values())
+    client, h, sid = seeded(authed, tools)
+    opts = {"stages": list(ACTIVE_WHEN), **dict.fromkeys(ACTIVE_WHEN.values(), True)}
+    _run("UPDATE scans SET options = ? WHERE id = ?", json.dumps({**opts, "run": opts}), sid)
+    error = client.post(f"/api/scans/{sid}/rerun", headers=h).json()["error"]
+    assert all(label in error for label in ACTIVE_LABELS.values()) and runs == []
