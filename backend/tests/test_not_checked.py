@@ -3,9 +3,11 @@ import pytest
 
 from asm import findings as fmod
 from asm.db import DB, migrate
+from asm.scan_run.intake import REENRICH_EVIDENCE
 from asm.scan_view import compute_changes, scan_history, scan_row, stamp_first_seen
 from asm.scan_view.model import ScanView
 from asm.scan_view.serialise import _outcomes
+from asm.stages import stage_of_finding
 
 TITLE = "Exposed file: .env"
 HOST = "www.acme.com"
@@ -19,7 +21,7 @@ def db(tmp_path):
     d.close()
 
 
-def scan(db, sid, month, status, found=False):
+def scan(db, sid, month, status, found=False, other=False):
     """A finished scan where the web files stage had `status` (None: this scan never had it)."""
     db.run("INSERT INTO scans (id, root_domain, status, created_at, finished_at, run_dir) VALUES (?, 'acme.com', 'completed', ?, ?, '/tmp')",
            sid, f"2026-{month}-01T00:00:00+00:00", f"2026-{month}-01T01:00:00+00:00")
@@ -28,6 +30,8 @@ def scan(db, sid, month, status, found=False):
     if status:
         db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'webfiles', ?)", sid, status)
     fid = fmod.record(db, sid, "exposure", "high", TITLE, HOST, "webfiles") if found else None
+    if other:
+        fmod.record(db, sid, "email", "medium", "No DMARC record", HOST, "checkdmarc")
     stamp_first_seen(db, sid)
     return fid
 
@@ -59,6 +63,35 @@ def test_a_closed_ticket_is_confirmed_only_by_a_stage_that_ran(db, status, outco
     scan(db, "b", "02", status)
     view = ScanView.load(db, "b")
     assert _outcomes(db, view, {HOST: {"ticket_state": "closed"}}, [HOST]) == {HOST: outcome}
+
+
+@pytest.mark.parametrize("status,found,outcome", [("skipped", False, None), ("done", True, "reopened"), ("done", False, "verified")])
+def test_a_closed_ticket_remembers_what_no_scan_has_checked_since(db, status, found, outcome):
+    """Its other finding is gone, but the web files stage hasn't run since the ticket closed."""
+    scan(db, "a", "01", "done", found=True, other=True)
+    scan(db, "b", "02", "skipped", other=True)
+    scan(db, "c", "03", status, found=found)
+    assert _outcomes(db, ScanView.load(db, "c"), {HOST: {"ticket_state": "closed"}}, [HOST]) == {HOST: outcome}
+
+
+def test_re_enrichments_bbot_findings_belong_to_its_own_stage():
+    row = {"source_tool": "bbot:badsecrets", "evidence_file": REENRICH_EVIDENCE + "output.json"}
+    assert stage_of_finding(row).key == "reenrich"
+    assert stage_of_finding({**row, "evidence_file": "bbot/light/output.json"}).key == "bbot_light"
+    assert stage_of_finding({**row, "evidence_file": None}).key == "bbot_light"
+
+
+def test_an_older_verdict_doesnt_override_a_later_one_when_the_hosts_changed(db):
+    scan(db, "a", "01", "done")
+    old = fmod.record(db, "a", "exposure", "high", TITLE, [HOST, "b.acme.com"], "webfiles")
+    db.run("UPDATE findings SET status = 'false_positive' WHERE id = ?", old)
+    scan(db, "b", "02", "failed", found=True)       # failed part way: one host, and the user reopened it
+    db.run("UPDATE findings SET status = 'observation' WHERE scan_id = 'b'")
+    scan(db, "c", "03", None)
+    db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES ('c', 'webfiles', 'done')")
+    fmod.record(db, "c", "exposure", "high", TITLE, [HOST, "b.acme.com"], "webfiles")
+    stamp_first_seen(db, "c")
+    assert db.one("SELECT status FROM findings WHERE scan_id = 'c'")["status"] != "false_positive"
 
 
 @NOT_RUN

@@ -21,8 +21,9 @@ from ..db import now
 from ..evidence import build_evidence
 from ..findings import CLOSED_STATUSES, exploit_tag, p0_floor
 from ..findings import STATUSES as FINDING_STATUSES
+from ..stages import stage_of_finding
 from ..surface import classify_host
-from .age import _priority_sla, checked, previous_scan, scan_row, stage_statuses
+from .age import _priority_sla, checked, last_checked, scan_row, stage_statuses
 from .grouping import aligned_keys
 from . import work as wk
 from .model import ScanView
@@ -669,20 +670,22 @@ def finding_sla(f: dict, rows: dict[str, dict]) -> dict:
 
 
 def _outcomes(db: DB, view: ScanView, tri: dict, hosts: list[str]) -> dict[str, str | None]:
-    """work.outcome per host: the previous scan's findings for a closed-ticket host, checked against this scan's open ones."""
+    """work.outcome per host: the findings of a closed-ticket host, each from the last scan that checked for it, against this
+    scan's open ones."""
     closed = [h for h in hosts if tri.get(h) and tri[h]["ticket_state"] == "closed"]
-    prev_id = previous_scan(db, view.scan) if closed else None
-    prev = ScanView.load(db, prev_id) if prev_id else None
-    if prev is None:
+    if not closed:
         return {}
-    covered = [f for f in prev.findings if f["status"] not in CLOSED_STATUSES or (f["status"] == "resolved" and f.get("resolved_by") == "ticket")]
+    want = {st.key for r in db.all("SELECT DISTINCT f.source_tool, f.evidence_file FROM findings f JOIN scans s ON s.id = f.scan_id WHERE s.root_domain = ?",
+                                   view.scan["root_domain"]) if (st := stage_of_finding(r))}
+    past = [f for _, rows in last_checked(db, view.scan, want) for f in rows]
+    covered = [f for f in past if f["status"] not in CLOSED_STATUSES or (f["status"] == "resolved" and f.get("resolved_by") == "ticket")]
     # this scan's open findings in the covered ones' keys: a host joining a finding doesn't make it a different one
     ck = aligned_keys(covered)
     ok = aligned_keys(view.open, zip(covered, ck, strict=True))
     ran = {k: s["status"] for k, s in view.stages.items()}
     return {h: wk.outcome_of("closed", {k for f, k in zip(covered, ck, strict=True) if h in (f["hosts"] or [f["host"]])},
                              {k for f, k in zip(view.open, ok, strict=True) if h in (f["hosts"] or [f["host"]])},
-                             any(h in (f["hosts"] or [f["host"]]) and not checked(f["source_tool"], ran) for f in covered)) for h in closed}
+                             any(h in (f["hosts"] or [f["host"]]) and not checked(f, ran) for f in covered)) for h in closed}
 
 
 def scan_history(db: DB, scan: dict) -> list[dict]:
@@ -697,7 +700,7 @@ def scan_history(db: DB, scan: dict) -> list[dict]:
         ks = aligned_keys(cur, before)
         ran = stage_statuses(db, r["id"])
         snaps.append((r["id"], r["finished_at"] or r["created_at"], set(ks),
-                      {k for f, k in before if not checked(f["source_tool"], ran)}))
+                      {k for f, k in before if not checked(f, ran)}))
         before = list(zip(cur, ks, strict=True))
     return wk.history_of(snaps)
 

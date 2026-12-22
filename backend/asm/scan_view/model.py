@@ -387,8 +387,8 @@ def _changes(new: ScanView, old: ScanView) -> dict:
     new_f = sorted((row(f_new[k]) for k in f_new.keys() - f_old.keys()), key=sevkey)
     ran = {k: s["status"] for k, s in new.stages.items()}
     gone = [f_old[k] for k in f_old.keys() - f_new.keys()]
-    resolved = sorted((row(f) for f in gone if checked(f["source_tool"], ran)), key=sevkey)
-    not_checked = sorted((row(f) for f in gone if not checked(f["source_tool"], ran)), key=sevkey)
+    resolved = sorted((row(f) for f in gone if checked(f, ran)), key=sevkey)
+    not_checked = sorted((row(f) for f in gone if not checked(f, ran)), key=sevkey)
     changed = sorted(({**row(f_new[k]), "was": f_old[k]["severity"]} for k in f_new.keys() & f_old.keys()
                       if f_new[k]["severity"] != f_old[k]["severity"]), key=sevkey)
     o_new, o_old = new.overview, old.overview
