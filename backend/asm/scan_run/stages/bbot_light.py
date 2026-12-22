@@ -139,7 +139,7 @@ async def st_bbot_light(c: Ctx) -> dict:
                             rh = ev_data({"data": rh}) if rh.startswith("[") else [rh]
                         ips = [ip for ip in rh if isinstance(ip, str) and is_public_ip(ip)]
                         _upsert_asset(db, c.scan_id, host, ips=ips, cdn=bool(EDGE_TAGS & {str(x) for x in tags}),
-                                      third_party=host in c.dns_hosts)
+                                      third_party=host in c.dns_hosts and host not in c.late_hosts)   # settled already
                     elif t == "URL":
                         url = ev_url(ev)
                         if not url:
