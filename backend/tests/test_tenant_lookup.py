@@ -30,7 +30,7 @@ def test_the_scan_looks_up_each_root_domain_in_its_own_pass(make, monkeypatch): 
     assert all("azure_tenant" not in mods for name, (_, mods) in passes.items() if name != "tenant")
 
 
-@pytest.mark.parametrize("answer", [SAAS, FAILED, ValueError("x")])
+@pytest.mark.parametrize("answer", [SAAS, FAILED, ValueError("x"), {"cname": [], "ips": ["8.8.4.4", "10.0.0.5"]}])
 def test_a_policy_host_that_isnt_known_to_be_yours_is_left_alone(make, monkeypatch, answer):  # noqa: F811
     c = make({"mta-sts.acme.com": answer})
     assert "tenant" not in run_stage(c, monkeypatch)
@@ -49,9 +49,16 @@ def test_an_excluded_or_dns_only_policy_host_is_never_asked(make, monkeypatch, f
     assert "tenant" not in run_stage(c, monkeypatch) and c.asked == []
 
 
-def test_a_subdomain_root_is_skipped_because_bbot_would_ask_its_parent(make, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("root", ["shop.acme.com", "acme.sch.uk"])     # BBOT would ask mta-sts.acme.com and mta-sts.sch.uk
+def test_a_root_whose_parent_bbot_would_ask_is_skipped(make, monkeypatch, root):  # noqa: F811
     c = make({})
-    c.roots = ["shop.acme.com"]
+    c.roots = [root]
+    assert "tenant" not in run_stage(c, monkeypatch) and c.asked == []
+
+
+def test_re_reading_saved_output_sends_nothing(make, monkeypatch):  # noqa: F811
+    c = make({})
+    c.reuse_output = True
     assert "tenant" not in run_stage(c, monkeypatch) and c.asked == []
 
 

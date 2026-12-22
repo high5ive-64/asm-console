@@ -78,22 +78,27 @@ def asn_kind(name: str, desc: str) -> str:
 async def _tenant_lookup(c: Ctx) -> None:
     """Which Microsoft (Entra ID) tenant is behind each root domain: asm/tenants.py reads the saved output. BBOT's azure_tenant
     asks Microsoft and azmap.dev, and also mta-sts.<domain> for its mail policy, so that host has to be one we may contact."""
+    if c.reuse_output:                        # re-reading saved output sends nothing
+        return
     may_ask = redirects_from(c, "")          # in scope, and not excluded or DNS-only
     domains: list[str] = []
     skipped: list[str] = []
     for root in c.roots:
         host = f"mta-sts.{root}"
-        ok = registrable_domain(root) == root and may_ask(host)      # for shop.acme.com, BBOT would ask mta-sts.acme.com
+        # BBOT asks the registered domain: mta-sts.acme.com for shop.acme.com, and mta-sts.sch.uk for acme.sch.uk
+        ok = registrable_domain(root) == root and not root.endswith(".sch.uk") and may_ask(host)
         if ok and host not in c.all_hosts:
             try:
-                got = await c.providers.resolve(host) or {"cname": []}       # None: no such name, so nothing to contact
-                ok = not got.get("error") and not any(is_third_party(t, c.settings.third_party_providers) for t in got["cname"])
+                got = await c.providers.resolve(host) or {"cname": [], "ips": []}       # None: no such name, so nothing to contact
+                ok = (not got.get("error") and all(is_public_ip(ip) for ip in got["ips"])
+                      and not any(is_third_party(t, c.settings.third_party_providers) for t in got["cname"]))
             except Exception:  # noqa: BLE001 - can't tell whose server it is, so leave it alone
                 ok = False
         (domains if ok else skipped).append(root)
     if skipped:
         c.runner.event("bbot_light", f"Microsoft tenant lookup skipped for {', '.join(skipped)}: it would ask the domain's mta-sts host for a "
-                       "file, and that host is out of scope, excluded, on someone else's servers or couldn't be looked up.")
+                       "file, and that host is out of scope, excluded, private, on someone else's servers or couldn't be looked up, or the name "
+                       "isn't one the app recognises as a registered domain.")
     if not domains:
         return
     try:
