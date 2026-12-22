@@ -143,6 +143,21 @@ def test_re_enrichment_probes_only_hosts_of_yours(make, monkeypatch):
     assert gone == ["gone.acme.com", "own.acme.com"]
 
 
+def test_re_running_screenshots_leaves_it_out(make, monkeypatch):
+    c = make({"help.acme.com": SAAS, "own.acme.com": OWN}, ["help.acme.com", "own.acme.com"])
+    probed = []
+
+    async def bbot(c, name, hosts, *a, **kw):
+        probed.extend(hosts)
+    monkeypatch.setattr(bl, "_bbot_pass", bbot)
+
+    async def go():
+        await settle_late_hosts(c)
+        await bl.st_screenshots(c)
+    asyncio.run(go())
+    assert probed == ["own.acme.com"]
+
+
 def test_the_scan_checks_before_a_stage_that_sends_requests(authed, tools, monkeypatch):
     import asm.scan_run.run as run
     seen, funcs = [], dict(run.STAGE_FUNCS)

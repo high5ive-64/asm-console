@@ -197,7 +197,7 @@ async def st_screenshots(c: Ctx) -> dict:
         try:
             hosts = [r["host"] for r in db.all(
                 "SELECT host FROM assets WHERE scan_id = ? AND is_live = 1 AND web_url IS NOT NULL AND web_url != ''",
-                c.scan_id)]
+                c.scan_id) if r["host"] not in c.dns_hosts]
         finally:
             db.close()
     if not hosts:
