@@ -337,6 +337,18 @@ def test_defaults_are_non_invasive():
     assert not o.lookalike_probe and o.spiderfoot_usecase == "passive" and "port_check" not in o.stages
 
 
+def test_the_coverage_card_names_the_feed_that_has_no_key(authed, xtools):          # #321
+    client, h, sid = ready_scan(authed, xtools)
+    from asm.app import state
+    state.providers = XProviders(dns=state.providers.dns)
+    client.put("/api/secrets/leakix", json={"value": "LEAKIXKEY-123456"}, headers=h)
+    _, by = _run(client, h, sid, stages=["feeds", "cloudlist"])
+    assert by["feeds"]["status"] == "done" and by["feeds"]["summary"]["no_key"] == ["Netlas"]
+    gaps = client.get(f"/api/scans/{sid}/overview").json()["not_collected"]
+    assert any("Netlas" in g and "LeakIX" not in g and "no key" in g for g in gaps)
+    assert "cloud inventory (skipped: no cloud keys or export)" in gaps
+
+
 def test_stage_skips_when_not_configured(authed, xtools):
     client, h, sid = ready_scan(authed, xtools)
     from asm.app import state

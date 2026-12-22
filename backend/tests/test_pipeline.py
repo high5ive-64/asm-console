@@ -521,6 +521,10 @@ def test_bbot_self_heals_unknown_modules(authed, tools, monkeypatch):
     assert light_real and all("zzbad" not in l for l in light_real)
     ev = [e["message"] for e in client.get(f"/api/scans/{sid}/events").json()["events"]]
     assert any("does not have module" in m and "zzbad" in m and "zzbad2" in m for m in ev)
+    assert by["bbot_light"]["summary"]["modules_dropped"] == ["zzbad", "zzbad2"]
+    ov = client.get(f"/api/scans/{sid}/overview").json()
+    assert any("zzbad, zzbad2" in n for n in ov["not_collected"])
+    assert next(s for s in ov["sources"] if s["short"] == "TLS")["why"] == "turned off for this scan"
 
 
 def test_lookalike_severity():

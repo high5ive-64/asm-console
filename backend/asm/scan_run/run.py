@@ -129,21 +129,25 @@ async def run_scan(state, scan_id: str, only: list[str] | None = None, providers
     _set_status(state, scan_id, "running", started_at=now())
     errors = {"any": False}
 
+    def stored(key: str, summary: dict) -> str:
+        dropped = sorted(c.dropped_modules.get(key, ()))
+        return json.dumps({**summary, "modules_dropped": dropped} if dropped else summary)
+
     async def run_one(key: str) -> None:
         runner.set_stage(key, "running")
         runner.event(key, f"Stage started: {next(s.title for s in STAGES if s.key == key)}")
         try:
             summary = await STAGE_FUNCS[key](c)
-            runner.set_stage(key, "done", summary=json.dumps(summary))
+            runner.set_stage(key, "done", summary=stored(key, summary))
             runner.event(key, "Stage complete: " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in summary.items()))
         except StageSkip as exc:
-            runner.set_stage(key, "skipped", summary=json.dumps({"reason": str(exc)}))
+            runner.set_stage(key, "skipped", summary=stored(key, {"reason": str(exc)}))
             runner.event(key, f"Skipped: {exc}", "warn")
         except StageCancelled:
             raise
         except Exception as exc:
             errors["any"] = True
-            runner.set_stage(key, "failed", summary=json.dumps({"error": f"{type(exc).__name__}: {exc}"[:500]}))
+            runner.set_stage(key, "failed", summary=stored(key, {"error": f"{type(exc).__name__}: {exc}"[:500]}))
             runner.event(key, f"Stage failed: {type(exc).__name__}: {exc}", "error")
 
     try:

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import urllib.parse
+from typing import Any
 
 from ..context import Ctx, StageSkip
 from ..intake import _clear, _finding
@@ -59,7 +60,7 @@ async def st_feeds(c: Ctx) -> dict:
     leakix, netlas = c.secrets.get("leakix"), c.secrets.get("netlas")
     if not leakix and not netlas:
         raise StageSkip("no LeakIX or Netlas key saved (both have free tiers)")
-    counts = {"leakix_leaks": 0, "leakix_services": 0, "netlas_records": 0, "netlas_requests": 0, "hosts_not_in_scope": 0}
+    counts: dict[str, Any] = {"leakix_leaks": 0, "leakix_services": 0, "netlas_records": 0, "netlas_requests": 0, "hosts_not_in_scope": 0}
     unknown: dict[str, set[str]] = {}
     db = c.db()
     try:
@@ -146,4 +147,6 @@ async def st_feeds(c: Ctx) -> dict:
     finally:
         db.close()
     counts["hosts_not_in_scope"] = len(unknown)
+    if not (leakix and netlas):
+        counts["no_key"] = ["Netlas" if leakix else "LeakIX"]
     return counts

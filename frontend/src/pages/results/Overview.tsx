@@ -290,7 +290,7 @@ function TrendCard({ series }: { series: SeriesPoint[] | null }) {
   );
 }
 
-type Src = { short: string; name: string; ok: boolean; active?: boolean; detail?: string };
+type Src = { short: string; name: string; ok: boolean; why?: string | null; active?: boolean; detail?: string };
 
 /** The coverage card's sources, as the server derived them from the stage registry (it always sends them). */
 function sourcesOf(o: Overview): { passive: Src[]; active: Src[] } {
@@ -302,7 +302,7 @@ function CoverageCard({ o, assets }: { o: Overview; assets: Asset[] | null }) {
   const { passive, active } = sourcesOf(o);
   const ok = passive.filter((x) => x.ok).length;
   const pct = Math.round((ok / passive.length) * 100);
-  const chip = (x: Src) => <span key={x.short} className={`chip-ico${x.ok ? "" : " off"}`} title={x.detail ?? x.name}>{x.short}</span>;
+  const chip = (x: Src) => <span key={x.short} className={`chip-ico${x.ok ? "" : " off"}`} title={`${x.detail ?? x.name}${x.why ? ` Not collected: ${x.why}.` : ""}`}>{x.short}</span>;
   return (
     <Card title="Coverage & sources">
       <div className="covprog"><span style={{ width: `${pct}%` }} /></div>
@@ -423,7 +423,7 @@ function ScanCoverageCard({ o }: { o: Overview }) {
         {all.map((x) => (
           <div key={x.short} className="src" title={x.detail ?? x.name}>
             <span className="d" style={{ background: x.ok ? "var(--good)" : "var(--neutral)" }} />
-            {x.name}{x.active ? <span className="faint small"> — off by default (passive mode)</span> : null}
+            {x.name}{x.why || x.active ? <span className="faint small"> — {x.why ?? "active, opt-in"}</span> : null}
           </div>
         ))}
       </div>

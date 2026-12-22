@@ -25,7 +25,7 @@ from .domains import is_third_party, registrable_domain, shares_brand, under
 from .runner import ACTIVE, Runner, StageCancelled, StageFailed
 from .safe_http import pinned_opener, public_ip
 from .scope import ScopeError, host_of, normalise_domain
-from .secrets_store import SecretStore
+from .secrets_store import SECRET_INFO, SecretStore
 from .settings_model import Settings
 
 SOURCES = ("certificates", "dns_infra", "whois", "affiliates")
@@ -319,6 +319,7 @@ async def run_discovery(state, scan_id: str, sources: set[str], expand: str | No
             "(scan_id = ? AND kind = 'related' AND decision = 'included')", scan_id, scan_id)]
         whois_key = store.get("whoisxml") if "whois" in sources else None
         keyed_modules = _write_bbot_config(store, settings.user_agent) if use_bbot else []
+        no_key = [s for s in (bbot_key_modules() if use_bbot else {}) if not store.get(s)] + (["whoisxml"] if "whois" in sources and not whois_key else [])
     finally:
         db.close()
 
@@ -383,8 +384,10 @@ async def run_discovery(state, scan_id: str, sources: set[str], expand: str | No
         await _group_subdomains(runner, providers, col, target, settings.third_party_providers)
 
         # 6. Store
-        counts = _store(state, scan_id, col)
+        counts: dict[str, Any] = _store(state, scan_id, col)
         counts["ct"] = int(ct_answered)   # the coverage card's Certificate transparency tick: did crt.sh answer?
+        if no_key:
+            counts["no_key"] = [SECRET_INFO[s]["label"] for s in no_key]
         runner.event(stage, f"Discovery complete: {counts['subdomain']} subdomains, {counts['related']} related-domain suggestions.")
         runner.set_stage(stage, "done", summary=json.dumps(counts))
         _set_scan(state, scan_id, "awaiting_scope")

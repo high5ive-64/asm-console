@@ -250,10 +250,11 @@ def test_bbot_runs_through_allowlist_and_is_parsed(authed, tmp_path, monkeypatch
     monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     import asm.discovery
-    monkeypatch.setattr(asm.discovery, "bbot_key_modules", lambda: {"shodan": ["shodan_dns"]})
+    monkeypatch.setattr(asm.discovery, "bbot_key_modules", lambda: {"shodan": ["shodan_dns"], "chaos": ["chaos"]})
     client, h, sid = setup(authed, FakeProviders(), use_bbot=True)
     client.put("/api/secrets/shodan", json={"value": "SHODAN-SECRET-999"}, headers=h)
     c = discover(client, h, sid, ["affiliates"])
+    assert c["discovery"]["summary"]["no_key"] == ["Chaos (ProjectDiscovery)"]      # for the coverage card; shodan has its key
     items = by_value(c)
     assert items["api.acme.com"]["group"] == "resolves" and "found by fakemod" in items["api.acme.com"]["reasons"]
     assert items["acmepartners.io"]["kind"] == "related" and items["acmepartners.io"]["confidence"] == "low"

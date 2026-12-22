@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from pathlib import Path
 
 from ..allowlist import FORBIDDEN_BBOT_MODULES, NEVER_BBOT_MODULES
@@ -33,19 +34,37 @@ def _bbot_progress_line(line: str) -> bool:
     return True
 
 
+def _note_dropped(c: Ctx, stage: str, modules: Iterable[str]) -> None:
+    c.dropped_modules.setdefault(stage, set()).update(modules)
+
+
+def _setup_failed(log: Path, start: int, modules: list[str]) -> set[str]:
+    """The requested modules whose setup failed in the run logged from byte `start`: BBOT carries on without them."""
+    if not log.exists():
+        return set()
+    with log.open("rb") as fh:
+        fh.seek(start)
+        text = fh.read().decode("utf-8", errors="replace")
+    return set(re.findall(r"^\[\w+\] Setup (?:soft|hard)-failed for ([\w-]+):", text, re.M)) & set(modules)
+
+
 async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], active: bool = False,
                      stage: str = "bbot_light") -> Path | None:
     if not hosts:
         return None
     existing = c.run_dir / "bbot" / name / "output.json"
+    record = c.run_dir / "bbot" / f"{name}_dropped_modules.json"     # so re-reading the output still knows what the pass lacked
     c.runner.scrub(stage, existing.parent)               # an earlier pass that was killed never got to clean up after itself
     if c.reuse_output and existing.exists() and existing.stat().st_size:
         c.runner.event(stage, f"Re-reading the saved output of BBOT pass {name} (not re-scanning).")
+        if record.exists():
+            _note_dropped(c, stage, json.loads(record.read_text()))
         return existing
     tfile = c.file(f"scope/{name}_targets.txt")
     tfile.write_text("\n".join(hosts) + "\n")
     out_root = c.run_dir / "bbot"
     _rotate(out_root / name)
+    record.unlink(missing_ok=True)
 
     def _build(mods: list[str]) -> list[str]:
         b = ["bbot", "-t", str(tfile)]
@@ -97,6 +116,7 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
             break
         text, loaded = await _dry(cur)
     if dropped:
+        _note_dropped(c, stage, dropped)
         c.runner.event(stage, f"This BBOT build does not have module(s) {', '.join(sorted(set(dropped)))}; "
                               f"skipping them and continuing with the rest.", "warn")
     if "scan modules" not in loaded:
@@ -118,6 +138,7 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
     # The idle watchdog is the snappy path: a pass that stops producing events for BBOT_IDLE_TIMEOUT_S
     # is reaped (results kept) long before the outer budget, so a hang costs minutes, not the full clock.
     budget = c.timeout(stage, 30 if active else 90)
+    start = log.stat().st_size if log.exists() else 0
     try:
         rc = await c.runner.run(stage, base, budget, allow_active=active,
                                 idle_timeout_s=BBOT_IDLE_TIMEOUT_S, is_progress=_bbot_progress_line,
@@ -131,6 +152,12 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
         return out_root / name / "output.json"
     finally:                                  # finished, timed out or cancelled: BBOT writes secrets it finds into its own files
         c.runner.scrub(stage, out_root / name)
+        failed = _setup_failed(log, start, modules)
+        if failed:
+            _note_dropped(c, stage, failed)
+            c.runner.event(stage, f"BBOT module(s) {', '.join(sorted(failed))} could not start, so their checks did not run.", "warn")
+        if dropped or failed:
+            c.file(f"bbot/{record.name}").write_text(json.dumps(sorted({*dropped, *failed})))
     out = out_root / name / "output.json"
     if rc != 0:
         c.runner.event(stage, f"BBOT pass {name} exited with code {rc}", "warn")

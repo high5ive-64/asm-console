@@ -520,7 +520,7 @@ export interface Overview {
   not_collected: string[];
   partial?: boolean;
   failed_stages?: string[];
-  sources?: { name: string; short: string; ok: boolean; active?: boolean; detail?: string }[];
+  sources?: { name: string; short: string; ok: boolean; why?: string | null; active?: boolean; detail?: string }[];
   severity: Record<string, number>;
   values: Record<string, number>;
   previous: { id: string; rag: string; finished_at: string | null } | null;
