@@ -97,7 +97,8 @@ def build_graph(db: DB, sid: str) -> Graph:
         for ip in json.loads(a["ips"] or "[]"):
             if not is_pub(ip):
                 continue
-            ipn = node("ip", ip, ip, shared=bool(a["cdn"]) or bool(a["third_party"]))
+            seen = nodes.get(f"ip:{ip}")           # shared by any host is shared: the order hosts are read in must not matter
+            ipn = node("ip", ip, ip, shared=bool(a["cdn"] or a["third_party"] or (seen and seen.attrs["shared"])))
             edge(h, ipn, "resolves_to")
             for net, nid in netblocks:
                 if ipaddress.ip_address(ip) in net:

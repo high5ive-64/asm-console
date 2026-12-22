@@ -252,6 +252,7 @@ def stage_summary(key: str, c: dict) -> dict:
                             "no_mcp": 0, "tools_listed": int(c["agents"] and c["n"] >= 3)},
             "bbot_light": {"live_hosts": c["live"], "findings": c["web"], "technologies": c["techs"], "netblocks": 0,
                            "own_netblocks": 0, "web_endpoints": c["live"] * 5, "screenshots": 0},
+            "attacker_ips": {"ips_checked": c["ips"], "listed": 0, "lists_expire": "2027-02-11"},
             "cdn": {"ips_checked": c["ips"], "cdn": 1, "waf": 0, "cloud": 0, "hosts_reclassified": 1},
             "consolidate": {"root_domains": 1, "hosts_in_scope": c["hosts"], "third_party_hosted": 1,
                             "not_in_cmdb": c["uncmdb"], "public_ips": c["ips"], "live_web_hosts": c["live"],

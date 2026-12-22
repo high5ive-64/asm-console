@@ -90,7 +90,7 @@ export function hostSeverity(a: Asset): string {
 /** Display names for the server's finding tags (the filter a dashboard link applies). */
 export const TAG_LABEL: Record<string, string> = {
   takeover: "Possible takeover", risky_service: "Risky services", kev: "On CISA KEV", likely_exploited: "Likely exploited",
-  leak: "Leaks", cert_expired: "Expired certificates", cert_expiring: "Expiring certificates", cert_expiry: "Certificates expired or expiring",
+  leak: "Leaks", attacker_list: "On a published attacker list", cert_expired: "Expired certificates", cert_expiring: "Expiring certificates", cert_expiry: "Certificates expired or expiring",
   spf_broken: "SPF over the lookup limit", dmarc_weak: "No DMARC reject", live_lookalike: "Live lookalikes",
   lookalike_mx: "Lookalikes worth watching", zap_high: "ZAP high-risk", zap_medium: "ZAP medium", netblock_own: "Org-owned netblocks",
   regression: "Regressions",

@@ -139,6 +139,12 @@ STAGES: list[StageDef] = [
              "by CISA's Known Exploited Vulnerabilities list and FIRST's EPSS score. Version-banner matches: leads to "
              "verify, not confirmed vulnerabilities.", service="Free, no key (Shodan key optional)",
              deps=("ports", "cloud", "feeds", "cloudlist", "tech"), tools={"intel-cve": "KEV / EPSS"}, folder="intel"),
+    StageDef("attacker_ips", "Published attacker addresses (ARTEX)", "none",
+             "Compares your public IPs with the ARTEX server addresses published by the FBI and Cisco Talos. The lists are "
+             "built into the app and nothing is sent. A match may mean a server was taken over, or that a DNS record points at "
+             "an address someone else now has. Cloud addresses get reassigned, so the lists stop being used 90 days after they "
+             "were published.", default=True, service="Free, built in (offline)",
+             deps=("bbot_light", "reenrich", "cdn", "cloudlist"), tools={"attacker-ips": "Published attacker lists"}, folder="intel"),
     StageDef("email", "Email security (checkdmarc)", "dns",
              "SPF (including the 10-lookup limit), DMARC policy, subdomain policy and reporting, MTA-STS, TLS-RPT and "
              "BIMI for each root domain.", service="Free, open source",

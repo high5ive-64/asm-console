@@ -199,6 +199,8 @@ def p0_floor(f: dict) -> tuple[int, str] | None:
         return CRITICAL_FLOOR, "P0: leaked secret in a public repository, confirmed live"
     if tool == "service-auth" and f.get("confidence") == "confirmed":   # observed: the greeting was answered with no login
         return CRITICAL_FLOOR, "P0: data service answers without authentication"
+    if tool == "attacker-ips":
+        return HIGH_FLOOR, "IP address on a published attacker list; it may have been reassigned since"
     port = str(f.get("evidence_ref") or "").rpartition(":")[2]
     if tool in ("internetdb", "internetdb-extra", "naabu") and port.isdigit() and int(port) in DATA_SERVICE_PORTS:
         return HIGH_FLOOR, "data service reachable from the internet; authentication not checked"
