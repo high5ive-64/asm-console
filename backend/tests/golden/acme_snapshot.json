@@ -17790,6 +17790,28 @@
    },
    {
     "active_switch": "",
+    "coverage": null,
+    "default": true,
+    "deps": [
+     "bbot_light",
+     "reenrich",
+     "cdn",
+     "cloudlist"
+    ],
+    "description": "Compares your public IPs with the ARTEX server addresses published by the FBI and Cisco Talos. The lists are built into the app and nothing is sent. A match may mean a server was taken over, or that a DNS record points at an address someone else now has. Cloud addresses get reassigned, so the lists stop being used 90 days after they were published.",
+    "folder": "intel",
+    "key": "attacker_ips",
+    "service": "Free, built in (offline)",
+    "switches": [],
+    "title": "Published attacker addresses (ARTEX)",
+    "tool_folders": {},
+    "tools": {
+     "attacker-ips": "Published attacker lists"
+    },
+    "traffic": "none"
+   },
+   {
+    "active_switch": "",
     "coverage": [
      "Email auth (SPF/DMARC)",
      "Email",
@@ -17956,6 +17978,11 @@
     "folder": "bbot",
     "label": "ASN / netblock (BBOT)",
     "stage": "bbot_light"
+   },
+   "attacker-ips": {
+    "folder": "intel",
+    "label": "Published attacker lists",
+    "stage": "attacker_ips"
    },
    "baddns-live": {
     "folder": "bbot",

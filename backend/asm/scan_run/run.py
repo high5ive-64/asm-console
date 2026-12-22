@@ -240,7 +240,7 @@ def estimate_minutes(options: dict, snap: dict) -> dict[str, float]:
         "zap": zap_hosts * (int(options.get("zap_spider_minutes", 3)) + int(options.get("zap_ajax_minutes", 3)) + 0.5) + 2,
         "tls": 1 + n_light / 150, "ports": 1 + n_light / 300, "email": 0.2 * n_roots, "gau": 3 * n_roots,
         "lookalikes": 2 * n_roots, "hibp": 0.2 * n_roots, "cloud": 1, "consolidate": 0.2,
-        "cdn": 0.3, "cloudlist": 1, "feeds": 0.5 * n_roots + 0.5,
+        "cdn": 0.3, "attacker_ips": 0.1, "cloudlist": 1, "feeds": 0.5 * n_roots + 0.5,
         "takeover": 1 + (n_light + n_dns) / 400 + (n_light / 60 if options.get("takeover_deep", True) else 0),
         "intel": 1 + n_light / 200, "squat": 2, "urlscan": 1 + 0.3 * n_roots, "spiderfoot": 45 * n_roots,
         "tech": 1 + n_light / 60, "port_check": 2 + n_light / 40, "agent_probe": 1, "service_auth": 1, "buckets": 1 + 0.4 * n_roots, "code_secrets": 15,

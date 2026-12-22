@@ -54,7 +54,7 @@ _NIST = {
     "CA-7": "Continuous Monitoring", "CA-8": "Penetration Testing",
     "CM-6": "Configuration Settings", "CM-7": "Least Functionality", "CM-8": "System Component Inventory",
     "IA-2": "Identification and Authentication (Organizational Users)",
-    "IA-5": "Authenticator Management", "IA-9": "Service Identification and Authentication",
+    "IA-5": "Authenticator Management", "IA-9": "Service Identification and Authentication", "IR-4": "Incident Handling",
     "PM-5": "System Inventory", "RA-5": "Vulnerability Monitoring and Scanning",
     "SA-9": "External System Services", "SC-7": "Boundary Protection",
     "SC-8": "Transmission Confidentiality and Integrity", "SC-12": "Cryptographic Key Establishment and Management",
@@ -94,6 +94,14 @@ _g(r"known-exploited vulnerability|CISA KEV",
    fix="Confirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change.",
    cwe=[], owasp="A06", nist=["RA-5", "SI-2", "CM-8"],
    refs=[("CISA KEV catalogue", KEV_CATALOG_URL)])
+
+_g(r"published attacker list",
+   what="An IP address one of your hosts uses is on a list of attacker infrastructure published by the FBI or Cisco Talos. The list is historical: a cloud address may since have been reassigned.",
+   why="Either a server of yours was taken over and used to attack others, or a DNS record points at an address that isn't yours any more, so someone else can serve content under your name.",
+   fix="Check who holds the address today and since when. If it is yours, treat the server as compromised: isolate it, preserve logs, and review its outbound connections and accounts. If it isn't, remove the DNS record. If you were given the address after the list's dates, mark the finding as a false positive.",
+   cwe=[], owasp=None, nist=["SI-4", "IR-4", "CM-8"],
+   refs=[("FBI FLASH-20261113-001 (ARTEX)", "https://www.ic3.gov/CSA/2026/261113.pdf"),
+         ("Cisco Talos: ARTEX and beyond", "https://blog.talosintelligence.com/artex-and-beyond/")])
 
 _g(r"likely-exploited vulnerability|EPSS",
    what="A CVE with a high EPSS score (FIRST's model-estimated probability of exploitation in the next 30 days) matches a version banner on this asset.",
@@ -403,6 +411,7 @@ ATTACK: dict[str, tuple[str, str, str]] = {
     "T1596.003": ("Search Open Technical Databases: Digital Certificates", "TA0043", "Reconnaissance"),
     "T1583.001": ("Acquire Infrastructure: Domains", "TA0042", "Resource Development"),
     "T1584.001": ("Compromise Infrastructure: Domains", "TA0042", "Resource Development"),
+    "T1584.004": ("Compromise Infrastructure: Server", "TA0042", "Resource Development"),
     "T1190":     ("Exploit Public-Facing Application", "TA0001", "Initial Access"),
     "T1133":     ("External Remote Services", "TA0001", "Initial Access"),
     "T1566":     ("Phishing", "TA0001", "Initial Access"),
@@ -436,6 +445,7 @@ _TACTIC_ORDER = ["TA0043", "TA0042", "TA0001", "TA0002", "TA0005", "TA0006", "TA
 # First matching rule wins; order matters (specific exploit signals before generic ones).
 _ATTACK_RULES: list[tuple[re.Pattern, list[str]]] = [
     (re.compile(r"known-exploited|CISA KEV|EPSS|likely-exploited|\bCVE\b|suggested by service banners", re.I), ["T1190"]),
+    (re.compile(r"published attacker list", re.I), ["T1584.004"]),
     (re.compile(r"dangling|takeover|\bCNAME\b", re.I), ["T1584.001"]),
     (re.compile(r"lookalike|look-alike|typosquat|homograph", re.I), ["T1583.001"]),
     (re.compile(r"\bdmarc\b|\bspf\b|\bdkim\b|spoof", re.I), ["T1566"]),

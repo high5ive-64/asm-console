@@ -230,6 +230,13 @@ on the real clock, ages, SLA days and vpn.acme.com's certificate (expiring 2026-
 the day you export. So the same seed always exports the same files, byte for byte. The acme.com snapshot also feeds the in-app `/demo` tab, bundled by
 `make build`. The browser tests seed only acme.com (`--only acme`), so the other companies never touch them.
 
+## Published attacker addresses
+
+`backend/asm/attacker_ips.json` is a hand-made copy of two lists: the FBI's (FLASH-20261113-001, "Indicators") and Cisco
+Talos's (CC0, pinned to a commit in `url`). To add or refresh one, edit `addresses`, `url` and `published` together:
+`published` is the source's own date, and the stage stops using a list 90 days after it. Where two lists name an address,
+the first one's label is used. The FBI's three transient VPN addresses (relevant on 15 and 16 October 2026) are left out.
+
 ## Pinning tool versions
 
 Every tool is pinned, and `docker/versions.env` and the `ARG` defaults in `docker/Dockerfile` carry the

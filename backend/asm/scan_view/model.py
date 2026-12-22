@@ -165,6 +165,8 @@ def coverage_gaps(stages: dict) -> list[str]:
     return [*([f"{', '.join(sorted(no_key))} (skipped: no key)"] if no_key else []),
             *(["cloud inventory (skipped: no cloud keys or export)"] if not_set_up("cloudlist") else []),
             *(["SpiderFoot (skipped: its container wasn't reachable)"] if not_set_up("spiderfoot") else []),
+            *(["published attacker addresses (the lists shipped with this version have expired)"]
+              if "expired" in summaries.get("attacker_ips", {}).get("reason", "") else []),
             *([f"checks by BBOT modules that didn't load: {', '.join(sorted(dropped))}"] if dropped else [])]
 
 
