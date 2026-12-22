@@ -133,6 +133,8 @@ Stages that make outbound requests are tested without a network: `tests/test_buc
 A stage that can discover a secret needs a planted-secret test like the ones in `tests/test_leaked_secrets.py`: put a made-up value
 where the tool would report it, run the stage, then search the database file, the run folder and the logs for it. When the BBOT
 pin changes, compare the text its modules print with the formats in `leaked_secrets.py`.
+When the ZAP pin changes, check that the rules in `SAFE_EVIDENCE` (`scan_run/stages/zap.py`) still quote only headers, policies, cookie names or
+private IP addresses, and that the HTML report's table still has the cells `_stored_html()` looks for.
 
 Property tests live in `tests/test_properties.py` (Hypothesis). When one fails it prints the
 smallest failing input; add it as an `@example(...)` once fixed so it is checked every run. CI
