@@ -32,7 +32,8 @@ test("the dashboard answers: why the rating, where the score comes from, attack 
 
 test("a number on the dashboard opens where it comes from", async ({ page }) => {
   await page.goto(`/scans/${LATEST}?tab=risk`);
-  await page.getByTestId("risk-dashboard").locator(".rd-list button.reflink").first().click();   // a top-scored finding
+  // named, not the page's first list: until the services card loads, that one is hidden in a closed explainer (#286)
+  await page.getByTestId("risk-dashboard").locator(".dsec", { hasText: "Highest scores" }).locator("button.reflink").first().click();
   await expect(page.getByRole("dialog", { name: "Detail" })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByTestId("risk-dashboard").getByRole("button", { name: "All attack paths →" }).click();
