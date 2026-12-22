@@ -7,7 +7,7 @@ from .. import findings as fmod
 from ..db import DB
 from ..surface import MANAGEMENT_PORTS, is_agent_surface
 import json
-from .age import previous_scan, scan_row
+from .age import checked, previous_scan, scan_row
 from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
 
@@ -385,7 +385,10 @@ def _changes(new: ScanView, old: ScanView) -> dict:
                      "regression": bool(r.get("regression"))}
     sevkey = lambda r: (SEV_ORDER[r["severity"]], r["title"], r["host"] or "")
     new_f = sorted((row(f_new[k]) for k in f_new.keys() - f_old.keys()), key=sevkey)
-    resolved = sorted((row(f_old[k]) for k in f_old.keys() - f_new.keys()), key=sevkey)
+    ran = {k: s["status"] for k, s in new.stages.items()}
+    gone = [f_old[k] for k in f_old.keys() - f_new.keys()]
+    resolved = sorted((row(f) for f in gone if checked(f["source_tool"], ran)), key=sevkey)
+    not_checked = sorted((row(f) for f in gone if not checked(f["source_tool"], ran)), key=sevkey)
     changed = sorted(({**row(f_new[k]), "was": f_old[k]["severity"]} for k in f_new.keys() & f_old.keys()
                       if f_new[k]["severity"] != f_old[k]["severity"]), key=sevkey)
     o_new, o_old = new.overview, old.overview
@@ -406,6 +409,9 @@ def _changes(new: ScanView, old: ScanView) -> dict:
     regressed = sum(1 for r in new_f if r["regression"])   # counted within "new": they're back since the last scan
     if regressed:
         headline.append(f"{regressed} of them {'is a regression' if regressed == 1 else 'are regressions'}: resolved before, found again.")
+    if not_checked:
+        headline.append(f"{len(not_checked)} earlier finding{' wasn' if len(not_checked) == 1 else 's weren'}'t checked, because the stage that reports "
+                        f"{'it' if len(not_checked) == 1 else 'them'} didn't finish in this scan.")
     if hosts_added or hosts_removed:
         headline.append(f"{len(hosts_added)} host{'s' if len(hosts_added) != 1 else ''} appeared and {len(hosts_removed)} disappeared.")
     dns_old, dns_new = old.dns, new.dns
@@ -437,7 +443,7 @@ def _changes(new: ScanView, old: ScanView) -> dict:
         "live": {"added": sorted(live_new - live_old), "removed": sorted(live_old - live_new)},
         "ports": {"opened": opened, "closed": closed, "management": management},
         "ips": ips,
-        "findings": {"new": new_f, "resolved": resolved, "changed": changed},
+        "findings": {"new": new_f, "resolved": resolved, "not_checked": not_checked, "changed": changed},
         "dns": dns_changes,
         "metrics": deltas,
     }

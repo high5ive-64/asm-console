@@ -24,6 +24,21 @@ def previous_scan(db: DB, scan, completed: bool = False) -> str | None:
     return row["id"] if row else None
 
 
+def _scan_date(db: DB, sid: str) -> str:
+    return db.one("SELECT COALESCE(NULLIF(finished_at, ''), created_at) AS d FROM scans WHERE id = ?", sid)["d"]  # type: ignore[index]
+
+
+def stage_statuses(db: DB, sid: str) -> dict[str, str]:
+    return {r["stage_key"]: r["status"] for r in db.all("SELECT stage_key, status FROM stages WHERE scan_id = ?", sid)}
+
+
+def checked(tool: str, statuses: dict[str, str]) -> bool:
+    """Whether a scan with these stage statuses looked for what `tool` reports. If not, a finding missing from it isn't fixed (#327).
+    shortcut: judged per stage, so a source or switch turned off inside a stage that ran still counts as checked."""
+    st = stage_of_tool(tool)
+    return st is None or statuses.get(st.key) == "done"
+
+
 # Verdicts a rescan keeps (#88). A false positive is a judgement about the finding itself; a resolve is a claim
 # the new scan re-checks, so a resolved finding seen again becomes a regression instead.
 CARRIED_STATUSES = ("false_positive",)
@@ -49,42 +64,41 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
     prev_f: dict = {}
     prev_fh: dict = {}
     prev_a: dict = {}
-    if prev_id:
-        prev = db.one("SELECT created_at, finished_at FROM scans WHERE id = ?", prev_id)
-        prev_date = (prev["finished_at"] or prev["created_at"]) if prev else now_date
-        rows = [dict(r) for r in db.all("SELECT id, area, title, host, first_seen, status, note, status_at, regression, "
-                                        "source_tool, fingerprint FROM findings WHERE scan_id = ?", prev_id)]
-        # A stage that failed in the previous scan recorded nothing there: take its findings from the last scan where
-        # it ran, so a failed stage can't reset first-seen dates (the SLA clock) or drop verdicts.
-        # shortcut: looks back one scan per failed stage; walk further if back-to-back failures turn up in practice
-        failed = {r["stage_key"] for r in db.all("SELECT stage_key FROM stages WHERE scan_id = ? AND status = 'failed'", prev_id)}
-        older = previous_scan(db, {"id": prev_id, "root_domain": scan["root_domain"]}, completed=True) if failed else None
-        if older:
-            o = db.one("SELECT created_at, finished_at FROM scans WHERE id = ?", older)
-            odate = (o["finished_at"] or o["created_at"]) if o else prev_date
-            rows += [{**dict(r), "first_seen": r["first_seen"] or odate}
-                     for r in db.all("SELECT id, area, title, host, first_seen, status, note, status_at, regression, source_tool, "
-                                     "fingerprint FROM findings WHERE scan_id = ?", older)
-                     if (st := stage_of_tool(r["source_tool"])) and st.key in failed]
-        key_of = {}
-        for pr in rows:
+    # A stage that didn't finish in the previous scan says nothing about its findings: take them from the last scan where it
+    # did, so a skipped or failed stage can't reset first-seen dates (the SLA clock) or drop verdicts.
+    want = {st.key for r in db.all("SELECT DISTINCT source_tool FROM findings WHERE scan_id = ?", scan_id) if (st := stage_of_tool(r["source_tool"]))}
+    back = prev_id
+    while back:
+        date = _scan_date(db, back)
+        key_of: dict = {}
+        scan_f: dict = {}
+        scan_fh: dict = {}
+        for r in db.all("SELECT id, area, title, host, first_seen, status, note, status_at, regression, source_tool, fingerprint "
+                        "FROM findings WHERE scan_id = ?", back):
+            if back != prev_id and ((st := stage_of_tool(r["source_tool"])) is None or st.key not in want):
+                continue
+            pr = {**dict(r), "first_seen": r["first_seen"] or date}
             ks = finding_keys(pr)
-            key_of[pr["id"]] = (ks, pr["first_seen"] or prev_date)
+            key_of[pr["id"]] = (ks, pr["first_seen"])
             for k in ks:
-                p = {**pr, "first_seen": pr["first_seen"] or prev_date}
-                if k in prev_f and prev_f[k]["status"] not in fmod.CLOSED_STATUSES:   # duplicates: an open row's verdict wins
-                    p = {**prev_f[k], "first_seen": p["first_seen"]}
-                prev_f[k] = p
+                p = pr
+                if k in scan_f and scan_f[k]["status"] not in fmod.CLOSED_STATUSES:   # duplicates: an open row's verdict wins
+                    p = {**scan_f[k], "first_seen": pr["first_seen"]}
+                scan_f[k] = p
         # per host (#264): when each host was first seen with the finding, so a host that joins an old finding starts fresh
-        for r in db.all("SELECT finding_id, host, first_seen FROM finding_hosts WHERE finding_id IN "
-                        "(SELECT id FROM findings WHERE scan_id IN (?, ?))", prev_id, older or prev_id):
+        for r in db.all("SELECT finding_id, host, first_seen FROM finding_hosts WHERE finding_id IN (SELECT id FROM findings WHERE scan_id = ?)", back):
             if r["finding_id"] in key_of:
                 ks, fs = key_of[r["finding_id"]]
                 seen_at = r["first_seen"] or fs
                 for k in ks:
-                    prev_fh[(k, r["host"])] = min(seen_at, prev_fh.get((k, r["host"]), seen_at))
+                    scan_fh[(k, r["host"])] = min(seen_at, scan_fh.get((k, r["host"]), seen_at))
+        prev_f, prev_fh = scan_f | prev_f, scan_fh | prev_fh      # the later scan wins
+        statuses = stage_statuses(db, back)
+        want = {k for k in want if statuses.get(k) != "done"}
+        back = previous_scan(db, {"id": back, "root_domain": scan["root_domain"]}, completed=True) if want else None
+    if prev_id:
         for r in db.all("SELECT host, first_seen FROM assets WHERE scan_id = ?", prev_id):
-            prev_a[r["host"]] = r["first_seen"] or prev_date
+            prev_a[r["host"]] = r["first_seen"] or _scan_date(db, prev_id)
     with db.tx():
         for r in db.all("SELECT id, area, title, host, fingerprint FROM findings WHERE scan_id = ?", scan_id):
             k = next((k for k in finding_keys(r) if k in prev_f), ())   # the fingerprint first, then the old title key

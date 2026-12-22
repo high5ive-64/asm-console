@@ -1,0 +1,91 @@
+"""#327: a stage that didn't run says nothing about the problems it reports, so they are neither fixed nor new."""
+import pytest
+
+from asm import findings as fmod
+from asm.db import DB, migrate
+from asm.scan_view import compute_changes, scan_history, scan_row, stamp_first_seen
+from asm.scan_view.model import ScanView
+from asm.scan_view.serialise import _outcomes
+
+TITLE = "Exposed file: .env"
+HOST = "www.acme.com"
+
+
+@pytest.fixture
+def db(tmp_path):
+    migrate(tmp_path / "asm.db")
+    d = DB(tmp_path / "asm.db")
+    yield d
+    d.close()
+
+
+def scan(db, sid, month, status, found=False):
+    """A finished scan where the web files stage had `status` (None: this scan never had it)."""
+    db.run("INSERT INTO scans (id, root_domain, status, created_at, finished_at, run_dir) VALUES (?, 'acme.com', 'completed', ?, ?, '/tmp')",
+           sid, f"2026-{month}-01T00:00:00+00:00", f"2026-{month}-01T01:00:00+00:00")
+    db.run("INSERT INTO metrics (scan_id, metrics) VALUES (?, '{}')", sid)
+    db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'email', 'done')", sid)
+    if status:
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'webfiles', ?)", sid, status)
+    fid = fmod.record(db, sid, "exposure", "high", TITLE, HOST, "webfiles") if found else None
+    stamp_first_seen(db, sid)
+    return fid
+
+
+NOT_RUN = pytest.mark.parametrize("status", ["skipped", "failed", "cancelled", None])
+
+
+@NOT_RUN
+def test_it_is_listed_as_not_checked_instead_of_resolved(db, status):
+    scan(db, "a", "01", "done", found=True)
+    scan(db, "b", "02", status)
+    ch = compute_changes(db, "b", "a")
+    assert ch["findings"]["resolved"] == [] and [f["title"] for f in ch["findings"]["not_checked"]] == [TITLE]
+    assert any("1 earlier finding wasn't checked" in line for line in ch["headline"])
+    assert scan_history(db, dict(scan_row(db, "b")))[-1]["fixed"] == 0
+
+
+def test_a_stage_that_ran_and_found_nothing_still_resolves_it(db):
+    scan(db, "a", "01", "done", found=True)
+    scan(db, "b", "02", "done")
+    ch = compute_changes(db, "b", "a")
+    assert len(ch["findings"]["resolved"]) == 1 and ch["findings"]["not_checked"] == []
+    assert scan_history(db, dict(scan_row(db, "b")))[-1]["fixed"] == 1
+
+
+@pytest.mark.parametrize("status,outcome", [("skipped", None), ("done", "verified")])
+def test_a_closed_ticket_is_confirmed_only_by_a_stage_that_ran(db, status, outcome):
+    scan(db, "a", "01", "done", found=True)
+    scan(db, "b", "02", status)
+    view = ScanView.load(db, "b")
+    assert _outcomes(db, view, {HOST: {"ticket_state": "closed"}}, [HOST]) == {HOST: outcome}
+
+
+@NOT_RUN
+def test_dates_and_verdicts_survive_several_scans_without_the_stage(db, status):
+    fid = scan(db, "a", "01", "done", found=True)
+    db.run("UPDATE findings SET status = 'false_positive', note = 'a decoy' WHERE id = ?", fid)
+    for i, month in enumerate(("02", "03", "04")):
+        scan(db, f"b{i}", month, status)
+    scan(db, "c", "05", "done", found=True)
+    row = db.one("SELECT first_seen, status, note FROM findings WHERE scan_id = 'c'")
+    assert row["first_seen"].startswith("2026-01-01") and (row["status"], row["note"]) == ("false_positive", "a decoy")
+    assert db.one("SELECT first_seen FROM finding_hosts WHERE finding_id = (SELECT id FROM findings WHERE scan_id = 'c')")["first_seen"].startswith("2026-01-01")
+
+
+def test_the_look_back_stops_at_a_scan_where_the_stage_ran_and_found_nothing(db):
+    scan(db, "a", "01", "done", found=True)
+    scan(db, "b", "02", "done")
+    scan(db, "c", "03", "skipped")
+    scan(db, "d", "04", "done", found=True)
+    assert db.one("SELECT first_seen FROM findings WHERE scan_id = 'd'")["first_seen"].startswith("2026-04-01")
+
+
+def test_the_latest_verdict_wins_over_an_older_scans(db):
+    """The stage failed part way, after recording the finding, and the user then resolved it there."""
+    scan(db, "a", "01", "done", found=True)
+    fid = scan(db, "b", "02", "failed", found=True)
+    db.run("UPDATE findings SET status = 'resolved' WHERE id = ?", fid)
+    scan(db, "c", "03", "done", found=True)
+    row = db.one("SELECT first_seen, regression FROM findings WHERE scan_id = 'c'")
+    assert row["first_seen"].startswith("2026-01-01") and row["regression"] == 1

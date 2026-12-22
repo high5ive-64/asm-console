@@ -22,7 +22,7 @@ from ..evidence import build_evidence
 from ..findings import CLOSED_STATUSES, exploit_tag, p0_floor
 from ..findings import STATUSES as FINDING_STATUSES
 from ..surface import classify_host
-from .age import _priority_sla, previous_scan, scan_row
+from .age import _priority_sla, checked, previous_scan, scan_row, stage_statuses
 from .grouping import aligned_keys
 from . import work as wk
 from .model import ScanView
@@ -679,8 +679,10 @@ def _outcomes(db: DB, view: ScanView, tri: dict, hosts: list[str]) -> dict[str, 
     # this scan's open findings in the covered ones' keys: a host joining a finding doesn't make it a different one
     ck = aligned_keys(covered)
     ok = aligned_keys(view.open, zip(covered, ck, strict=True))
+    ran = {k: s["status"] for k, s in view.stages.items()}
     return {h: wk.outcome_of("closed", {k for f, k in zip(covered, ck, strict=True) if h in (f["hosts"] or [f["host"]])},
-                             {k for f, k in zip(view.open, ok, strict=True) if h in (f["hosts"] or [f["host"]])}) for h in closed}
+                             {k for f, k in zip(view.open, ok, strict=True) if h in (f["hosts"] or [f["host"]])},
+                             any(h in (f["hosts"] or [f["host"]]) and not checked(f["source_tool"], ran) for f in covered)) for h in closed}
 
 
 def scan_history(db: DB, scan: dict) -> list[dict]:
@@ -693,7 +695,9 @@ def scan_history(db: DB, scan: dict) -> list[dict]:
     for r in rows:
         cur = [f for f in fmod.load(db, r["id"]) if f["status"] not in CLOSED_STATUSES]
         ks = aligned_keys(cur, before)
-        snaps.append((r["id"], r["finished_at"] or r["created_at"], set(ks)))
+        ran = stage_statuses(db, r["id"])
+        snaps.append((r["id"], r["finished_at"] or r["created_at"], set(ks),
+                      {k for f, k in before if not checked(f["source_tool"], ran)}))
         before = list(zip(cur, ks, strict=True))
     return wk.history_of(snaps)
 
