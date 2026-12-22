@@ -350,16 +350,17 @@ def _own_ips(v: ScanView) -> dict[str, list[str]]:
 
 
 def _ip_changes(new: ScanView, old: ScanView) -> dict:
-    """Own addresses that appeared and went. `moved`: every host on a new one was already there, at the same cloud provider,
-    which load balancers do all the time, so it's listed but not worth a message."""
-    own_new, own_old = _own_ips(new), _own_ips(old)
-    if not own_new or not own_old:      # one scan resolved nothing, so everything would look new or gone
+    """Own addresses that appeared and went. `moved`: every host on a new one swapped an older address for it within one cloud
+    provider, which load balancers do all the time, so it's listed but not worth a message."""
+    ips_new, ips_old = ({a["host"]: set(json.loads(a["ips"])) for a in v.assets} for v in (new, old))
+    seen_new, seen_old = (set().union(*x.values()) for x in (ips_new, ips_old))
+    if not seen_new or not seen_old:    # one scan resolved nothing, so everything would look new or gone
         return {"added": [], "removed": []}
-    seen_new, seen_old = ({ip for a in v.assets for ip in json.loads(a["ips"])} for v in (new, old))
-    cloud_new, cloud_old = ({a["host"]: json.loads(a["edge"] or "{}").get("cloud") for a in v.assets if json.loads(a["ips"])} for v in (new, old))
-    return {"added": [{"ip": ip, "hosts": sorted(hosts), "moved": all(cloud_new[h] and cloud_new[h] == cloud_old.get(h) for h in hosts)}
-                      for ip, hosts in sorted(own_new.items()) if ip not in seen_old],
-            "removed": sorted(own_old.keys() - seen_new)}
+    cloud_new, cloud_old = ({a["host"]: json.loads(a["edge"] or "{}").get("cloud_all") for a in v.assets} for v in (new, old))
+    moved = {h for h in ips_new.keys() & ips_old.keys() if cloud_new[h] and cloud_new[h] == cloud_old[h] and ips_old[h] - ips_new[h]}
+    return {"added": [{"ip": ip, "hosts": sorted(hosts), "moved": moved.issuperset(hosts)}
+                      for ip, hosts in sorted(_own_ips(new).items()) if ip not in seen_old],
+            "removed": sorted(_own_ips(old).keys() - seen_new)}
 
 
 def _changes(new: ScanView, old: ScanView) -> dict:
