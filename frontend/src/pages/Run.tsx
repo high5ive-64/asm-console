@@ -420,7 +420,7 @@ function OptionsStep(props: { scanId: string; onDone: () => void; onBack: () => 
         )}
         {has("code_secrets") && (
           <Card title="Leaked secrets in GitHub repositories">
-            <Field label="GitHub organisation" hint="The organisation's public repositories are scanned and any secret found is tested with the service that issued it. Secret values are never stored." error={errors.github_org}>
+            <Field label="GitHub organisation" hint="The organisation's public repositories are scanned. Each key found is tested with the service that issued it. Key values are never stored." error={errors.github_org}>
               <input type="text" aria-label="GitHub organisation" maxLength={39} placeholder="acme-corp" value={o.github_org}
                 onChange={(e) => setO({ ...o, github_org: e.target.value.trim() })} />
             </Field>

@@ -59,6 +59,17 @@ BBOT_CONFIG_KEYS = {"web.user_agent", "modules.trufflehog.only_verified", "modul
 ZAP_CONFIG_KEYS = {"network.connection.defaultUserAgent", "selenium.firefoxDriver", "selenium.firefoxBinary"}
 DIG_TYPES = {"A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA"}
 GAU_PROVIDERS = {"wayback", "commoncrawl", "otx", "urlscan"}
+# The kinds of key trufflehog may look for and test. An allowlist, because many of its detectors log in to (or post to)
+# whatever address sits beside the secret: databases, FTP, LDAP, webhooks, a Google key's token_uri. Each one here was read
+# in the 3.100.1 source: it asks the issuer's own fixed address one read-only question. (For a known canary AWS key it is an
+# SNS publish to an invalid number, which can't send.) Check that before adding another.
+TRUFFLEHOG_DETECTORS = {
+    "AWS", "AWSSessionKey", "Github", "GitHubApp", "Gitlab",
+    "OpenAI", "OpenAIAdmin", "Anthropic", "HuggingFace", "Groq", "DeepSeek", "XAI", "Replicate", "ElevenLabs", "OpenRouter", "GoogleGeminiAPIKey",
+    "Slack", "TelegramBotToken", "Twilio", "SendGrid", "Mailgun", "Stripe", "Notion", "Postman", "AirtablePersonalAccessToken", "AsanaPersonalAccessToken",
+    "NpmToken", "DigitalOceanToken", "Heroku", "CloudflareApiToken", "CloudflareGlobalApiKey", "TerraformCloudPersonalToken", "Pulumi", "Doppler",
+    "Circle", "SentryToken", "SentryOrgToken", "Netlify", "Vercel", "FastlyPersonalToken", "SupabaseToken",
+}
 
 
 class CommandRejected(ValueError):
@@ -260,6 +271,17 @@ TOOLS: dict[str, ToolSpec] = {
     "cloudlist": ToolSpec(flags={
         "-pc": Flag(1, _yaml_path), "-json": Flag(0), "-silent": Flag(0), "-duc": Flag(0), "-o": Flag(1, _path), "-version": Flag(0),
     }),
+    # Only `github --org`, never its other sources. The required flags are the safety ones: without them it would test every
+    # kind of secret, read outside the organisation, replace its own binary with the latest release, or hide its errors.
+    "trufflehog": ToolSpec(flags={
+        "github": Flag(0), "--org": Flag(1, _regex(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}", "GitHub organisation")),
+        "--include-repos": Flag(1, _regex(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/\*", "repository filter")),
+        "--results": Flag(1, _choice({"verified,unknown"}, "results")),
+        "--include-detectors": Flag(1, _csv_choice(TRUFFLEHOG_DETECTORS, "detector")),
+        "--concurrency": Flag(1, _int(1, 8)), "--json": Flag(0), "--no-update": Flag(0), "--local-dev": Flag(0), "--fail-on-scan-errors": Flag(0),
+        "--ignore-gists": Flag(0),
+    }, required={"github", "--org", "--include-repos", "--results", "--include-detectors", "--json", "--no-update", "--local-dev", "--ignore-gists",
+                 "--fail-on-scan-errors"}),
 }
 
 

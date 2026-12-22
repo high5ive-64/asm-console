@@ -21,6 +21,7 @@ from .stages import ACTIVE_LABELS, STAGE_DEPS, STAGE_KEYS, STAGES, active_now
 from .runner import DECLINED, GATES, ZAP_PROGRESS, ACTIVE, TASKS, waiting_stages
 from .scope import is_public_ip, snapshot_scope
 from .settings_model import Settings
+from .tools import TRUFFLEHOG
 
 EDITABLE = ("scope_confirmed", "interrupted", "completed", "completed_with_errors", "cancelled", "failed")
 STARTABLE = ("scope_confirmed", "interrupted", "cancelled", "failed")
@@ -190,7 +191,10 @@ def readiness(state) -> dict[str, dict]:
     note("port_check", True, "Active: TCP connects to your own IPs. Only with authorisation for port scanning")
     note("agent_probe", True, "Active: unauthenticated requests to your AI-agent / MCP endpoints. Asks you to confirm first")
     note("service_auth", True, "Active: one greeting to each open data-service port on your own IPs. Asks you to confirm first")
-    note("code_secrets", True, "Active: verifies each secret it finds with the service that issued it. Needs a GitHub organisation name; asks you to confirm first")
+    note("code_secrets", True, "Active: verifies each key it finds with the service that issued it. Needs a GitHub organisation name; asks you to confirm first. Public repositories only"
+         + (": your saved GitHub token isn't used" if "github" in have else ""))
+    if not shutil.which(str(TRUFFLEHOG)):
+        note("code_secrets", False, "trufflehog isn't installed in this image (rebuild the container)")
     for k, tool in (("dns", "dnsx"), ("port_check", "naabu"), ("cdn", "cdncheck"), ("takeover", "dnsreaper"), ("tls_deep", "testssl.sh"), ("squat", "opensquat"),
                     ("cloudlist", "cloudlist")):
         if not shutil.which(tool) and not (k == "cloudlist" and imp and not clouds):

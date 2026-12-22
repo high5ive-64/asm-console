@@ -128,6 +128,12 @@ def load_with_previous(db: DB, sid: str, against: str | None = None) -> tuple[Sc
     return view, (ScanView.load(db, prev_id) if prev_id else None)
 
 
+def code_secrets_gap(ran: bool, summary: dict) -> str | None:
+    if not ran:
+        return "leaked secrets in public GitHub repositories (opt-in)"
+    return "all of the organisation's GitHub repositories (the leaked-secrets scan is incomplete)" if summary.get("incomplete") else None
+
+
 def compute_overview(db: DB, sid: str) -> dict:
     view = ScanView.load(db, sid)
     if view is None:
@@ -224,8 +230,8 @@ def _overview(v: ScanView) -> dict:
         not_collected.append("breach exposure (XposedOrNot / HIBP)")
     if not ran("buckets"):
         not_collected.append("public cloud storage buckets")
-    if not ran("code_secrets"):
-        not_collected.append("leaked secrets in public GitHub repositories (opt-in)")
+    if gap := code_secrets_gap(ran("code_secrets"), summ("code_secrets")):
+        not_collected.append(gap)
 
     values = {
         "hosts_in_scope": len(in_scope),

@@ -88,8 +88,10 @@ class Runner:
     async def run(self, stage: str, argv: list[str], timeout_s: int, env: dict[str, str] | None = None,
                   line_filter: Callable[[str], bool] | None = None, cwd: Path | None = None,
                   stdout_file: Path | None = None, allow_active: bool = False,
-                  idle_timeout_s: int | None = None, is_progress: Callable[[str], bool] | None = None) -> int:
+                  idle_timeout_s: int | None = None, is_progress: Callable[[str], bool] | None = None,
+                  clean: Callable[[str], str] | None = None) -> int:
         """Run argv. stdout_file: write the tool's stdout there (for JSON output) instead of the log.
+        clean: turns each line into what may be stored, for a tool whose output holds secrets. "" stores nothing.
 
         allow_active=True permits BBOT's active-tier modules/flags for this one command: set only by the pipeline
         when the scan explicitly requested an authorised active pass.
@@ -113,13 +115,13 @@ class Runner:
             binary, *argv[1:], stdout=out_fh or asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE if out_fh else asyncio.subprocess.STDOUT,
             stdin=asyncio.subprocess.DEVNULL, env=child_env, cwd=str(cwd or self.run_dir),
-            start_new_session=True,
+            start_new_session=True, limit=2**22,      # the longest line it can read; the default 64 KB fails the stage
         )
         self.procs.add(proc)
         if self.paused:                      # started while the scan is paused: hold it straight away
             self._signal(proc, signal.SIGSTOP)
         activity = [time.monotonic()]        # last time the tool made forward progress (for idle_timeout_s)
-        pump = asyncio.create_task(self._pump(proc, stage, log_path, line_filter, is_progress, activity))
+        pump = asyncio.create_task(self._pump(proc, stage, log_path, line_filter, is_progress, activity, clean))
         try:
             start, paused_at_start = time.monotonic(), self.paused_seconds()
             while True:
@@ -157,12 +159,15 @@ class Runner:
         return rc
 
     async def _pump(self, proc, stage: str, log_path: Path, line_filter,
-                    is_progress: Callable[[str], bool] | None = None, activity: list | None = None) -> None:
+                    is_progress: Callable[[str], bool] | None = None, activity: list | None = None,
+                    clean: Callable[[str], str] | None = None) -> None:
         stream = proc.stdout or proc.stderr
         assert stream is not None
         with open(log_path, "a", encoding="utf-8", errors="replace") as fh:
             async for raw in stream:
                 line = ANSI_RE.sub("", raw.decode("utf-8", errors="replace")).rstrip()
+                if clean is not None and not (line := clean(line)):
+                    continue
                 line = hide(mask(line, self.secret_values))
                 fh.write(line + "\n")
                 fh.flush()

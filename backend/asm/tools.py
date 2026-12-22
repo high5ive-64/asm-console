@@ -4,6 +4,9 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+from pathlib import Path
+
+TRUFFLEHOG = Path.home() / ".bbot" / "tools" / "trufflehog"      # BBOT installs it here, at the version its release pins
 
 # name -> (binary, version args). Version commands are fixed and never take user input.
 VERSION_COMMANDS: dict[str, tuple[str, list[str]]] = {
@@ -27,6 +30,7 @@ VERSION_COMMANDS: dict[str, tuple[str, list[str]]] = {
     "opensquat": ("opensquat", ["-h"]),
     "dnsx": ("dnsx", ["-version"]),
     "naabu": ("naabu", ["-version"]),
+    "trufflehog": (str(TRUFFLEHOG), ["--version"]),
 }
 VER_RE = re.compile(r"v?(\d+\.\d+(?:\.\d+)?(?:[-.][0-9A-Za-z]+)?)")
 

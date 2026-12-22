@@ -90,10 +90,10 @@ STAGES: list[StageDef] = [
              tools={"buckets": "Public cloud storage"}, folder="buckets",
              coverage=("Public cloud storage", "Buckets", "Brand-named S3, GCS and Azure Blob buckets checked for anonymous listing — HEAD and list requests to the providers, never object downloads.")),
     StageDef("code_secrets", "Leaked secrets in GitHub repos (trufflehog, active)", "active",
-             "OFF BY DEFAULT, and asks you to confirm before it runs. BBOT lists the public repositories of the GitHub "
-             "organisation you name and trufflehog scans them for secrets, keeping only those it VERIFIES: it tests "
-             "each against the service that issued it, so that service sees the request. Secret values are never "
-             "stored: a finding names the detector, repository, file and line, and a four-character hint.",
+             "OFF BY DEFAULT, and asks you to confirm before it runs. TruffleHog copies the public repositories of the GitHub "
+             "organisation you name, scans their history for about 40 kinds of API key, then deletes the copies. It "
+             "keeps only keys it VERIFIES: it tests each against the service that issued it, so that service sees the "
+             "request. Key values are never stored: a finding names the detector, repository, file and line, and a four-character hint.",
              default=False, service="Free, open source (built into BBOT)",
              switches=("github_org",), tools={"trufflehog": "Code secrets (trufflehog)"}, folder="code_secrets"),
     StageDef("ports", "Exposed services", "none",
