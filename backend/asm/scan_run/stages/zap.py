@@ -175,13 +175,14 @@ def _reload_options(c: Ctx) -> None:
 WITHHELD = "Not stored, because ZAP can quote a secret here. Open the page to see it."
 
 
-# The rules that quote only a response header, a cookie's name or a private IP address, read from the source of the pinned
-# passive rules (pscanrules 70). Any other rule can quote the page or a request, so what it saw isn't kept (#302).
+# The rules that quote only a response header or policy, a cookie's name or a private IP address, read from the source of the
+# pinned passive rules (pscanrules 70). Any other rule can quote the page or a request, so what it saw isn't kept (#302).
 SAFE_EVIDENCE = {"2", "10010", "10011", "10015", "10020", "10021", "10035", "10036", "10037", "10038", "10054", "10055", "10061", "10098"}
 
 
 def _clean_url(url: str) -> str:
-    """The address without what can be a secret in it: a login, and the value of every parameter."""
+    """The address without a login or the value of any parameter. shortcut: a token in the path (/reset/abc) or alone after
+    the "?" stays, because it looks like any other page; mask those too if ZAP is ever pointed at such links."""
     def values(s: str) -> str:
         return "&".join(re.sub(r"=.+", "=[removed]", p, count=1, flags=re.S) for p in s.split("&"))
     rest, hash_, fragment = url.partition("#")
@@ -196,18 +197,25 @@ def stored_report(data: dict) -> dict:
     for site in data["site"]:
         for al in site.get("alerts") or []:
             safe = str(al.get("pluginid")) in SAFE_EVIDENCE
-            if not safe:
-                al.pop("otherinfo", None)
+            al["otherinfo"] = _quote(al.get("otherinfo")) if safe else ""
             al["instances"] = [_stored_instance(i, safe) for i in al.get("instances") or []]
     return data
 
 
+def _quote(text: object) -> str:
+    """What a safe rule saw. A policy (10055) can name an address with a key in it."""
+    return re.sub(r"\S+", lambda m: _clean_url(m[0]) if "?" in m[0] else m[0], hide(str(text or "")))
+
+
 def _stored_instance(inst: dict, safe: bool) -> dict:
+    evidence = str(inst.get("evidence") or "")
+    # 10020 can quote a whole meta tag, and a cookie without a name is quoted by its value
+    safe = safe and not evidence.startswith("<") and not (evidence.lower().startswith("set-cookie") and not inst.get("param"))
     out = {k: _clean_url(str(inst[k])) for k in ("uri", "nodeName", "param") if k in inst}
     out |= {k: inst[k] for k in ("id", "method") if k in inst}
     if safe:
-        out |= {k: hide(str(inst[k])) for k in ("evidence", "otherinfo") if k in inst}
-    elif inst.get("evidence") or inst.get("attack"):
+        out |= {k: _quote(inst[k]) for k in ("evidence", "otherinfo") if k in inst}
+    elif evidence or inst.get("attack") or inst.get("otherinfo"):
         out["evidence"] = WITHHELD
     return out
 
@@ -225,27 +233,39 @@ def _stored_html(text: str) -> str:
     def link(m: re.Match) -> str:
         url = html.escape(_clean_url(html.unescape(m[2])))
         return f'{m[1]}<a href="{url}">{url}</a>'
-    text = re.sub(r'(class="indent2">)([^<]*)(</td>\s*<td[^>]*>)([^<]*)', cell, text)
-    return re.sub(r'(class="indent1">[^<]*</td>\s*<td[^>]*>)<a href="([^"]*)">[^<]*</a>', link, text)
+    text = re.sub(r'(class="indent2">)([^<"]*)(</td>\s*<td[^>]*>)([^<]*)', cell, text)
+    return re.sub(r'(class="indent1">[^<"]*</td>\s*<td[^>]*>)<a href="([^"]*)">[^<]*</a>', link, text)
 
 
-def clean_reports(folder: Path) -> None:
-    """Rewrite ZAP's two reports without the secrets they can quote. One that isn't complete can't be cleaned, so it goes."""
+def clean_reports(folder: Path) -> list[str]:
+    """Rewrite ZAP's two reports without the secrets they can quote. One that isn't complete can't be cleaned, so it is
+    deleted; returns the names of those. A report that can't be written doesn't stop the other: the error is raised last."""
+    deleted: list[str] = []
+    failed: OSError | None = None
     for name, clean in (("zap-estate.json", lambda t: json.dumps(stored_report(json.loads(t)), indent=1)), ("zap-estate.html", _stored_html)):
         path = folder / name
+        tmp = path.with_name(name + ".scrub")
         if path.is_symlink() or not path.is_file():
             continue
-        text = path.read_text(encoding="utf-8", errors="replace")
         try:
-            if name.endswith(".html") and not text.rstrip().endswith("</html>"):
-                raise ValueError("cut off")
-            text = clean(text)
-        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
-            path.unlink()
-            continue
-        tmp = path.with_name(name + ".scrub")
-        tmp.write_text(text, encoding="utf-8")
-        os.replace(tmp, path)
+            text = path.read_text(encoding="utf-8", errors="replace")
+            try:
+                if name.endswith(".html") and not text.rstrip().endswith("</html>"):
+                    raise ValueError("cut off")
+                text = clean(text)
+            except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+                path.unlink()
+                deleted.append(name)
+                continue
+            tmp.write_text(text, encoding="utf-8")
+            os.replace(tmp, path)
+        except OSError as exc:
+            failed = failed or exc
+        finally:
+            tmp.unlink(missing_ok=True)
+    if failed:
+        raise failed
+    return deleted
 
 
 async def st_zap(c: Ctx) -> dict:
@@ -310,7 +330,12 @@ async def st_zap(c: Ctx) -> dict:
     finally:
         hb.cancel()
         prog["job"] = "done"
-        clean_reports(c.run_dir / "zap")
+        try:
+            for name in clean_reports(c.run_dir / "zap"):
+                c.runner.event("zap", f"Deleted {name}: it was incomplete, so page contents that can hold a secret couldn't be removed from it.", "warn")
+        except OSError as exc:                          # must not hide how the stage ended
+            c.runner.event("zap", f"Couldn't remove page contents, which can hold secrets, from ZAP's saved reports ({type(exc).__name__}). "
+                                  "Delete the scan if they matter.", "warn")
     report = c.run_dir / "zap" / "zap-estate.json"
     if not report.exists():
         raise StageFailed("ZAP produced no report")

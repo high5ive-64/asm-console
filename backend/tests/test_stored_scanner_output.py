@@ -27,6 +27,11 @@ REPORT = {"@version": "2.17.0", "sequences": [{"steps": [{"original": {"uri": UR
     alert("10017", "Cross-Domain JavaScript", param=f"https://cdn.example.org/a.js?key={PLANTED}", evidence=f'<script src="https://cdn.example.org/a.js?key={PLANTED}">'),
     alert("40018", "SQL Injection", param="id", attack=f"{PLANTED} AND 1=1 -- "),
     alert("99999", "A rule added later", evidence=PLANTED, surprise=PLANTED),
+    alert("10020", "X-Frame-Options in a meta tag", evidence=f'<meta http-equiv="X-Frame-Options" content="DENY" data-key="{PLANTED}">'),
+    alert("10055", "CSP", param="Content-Security-Policy", evidence=f"script-src 'unsafe-inline'; report-uri c.example/r?key={PLANTED}", otherinfo=f"see https://c.example/r?key={PLANTED}"),
+    alert("10010", "Cookie without a name", param="", evidence=f"Set-Cookie: {PLANTED}"),
+    alert("10011", "Cookie", param="sid", evidence="Set-Cookie: sid"),
+    alert("10029", "Cookie Poisoning", param="token", otherinfo=f"token={PLANTED}"),
     alert("10036", "Server header", evidence="nginx/1.18.0"),
     alert("10035", "HSTS", evidence="max-age=0; includeSubDomains", param=""),
 ]}]}
@@ -72,7 +77,7 @@ def test_the_zap_stage_leaves_no_secret_in_its_reports_however_it_ends(env, monk
         with pytest.raises(type(ends)):
             asyncio.run(zap.st_zap(env.c))
     else:
-        assert asyncio.run(zap.st_zap(env.c))["alerts"] == 7
+        assert asyncio.run(zap.st_zap(env.c))["alerts"] == 12
     assert holding(env.data, PLANTED) == []
     ev = build_evidence({"source_tool": "zap", "evidence_ref": "zap:10052", "host": "app.acme.com"}, env.run_dir)
     assert ev["location"] == "https://app.acme.com/p;jsessionid=[removed]?password=[removed]&token=[removed]#x"
@@ -85,6 +90,9 @@ def test_harmless_zap_evidence_is_kept_and_cleaning_twice_changes_nothing(env): 
     once = [(env.run_dir / "zap" / f).read_text() for f in ("zap-estate.json", "zap-estate.html")]
     by = {a["pluginid"]: a["instances"][0] for a in json.loads(once[0])["site"][0]["alerts"]}
     assert by["10036"]["evidence"] == "nginx/1.18.0" and by["10035"]["evidence"] == "max-age=0; includeSubDomains"
+    assert by["10055"]["evidence"] == "script-src 'unsafe-inline'; report-uri c.example/r?key=[removed]"
+    assert by["10020"]["evidence"] == by["10029"]["evidence"] == by["10010"]["evidence"] == zap.WITHHELD
+    assert by["10011"]["evidence"] == "Set-Cookie: sid"
     assert by["40018"]["param"] == "id" and by["40018"]["evidence"] == zap.WITHHELD       # the attack string can carry the page's own value
     assert by["10017"]["param"] == "https://cdn.example.org/a.js?key=[removed]"
     assert "Suspicious Comments" in once[1] and ">id</td>" in once[1]
@@ -161,3 +169,21 @@ def test_a_restart_cleans_the_zap_reports_of_the_scan_it_interrupted(env):  # no
     assert mark_interrupted(db) == 1
     db.close()
     assert holding(env.data, PLANTED) == []
+
+
+def test_a_clean_up_that_fails_is_reported_and_does_not_hide_how_the_stage_ended(env, monkeypatch):  # noqa: F811
+    async def run(*a, **kw):
+        write_reports(env)
+        raise rmod.StageCancelled()
+    env.c.runner.run = run
+    env.c.results = {}
+    monkeypatch.setattr(zap, "zap_targets", lambda c: ["https://app.acme.com/"])
+    monkeypatch.setattr(zap, "_spa_hosts", lambda c: set())
+    real = zap.os.replace
+    monkeypatch.setattr(zap.os, "replace", lambda a, b: (_ for _ in ()).throw(OSError()) if str(b).endswith(".json") else real(a, b))
+    with pytest.raises(rmod.StageCancelled):
+        asyncio.run(zap.st_zap(env.c))
+    assert holding(env.run_dir, PLANTED) == ["zap/zap-estate.json"]        # the other report is still cleaned
+    db = DB(env.db_path)
+    assert any("Delete the scan" in r["message"] for r in db.all("SELECT message FROM events WHERE level = 'warn'"))
+    db.close()
