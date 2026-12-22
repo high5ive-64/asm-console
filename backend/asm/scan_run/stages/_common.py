@@ -5,14 +5,18 @@ moved out of the old `extras.py` module, which the scan_run extraction deleted.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import urllib.error
 import urllib.parse
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from ..context import Ctx
+from ..intake import _upsert_asset
+from ...domains import is_third_party
+from ...runner import StageCancelled
 from ...scope import in_scope, is_public_ip
 
 
@@ -32,6 +36,48 @@ def redirects_from(c: Ctx, url: str) -> Callable[[str], bool]:
         return h == own or (bool(re.fullmatch(r"[a-z0-9_.-]+", h)) and bool(in_scope([h], c.roots, c.exclusions))
                             and h not in c.dns_hosts)
     return follow
+
+
+async def settle_late_hosts(c: Ctx, found: Iterable[str] = ()) -> None:
+    """Discovery decides which hosts run on someone else's servers, so a host found since (in `found`, or already an asset)
+    never got that check. Look each one up in DNS once per run: one hosted by a third party joins the DNS-only hosts, and so
+    does an asset whose lookup fails, for this run. run_scan calls this before every stage that sends requests to hosts."""
+    async with c.late_lock:         # stages run side by side: none may read the list half done
+        db = c.db()
+        try:
+            assets = {r["host"]: r["third_party"] for r in db.all("SELECT host, third_party FROM assets WHERE scan_id = ?", c.scan_id)}
+        finally:
+            db.close()
+        late = set(in_scope({*assets, *found}, c.roots, c.exclusions)) - {*c.light_hosts, *c.dns_hosts, *c.roots, *c.late_hosts}
+        known = {h for h in late if assets.get(h)}
+        c.dns_hosts.extend(sorted(known))
+        sem = asyncio.Semaphore(8)
+        answers: dict[str, dict] = {}
+
+        async def look_up(host: str) -> None:
+            async with sem:
+                await c.runner.wait_while_paused()
+                if c.runner.cancelled:
+                    raise StageCancelled()
+                try:
+                    got = await c.providers.resolve(host) or {"cname": [], "ips": []}       # None: no such name
+                except Exception:  # noqa: BLE001 - a name DNS can't even ask about, such as one with an empty label
+                    got = {"cname": [], "ips": []}
+            answers[host] = got
+
+        await asyncio.gather(*(look_up(h) for h in sorted(late - known)))
+        db = c.db()
+        try:
+            with db.tx():
+                for h, got in sorted(answers.items()):
+                    hosted = any(is_third_party(t, c.settings.third_party_providers) for t in got["cname"])
+                    if hosted:
+                        _upsert_asset(db, c.scan_id, h, third_party=True, ips=[ip for ip in got["ips"] if is_public_ip(ip)])
+                    if hosted or (h in assets and not got["ips"]):
+                        c.dns_hosts.append(h)
+                    c.late_hosts[h] = None if got.get("error") else got
+        finally:
+            db.close()
 
 
 def _http_code(exc: Exception) -> int | None:
@@ -73,7 +119,7 @@ def _own_ips(c: Ctx) -> dict[str, list[str]]:
         if (c.run_dir / "services" / "shared_ips.json").exists() else set()
     out: dict[str, list[str]] = {}
     for r in rows:
-        if r["cdn"] or r["third_party"]:
+        if r["cdn"] or r["third_party"] or r["host"] in c.dns_hosts:
             continue
         for ip in json.loads(r["ips"]):
             if is_public_ip(ip) and ip not in shared:

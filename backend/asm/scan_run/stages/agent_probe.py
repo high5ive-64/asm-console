@@ -139,7 +139,7 @@ def agent_targets(c: Ctx) -> list[tuple[str, str]]:
                       "ORDER BY host", c.scan_id)
     finally:
         db.close()
-    scope, out = {h.lower() for h in c.all_hosts}, []
+    scope, out = {h.lower() for h in c.light_hosts}, []
     for r in rows:
         u = urllib.parse.urlsplit(str(r["web_url"]))
         name = (u.hostname or "").lower()

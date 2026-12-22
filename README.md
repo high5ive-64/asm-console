@@ -263,7 +263,7 @@ A dependency graph (`STAGE_DEPS` in `backend/asm/stages.py`) lets **up to five s
 | **AI-agent surface** | `agent_probe` (active) | For each live agent/MCP host (up to 25): one unauthenticated GET and the MCP handshake (`initialize`, `tools/list`). No credentials, no tool calls; only public addresses, resolved once and pinned for every request; every request is logged. |
 | **Email & brand** | `email` (DNS) · `lookalikes` (DNS) · `squat` (none) · `urlscan` (none) | SPF/DMARC/MTA-STS/TLS-RPT/BIMI; registered typo/homoglyph domains; newly registered squats; urlscan sightings (a live lookalike page is a phishing signal). |
 | **Breach & OSINT** | `gau` (none) · `hibp` (none) · `spiderfoot` (none) | Historical URLs (Wayback/Common Crawl/OTX); per-domain breach exposure; optional passive SpiderFoot sidecar. |
-| **Re-enrich & consolidate** | `reenrich` (light) · `consolidate` (none) | Probes in-scope hosts surfaced mid-scan (historical URLs, certificate SANs, DNS, ZAP) and feeds them back into the CVE, port, takeover and DNS checks; then combines every stage's output into assets, findings and metrics. |
+| **Re-enrich & consolidate** | `reenrich` (light) · `consolidate` (none) | Probes in-scope hosts surfaced mid-scan (historical URLs, certificate SANs, DNS, ZAP), except those hosted by a third party, and feeds them back into the CVE, port, takeover and DNS checks; then combines every stage's output into assets, findings and metrics. |
 
 Hosts that no longer resolve are recorded as historical rather than dropped. The tables behind all this are described in [REFERENCE.md](REFERENCE.md#data-model).
 

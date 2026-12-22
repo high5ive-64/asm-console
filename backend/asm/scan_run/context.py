@@ -6,6 +6,7 @@ holds the rows) and the settings (which cap time).
 """
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,8 @@ class Ctx:
     use_bbot: bool = True
     reuse_output: bool = False
     results: dict = field(default_factory=dict)
+    late_hosts: dict[str, dict | None] = field(default_factory=dict)     # hosts found since discovery -> their DNS answer, None if it failed
+    late_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     dropped_modules: dict[str, set[str]] = field(default_factory=dict)   # stage -> BBOT modules it asked for that didn't load
 
     @property

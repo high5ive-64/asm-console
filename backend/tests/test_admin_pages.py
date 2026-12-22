@@ -13,6 +13,7 @@ from asm.db import DB, migrate
 from asm.report_refs import attack_for, guidance_for
 from asm.scan_run.context import StageSkip
 from asm.scan_run.stages import admin_pages as ap
+from asm.scan_run.stages._common import settle_late_hosts
 from asm.scan_view.grouping import tags_for
 from asm.settings_model import Settings
 from asm.stages import STAGES
@@ -61,9 +62,13 @@ def stage(tmp_path, monkeypatch):
         async def resolve(host):
             return late[host]
         c = SimpleNamespace(scan_id="s1", db=lambda: DB(db_path), file=file, providers=SimpleNamespace(http_page=http_page, resolve=resolve),
-                            light_hosts=[h for h in hosts if late is None],
+                            light_hosts=[h for h in hosts if late is None], late_hosts={}, late_lock=asyncio.Lock(),
                             runner=runner or rmod.Runner(db_path, "s1", tmp_path, []), roots=list(roots), exclusions=["private.acme.com"], dns_hosts=["shop.acme.com"], settings=Settings())
-        out = asyncio.run(ap.st_admin_pages(c))
+        
+        async def run():
+            await settle_late_hosts(c)          # as run_scan does before the stage
+            return await ap.st_admin_pages(c)
+        out = asyncio.run(run())
         db = DB(db_path)
         try:
             rows = [dict(r) for r in db.all("SELECT * FROM findings ORDER BY host, title")]
