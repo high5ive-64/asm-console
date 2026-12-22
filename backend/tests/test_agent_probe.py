@@ -36,7 +36,7 @@ def ctx(tmp_path, monkeypatch):
         p.parent.mkdir(parents=True, exist_ok=True)
         return p
     c = SimpleNamespace(scan_id="s1", runner=runner, db=lambda: DB(db_path), file=file, run_dir=tmp_path,
-                        all_hosts={"mcp.acme.com", "agent.acme.com", "copilot.acme.com", "www.acme.com", "127.0.0.1"},
+                        light_hosts={"mcp.acme.com", "agent.acme.com", "copilot.acme.com", "www.acme.com", "127.0.0.1"},
                         settings=SimpleNamespace(user_agent="asm-test"))
     yield c
     rmod.GATES.clear()

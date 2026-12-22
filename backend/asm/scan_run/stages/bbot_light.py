@@ -8,10 +8,11 @@ import urllib.parse
 from ..context import Ctx, StageSkip
 from ...discovery import parse_bbot_events
 from ...runner import StageFailed
-from ...scope import is_public_ip
+from ...scope import in_scope, is_public_ip
 from ..bbot import DNS_ONLY_MODULES, _bbot_pass
 from ..events import ev_data, ev_url
 from ..intake import REENRICH_EVIDENCE, REENRICH_PASS, _clear, _clear_prefix, _finding, _sev, _upsert_asset, bbot_confidence
+from ._common import settle_late_hosts
 
 
 # baddns (takeover checks) runs only in the DNS-only pass: those are the CNAME-to-third-party and
@@ -138,7 +139,7 @@ async def st_bbot_light(c: Ctx) -> dict:
                             rh = ev_data({"data": rh}) if rh.startswith("[") else [rh]
                         ips = [ip for ip in rh if isinstance(ip, str) and is_public_ip(ip)]
                         _upsert_asset(db, c.scan_id, host, ips=ips, cdn=bool(EDGE_TAGS & {str(x) for x in tags}),
-                                      third_party=host in c.dns_hosts)
+                                      third_party=host in c.dns_hosts and host not in c.late_hosts)   # settled already
                     elif t == "URL":
                         url = ev_url(ev)
                         if not url:
@@ -196,7 +197,7 @@ async def st_screenshots(c: Ctx) -> dict:
         try:
             hosts = [r["host"] for r in db.all(
                 "SELECT host FROM assets WHERE scan_id = ? AND is_live = 1 AND web_url IS NOT NULL AND web_url != ''",
-                c.scan_id)]
+                c.scan_id) if r["host"] not in c.dns_hosts]
         finally:
             db.close()
     if not hosts:
@@ -213,10 +214,7 @@ async def st_screenshots(c: Ctx) -> dict:
 def _new_inscope_hosts(c: Ctx, cap: int = 300) -> list[str]:
     """In-scope hostnames some source has seen that are not yet assets — the late discovery the single
     pass missed: gau historical URLs, certificate SANs, resolved DNS and the ZAP crawl. Strictly in
-    scope (a root or a subdomain of one); third-party names a crawl links to are never included."""
-    roots = [r.lower() for r in (c.roots or [])]
-    def inscope(h: str) -> bool:
-        return any(h == r or h.endswith("." + r) for r in roots)
+    scope (a root or a subdomain of one, and not excluded); third-party names a crawl links to are never included."""
     db = c.db()
     try:
         assets = {r["host"].lower() for r in db.all("SELECT host FROM assets WHERE scan_id = ?", c.scan_id)}
@@ -257,26 +255,32 @@ def _new_inscope_hosts(c: Ctx, cap: int = 300) -> list[str]:
                     cand.add(h)
         except Exception as exc:
             c.runner.event("reenrich", "couldn't read the ZAP estate for re-enrichment: " + str(exc)[:160], "warn")
-    return sorted(h for h in cand if h and inscope(h) and h not in assets)[:cap]
+    return sorted(h for h in in_scope(cand, c.roots, c.exclusions) if h not in assets)[:cap]
 
 
 async def st_reenrich(c: Ctx) -> dict:
     """Close the discovery loop: probe and enrich in-scope hosts that later sources surfaced but the
     first pass never added (liveness, technologies, TLS, screenshots), so they flow into the CVE, port,
-    takeover and DNS checks downstream. Bounded and strictly in-scope; best-effort — never fails the scan."""
+    takeover and DNS checks downstream. One hosted by a third party is recorded but, as in discovery, gets no requests. Bounded and strictly in-scope; best-effort — never fails the scan."""
     if not c.use_bbot:
         raise StageSkip("BBOT disabled")
     new_hosts = _new_inscope_hosts(c)
     if not new_hosts:
         return {"candidates": 0, "added_live": 0}
+    await settle_late_hosts(c, new_hosts)
+    hosted = [h for h in new_hosts if h in c.dns_hosts]
+    unknown = [h for h in new_hosts if c.late_hosts.get(h, {}) is None]       # can't tell whose server it is, so leave it alone
+    probe = [h for h in new_hosts if h not in hosted and h not in unknown]
     c.runner.event("reenrich", f"{len(new_hosts)} in-scope host(s) that other sources found weren't probed yet; "
-                               "checking which are live and enriching them.")
+                               f"checking which are live and enriching them. {len(hosted)} hosted by a third party get no requests.")
+    if unknown:
+        c.runner.event("reenrich", f"{len(unknown)} host(s) left out because their DNS lookup failed; re-run this stage to try again.", "warn")
     out = c.run_dir / "bbot" / REENRICH_PASS / "output.json"
     try:
-        out = await _bbot_pass(c, REENRICH_PASS, new_hosts, LIGHT_MODULES + ["gowitness"], stage="reenrich") or out
+        out = await _bbot_pass(c, REENRICH_PASS, probe, LIGHT_MODULES + ["gowitness"], stage="reenrich") or out
     except StageFailed as exc:
         c.runner.event("reenrich", f"Re-enrichment probe stopped early; keeping what it found: {exc}", "warn")
-    newset = set(new_hosts)
+    newset = set(probe)
     live = 0
     resolved: set[str] = set()      # hosts that actually resolve / answer — the only ones we persist as assets
     db = c.db()
@@ -333,14 +337,14 @@ async def st_reenrich(c: Ctx) -> dict:
                     mod = ev.get("module", "bbot")
                     sev = _sev(d.get("severity")) if d.get("severity") else "info"
                     _finding(db, c.scan_id, "web", sev, desc, host, f"bbot:{mod}", d.get("url"), efile=rel)
-            dead = [h for h in new_hosts if h not in resolved]
+            dead = [h for h in probe if h not in resolved]
             for h in dead:    # in-scope names seen only in history that no longer resolve — tracked, not counted as surface
                 _finding(db, c.scan_id, "surface", "info",
                          "Historical subdomain, no longer resolves (historical/unresolved)",
                          h, "reenrich", "seen in historical URLs / certificate SANs; no current DNS record")
     finally:
         db.close()
-    c.runner.event("reenrich", f"Re-enrichment: {len(resolved)} of {len(new_hosts)} candidate(s) still resolve "
-                               f"({live} live web); {len(new_hosts) - len(resolved)} historical/unresolved.")
+    c.runner.event("reenrich", f"Re-enrichment: {len(resolved)} of {len(probe)} candidate(s) still resolve "
+                               f"({live} live web); {len(dead)} historical/unresolved.")
     return {"candidates": len(new_hosts), "added_live": live, "resolved": len(resolved),
-            "historical": len(new_hosts) - len(resolved)}
+            "third_party_hosts": len(hosted), "not_looked_up": len(unknown), "historical": len(dead)}

@@ -23,6 +23,7 @@ from ..settings_model import Settings
 from ..stages import STAGE_DEPS, STAGE_KEYS, STAGES
 from .context import Ctx, StageSkip
 from .stages import STAGE_FUNCS
+from .stages._common import settle_late_hosts
 from .stages.zap import clean_reports
 
 log = logging.getLogger("asm.run")
@@ -137,6 +138,8 @@ async def run_scan(state, scan_id: str, only: list[str] | None = None, providers
         runner.set_stage(key, "running")
         runner.event(key, f"Stage started: {next(s.title for s in STAGES if s.key == key)}")
         try:
+            if next(s.traffic for s in STAGES if s.key == key) in ("light", "active"):
+                await settle_late_hosts(c)
             summary = await STAGE_FUNCS[key](c)
             runner.set_stage(key, "done", summary=stored(key, summary))
             runner.event(key, "Stage complete: " + ", ".join(f"{k.replace('_', ' ')} {', '.join(v) if isinstance(v, list) else v}" for k, v in summary.items()))

@@ -164,30 +164,20 @@ async def st_admin_pages(c: Ctx) -> dict:
                   db.all("SELECT host, value FROM dns_records WHERE scan_id = ? AND rtype = 'CNAME' ORDER BY host", c.scan_id)]
     finally:
         db.close()
-    allowed = set(in_scope([r["host"] for r in rows], c.roots, c.exclusions)) - set(c.dns_hosts)
-    sem = asyncio.Semaphore(8)
-    unresolved: set[str] = set()
-
-    async def look_up(host: str) -> None:
-        async with sem:
-            await c.runner.wait_while_paused()
-            if c.runner.cancelled:
-                raise StageCancelled()
-            got = await c.providers.resolve(host)
-        if not got or got.get("error"):
-            unresolved.add(host)
-        else:
-            cnames.extend((host, target) for target in got["cname"])
-    # the DNS stage only covers the hosts the scan started with; one found since could be hosted by anyone
-    await asyncio.gather(*(look_up(h) for h in sorted(allowed - {h for h, _ in cnames} - {*c.light_hosts, *c.roots})))
+    for host, got in c.late_hosts.items():       # the DNS stage only covers the hosts the scan started with
+        cnames.extend((host, target) for target in (got or {"cname": []})["cname"])
+    names = set(in_scope([r["host"] for r in rows], c.roots, c.exclusions))
+    unresolved = {h for h in names & set(c.dns_hosts) if h in c.late_hosts and not (c.late_hosts[h] or {}).get("ips")}
     azure = {h for h, target in cnames if target.endswith(AZURE_APPS)}
     third = c.settings.third_party_providers
-    hosted = {h for h, target in cnames if h in allowed and is_third_party(target, third) and not is_third_party(h, third)}   # someone else's server
-    live = sorted(((r["host"], _base(r["host"], r["web_url"])) for r in rows if r["host"] in allowed - hosted - unresolved),
+    hosted = (names & set(c.dns_hosts)) - unresolved       # someone else's server; a host's DNS can also have changed since discovery
+    hosted |= {h for h, target in cnames if h in names and is_third_party(target, third) and not is_third_party(h, third)}
+    live = sorted(((r["host"], _base(r["host"], r["web_url"])) for r in rows if r["host"] in names - hosted - unresolved),
                   key=lambda t: (not _admin_name(t[0]), t[0]))      # likely ones first
     apps = [h for h in in_scope(sorted(azure), c.roots, c.exclusions) if not _SCM.match(h)]
     if not live and not apps:
         raise StageSkip("no live web hosts of yours to check" + (f" ({len(hosted)} hosted by a third party, {len(unresolved)} not resolving)" if hosted or unresolved else ""))
+    sem = asyncio.Semaphore(8)
     log_path = c.file("admin_pages/probe-log.jsonl")
 
     def log(entry: dict) -> None:
