@@ -61,7 +61,7 @@ def stage(tmp_path, monkeypatch):
         async def resolve(host):
             return late[host]
         c = SimpleNamespace(scan_id="s1", db=lambda: DB(db_path), file=file, providers=SimpleNamespace(http_page=http_page, resolve=resolve),
-                            light_hosts=[h for h in hosts if h not in (late or {})],
+                            light_hosts=[h for h in hosts if late is None],
                             runner=runner or rmod.Runner(db_path, "s1", tmp_path, []), roots=list(roots), exclusions=["private.acme.com"], dns_hosts=["shop.acme.com"], settings=Settings())
         out = asyncio.run(ap.st_admin_pages(c))
         db = DB(db_path)
@@ -229,6 +229,8 @@ def test_cancel_stops_before_the_next_request(stage):
         def event(self, *a): pass
     with pytest.raises(rmod.StageCancelled):
         stage.go({}, runner=R())
+    with pytest.raises(rmod.StageCancelled):
+        stage.go({}, hosts=("late.acme.com",), late={}, runner=R())           # nor a lookup
 
 
 @given(st.text(max_size=300), st.text(max_size=60), st.lists(st.text(max_size=20), max_size=3), st.integers(100, 599))

@@ -170,6 +170,9 @@ async def st_admin_pages(c: Ctx) -> dict:
 
     async def look_up(host: str) -> None:
         async with sem:
+            await c.runner.wait_while_paused()
+            if c.runner.cancelled:
+                raise StageCancelled()
             got = await c.providers.resolve(host)
         if not got or got.get("error"):
             unresolved.add(host)
