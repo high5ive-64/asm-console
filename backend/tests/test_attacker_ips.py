@@ -13,6 +13,7 @@ from asm.graph import build_graph, co_hosting
 from asm.risk import exposure_points, score_finding
 from asm.scan_run.context import StageSkip
 from asm.scan_run.stages import attacker_ips as ai
+from asm.scan_view.grouping import finding_keys, tags_for
 from asm.scan_view.model import coverage_gaps
 from asm.stages import STAGES
 
@@ -67,7 +68,7 @@ def test_a_match_is_one_high_unconfirmed_finding_with_every_host(run):
     assert summary == {"ips_checked": 3, "listed": 1, "lists_expire": "2027-02-11"}
     [f] = rows
     assert f["hosts"] == ["a.acme.com", "b.acme.com"] and (f["severity"], f["confidence"]) == ("high", "unconfirmed")
-    assert f["title"] == "IP address on a published attacker list (ARTEX server)"
+    assert f["title"] == f"IP address on a published attacker list (ARTEX server): {TALOS}"
     assert TALOS in f["evidence_ref"] and "Cisco Talos" in f["evidence_ref"] and "2026-11-13" in f["evidence_ref"]
 
 
@@ -89,10 +90,25 @@ def test_an_ipv6_or_odd_address_is_not_an_error(run):
     assert run([("a.acme.com", ["2606:4700::1111", "nonsense", "93.184.216.10"], 0)])[0]["listed"] == 0
 
 
-def test_the_lists_stop_being_used_after_ninety_days(run):
+def test_the_lists_stop_being_used_after_ninety_days(run, tmp_path):
     assert len(run([("a.acme.com", [TALOS], 0)], today=LAST_DAY)[1]) == 1
     with pytest.raises(StageSkip, match="expired on 2027-02-11"):
         run([("a.acme.com", [TALOS], 0)], today=date(2027, 2, 12))
+    db = DB(tmp_path / "asm.db")            # a re-run after expiry looked at nothing, so it must not close what was found
+    assert db.one("SELECT COUNT(*) AS n FROM findings WHERE source_tool = 'attacker-ips'")["n"] == 1
+    db.close()
+
+
+def test_a_verdict_on_one_address_never_covers_another(run):
+    """A false positive carries to the next scan by its keys: a host that moves to a different listed address must not match."""
+    [old] = run([("a.acme.com", [TALOS], 0)])[1]
+    [new] = run([("a.acme.com", [SERVER], 0)])[1]
+    assert not set(finding_keys(old)) & set(finding_keys(new))
+
+
+def test_a_match_has_the_tag_its_rating_reason_counts():
+    f = {"source_tool": "attacker-ips", "severity": "high", "area": "intel", "title": "x", "kev": 0, "epss": None}
+    assert tags_for(f) == ["attacker_list"]
 
 
 def test_no_addresses_is_a_skip_not_an_all_clear(run):

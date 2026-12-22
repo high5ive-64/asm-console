@@ -10043,6 +10043,18 @@
      "text": "4 known-exploited CVEs (CISA KEV) matched to your service versions: verify"
     },
     {
+     "count": 0,
+     "label": "IP addresses on a published attacker list",
+     "level": "amber",
+     "link": {
+      "filter": {
+       "tag": "attacker_list"
+      },
+      "tab": "findings"
+     },
+     "text": null
+    },
+    {
      "count": 1,
      "label": "Domains with SPF over the 10-lookup limit",
      "level": "amber",

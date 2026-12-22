@@ -98,7 +98,7 @@ _g(r"known-exploited vulnerability|CISA KEV",
 _g(r"published attacker list",
    what="An IP address one of your hosts uses is on a list of attacker infrastructure published by the FBI or Cisco Talos. The list is historical: a cloud address may since have been reassigned.",
    why="Either a server of yours was taken over and used to attack others, or a DNS record points at an address that isn't yours any more, so someone else can serve content under your name.",
-   fix="Check who holds the address today and since when. If it is yours, treat the server as compromised: isolate it, preserve logs, and review its outbound connections and accounts. If it isn't, remove the DNS record. If you were given the address after the list's dates, mark the finding as a false positive.",
+   fix="Check who holds the address today and since when. If it is yours, treat the server as compromised: isolate it, preserve logs, and review its outbound connections and accounts. If it belongs to a hosting or SaaS provider you use, ask them before changing anything. If nobody you use holds it, remove the DNS record. If you were given the address after the list's dates, mark the finding as a false positive.",
    cwe=[], owasp=None, nist=["SI-4", "IR-4", "CM-8"],
    refs=[("FBI FLASH-20261113-001 (ARTEX)", "https://www.ic3.gov/CSA/2026/261113.pdf"),
          ("Cisco Talos: ARTEX and beyond", "https://blog.talosintelligence.com/artex-and-beyond/")])

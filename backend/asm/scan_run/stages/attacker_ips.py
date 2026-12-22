@@ -31,6 +31,9 @@ def load_lists() -> list[dict]:
 async def st_attacker_ips(c: Ctx) -> dict:
     lists = load_lists()
     expires = max(x["expires"] for x in lists)
+    lists = [x for x in lists if _today() <= x["expires"]]
+    if not lists:                                    # before anything is cleared: not looking must not close an earlier match
+        raise StageSkip(f"the published lists expired on {expires}")
     db = c.db()
     try:
         rows = db.all("SELECT host, ips FROM assets WHERE scan_id = ? AND cdn = 0", c.scan_id)
@@ -42,30 +45,25 @@ async def st_attacker_ips(c: Ctx) -> dict:
         for ip in json.loads(r["ips"]):
             if is_public_ip(ip):
                 ours.setdefault(ip, set()).add(r["host"])
-    lists = [x for x in lists if _today() <= x["expires"]]
-    if lists and not ours:
+    if not ours:
         raise StageSkip("no public IPs known yet")
     known: dict[str, tuple[str, dict]] = {}
     for x in lists:                                  # the first list to name an address wins: the FBI's says what it was used for
         for label, ips in x["addresses"].items():
             for ip in ips:
                 known.setdefault(ip, (label, x))
-    hits: dict[str, list[str]] = {}
-    for ip in sorted(set(ours) & set(known), key=ipaddress.ip_address):
-        hits.setdefault(known[ip][0], []).append(ip)
+    hits = sorted(set(ours) & set(known), key=ipaddress.ip_address)
     db = c.db()
     try:
         with db.tx():
             _clear(db, c.scan_id, "attacker-ips")
-            for label, ips in hits.items():
-                _finding(db, c.scan_id, "intel", "high", f"IP address on a published attacker list ({label})",
-                         sorted({h for ip in ips for h in ours[ip]}), "attacker-ips",
-                         "; ".join(f"{ip} ({known[ip][1]['name']}, published {known[ip][1]['published']})" for ip in ips),
+            for ip in hits:                          # the address is in the title, so a verdict on one never carries to another
+                label, x = known[ip]
+                _finding(db, c.scan_id, "intel", "high", f"IP address on a published attacker list ({label}): {ip}", sorted(ours[ip]),
+                         "attacker-ips", f"{ip} is on the list {x['name']}, published {x['published']}",
                          efile="intel/attacker_ips.json", confidence="unconfirmed")
     finally:
         db.close()
-    if not lists:
-        raise StageSkip(f"the published lists expired on {expires}")
     c.file("intel/attacker_ips.json").write_text(json.dumps(
         {"lists": [{k: str(x[k]) for k in ("name", "url", "published", "expires")} for x in lists], "checked": sorted(ours), "listed": hits}, indent=2))
-    return {"ips_checked": len(ours), "listed": sum(map(len, hits.values())), "lists_expire": str(expires)}
+    return {"ips_checked": len(ours), "listed": len(hits), "lists_expire": str(expires)}
