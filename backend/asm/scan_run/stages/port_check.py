@@ -34,7 +34,7 @@ def parse_naabu(text: str) -> dict[str, set[int]]:
             ip, _, port = line.rpartition(":")
         try:
             out.setdefault(ip, set()).add(int(port))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             pass
     return out
 

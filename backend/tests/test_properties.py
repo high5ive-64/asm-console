@@ -55,6 +55,7 @@ DATA_PARSERS = [parse_dnsreaper, parse_opensquat, parse_testssl]
 @given(text=hostile_text)
 @example(text='{"host":1,"a":true}')    # found on CI: dnsx/ptr iterated a bare bool
 @example(text='{"host":"h.acme.com","a":5,"txt":true}')
+@example(text='{"port":Infinity}')      # json accepts it, int() raises OverflowError
 def test_text_parsers_never_raise(parse, text):
     out = parse(text)
     assert isinstance(out, (dict, list))
