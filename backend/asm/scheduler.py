@@ -16,8 +16,6 @@ from .scope import snapshot_scope
 from .stages import ACTIVE_WHEN, STAGE_KEYS, STAGES
 
 _ACTIVE_STAGES = {st.key for st in STAGES if st.traffic == "active"}
-# switches that send traffic beyond the authorised hosts or active traffic at them, outside the stage registry's switches
-_EXTRA_ACTIVE = ("lookalike_probe", "opensquat_portcheck")
 
 
 def without_active(opts: dict) -> dict:
@@ -25,9 +23,9 @@ def without_active(opts: dict) -> dict:
     confirm active traffic, so a schedule only ever repeats the passive and light-touch work."""
     out = json.loads(json.dumps(opts))
     for layer in (out, out.get("run") or {}):
-        for k in (*ACTIVE_WHEN.values(), *_EXTRA_ACTIVE):
+        for k in ACTIVE_WHEN.values():
             if k in layer:
-                layer[k] = False
+                layer[k] = "passive" if isinstance(layer[k], str) else False
         if layer.get("stages"):
             layer["stages"] = [k for k in layer["stages"] if k not in _ACTIVE_STAGES]
     return out

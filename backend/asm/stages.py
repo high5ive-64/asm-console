@@ -20,7 +20,7 @@ class StageDef:
     service: str = ""     # what it costs: free / free key / paid
     deps: tuple[str, ...] = ()            # stages that must finish first
     switches: tuple[str, ...] = ()        # run options that belong to this stage (editable before a re-run)
-    active_switch: str = ""               # the switch that turns this light/dns stage into active traffic
+    active_switch: str = ""               # the switch that adds active traffic: a tick box, or a mode whose safe value is "passive"
     tools: dict[str, str] = field(default_factory=dict)   # source_tool it records findings under -> display label
     folder: str = ""                      # run-folder subdirectory holding its raw output
     tool_folders: dict[str, str] = field(default_factory=dict)   # a tool whose raw output lives elsewhere
@@ -70,7 +70,7 @@ STAGES: list[StageDef] = [
              "testssl.sh on a handful of key hosts (5 by default): protocols, cipher strength, certificate chain, HSTS "
              "and security headers. Vulnerability probes are off unless you switch them on below.",
              service="Free, open source",
-             deps=("bbot_light",), switches=("testssl_max_hosts", "testssl_vuln_checks"), tools={"testssl": "testssl.sh"}, folder="tls"),
+             deps=("bbot_light",), switches=("testssl_max_hosts", "testssl_vuln_checks"), active_switch="testssl_vuln_checks", tools={"testssl": "testssl.sh"}, folder="tls"),
     StageDef("zap", "Web hygiene (ZAP passive)", "light",
              "ZAP spiders live web hosts and applies passive rules only: security headers, cookie flags, "
              "vulnerable JS libraries, information leaks. No attack payloads.", service="Free, open source",
@@ -149,14 +149,14 @@ STAGES: list[StageDef] = [
              folder="urls", coverage=("Historical URLs (Wayback)", "URLs", "Historical and known URLs (Wayback / gau) — endpoints and paths seen in the wild.")),
     StageDef("lookalikes", "Lookalike domains", "dns", "Registered typo and homoglyph variants of each root domain.",
              service="Free, open source",
-             switches=("lookalike_probe",), tools={"dnstwist": "dnstwist"}, folder="lookalikes"),
+             switches=("lookalike_probe",), active_switch="lookalike_probe", tools={"dnstwist": "dnstwist"}, folder="lookalikes"),
     StageDef("squat", "Newly registered lookalikes (openSquat)", "none",
              "Today's newly registered domains (openSquat's free community feed) that contain your brand name. Nothing "
              "is sent to the suspect domains unless you turn on the port check.",
              service="Free community feed · premium feed is paid",
              # reads dnstwist's findings to drop duplicates, so it must wait for lookalikes (#73: was a race)
              deps=("lookalikes",),
-             switches=("opensquat_premium", "opensquat_portcheck", "opensquat_confidence"), tools={"opensquat": "openSquat"}, folder="squat"),
+             switches=("opensquat_premium", "opensquat_portcheck", "opensquat_confidence"), active_switch="opensquat_portcheck", tools={"opensquat": "openSquat"}, folder="squat"),
     StageDef("urlscan", "Seen in the wild (urlscan.io)", "none",
              "Searches urlscan.io for pages already scanned on your domains and on the lookalikes found above (a live "
              "lookalike page is a phishing signal). Search only; never submits anything.",
@@ -167,11 +167,11 @@ STAGES: list[StageDef] = [
              "paid HIBP key (domain verified), also reports per-domain account exposure.",
              service="Free (XposedOrNot) · HIBP paid",
              tools={"hibp": "HIBP", "xposedornot": "XposedOrNot"}, folder="hibp"),
-    StageDef("spiderfoot", "SpiderFoot (passive sidecar)", "none",
-             "Runs SpiderFoot's passive modules in the optional sidecar container and imports new hosts, leak-site "
+    StageDef("spiderfoot", "SpiderFoot (optional sidecar)", "none",
+             "Runs SpiderFoot (passive modules by default) in its own container and imports new hosts, leak-site "
              "mentions and threat-feed hits. Start the sidecar first: docker compose --profile spiderfoot up -d.",
              default=False, service="Free, open source (self-hosted)",
-             switches=("spiderfoot_usecase",), tools={"spiderfoot": "SpiderFoot"}, folder="spiderfoot"),
+             switches=("spiderfoot_usecase",), active_switch="spiderfoot_usecase", tools={"spiderfoot": "SpiderFoot"}, folder="spiderfoot"),
     StageDef("consolidate", "Consolidate", "none", "Combines everything into metrics, assets and findings."),
 ]
 STAGE_KEYS = [s.key for s in STAGES]
@@ -180,8 +180,19 @@ STAGE_DEPS: dict[str, set[str]] = {s.key: set(s.deps) for s in STAGES if s.deps}
 STAGE_DEPS["consolidate"] = {k for k in STAGE_KEYS if k != "consolidate"}
 ACTIVE_WHEN: dict[str, str] = {s.key: s.active_switch for s in STAGES if s.active_switch}
 # what each active switch adds, for the confirmation: the stage's own title can sound passive ("Web hygiene (ZAP passive)")
-ACTIVE_LABELS = {"bbot_active": "BBOT active modules", "zap_active": "ZAP active scan", "dns_bruteforce": "DNS brute-force"}
+ACTIVE_LABELS = {"bbot_active": "BBOT active modules", "zap_active": "ZAP active scan", "dns_bruteforce": "DNS brute-force",
+                 "testssl_vuln_checks": "testssl.sh vulnerability probes", "spiderfoot_usecase": "modules that contact your hosts",
+                 "opensquat_portcheck": "port checks of suspect domains", "lookalike_probe": "probes of lookalike domains"}
 SWITCH_KEYS: set[str] = {k for s in STAGES for k in s.switches}
+
+
+def active_now(key: str, opts: dict) -> bool:
+    """Would this stage send active traffic with these options? Always, for an active stage; else when its switch is on."""
+    if any(s.key == key and s.traffic == "active" for s in STAGES):
+        return True
+    return opts.get(ACTIVE_WHEN.get(key, "")) not in (None, False, "", "passive")
+
+
 # (stage_key, display name, short chip code, is_active_optin, detail): the coverage card's sources, in card order
 COVERAGE_ORDER = ("dns", "discovery", "tls", "tech", "ports", "gau", "email", "buckets", "port_check")
 # Discovery is not a StageDef, so its one source is listed here; its tick follows the "ct" count it stores

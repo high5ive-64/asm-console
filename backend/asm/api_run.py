@@ -17,7 +17,7 @@ from starlette.routing import Route
 from .db import now
 from .scan_run.run import estimate_minutes, estimate_total, run_scan
 from .scan_run.stages.zap import zap_candidates
-from .stages import ACTIVE_LABELS, STAGE_DEPS, STAGE_KEYS, STAGES
+from .stages import ACTIVE_LABELS, STAGE_DEPS, STAGE_KEYS, STAGES, active_now
 from .runner import DECLINED, GATES, ZAP_PROGRESS, ACTIVE, TASKS, waiting_stages
 from .scope import is_public_ip, snapshot_scope
 from .settings_model import Settings
@@ -158,13 +158,7 @@ class OptionsIn(BaseModel):
 
 # switches that can be changed on a finished scan before re-running a stage, and the switch that makes a light/dns
 # stage send active (attack/scan) traffic: both come from the stage registry
-from .stages import ACTIVE_WHEN, SWITCH_KEYS  # noqa: E402
-
-
-def _active_now(key: str, opts: dict) -> bool:
-    if next((s.traffic for s in STAGES if s.key == key), "") == "active":
-        return True
-    return bool(opts.get(ACTIVE_WHEN.get(key, "")))
+from .stages import SWITCH_KEYS  # noqa: E402
 
 
 def readiness(state) -> dict[str, dict]:
@@ -468,7 +462,7 @@ def routes(state) -> list[Route]:
         starts stages asks this before it changes anything (#260, #288, #292): the UI's warning is not the gate."""
         wanted = set(keys)
         active = [s.title if s.traffic == "active" else f"{s.title}, with {ACTIVE_LABELS[s.active_switch]} on"
-                  for s in STAGES if s.key in wanted and _active_now(s.key, opts)]
+                  for s in STAGES if s.key in wanted and active_now(s.key, opts)]
         if not active or request.query_params.get("confirm") == "active":
             return None
         return err(428, f"these stages send active traffic, so confirm first: {'; '.join(active)}")
@@ -790,7 +784,7 @@ def routes(state) -> list[Route]:
             # an off-by-default stage added later wasn't chosen for this scan: "turned off", not offered as new
             miss = missing if s.default or missing == "pending" else "skipped"
             out.append({"key": s.key, "title": s.title, "traffic": s.traffic, "description": s.description,
-                        "active_now": _active_now(s.key, run_opts),
+                        "active_now": active_now(s.key, run_opts),
                         "status": r["status"] if r else miss, "started_at": r["started_at"] if r else None,
                         "finished_at": r["finished_at"] if r else None,
                         "summary": json.loads(r["summary"]) if r else

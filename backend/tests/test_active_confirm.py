@@ -12,8 +12,11 @@ from asm.stages import STAGES
 
 TITLE = {s.key: s.title for s in STAGES}
 # (stage that becomes active, the switch that makes it so; "" = active by its StageDef)
-ACTIVE_CASES = [("port_check", ""), ("bbot_light", "bbot_active"), ("zap", "zap_active"), ("dns", "dns_bruteforce")]
-SWITCHED = ACTIVE_CASES[1:]          # default=True stages, the only ones /run-new can add
+ACTIVE_CASES = [("port_check", ""), ("bbot_light", "bbot_active"), ("zap", "zap_active"), ("dns", "dns_bruteforce"),
+                ("tls_deep", "testssl_vuln_checks"), ("lookalikes", "lookalike_probe"), ("squat", "opensquat_portcheck"),
+                ("spiderfoot", "spiderfoot_usecase")]
+SWITCHED = ACTIVE_CASES[1:-1]        # default=True stages, the only ones /run-new can add
+ON = {"spiderfoot_usecase": "footprint"}     # a mode, not a tick box; every other switch is on when True
 ROUTES = ["resume", "rerun", "run-new", "retry"]
 NO_CONFIRM = ["", "?confirm=1"]
 
@@ -22,7 +25,7 @@ def prepare(authed, tools, route, key, switch, stage_status="pending", stages=No
     """A scan on which `route` would run `key`. stage_status None = the scan has no record of that stage.
     Returns (client, headers, scan id, path)."""
     client, h, sid = seeded(authed, tools)
-    run = {"stages": stages or [key, "tls"], **({switch: True} if switch else {})}
+    run = {"stages": stages or [key, "tls"], **({switch: ON.get(switch, True)} if switch else {})}
     _run("UPDATE scans SET options = ?, status = ? WHERE id = ?", json.dumps({**run, "run": run}),
          "interrupted" if route == "resume" else "completed", sid)
     _run("DELETE FROM stages WHERE scan_id = ? AND stage_key = ?", sid, key)
@@ -145,7 +148,26 @@ def test_every_active_switch_is_described_in_the_refusal(authed, tools, runs):  
     from asm.stages import ACTIVE_LABELS, ACTIVE_WHEN
     assert set(ACTIVE_LABELS) == set(ACTIVE_WHEN.values())
     client, h, sid = seeded(authed, tools)
-    opts = {"stages": list(ACTIVE_WHEN), **dict.fromkeys(ACTIVE_WHEN.values(), True)}
+    opts = {"stages": list(ACTIVE_WHEN), **{sw: ON.get(sw, True) for sw in ACTIVE_WHEN.values()}}
     _run("UPDATE scans SET options = ? WHERE id = ?", json.dumps({**opts, "run": opts}), sid)
     error = client.post(f"/api/scans/{sid}/rerun", headers=h).json()["error"]
     assert all(label in error for label in ACTIVE_LABELS.values()) and runs == []
+
+
+@pytest.mark.parametrize("usecase,status", [("passive", 202), ("footprint", 428), ("investigate", 428), ("all", 428)])
+def test_only_spiderfoots_passive_use_case_runs_without_confirm(authed, tools, runs, usecase, status):  # noqa: F811
+    client, h, sid = seeded(authed, tools)
+    run = {"stages": ["spiderfoot"], "spiderfoot_usecase": usecase}
+    _run("UPDATE scans SET options = ? WHERE id = ?", json.dumps({**run, "run": run}), sid)
+    assert client.post(f"/api/scans/{sid}/rerun", headers=h).status_code == status
+
+
+def test_every_switch_set_to_active_is_reset_for_a_schedule():
+    from asm.scheduler import without_active
+    from asm.stages import ACTIVE_WHEN, active_now
+    run = {"stages": list(ACTIVE_WHEN), **{sw: ON.get(sw, True) for sw in ACTIVE_WHEN.values()}}
+    out = without_active({**run, "run": run})
+    for layer in (out, out["run"]):
+        assert layer["stages"] == list(ACTIVE_WHEN)                    # the passive part of each stage still runs
+        assert not [k for k in ACTIVE_WHEN if active_now(k, layer)]
+        assert layer["spiderfoot_usecase"] == "passive"                # still a valid option value

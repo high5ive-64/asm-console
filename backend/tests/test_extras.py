@@ -527,7 +527,8 @@ def test_switches_on_finished_scan_and_active_confirmation(authed, xtools):
     assert client.request("PATCH", f"/api/scans/{sid}/switches", json={"spiderfoot_usecase": "evil"}, headers=h).status_code == 422
     r = client.request("PATCH", f"/api/scans/{sid}/switches", json={"testssl_vuln_checks": True}, headers=h)
     assert r.status_code == 200 and r.json()["switches"]["testssl_vuln_checks"] is True
-    assert client.post(f"/api/scans/{sid}/stages/tls_deep/retry", headers=h).status_code == 202
+    assert client.post(f"/api/scans/{sid}/stages/tls_deep/retry", headers=h).status_code == 428      # vulnerability probes are active (#293)
+    assert client.post(f"/api/scans/{sid}/stages/tls_deep/retry?confirm=active", headers=h).status_code == 202
     wait_done(client, sid)
     assert "--vulnerable" in (xtools / "home" / "testssl_calls.log").read_text().splitlines()[-1]
     # an active stage never starts without an explicit confirmation
@@ -615,12 +616,13 @@ def test_active_options(authed, xtools):
 
 
 def test_active_switches_off_by_default_and_gated(authed, xtools):
-    from asm.api_run import OptionsIn, _active_now
+    from asm.api_run import OptionsIn
+    from asm.stages import active_now
     o = OptionsIn()
     assert not o.zap_active and not o.bbot_active and not o.dns_bruteforce and o.takeover_deep is True
-    assert _active_now("zap", {"zap_active": True}) and not _active_now("zap", {})
-    assert _active_now("bbot_light", {"bbot_active": True}) and _active_now("dns", {"dns_bruteforce": True})
-    assert _active_now("port_check", {})      # always active by StageDef
+    assert active_now("zap", {"zap_active": True}) and not active_now("zap", {})
+    assert active_now("bbot_light", {"bbot_active": True}) and active_now("dns", {"dns_bruteforce": True})
+    assert active_now("port_check", {})      # always active by StageDef
 
     from asm.app import state
     client, h, sid = ready_scan(authed, xtools)

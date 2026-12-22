@@ -57,3 +57,18 @@ test("confirming repeats the request with confirm=active and keeps its query (#2
   await card(page, "This will send active traffic").getByRole("button", { name: "Confirm and start" }).click();
   await expect.poll(() => sent).toEqual(["?reuse=1", "?reuse=1&confirm=active"]);
 });
+
+test("Options marks SpiderFoot active only outside its passive use case (#293)", async ({ page }) => {
+  // the seeded scans have all run; show this one as it is before its first start, when Options can be edited
+  await page.route(`**/api/scans/${LATEST}/candidates`, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, scan: { ...body.scan, status: "scope_confirmed" } } });
+  });
+  await page.goto(`/scans/${LATEST}`);
+  const stage = page.locator("label.source", { hasText: "SpiderFoot (optional sidecar)" });
+  await stage.getByRole("checkbox").check();
+  await expect(stage).not.toContainText("active · off by default");
+  await page.getByLabel("Use case").selectOption("footprint");
+  await expect(stage).toContainText("active · off by default");
+});
