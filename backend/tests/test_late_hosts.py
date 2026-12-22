@@ -92,11 +92,41 @@ def test_an_asset_that_cant_be_checked_is_left_alone_for_this_run_only(make, ans
     assert "old.acme.com" in c.dns_hosts and _own_ips(c) == {} and flagged(c) == set()
 
 
-def test_a_host_marked_in_an_earlier_run_isnt_looked_up_again(make):
-    c = make({}, ["help.acme.com"])
+@pytest.mark.parametrize("answer", [OWN, FAILED], ids=["now yours", "failed"])
+def test_a_host_marked_in_an_earlier_run_stays_marked(make, answer):
+    c = make({"help.acme.com": answer}, ["help.acme.com"])
     db = c.db(); _upsert_asset(db, "s1", "help.acme.com", third_party=True); db.close()
     asyncio.run(settle_late_hosts(c))
-    assert c.asked == [] and "help.acme.com" in c.dns_hosts
+    assert "help.acme.com" in c.dns_hosts and flagged(c) == {"help.acme.com"}
+
+
+def test_a_name_whose_lookup_failed_isnt_redirected_to_and_is_reported(make):
+    c = make({"slow.acme.com": FAILED, "odd.acme.com": ValueError("x")})
+    asyncio.run(settle_late_hosts(c, ["slow.acme.com", "odd.acme.com"]))
+    follow = redirects_from(c, "https://www.acme.com/")
+    assert not follow("slow.acme.com") and not follow("odd.acme.com") and follow("new.acme.com")
+    db = c.db()
+    try:
+        assert [r["message"] for r in db.all("SELECT message FROM events WHERE level = 'warn'")] == [
+            "2 hosts found during the scan couldn't be looked up in DNS, so this run treats them as DNS-only"]
+    finally:
+        db.close()
+
+
+def test_re_running_the_first_stage_doesnt_mark_a_failed_lookup_for_good(make, monkeypatch):
+    c = make({"old.acme.com": FAILED}, ["old.acme.com"])
+
+    async def bbot(c, name, *a, **kw):
+        out = c.file(f"bbot/{name}/output.json")
+        out.write_text(json.dumps({"type": "DNS_NAME", "host": "old.acme.com", "data": "old.acme.com", "resolved_hosts": ["8.8.4.4"]}))
+        return out
+    monkeypatch.setattr(bl, "_bbot_pass", bbot)
+
+    async def go():
+        await settle_late_hosts(c)
+        await bl.st_bbot_light(c)
+    asyncio.run(go())
+    assert flagged(c) == set()
 
 
 def test_stages_side_by_side_all_wait_for_the_answer(make):
