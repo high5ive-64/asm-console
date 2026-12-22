@@ -32,6 +32,10 @@ SURFACE_PATTERNS: dict[str, re.Pattern] = {
 }
 AGENT_TAGS = ("mcp", "agent", "ai", "twin")   # the tags that make a host part of the "AI-agent surface"
 
+# Ports that administer a machine or cluster. A newly open one is named in the scan comparison and the webhook.
+MANAGEMENT_PORTS = {22: "SSH", 23: "Telnet", 2375: "Docker API", 2376: "Docker API", 3389: "RDP", 5900: "VNC", 5985: "WinRM", 5986: "WinRM",
+                    6443: "Kubernetes API", 10250: "Kubernetes kubelet"}
+
 
 def classify_host(host: str) -> list[str]:
     """Surface tags for one host name, order-stable. Empty when nothing matches."""

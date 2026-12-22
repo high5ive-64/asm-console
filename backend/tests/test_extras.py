@@ -266,7 +266,7 @@ def test_new_stages_end_to_end(authed, xtools, monkeypatch):
     finally:
         db.close()
     assert cdn["cdn"] == 1 and json.loads(cdn["edge"])["waf"] == "cloudflare"
-    assert www["cdn"] == 0 and json.loads(www["edge"]) == {"cloud": "aws"}
+    assert www["cdn"] == 0 and json.loads(www["edge"]) == {"cloud": "aws", "cloud_all": "aws"}
     t = lambda tool: [x for x in f if x["source_tool"] == tool]
     assert not any(x["host"] in ("other.example", "notmine.org") for x in t("dnsreaper"))
     assert any(x["title"].startswith("SPF needs 13") and x["severity"] == "high" for x in t("checkdmarc"))

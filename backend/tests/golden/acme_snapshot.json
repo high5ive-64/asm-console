@@ -2119,6 +2119,10 @@
     "added": [],
     "removed": []
    },
+   "ips": {
+    "added": [],
+    "removed": []
+   },
    "live": {
     "added": [],
     "removed": []
@@ -2168,6 +2172,7 @@
    ],
    "ports": {
     "closed": [],
+    "management": [],
     "opened": []
    },
    "rag": {
