@@ -81,7 +81,10 @@ async def st_webfiles(c: Ctx) -> dict:
         own = urllib.parse.urlsplit(base).hostname
 
         def follow(h: str) -> bool:                 # out-of-scope, excluded and DNS-only hosts get no request
-            return h == own or (bool(in_scope([h], c.roots, c.exclusions)) and h not in c.dns_hosts)
+            h = h.rstrip(".")
+            # plain names only: DNS drops characters such as a soft hyphen, so another spelling could reach a refused host
+            return h == own or (bool(re.fullmatch(r"[a-z0-9_.-]+", h)) and bool(in_scope([h], c.roots, c.exclusions))
+                                and h not in c.dns_hosts)
 
         async with sem:
             rp = await c.providers.http_page(f"{base}/robots.txt", timeout=12, max_bytes=256 * 1024)
@@ -100,7 +103,7 @@ async def st_webfiles(c: Ctx) -> dict:
             for path, sev, name, detect in EXPOSED_FILES:
                 title = f"{name} ({path})"
                 ep = await c.providers.http_page(f"{base}{path}", timeout=12, max_bytes=64 * 1024, follow=follow)
-                if not ep or ep["status"] == 429 or ep["status"] >= 500:
+                if not ep or ep["status"] in (408, 429) or ep["status"] >= 500:
                     continue
                 checked.append((host, title))
                 if ep["status"] != 200:

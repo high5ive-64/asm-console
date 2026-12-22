@@ -60,7 +60,7 @@ def test_a_leak_still_there_is_kept_once(stage):
     assert stage.go(LEAKING)[1] == [APP_ENV, WWW_GIT]
 
 
-@pytest.mark.parametrize("reply", [None, {**MISSING, "status": 503}, {**MISSING, "status": 429}])
+@pytest.mark.parametrize("reply", [None, {**MISSING, "status": 503}, {**MISSING, "status": 429}, {**MISSING, "status": 408}])
 def test_a_leak_that_could_not_be_checked_again_stays_open(stage, reply):
     stage.go(LEAKING)
     out, found = stage.go({"https://app.acme.com/.env": reply})
@@ -77,6 +77,9 @@ def test_file_probes_follow_redirects_inside_the_scope_only(stage):
         assert not follow("private.acme.com")          # excluded
         assert not follow("shop.acme.com")             # DNS-only: no web requests
         assert not follow("")
+        # other spellings of a refused host, which DNS would resolve to it all the same
+        assert not follow("shop.acme.com.") and not follow("priv\xadate.acme.com") and not follow("priv%61te.acme.com")
+        assert follow("www.acme.com.")
 
 
 @pytest.mark.parametrize("path", ["/.env", "/.git/config", "/.git/HEAD", "/.svn/entries"])
