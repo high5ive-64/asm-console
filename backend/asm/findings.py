@@ -202,7 +202,7 @@ def p0_floor(f: dict) -> tuple[int, str] | None:
     if tool == "service-auth" and f.get("confidence") == "confirmed":   # observed: the greeting was answered with no login
         return CRITICAL_FLOOR, "P0: data service answers without authentication"
     if tool == "admin-pages" and f.get("title") == ADMIN_KUDU:
-        return CRITICAL_FLOOR, "P0: deployment site that can run commands accepts basic sign-in"
+        return CRITICAL_FLOOR, "P0: deployment site that can run commands prompts for basic sign-in"
     if tool == "admin-pages" and f.get("title") == ADMIN_BASIC:
         return HIGH_FLOOR, "admin site protected only by basic sign-in"
     if tool == "attacker-ips":

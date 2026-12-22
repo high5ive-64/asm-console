@@ -10061,7 +10061,7 @@
     },
     {
      "count": 0,
-     "label": "Admin sign-in pages reachable from the internet",
+     "label": "Hosts with an admin sign-in page reachable from the internet",
      "level": "amber",
      "link": {
       "filter": {
@@ -17618,7 +17618,7 @@
      "reenrich",
      "dns"
     ],
-    "description": "Looks for admin sign-in pages that should not be on the internet: hypervisors, backup servers, firewalls, Windows certificate enrolment and Azure deployment sites (Kudu). Up to 8 ordinary GETs to each of up to 150 live in-scope web hosts. It never tries to sign in and keeps no page content. OFF BY DEFAULT because it sends more than about one request per host.",
+    "description": "Looks for admin sign-in pages that should not be on the internet: hypervisors, backup servers, firewalls, Windows certificate enrolment and Azure deployment sites (Kudu). Up to 8 ordinary GETs to each of up to 150 live in-scope web hosts, plus redirects on the same host. It never tries to sign in and keeps no page content. OFF BY DEFAULT because it sends more than about one request per host.",
     "folder": "admin_pages",
     "key": "admin_pages",
     "service": "Free, built in",

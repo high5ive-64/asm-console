@@ -84,7 +84,7 @@ STAGES: list[StageDef] = [
     StageDef("admin_pages", "Admin pages (Kudu, firewalls, hypervisors)", "light",
              "Looks for admin sign-in pages that should not be on the internet: hypervisors, backup servers, firewalls, Windows "
              "certificate enrolment and Azure deployment sites (Kudu). Up to 8 ordinary GETs to each of up to 150 live in-scope web "
-             "hosts. It never tries to sign in and keeps no page content. OFF BY DEFAULT because it sends more than about one request per host.",
+             "hosts, plus redirects on the same host. It never tries to sign in and keeps no page content. OFF BY DEFAULT because it sends more than about one request per host.",
              default=False, service="Free, built in",
              deps=("bbot_light", "reenrich", "dns"), tools={"admin-pages": "Admin pages"}, folder="admin_pages"),
     StageDef("buckets", "Public cloud storage (S3, GCS, Azure)", "light",

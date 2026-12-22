@@ -14,6 +14,7 @@ from asm.report_refs import attack_for, guidance_for
 from asm.scan_run.context import StageSkip
 from asm.scan_run.stages import admin_pages as ap
 from asm.scan_view.grouping import tags_for
+from asm.settings_model import Settings
 from asm.stages import STAGES
 from test_p0_floors import _score
 
@@ -57,7 +58,7 @@ def stage(tmp_path, monkeypatch):
             got = pages.get(url, default)
             return got and {"url": url, **got}
         c = SimpleNamespace(scan_id="s1", db=lambda: DB(db_path), file=file, providers=SimpleNamespace(http_page=http_page),
-                            runner=runner or rmod.Runner(db_path, "s1", tmp_path, []), roots=list(roots), exclusions=["private.acme.com"], dns_hosts=["shop.acme.com"])
+                            runner=runner or rmod.Runner(db_path, "s1", tmp_path, []), roots=list(roots), exclusions=["private.acme.com"], dns_hosts=["shop.acme.com"], settings=Settings())
         out = asyncio.run(ap.st_admin_pages(c))
         db = DB(db_path)
         try:
@@ -165,7 +166,7 @@ def test_kudu_is_asked_for_its_basic_sign_in_page_only(stage):
 def test_an_app_service_app_is_pointed_out_without_asking_its_deployment_site(stage):
     r = stage.go({}, hosts=("www.acme.com",), cnames=[("www.acme.com", "acme-web.azurewebsites.net."), ("x.evil.example", "a.azurewebsites.net")])
     assert [(x["host"], x["severity"]) for x in r.rows] == [("www.acme.com", "info")]
-    assert "nothing was sent" in r.rows[0]["evidence_ref"].lower() and all("//www.acme.com/" in u for u in r.calls)
+    assert "nothing was sent" in r.rows[0]["evidence_ref"].lower() and r.calls == []       # hosted by a third party
     assert stage.go({}, hosts=("www.acme.com",)).rows == []                    # the record is gone
 
 
@@ -174,10 +175,36 @@ def test_a_rerun_closes_only_what_was_checked_again(stage):
     hosts = ("a.acme.com", "b.acme.com")
     assert len(stage.go(found, hosts=hosts).rows) == 2
     assert len(stage.go(found, hosts=hosts).rows) == 2                         # kept once
-    for reply in (None, page(status=503), page(status=429)):
+    for reply in (None, page(status=503), page(status=429), page(status=408)):
         r = stage.go({"https://b.acme.com/ui/": reply, "https://a.acme.com/ui/": found["https://a.acme.com/ui/"]}, hosts=hosts)
         assert len(r.rows) == 2 and r.out["hosts_not_checked"] == 1
     assert [t[0] for t in stage.go({"https://b.acme.com/ui/": None}, hosts=hosts).titles] == ["b.acme.com"]
+
+
+def test_another_match_does_not_close_what_was_not_asked_again(stage):
+    esxi, f5 = {"https://fw.acme.com/ui/": SAMPLES["VMware ESXi"][1]}, {"https://fw.acme.com/tmui/login.jsp": SAMPLES["F5 BIG-IP"][1]}
+    stage.go(esxi)
+    assert len(stage.go({**f5, "https://fw.acme.com/ui/": None}).rows) == 2    # /ui/ timed out: still open
+    assert [t for _, t in stage.go(f5).titles] == ["Admin page reachable from the internet: F5 BIG-IP"]
+    assert len(stage.go({**esxi, "https://fw.acme.com/certsrv/": page(status=401, auth="NTLM")}).rows) == 2      # both reported
+
+
+def test_a_kudu_finding_outlives_a_lost_dns_record(stage):
+    own, basic = "web.scm.apps.acme.com", page(status=401, auth="Basic")
+    stage.go({f"https://{own}/basicauth": basic}, hosts=(own,), cnames=[(own, "web.scm.ase1.appserviceenvironment.net")])
+    assert (own, KUDU) in stage.go({}, hosts=(own,)).titles                    # not recognised as Kudu now: never asked
+    assert stage.go({}, hosts=(own,), cnames=[(own, "web.scm.ase1.appserviceenvironment.net")]).rows == []
+
+
+def test_a_host_that_says_slow_down_is_asked_nothing_more(stage):
+    r = stage.go({"https://fw.acme.com/ui/": page(status=429)})
+    assert len(r.calls) == 2 and r.out["hosts_not_checked"] == 1
+
+
+def test_an_admin_word_in_the_domain_itself_does_not_count(stage):
+    basic = page(status=401, auth="Basic")
+    r = stage.go({}, hosts=("www.internalmedicine.com", "admin.internalmedicine.com"), roots=("internalmedicine.com",), default=basic)
+    assert r.titles == [("admin.internalmedicine.com", BASIC)]
 
 
 def test_cancel_stops_before_the_next_request(stage):

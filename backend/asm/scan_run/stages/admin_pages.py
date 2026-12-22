@@ -17,6 +17,7 @@ import urllib.parse
 from datetime import datetime, UTC
 from typing import NamedTuple
 
+from ...domains import is_third_party
 from ...findings import ADMIN_BASIC, ADMIN_KUDU
 from ...runner import StageCancelled
 from ...scope import in_scope
@@ -77,6 +78,13 @@ def asks_for(page: dict, scheme: str) -> bool:
     return page["status"] == 401 and bool(re.search(rf"(?:^|,)\s*(?:{scheme})\b", page["headers"].get("www-authenticate", ""), re.I))
 
 
+def _admin_name(host: str, roots: list[str]) -> bool:
+    """Is the host named like an admin site? Its own labels only: a domain such as internalmedicine.com says nothing."""
+    root = max((r for r in roots if host == r or host.endswith("." + r)), key=len, default="")
+    own = host.removesuffix(root)
+    return bool(_SCM.match(host)) or "admin" in classify_host(own)
+
+
 def _is_certsrv(page: dict) -> bool:
     return urllib.parse.urlsplit(page["url"]).path.lower().startswith("/certsrv")
 
@@ -93,6 +101,10 @@ def _base(host: str, web_url: str) -> str:
     return f"{p.scheme}://{host}" + (f":{port}" if port else "")
 
 
+class _Busy(Exception):
+    """The host answered 429: ask it nothing more."""
+
+
 async def _check(c: Ctx, log, host: str, base: str, kudu: bool) -> tuple[list[tuple[str, str, str]], bool]:
     """([(severity, title, evidence)], whether every page asked for got an answer) for one host."""
     pages: dict[str, dict] = {}
@@ -105,7 +117,9 @@ async def _check(c: Ctx, log, host: str, base: str, kudu: bool) -> tuple[list[tu
         page = await c.providers.http_page(base + path, timeout=12, max_bytes=MAX_BYTES, follow=lambda h: h == host)
         log({"ts": datetime.now(UTC).isoformat(timespec="seconds"), "target": base + path, "kind": "GET",
              "result": f"HTTP {page['status']}" if page else "no answer"})
-        if not page or page["status"] in (408, 429) or page["status"] >= 500:
+        if page and page["status"] == 429:
+            raise _Busy()
+        if not page or page["status"] == 408 or page["status"] >= 500:
             return None
         pages[path] = page
         return page
@@ -114,23 +128,29 @@ async def _check(c: Ctx, log, host: str, base: str, kudu: bool) -> tuple[list[tu
         return f"GET {base}{path} {what}. No sign-in was tried and the page was not kept."
 
     if kudu:
-        page = await get("/basicauth")
+        try:
+            page = await get("/basicauth")
+        except _Busy:
+            page = None
         if page and asks_for(page, "basic"):
             return [("high", ADMIN_KUDU, saw("/basicauth", "answered HTTP 401 with a basic sign-in prompt")
                      + " Check the app's \"SCM Basic Auth Publishing Credentials\" setting: Microsoft doesn't document what this page answers once it is off.")], True
         return [], page is not None
 
-    front = await get("/")
-    if not front:
-        return [], False
     found: list[tuple[str, str, str]] = []
-    if asks_for(front, "basic") and ("admin" in classify_host(host) or _SCM.match(host)):
-        found.append(("medium", ADMIN_BASIC, saw("/", "answered HTTP 401 with a basic sign-in prompt, on a host named like an admin site")))
-    for path in ("/", *PATHS):
-        page = front if path == "/" else await get(path)
-        product = product_of(path, page) if page else None
-        if product:
-            return [*found, ("high", REACHABLE + product, saw(path, "returned that product's sign-in page"))], True
+    try:
+        front = await get("/")
+        if not front:
+            return [], False
+        if asks_for(front, "basic") and _admin_name(host, c.roots):
+            found.append(("medium", ADMIN_BASIC, saw("/", "answered HTTP 401 with a basic sign-in prompt, on a host named like an admin site")))
+        for path in ("/", *PATHS):
+            page = front if path == "/" else await get(path)
+            product = product_of(path, page) if page else None
+            if product:
+                found.append(("high", REACHABLE + product, saw(path, "returned that product's sign-in page")))
+    except _Busy:
+        return found, False
     gated = any(p["status"] == 401 and not _is_certsrv(p) for p in pages.values())     # a site that asks everyone to sign in
     enrol = pages.get(CERTSRV)
     if enrol and _is_certsrv(enrol) and not gated and asks_for(enrol, "ntlm|negotiate"):
@@ -147,9 +167,11 @@ async def st_admin_pages(c: Ctx) -> dict:
     finally:
         db.close()
     azure = {h for h, target in cnames if target.endswith(AZURE_APPS)}
-    allowed = set(in_scope([r["host"] for r in rows], c.roots, c.exclusions)) - set(c.dns_hosts)
+    third = c.settings.third_party_providers
+    hosted = {h for h, target in cnames if is_third_party(target, third) and not is_third_party(h, third)}   # someone else's server
+    allowed = set(in_scope([r["host"] for r in rows], c.roots, c.exclusions)) - set(c.dns_hosts) - hosted
     live = sorted(((r["host"], _base(r["host"], r["web_url"])) for r in rows if r["host"] in allowed),
-                  key=lambda t: ("admin" not in classify_host(t[0]) and not _SCM.match(t[0]), t[0]))      # likely ones first
+                  key=lambda t: (not _admin_name(t[0], c.roots), t[0]))      # likely ones first
     apps = [h for h in in_scope(sorted(azure), c.roots, c.exclusions) if not _SCM.match(h)]
     if not live and not apps:
         raise StageSkip("no live web hosts")
@@ -161,9 +183,12 @@ async def st_admin_pages(c: Ctx) -> dict:
 
     sem = asyncio.Semaphore(8)
 
+    def is_kudu(host: str) -> bool:
+        return bool(_SCM.match(host)) and (host.endswith(AZURE_APPS) or host in azure)
+
     async def one(host: str, base: str):
         async with sem:
-            return host, *await _check(c, log, host, base, bool(_SCM.match(host)) and (host.endswith(AZURE_APPS) or host in azure))
+            return host, *await _check(c, log, host, base, is_kudu(host))
 
     results = await asyncio.gather(*(one(h, b) for h, b in live[:MAX_HOSTS]))
     db = c.db()
@@ -173,10 +198,12 @@ async def st_admin_pages(c: Ctx) -> dict:
             for host in apps:
                 _finding(db, c.scan_id, "exposure", "info", APP_SERVICE, host, TOOL,
                          "This host's DNS record points at Azure App Service. Azure gives every app a deployment site (Kudu) on a separate scm "
-                         "host name, which can run commands in the app. It isn't in your scope, so nothing was sent to it.")
+                         "host name, which can run commands in the app. This note comes from DNS alone: nothing was sent.")
             for host, found, complete in results:       # what couldn't be asked again stays open
                 for r in db.all("SELECT id, title FROM findings WHERE scan_id = ? AND source_tool = ? AND host = ? AND title != ?",
                                 c.scan_id, TOOL, host, APP_SERVICE):
+                    if (r["title"] == ADMIN_KUDU) != is_kudu(host):      # this run didn't ask the page that found it
+                        continue
                     if complete or r["title"] in {title for _, title, _ in found}:
                         db.run("DELETE FROM findings WHERE id = ?", r["id"])
                 for sev, title, evidence in found:
