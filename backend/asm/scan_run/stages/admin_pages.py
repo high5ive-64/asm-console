@@ -17,7 +17,7 @@ import urllib.parse
 from datetime import datetime, UTC
 from typing import NamedTuple
 
-from ...domains import is_third_party
+from ...domains import is_third_party, registrable_domain
 from ...findings import ADMIN_BASIC, ADMIN_KUDU
 from ...runner import StageCancelled
 from ...scope import in_scope
@@ -78,11 +78,9 @@ def asks_for(page: dict, scheme: str) -> bool:
     return page["status"] == 401 and bool(re.search(rf"(?:^|,)\s*(?:{scheme})\b", page["headers"].get("www-authenticate", ""), re.I))
 
 
-def _admin_name(host: str, roots: list[str]) -> bool:
+def _admin_name(host: str) -> bool:
     """Is the host named like an admin site? Its own labels only: a domain such as internalmedicine.com says nothing."""
-    root = max((r for r in roots if host == r or host.endswith("." + r)), key=len, default="")
-    own = host.removesuffix(root)
-    return bool(_SCM.match(host)) or "admin" in classify_host(own)
+    return bool(_SCM.match(host)) or "admin" in classify_host(host.removesuffix(registrable_domain(host)))
 
 
 def _is_certsrv(page: dict) -> bool:
@@ -142,7 +140,7 @@ async def _check(c: Ctx, log, host: str, base: str, kudu: bool) -> tuple[list[tu
         front = await get("/")
         if not front:
             return [], False
-        if asks_for(front, "basic") and _admin_name(host, c.roots):
+        if asks_for(front, "basic") and _admin_name(host):
             found.append(("medium", ADMIN_BASIC, saw("/", "answered HTTP 401 with a basic sign-in prompt, on a host named like an admin site")))
         for path in ("/", *PATHS):
             page = front if path == "/" else await get(path)
@@ -166,22 +164,32 @@ async def st_admin_pages(c: Ctx) -> dict:
                   db.all("SELECT host, value FROM dns_records WHERE scan_id = ? AND rtype = 'CNAME' ORDER BY host", c.scan_id)]
     finally:
         db.close()
+    allowed = set(in_scope([r["host"] for r in rows], c.roots, c.exclusions)) - set(c.dns_hosts)
+    sem = asyncio.Semaphore(8)
+    unresolved: set[str] = set()
+
+    async def look_up(host: str) -> None:
+        async with sem:
+            got = await c.providers.resolve(host)
+        if not got or got.get("error"):
+            unresolved.add(host)
+        else:
+            cnames.extend((host, target) for target in got["cname"])
+    # the DNS stage only covers the hosts the scan started with; one found since could be hosted by anyone
+    await asyncio.gather(*(look_up(h) for h in sorted(allowed - {h for h, _ in cnames} - {*c.light_hosts, *c.roots})))
     azure = {h for h, target in cnames if target.endswith(AZURE_APPS)}
     third = c.settings.third_party_providers
-    hosted = {h for h, target in cnames if is_third_party(target, third) and not is_third_party(h, third)}   # someone else's server
-    allowed = set(in_scope([r["host"] for r in rows], c.roots, c.exclusions)) - set(c.dns_hosts) - hosted
-    live = sorted(((r["host"], _base(r["host"], r["web_url"])) for r in rows if r["host"] in allowed),
-                  key=lambda t: (not _admin_name(t[0], c.roots), t[0]))      # likely ones first
+    hosted = {h for h, target in cnames if h in allowed and is_third_party(target, third) and not is_third_party(h, third)}   # someone else's server
+    live = sorted(((r["host"], _base(r["host"], r["web_url"])) for r in rows if r["host"] in allowed - hosted - unresolved),
+                  key=lambda t: (not _admin_name(t[0]), t[0]))      # likely ones first
     apps = [h for h in in_scope(sorted(azure), c.roots, c.exclusions) if not _SCM.match(h)]
     if not live and not apps:
-        raise StageSkip("no live web hosts")
+        raise StageSkip("no live web hosts of yours to check" + (f" ({len(hosted)} hosted by a third party, {len(unresolved)} not resolving)" if hosted or unresolved else ""))
     log_path = c.file("admin_pages/probe-log.jsonl")
 
     def log(entry: dict) -> None:
         with log_path.open("a") as f:
             f.write(json.dumps(entry) + "\n")
-
-    sem = asyncio.Semaphore(8)
 
     def is_kudu(host: str) -> bool:
         return bool(_SCM.match(host)) and (host.endswith(AZURE_APPS) or host in azure)
@@ -211,4 +219,4 @@ async def st_admin_pages(c: Ctx) -> dict:
     finally:
         db.close()
     return {"hosts": len(results), "admin_pages": sum(len(f) for _, f, _ in results), "azure_apps": len(apps),
-            "hosts_not_checked": len(live) - sum(done for *_, done in results)}
+            "third_party_hosts": len(hosted), "hosts_not_checked": len(live) + len(unresolved) - sum(done for *_, done in results)}

@@ -42,7 +42,7 @@ def stage(tmp_path, monkeypatch):
         p.parent.mkdir(parents=True, exist_ok=True)
         return p
 
-    def go(pages, hosts=("fw.acme.com",), cnames=(), default=MISSING, roots=("acme.com",), urls=None, runner=None):
+    def go(pages, hosts=("fw.acme.com",), cnames=(), default=MISSING, roots=("acme.com",), urls=None, runner=None, late=None):
         """Run the stage; `pages` maps a URL to its reply, None for no answer."""
         calls, follows = [], []
         db = DB(db_path)
@@ -57,7 +57,11 @@ def stage(tmp_path, monkeypatch):
             calls.append(url); follows.append(follow)
             got = pages.get(url, default)
             return got and {"url": url, **got}
-        c = SimpleNamespace(scan_id="s1", db=lambda: DB(db_path), file=file, providers=SimpleNamespace(http_page=http_page),
+
+        async def resolve(host):
+            return late[host]
+        c = SimpleNamespace(scan_id="s1", db=lambda: DB(db_path), file=file, providers=SimpleNamespace(http_page=http_page, resolve=resolve),
+                            light_hosts=[h for h in hosts if h not in (late or {})],
                             runner=runner or rmod.Runner(db_path, "s1", tmp_path, []), roots=list(roots), exclusions=["private.acme.com"], dns_hosts=["shop.acme.com"], settings=Settings())
         out = asyncio.run(ap.st_admin_pages(c))
         db = DB(db_path)
@@ -201,10 +205,21 @@ def test_a_host_that_says_slow_down_is_asked_nothing_more(stage):
     assert len(r.calls) == 2 and r.out["hosts_not_checked"] == 1
 
 
+def test_a_host_found_mid_scan_is_looked_up_before_it_is_asked(stage):
+    late = {"help.acme.com": {"cname": ["acme.zendesk.com"], "ips": ["203.0.113.5"]}, "own.acme.com": {"cname": [], "ips": ["203.0.113.6"]},
+            "gone.acme.com": None, "slow.acme.com": {"cname": [], "ips": [], "error": "lookup failed"}}
+    r = stage.go({}, hosts=tuple(late), late=late)
+    assert {u.split("/")[2] for u in r.calls} == {"own.acme.com"}
+    assert r.out["third_party_hosts"] == 1 and r.out["hosts_not_checked"] == 2
+    with pytest.raises(StageSkip, match="1 hosted by a third party, 0 not resolving"):
+        stage.go({}, hosts=("help.acme.com",), late=late)
+
+
 def test_an_admin_word_in_the_domain_itself_does_not_count(stage):
     basic = page(status=401, auth="Basic")
     r = stage.go({}, hosts=("www.internalmedicine.com", "admin.internalmedicine.com"), roots=("internalmedicine.com",), default=basic)
     assert r.titles == [("admin.internalmedicine.com", BASIC)]
+    assert ("console.acme.com", BASIC) in stage.go({}, hosts=("console.acme.com",), roots=("console.acme.com",), default=basic).titles
 
 
 def test_cancel_stops_before_the_next_request(stage):
