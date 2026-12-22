@@ -67,6 +67,21 @@ def test_leaked_repo_or_env_file_is_critical():
     assert _score(f)["band"] == "critical"
 
 
+LEAKED = {"severity": "critical", "source_tool": "trufflehog", "confidence": "confirmed", "cves": [],
+          "title": "Verified AWS secret in GitHub repository acme-corp/infra"}
+
+
+@pytest.mark.parametrize(("criticality", "is_live"), [("standard", True), ("low", True), ("low", False)])
+def test_a_verified_leaked_secret_is_critical_on_any_asset(criticality, is_live):
+    out = _score(LEAKED, criticality, is_live=is_live)                 # without the floor: 45 high, 27 medium, 24 low (40 x 0.6)
+    assert (out["score"], out["band"]) == (70, "critical") and out["reasons"][0].startswith("P0: leaked secret")
+
+
+def test_only_a_verified_open_leaked_secret_is_floored():
+    assert fmod.p0_floor({**LEAKED, "confidence": "unconfirmed"}) is None
+    assert fmod.p0_floor({**LEAKED, "status": "resolved"}) is None
+
+
 def test_closed_findings_get_no_floor():
     assert fmod.p0_floor({**KEV, "confidence": "confirmed", "status": "false_positive"}) is None
 
