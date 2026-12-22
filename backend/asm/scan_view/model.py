@@ -250,6 +250,8 @@ def _overview(v: ScanView) -> dict:
     listed = count("attacker_list")
     reason("amber", listed, f"{listed} of your IP addresses {'is' if listed == 1 else 'are'} on a published attacker list: check who holds {'it' if listed == 1 else 'them'}",
            F(tag="attacker_list"), "IP addresses on a published attacker list")
+    admin = count("admin_page")
+    reason("amber", admin, f"{admin} admin sign-in page{'s' if admin != 1 else ''} reachable from the internet", F(tag="admin_page"), "Admin sign-in pages reachable from the internet")
     reason("amber", spf_broken, f"{spf_broken} domain{'s' if spf_broken != 1 else ''} with SPF over the 10-lookup limit", F(tag="spf_broken"), "Domains with SPF over the 10-lookup limit")
     reason("amber", live_lookalikes, f"{live_lookalikes} lookalike domain{'s' if live_lookalikes != 1 else ''} with live pages (phishing risk)",
            F(tag="live_lookalike"), "Lookalike domains with live pages")

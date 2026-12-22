@@ -103,6 +103,29 @@ _g(r"published attacker list",
    refs=[("FBI FLASH-20261113-001 (ARTEX)", "https://www.ic3.gov/CSA/2026/261113.pdf"),
          ("Cisco Talos: ARTEX and beyond", "https://blog.talosintelligence.com/artex-and-beyond/")])
 
+_FBI_ARTEX = ("FBI FLASH-20261113-001 (ARTEX)", "https://www.ic3.gov/CSA/2026/261113.pdf")
+
+_g(r"deployment site \(kudu\)",
+   what="An Azure App Service app has a deployment site (Kudu) that can browse its files and run commands in it. This finding says it accepts a basic sign-in, or that you should check who can reach it.",
+   why="Whoever gets the app's publishing credentials can run commands through Kudu. The FBI reports ARTEX intrusions doing this. A basic sign-in has no second factor.",
+   fix="Turn off \"SCM Basic Auth Publishing Credentials\" on the app, deploy with Microsoft Entra ID instead, and restrict the deployment site to trusted networks or your deployment servers. Consider run-from-package, so deployed files can't be changed in place.",
+   cwe=["CWE-284"], owasp="A05", nist=["SC-7", "AC-17", "IA-2"],
+   refs=[_FBI_ARTEX, ("Microsoft: disable basic authentication", "https://learn.microsoft.com/en-us/azure/app-service/configure-basic-auth-disable")])
+
+_g(r"certificate enrolment \(AD CS\)",
+   what="The web enrolment page of a Windows certificate authority (AD CS) appears to be reachable from the internet.",
+   why="The page accepts Windows (NTLM) sign-in, which can be relayed: an attacker who makes a server authenticate to them can request a certificate in its name and take over the domain.",
+   fix="Restrict it to trusted networks, or remove web enrolment if nobody uses it. Require Extended Protection for Authentication and SSL on it, and turn off NTLM there.",
+   cwe=["CWE-294", "CWE-284"], owasp="A05", nist=["SC-7", "IA-2", "SC-17"],
+   refs=[("Microsoft KB5005413: NTLM relay attacks on AD CS", "https://support.microsoft.com/en-us/topic/kb5005413-mitigating-ntlm-relay-attacks-on-active-directory-certificate-services-ad-cs-3612b773-4043-4aa9-b23d-b87910cd3429"), _FBI_ARTEX])
+
+_g(r"^admin (page reachable|site uses basic)",
+   what="A sign-in page that administers a system (a hypervisor, backup server, firewall or similar) answers from the internet. The product is recognised from its page, not confirmed.",
+   why="One weak or stolen login, or one flaw in the page itself, gives control of the system behind it. Backup servers and hypervisors reach everything they serve. A basic sign-in has no second factor.",
+   fix="Restrict it to a trusted network: a VPN, a management network or an identity-aware proxy. Require multi-factor sign-in and keep the product patched.",
+   cwe=["CWE-284"], owasp="A05", nist=["SC-7", "AC-17", "CM-7"],
+   refs=[_FBI_ARTEX, ("CISA: reduce internet-exposed management interfaces", "https://www.cisa.gov/news-events/directives/bod-23-02-mitigating-risk-internet-exposed-management-interfaces")])
+
 _g(r"likely-exploited vulnerability|EPSS",
    what="A CVE with a high EPSS score (FIRST's model-estimated probability of exploitation in the next 30 days) matches a version banner on this asset.",
    why="High EPSS means exploitation is probable even though it is not yet on the KEV list. Worth remediating ahead of the long tail of low-EPSS CVEs.",

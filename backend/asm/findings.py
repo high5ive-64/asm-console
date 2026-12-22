@@ -175,6 +175,8 @@ CRITICAL_FLOOR, HIGH_FLOOR = 70, 45          # the critical and high bands' lowe
 DATA_SERVICE_PORTS = {2375, 6379, 9200, 11211, 27017}   # open = data readable unless auth is on; auth is not checked
 # webfiles titles (webfiles.EXPOSED_FILES) of a served secret or repository; any other web file gets no floor
 P0_FILE_TITLES = ("Exposed Git repository", "Exposed environment file", "Exposed Subversion metadata")
+ADMIN_KUDU = "Azure deployment site (Kudu) offers basic sign-in"      # recorded by the admin_pages stage
+ADMIN_BASIC = "Admin site uses basic sign-in over the internet"
 BADDNS_TOOLS = ("baddns-live", "bbot:baddns")   # confidence parsed from baddns's own CONFIRMED/HIGH/... label
 
 
@@ -199,6 +201,10 @@ def p0_floor(f: dict) -> tuple[int, str] | None:
         return CRITICAL_FLOOR, "P0: leaked secret in a public repository, confirmed live"
     if tool == "service-auth" and f.get("confidence") == "confirmed":   # observed: the greeting was answered with no login
         return CRITICAL_FLOOR, "P0: data service answers without authentication"
+    if tool == "admin-pages" and f.get("title") == ADMIN_KUDU:
+        return CRITICAL_FLOOR, "P0: deployment site that can run commands accepts basic sign-in"
+    if tool == "admin-pages" and f.get("title") == ADMIN_BASIC:
+        return HIGH_FLOOR, "admin site protected only by basic sign-in"
     if tool == "attacker-ips":
         return HIGH_FLOOR, "IP address on a published attacker list; it may have been reassigned since"
     port = str(f.get("evidence_ref") or "").rpartition(":")[2]
