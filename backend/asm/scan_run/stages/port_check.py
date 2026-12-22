@@ -25,7 +25,7 @@ def parse_naabu(text: str) -> dict[str, set[int]]:
         if line.startswith("{"):
             try:
                 r = json.loads(line)
-            except json.JSONDecodeError:
+            except (ValueError, RecursionError):
                 continue
             ip, port = str(r.get("ip") or r.get("host") or ""), r.get("port")
             if isinstance(port, dict):

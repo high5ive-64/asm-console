@@ -19,7 +19,7 @@ def parse_cdncheck(text: str) -> dict[str, dict]:
         if line.startswith("{"):
             try:
                 r = json.loads(line)
-            except json.JSONDecodeError:
+            except (ValueError, RecursionError):
                 continue
             key = str(r.get("ip") or r.get("input") or "").strip()
             if not key:

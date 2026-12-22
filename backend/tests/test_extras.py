@@ -386,6 +386,7 @@ def test_email_rules():
     base = {"mx": {"hosts": [{"hostname": "mx"}]}, "mta_sts": {"valid": True, "policy": {"mode": "enforce"}},
             "smtp_tls_reporting": {"valid": True}}
     titles = lambda r: [t for _, t in email_findings({**base, **r})]
+    titles({"dmarc": {"record": "v=DMARC1; p=reject", "tags": {"p": {"value": "reject"}, "pct": {"value": float("inf")}}}})    # doesn't raise
     assert any("No DMARC" in t for t in titles({"spf": {"record": "v=spf1 -all"}}))
     t = titles({"spf": {"record": "v=spf1 +all", "dns_lookups": 2}, "dmarc": {"record": "v=DMARC1; p=quarantine; pct=50",
                 "tags": {"p": {"value": "quarantine"}, "pct": {"value": 50}, "rua": {"value": ["mailto:x"]}}}})

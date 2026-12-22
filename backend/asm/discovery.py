@@ -302,7 +302,7 @@ def parse_bbot_events(path: Path):
         for line in fh:
             try:
                 yield json.loads(line)
-            except json.JSONDecodeError:
+            except (ValueError, RecursionError):
                 continue
 
 

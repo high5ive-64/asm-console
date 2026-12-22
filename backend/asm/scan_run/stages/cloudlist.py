@@ -29,7 +29,7 @@ def parse_cloudlist(text: str) -> list[dict]:
         if line.startswith("{"):
             try:
                 r = json.loads(line)
-            except json.JSONDecodeError:
+            except (ValueError, RecursionError):
                 continue
             out.append({
                 "provider": str(r.get("provider") or ""), "service": str(r.get("service") or ""), "id": str(r.get("id") or ""),
