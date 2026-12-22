@@ -139,7 +139,7 @@ async def run_scan(state, scan_id: str, only: list[str] | None = None, providers
         try:
             summary = await STAGE_FUNCS[key](c)
             runner.set_stage(key, "done", summary=stored(key, summary))
-            runner.event(key, "Stage complete: " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in summary.items()))
+            runner.event(key, "Stage complete: " + ", ".join(f"{k.replace('_', ' ')} {', '.join(v) if isinstance(v, list) else v}" for k, v in summary.items()))
         except StageSkip as exc:
             runner.set_stage(key, "skipped", summary=stored(key, {"reason": str(exc)}))
             runner.event(key, f"Skipped: {exc}", "warn")

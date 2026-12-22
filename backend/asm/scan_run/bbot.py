@@ -39,13 +39,16 @@ def _note_dropped(c: Ctx, stage: str, modules: Iterable[str]) -> None:
 
 
 def _setup_failed(log: Path, start: int, modules: list[str]) -> set[str]:
-    """The requested modules whose setup failed in the run logged from byte `start`: BBOT carries on without them."""
+    """The requested modules that failed to load or set up in the run logged from byte `start`: BBOT carries on without them."""
     if not log.exists():
         return set()
     with log.open("rb") as fh:
         fh.seek(start)
         text = fh.read().decode("utf-8", errors="replace")
-    return set(re.findall(r"^\[\w+\] Setup (?:soft|hard)-failed for ([\w-]+):", text, re.M)) & set(modules)
+    names = re.findall(r"^\[\w+\] Setup (?:soft|hard)-failed for ([\w-]+):", text, re.M)
+    for line in re.findall(r"^\[\w+\] Failed to load [\d,]+ scan modules: (.+)", text, re.M):
+        names += re.split(r"[,\s]+", line)
+    return set(names) & set(modules)
 
 
 async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], active: bool = False,
@@ -57,8 +60,12 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
     c.runner.scrub(stage, existing.parent)               # an earlier pass that was killed never got to clean up after itself
     if c.reuse_output and existing.exists() and existing.stat().st_size:
         c.runner.event(stage, f"Re-reading the saved output of BBOT pass {name} (not re-scanning).")
-        if record.exists():
+        try:
             _note_dropped(c, stage, json.loads(record.read_text()))
+        except FileNotFoundError:
+            pass
+        except ValueError:
+            c.runner.event(stage, f"Can't tell which modules BBOT pass {name} went without: {record.name} is damaged.", "warn")
         return existing
     tfile = c.file(f"scope/{name}_targets.txt")
     tfile.write_text("\n".join(hosts) + "\n")

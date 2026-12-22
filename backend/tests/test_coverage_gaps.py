@@ -66,6 +66,7 @@ def bbot(tmp_path):
             fh.write(f"[INFO] Loaded {len(mods)}/{len(mods)} scan modules ({','.join(mods)})\n")
             if "--dry-run" not in argv:
                 fh.write("[INFO] Setup soft-failed for slow: missing dependency\n[ERRR] Setup hard-failed for broken: boom\n"
+                         "[ERRR] Failed to load 1 scan modules: crashes\n"
                          "[INFO] page said: Setup soft-failed for http: fake\n[INFO] Setup soft-failed for json: not one we asked for\n")
                 out = tmp_path / "bbot" / argv[argv.index("-n") + 1]
                 out.mkdir(parents=True)
@@ -84,11 +85,14 @@ def bbot(tmp_path):
 
 def test_a_pass_records_unknown_modules_and_ones_whose_setup_failed(bbot):
     c = bbot()
-    asyncio.run(_bbot_pass(c, "light", ["a.acme.com"], ["http", "gone", "slow", "broken"]))
-    assert c.dropped_modules == {"bbot_light": {"gone", "slow", "broken"}}
+    asyncio.run(_bbot_pass(c, "light", ["a.acme.com"], ["http", "gone", "slow", "broken", "crashes"]))
+    assert c.dropped_modules == {"bbot_light": {"gone", "slow", "broken", "crashes"}}
     again = bbot(reuse=True)                       # re-reading the saved output keeps what that pass had dropped
     asyncio.run(_bbot_pass(again, "light", ["a.acme.com"], ["http"]))
-    assert again.dropped_modules == {"bbot_light": {"gone", "slow", "broken"}}
+    assert again.dropped_modules == c.dropped_modules
+    (again.run_dir / "bbot" / "light_dropped_modules.json").write_text('["go')       # a damaged record doesn't fail the stage
+    damaged = bbot(reuse=True)
+    assert asyncio.run(_bbot_pass(damaged, "light", ["a.acme.com"], ["http"])) and damaged.dropped_modules == {}
 
 
 def test_a_pass_with_every_module_records_nothing(bbot):
