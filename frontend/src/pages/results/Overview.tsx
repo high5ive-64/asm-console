@@ -222,8 +222,8 @@ function TenantCard(props: { scanId: string }) {
           {t.sign_in && <><dt>Sign-in</dt><dd>{t.sign_in === "Managed" ? "Managed by Microsoft" : "Federated"}{t.idp_host && <> · <span className="mono">{t.idp_host}</span></>}</dd></>}
           {(t.region || t.cloud) && <><dt>Region</dt><dd>{[t.region, t.cloud].filter(Boolean).join(" · ")}</dd></>}
           {t.signals.length > 0 && <><dt>Also seen</dt><dd>{t.signals.join(", ")}</dd></>}
-          <dt>Domains</dt><dd>{t.domains} in this tenant, {t.not_in_scope.length} not in this scan's scope</dd>
-          {t.not_in_scope.length > 0 && <><dt>Not in scope</dt><dd className="mono">{t.not_in_scope.slice(0, 30).join(", ")}{t.not_in_scope.length > 30 ? `, and ${t.not_in_scope.length - 30} more` : ""}</dd></>}
+          <dt>Domains</dt><dd>{t.domains} besides its onmicrosoft.com names, {t.not_in_scope_total} not in this scan's scope</dd>
+          {t.not_in_scope.length > 0 && <><dt>Not in scope</dt><dd className="mono">{t.not_in_scope.join(", ")}{t.not_in_scope_total > t.not_in_scope.length ? `, and ${t.not_in_scope_total - t.not_in_scope.length} more` : ""}</dd></>}
         </dl>
       ))}
     </Card>

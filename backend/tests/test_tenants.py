@@ -29,10 +29,11 @@ def test_a_tenant_is_read_from_the_saved_discovery_output(tmp_path):
 
 
 def test_the_same_tenant_found_twice_is_one_and_another_is_kept(tmp_path):
-    write(tmp_path, RECORD)
-    write(tmp_path, {**RECORD, "domains": ["acme.org"]}, {"tenant-names": ["other"], "domains": ["other.example"]}, name="discovery_2")
+    write(tmp_path, {**RECORD, "directory-sync-enabled": None, "federation-redirect-url": None})
+    write(tmp_path, {**RECORD, "domains": ["acme.org"], "exchange-online": True}, {"tenant-names": ["other"], "domains": ["other.example"]}, name="discovery_2")
     first, second = entra_tenants(tmp_path)
     assert first["id"] == TID and "acme.org" in first["domains"] and "acme.com" in first["domains"]
+    assert first["signals"] == ["Directory sync", "Exchange Online"] and first["idp_host"] == "sso.acme.com"     # what either saw
     assert second["id"] is None and second["names"] == ["other"] and second["sign_in"] is None
 
 
@@ -43,7 +44,7 @@ def test_no_discovery_output_or_no_tenant_is_an_empty_list(tmp_path):
 
 
 def test_hostile_values_are_dropped_not_shown():
-    bad = {"tenant-id": "<script>", "tenant-names": ["ok-name", "<b>", 7, None], "domains": ["a b.com", "evil.example/x", 3, "good.example"],
+    bad = {"tenant-id": "<script>", "tenant-names": ["ok-name", "<b>", 7, None], "domains": ["a b.com", "evil.example/x", "acme-ban\u212a.com", 3, "good.example"],
            "federation-brand-name": "Acme\u202e\x00Corp" + "x" * 500, "tenant-region": {"a": 1}, "cloud-type": "x" * 99, "account-type": "javascript:",
            "federation-redirect-url": "http://[bad", "desktop-sso-enabled": "yes"}
     t = read_tenants([bad])[0]
@@ -70,7 +71,15 @@ def test_the_route_marks_domains_that_are_not_in_scope(authed, tmp_path):
     db = state.db()
     run_dir = Path(db.one("SELECT run_dir FROM scans WHERE id = ?", sid)["run_dir"])
     db.close()
-    write(run_dir, RECORD)
+    write(run_dir, {**RECORD, "domains": [*RECORD["domains"], "acme.org", "vendor.example", *(f"n{i:02}.example" for i in range(40))]})
+    db = state.db()
+    for value, third in (("acme.org", 0), ("vendor.example", 1)):                # a third party's domain is never a scan root
+        db.run("INSERT INTO scope_items (scan_id, value, kind, sources, reasons, confidence, decision, third_party) "
+               "VALUES (?, ?, 'related', '[]', '[]', 'high', 'included', ?)", sid, value, third)
+    db.run("INSERT INTO scope_items (scan_id, value, kind, sources, reasons, confidence, decision, third_party) "
+           "VALUES (?, 'shop.acme.com', 'exclusion', '[]', '[]', 'high', 'included', 0)", sid)
+    db.close()
     t = client.get(f"/api/scans/{sid}/tenants").json()["tenants"][0]
-    assert t["domains"] == 3 and t["not_in_scope"] == ["acme-labs.example"]      # shop.acme.com is under the root
+    assert t["domains"] == 45 and t["not_in_scope_total"] == 43 and len(t["not_in_scope"]) == 30
+    assert t["not_in_scope"][0] == "acme-labs.example" and not {"acme.org", "acme.com"} & set(t["not_in_scope"])
     assert client.get("/api/scans/nope/tenants").status_code == 404

@@ -933,14 +933,16 @@ def routes(state) -> list[Route]:
             scan = scan_row(db, sid)
             if not scan:
                 return err(404, "scan not found")
-            items = db.all("SELECT value, decision FROM scope_items WHERE scan_id = ?", sid)
+            items = db.all("SELECT value, kind, decision, third_party FROM scope_items WHERE scan_id = ?", sid)
         finally:
             db.close()
-        roots = [scan["root_domain"], *(r["value"] for r in items if r["decision"] == "included")]
+        # the roots a scan would use (scope.snapshot_scope)
+        roots = [scan["root_domain"], *(r["value"] for r in items if r["kind"] == "related" and r["decision"] == "included" and not r["third_party"])]
         out = []
         for t in await run_in_threadpool(entra_tenants, _run_dir(scan)):
-            covered = set(in_scope(t["domains"], roots, [r["value"] for r in items if r["decision"] == "excluded"]))
-            out.append({**t, "domains": len(t["domains"]), "not_in_scope": [d for d in t["domains"] if d not in covered]})
+            covered = set(in_scope(t["domains"], roots, [r["value"] for r in items if r["kind"] == "exclusion" or r["decision"] == "excluded"]))
+            missing = [d for d in t["domains"] if d not in covered]
+            out.append({**t, "domains": len(t["domains"]), "not_in_scope": missing[:30], "not_in_scope_total": len(missing)})
         return JSONResponse({"tenants": out})
 
     async def emails_check(request: Request) -> Response:

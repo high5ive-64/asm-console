@@ -9,7 +9,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from urllib.parse import urlsplit
 
-MAX_TENANTS, MAX_DOMAINS = 20, 500
+MAX_TENANTS = 20
 HOST_RE = re.compile(r"(?=.{4,253}$)([a-z0-9_]([a-z0-9_-]{0,62})\.)+[a-z0-9-]{2,63}")
 SIGNALS = {"directory-sync-enabled": "Directory sync", "desktop-sso-enabled": "Seamless single sign-on",
            "certificate-auth-enabled": "Certificate sign-in", "exchange-online": "Exchange Online"}
@@ -20,7 +20,7 @@ def _match(value: object, pattern: str) -> str | None:
 
 
 def _hosts(values: object) -> set[str]:
-    names = (v.lower().rstrip(".") for v in values if isinstance(v, str)) if isinstance(values, list) else ()
+    names = (v.lower().rstrip(".") for v in values if isinstance(v, str) and v.isascii()) if isinstance(values, list) else ()
     return {n for n in names if HOST_RE.fullmatch(n)}
 
 
@@ -46,15 +46,16 @@ def read_tenants(records: Iterable[object]) -> list[dict]:
         if not key or (key not in found and len(found) >= MAX_TENANTS):
             continue
         domains = {d for d in _hosts(r.get("domains")) if not d.endswith(".onmicrosoft.com")}
-        if key in found:
-            found[key]["domains"] = sorted({*found[key]["domains"], *domains})[:MAX_DOMAINS]
-            continue
         brand = r.get("federation-brand-name")
-        found[key] = {"id": tid, "names": names,
+        new = {"id": tid, "names": names,
                       "brand": "".join(ch for ch in brand if ch.isprintable())[:120] or None if isinstance(brand, str) else None,
                       "region": _match(r.get("tenant-region"), r"[A-Za-z]{2,8}"), "cloud": _match(r.get("cloud-type"), r"[a-z-]{2,20}"),
                       "sign_in": _match(r.get("account-type"), r"Managed|Federated"), "idp_host": _idp_host(r.get("federation-redirect-url")),
-                      "signals": [label for k, label in SIGNALS.items() if r.get(k) is True], "domains": sorted(domains)[:MAX_DOMAINS]}
+                      "signals": [label for k, label in SIGNALS.items() if r.get(k) is True], "domains": sorted(domains)}
+        old = found.setdefault(key, new)
+        if old is not new:                          # each record answers for the domain it was asked about: keep what any of them saw
+            for field, value in new.items():
+                old[field] = sorted({*old[field], *value}) if isinstance(value, list) else old[field] or value
     return list(found.values())
 
 

@@ -10568,6 +10568,7 @@
      "not_in_scope": [
       "acme-labs.example"
      ],
+     "not_in_scope_total": 1,
      "region": "EU",
      "sign_in": "Federated",
      "signals": [
