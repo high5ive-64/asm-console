@@ -63,7 +63,8 @@ def test_baddns_takeover_is_critical_only_when_baddns_confirms_it(tool):
 
 
 def test_leaked_repo_or_env_file_is_critical():
-    f = {"severity": "medium", "source_tool": "webfiles", "cves": []}  # .svn is medium; .env / .git high
+    f = {"severity": "medium", "source_tool": "webfiles", "cves": [],  # .svn is medium; .env / .git high
+         "title": "Exposed Subversion metadata (/.svn/entries)"}
     assert _score(f)["band"] == "critical"
 
 

@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import asyncio
 import re
+import urllib.parse
 
+from ...scope import in_scope
 from ..context import Ctx, StageSkip
-from ..intake import _clear, _finding, _upsert_asset
+from ..intake import _finding, _upsert_asset
 
 
 def _robots_paths(body: str, base: str) -> list[str]:
@@ -60,7 +62,7 @@ async def st_webfiles(c: Ctx) -> dict:
     """Light, explicit fetch of robots.txt and /.well-known/security.txt for each live web host, plus a short
     allowlist of classic leaks (.git/config, .env, .svn) that raise an exposure finding on a real 200. BBOT's
     own modules are conditional and often silent, so fetch directly - ordinary GETs, no attack traffic; secret
-    values are never stored."""
+    values are never stored. A leak found earlier is closed only when its file was asked for again and got an answer."""
     db = c.db()
     try:
         rows = db.all("SELECT host, web_url FROM assets WHERE scan_id = ? AND is_live = 1 AND web_url IS NOT NULL", c.scan_id)
@@ -73,8 +75,14 @@ async def st_webfiles(c: Ctx) -> dict:
     robots_lines: list[str] = []
     sec: dict[str, str] = {}
     leaks: list[dict] = []
+    checked: list[tuple[str, str]] = []             # (host, title) of every file probe that got an answer
 
     async def one(host: str, base: str):
+        own = urllib.parse.urlsplit(base).hostname
+
+        def follow(h: str) -> bool:                 # out-of-scope, excluded and DNS-only hosts get no request
+            return h == own or (bool(in_scope([h], c.roots, c.exclusions)) and h not in c.dns_hosts)
+
         async with sem:
             rp = await c.providers.http_page(f"{base}/robots.txt", timeout=12, max_bytes=256 * 1024)
             if rp and rp.get("status") == 200 and isinstance(rp.get("body"), str):
@@ -89,15 +97,19 @@ async def st_webfiles(c: Ctx) -> dict:
                         m = re.search(r"(?im)^contact:\s*(.+)$", body)
                         sec[host] = (m.group(1).strip()[:200] if m else "") or (sp.get("url") or "present")
                         break
-            for path, sev, title, detect in EXPOSED_FILES:
-                ep = await c.providers.http_page(f"{base}{path}", timeout=12, max_bytes=64 * 1024)
-                if not (ep and ep.get("status") == 200 and isinstance(ep.get("body"), str)):
+            for path, sev, name, detect in EXPOSED_FILES:
+                title = f"{name} ({path})"
+                ep = await c.providers.http_page(f"{base}{path}", timeout=12, max_bytes=64 * 1024, follow=follow)
+                if not ep or ep["status"] == 429 or ep["status"] >= 500:
+                    continue
+                checked.append((host, title))
+                if ep["status"] != 200:
                     continue
                 eb = ep["body"]
                 if "<html" in eb[:200].lower() or eb.lstrip()[:1] == "<":
                     continue
                 if detect(eb):
-                    leaks.append({"host": host, "severity": sev, "title": f"{title} ({path})", "evidence": _leak_evidence(path, eb)})
+                    leaks.append({"host": host, "severity": sev, "title": title, "evidence": _leak_evidence(path, eb)})
 
     await asyncio.gather(*(one(h, b) for h, b in targets))
 
@@ -115,13 +127,14 @@ async def st_webfiles(c: Ctx) -> dict:
                     _upsert_asset(db, c.scan_id, host, security_txt=val)
         finally:
             db.close()
-    if leaks:
-        db = c.db()
-        try:
-            _clear(db, c.scan_id, "webfiles")
-            with db.tx():
-                for lk in leaks:
-                    _finding(db, c.scan_id, "exposure", lk["severity"], lk["title"], lk["host"], "webfiles", lk["evidence"])
-        finally:
-            db.close()
-    return {"hosts": len(targets), "robots_paths": len(uniq), "security_txt": len(sec), "exposed_files": len(leaks)}
+    db = c.db()
+    try:
+        with db.tx():
+            for host, title in checked:
+                db.run("DELETE FROM findings WHERE scan_id = ? AND source_tool = 'webfiles' AND host = ? AND title = ?", c.scan_id, host, title)
+            for lk in leaks:
+                _finding(db, c.scan_id, "exposure", lk["severity"], lk["title"], lk["host"], "webfiles", lk["evidence"])
+    finally:
+        db.close()
+    return {"hosts": len(targets), "robots_paths": len(uniq), "security_txt": len(sec), "exposed_files": len(leaks),
+            "files_not_checked": len(targets) * len(EXPOSED_FILES) - len(checked)}
