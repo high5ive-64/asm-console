@@ -10,14 +10,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ACTIVE = 'StageDef("x", "X", "active", "Sends probes."%s)\n'
 
 
-def run(script, event, **env):
+ALLOWLIST = os.path.join(HERE, "..", "..", "backend", "asm", "allowlist.py")
+
+
+def run(script, event, *args, **env):
     base = {k: v for k, v in os.environ.items() if k != "ASM_PROTECTED_EDIT_APPROVED"}
     text = event if isinstance(event, str) else json.dumps(event)
-    r = subprocess.run([sys.executable, os.path.join(HERE, script)], check=False, input=text, capture_output=True, text=True, env={**base, **env})
+    r = subprocess.run([sys.executable, os.path.join(HERE, script), *args], check=False, input=text, capture_output=True, text=True, env={**base, **env})
     return r.returncode, r.stderr
 
 
-class GuardEdit(unittest.TestCase):
+class Files(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -37,9 +40,12 @@ class GuardEdit(unittest.TestCase):
     def edit(self, rel, before, old, new, **kw):
         return run("guard_edit.py", {"tool_name": "Edit", "tool_input": {"file_path": self.path(rel, before), "old_string": old, "new_string": new, **kw}})
 
+
+class GuardEdit(Files):
     def test_protected_files_need_approval(self):
         for rel in ("backend/asm/allowlist.py", "backend/asm/scope.py", "backend/asm/security.py", "backend/asm/safe_http.py",
-                    "backend/asm/secrets_store.py", ".github/workflows/ci.yml", ".claude/worktrees/x/backend/asm/scope.py",
+                    "backend/asm/secrets_store.py", ".github/workflows/ci.yml", ".claude/hooks/guard_edit.py",
+                    ".claude/settings.json", ".claude/settings.local.json", ".claude/worktrees/x/backend/asm/scope.py",
                     "backend/asm/Scope.py", "backend/asm/../asm/scope.py"):
             code, err = self.write(rel, "x = 1\n")
             self.assertEqual(code, 2, rel)
@@ -100,6 +106,80 @@ class GuardEdit(unittest.TestCase):
     def test_input_it_cannot_read_blocks(self):
         self.assertEqual(run("guard_edit.py", "not json")[0], 2)
         self.assertEqual(run("guard_edit.py", {"tool_input": {}})[0], 2)
+
+
+class AllowlistOnlyAdds(Files):
+    """Against the real allowlist.py, so a change to its layout shows up here."""
+
+    def attempt(self, old, new):
+        with open(ALLOWLIST) as f:
+            text = f.read()
+        self.assertIn(old, text)
+        return self.edit("backend/asm/allowlist.py", text, old, new)[0]
+
+    def test_adding_is_allowed(self):
+        for old, new in (('BBOT_CONFIG_KEYS = {', 'BBOT_CONFIG_KEYS = {"modules.github_org.api_key", '),
+                         ('"--force": Flag(0),', '"--force": Flag(0), "--new": Flag(1, _int(1, 5)),'),
+                         ('TOOLS: dict[str, ToolSpec] = {', 'TOOLS: dict[str, ToolSpec] = {\n    "newtool": ToolSpec(flags={"-l": Flag(1, _path)}),'),
+                         ('def _dig_positional(', 'def _asn(v, ctx):\n    _regex(r"AS[0-9]{1,10}", "ASN")(v, ctx)\n\n\ndef _dig_positional(')):
+            self.assertEqual(self.attempt(old, new), 0, new)
+
+    def test_removing_changing_or_loosening_is_blocked(self):
+        for old, new in (('"legba", ', ''), ('"nuclei", "ffuf", "ffuf_shortnames"', '"ffuf", "ffuf_shortnames"'),
+                         ('"nmap", "masscan", "rustscan"', '"masscan", "rustscan"'),
+                         ('SAFE_BBOT_FLAGS = {', 'SAFE_BBOT_FLAGS = {"active", '), ('SAFE_BBOT_PRESETS = {', 'SAFE_BBOT_PRESETS = {"kitchen-sink", '),
+                         ('_int(1, 200)', '_int(1, 9000)'), ('required={"-t"}', 'required=set()'), ('max_positional=1),\n    "dig"', 'max_positional=9),\n    "dig"'),
+                         ('"-rate": Flag(1, _int(1, 200))', '"-rate": Flag(1, _int(1, 200)), "-rate": Flag(1)'),
+                         ('    if name in FORBIDDEN_BINARIES:\n        raise CommandRejected(f"forbidden binary: {name}")\n', ''),
+                         ('def validate(', 'NEVER_BBOT_MODULES.clear()\n\n\ndef validate('), ('def validate(', 'x = NEVER_BBOT_MODULES.clear()\n\n\ndef validate('),
+                         ('def _dig_positional(', 'def any(x):\n    return False\n\n\ndef _dig_positional('),
+                         ('def _dig_positional(', 'def _path(v, ctx):\n    pass\n\n\ndef _dig_positional('),
+                         ('"-silent": Flag(0), "-duc": Flag(0), "-version": Flag(0),\n    }),\n    "cloudlist"', '"-silent": Flag(0), "-duc": Flag(0), "-version": Flag(0), **{"-rate": Flag(1)},\n    }),\n    "cloudlist"'),
+                         ('def validate(', 'def validate((')):
+            self.assertEqual(self.attempt(old, new), 2, new)
+
+
+class GuardBash(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = tmp.name
+        os.makedirs(os.path.join(self.root, "backend/asm"))
+        self.sh("git init -q -b main && git config user.email t@example.com && git config user.name t && echo 'x = 1' > backend/asm/scope.py && cp "
+                f"'{ALLOWLIST}' backend/asm/allowlist.py && git add -A && GIT_COMMITTER_DATE='2026-01-01T00:00:00Z' git commit -qm one")
+
+    def sh(self, command):
+        subprocess.run(["bash", "-c", command], cwd=self.root, check=True, capture_output=True)
+
+    def around(self, command, **env):
+        event = {"tool_use_id": f"t-{self.id()}", "cwd": self.root}
+        env = {"CLAUDE_PROJECT_DIR": self.root, **env}
+        self.assertEqual(run("guard_bash.py", event, "pre", **env)[0], 0)
+        self.sh(command)
+        return run("guard_bash.py", event, "post", **env)
+
+    def test_changes_to_protected_files_are_reported(self):
+        for c in ("echo 'x = 2' > backend/asm/scope.py", "echo '# y' >> backend/asm/scope.py; git commit -qam sneaky", "rm backend/asm/scope.py",
+                  "mkdir -p .github/workflows; echo a > .github/workflows/x.yml", "mkdir -p .claude; echo '{}' > .claude/settings.local.json",
+                  "sed -i.bak 's/\"legba\", //' backend/asm/allowlist.py"):
+            code, err = self.around(c)
+            self.assertEqual(code, 2, c)
+            self.assertIn("without approval", err)
+
+    def test_ordinary_commands_and_approved_changes_are_quiet(self):
+        self.assertEqual(self.around("ls; echo 'y = 1' > backend/asm/risk.py"), (0, ""))
+        self.assertEqual(self.around("printf 'EXTRA = 1\\n' >> backend/asm/allowlist.py"), (0, ""))
+        self.assertEqual(self.around("echo 'x = 3' > backend/asm/scope.py", ASM_PROTECTED_EDIT_APPROVED="1"), (0, ""))
+
+    def test_switching_branches_is_quiet(self):
+        self.sh("git switch -qc other && echo 'x = 5' > backend/asm/scope.py && GIT_COMMITTER_DATE='2026-01-02T00:00:00Z' git commit -qam two")
+        self.assertEqual(self.around("git switch -q main"), (0, ""))
+        self.assertEqual(self.around("git merge -q other"), (0, ""))
+
+    def test_no_record_is_reported(self):
+        code, err = run("guard_bash.py", {"tool_use_id": "never-seen", "cwd": self.root}, "post")
+        self.assertEqual(code, 2)
+        self.assertIn("NOT checked", err)
 
 
 class ReadOnlyBash(unittest.TestCase):

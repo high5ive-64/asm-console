@@ -11,8 +11,8 @@ throughout.
 
 - Start from the failing tests. Make them pass without weakening them.
 - Make the smallest complete change. Copy the shape of the newest stages rather than inventing one.
-- If you need a protected file (`allowlist.py`, `scope.py`, `security.py`, `safe_http.py`, `secrets_store.py`,
-  `.github/workflows/`) and the edit is blocked, stop. Report the exact change you need and why. Don't set the approval
+- You may add entries to `allowlist.py`, with a test. If any edit is blocked as protected (`CLAUDE.md` lists the files), or
+  a hook reports that a command changed one, stop. Report the exact change you need and why. Don't set the approval
   variable, don't make the edit through Bash, and don't work around it in another file.
 - Never run a scan or contact a real host. Tests use fakes.
 - Never lower a gate, extend the mypy baseline, add a retry to a flaky test or skip a test to get green.

@@ -90,6 +90,8 @@ The full commands and their environment are in `DEV.md`, "GitHub Pages demo".
   baselines. Never claim a pass you didn't see.
 - Never merge, force-push or push to `main`.
 - To add or change a scanner, tool or data source, use the `add-stage` skill.
-- `.claude/settings.json` blocks edits to `allowlist.py`, `scope.py`, `security.py`, `safe_http.py`, `secrets_store.py`
-  and `.github/workflows/` unless a person started Claude Code with `ASM_PROTECTED_EDIT_APPROVED=1`. If you're blocked,
-  stop and say what you need. Never set the variable yourself, and never make the edit through the shell instead.
+- Hooks protect `scope.py`, `security.py`, `safe_http.py`, `secrets_store.py`, `.github/workflows/`, `.claude/hooks/` and
+  `.claude/settings*.json`: changing one needs a person to start Claude Code with `ASM_PROTECTED_EDIT_APPROVED=1`.
+  `allowlist.py` may be added to (tools, flags, config keys, helpers) without it, in a PR that also adds a test; changing or
+  removing what's there, or touching its BBOT module, flag and preset lists, needs approval. If you're blocked, stop and
+  say what you need. Never set the variable yourself, and never make the edit through the shell instead.

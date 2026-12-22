@@ -36,8 +36,10 @@ Add the `StageDef` in `stages.py`: `key`, `title`, `traffic`, `description` (say
 
 ## 4. Allow the command
 
-Add the tool's argv rules, and any BBOT config key, to `allowlist.py`. That file is protected: if the edit is blocked,
-stop and ask. Allow the exact flags the stage uses, each with a value check, never a wildcard.
+Add the tool's argv rules, and any BBOT config key, to `allowlist.py`. You may add tools, flags,
+config keys and helpers; changing or removing anything already there is blocked, so stop and ask. Allow the exact flags the
+stage uses, each with a value check, never a wildcard. The same PR must add a test that the new command passes and that a
+bad value and an unlisted flag are refused.
 
 For a BBOT module, check it against `NEVER_BBOT_MODULES`, `ACTIVE_BBOT_MODULES` and `FORBIDDEN_BBOT_MODULES`, and confirm
 the name exists in the version pinned in `docker/versions.env` by reading that tag's source (names changed in BBOT 3.0).

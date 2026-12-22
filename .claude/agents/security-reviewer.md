@@ -25,6 +25,9 @@ Check each of these and trace the code; don't rely on names or comments:
 - **SSRF:** requests outside `safe_http.py`, private or link-local addresses, an address resolved twice.
 - **Command and argument injection:** argv outside `allowlist.py`, values starting with `-`, loosened checks, paths that
   leave the run folder.
+- **Every added line in `allowlist.py`:** the hook lets additions through, and an addition can still loosen the rules. A flag
+  or key with no value check, or one that makes a tool active, louder or able to write, load or fetch something new, is
+  blocking. So is an addition with no test in the same diff.
 - **Un-gated active traffic:** first start, retry, **resume of a cancelled or interrupted scan**, scheduled clones,
   switches changed after confirmation, a tier or default that understates what is sent.
 - **Secrets:** plaintext in the database, logs, reports, tickets or kept raw output, including BBOT's own log files

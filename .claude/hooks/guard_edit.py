@@ -1,6 +1,7 @@
 """PreToolUse hook for Edit and Write. Exit 2 blocks the edit and shows Claude the reason.
 
-1. Protected files can't be edited unless a person started Claude Code with ASM_PROTECTED_EDIT_APPROVED=1.
+1. Protected files (protected.py) can't be edited unless a person started Claude Code with ASM_PROTECTED_EDIT_APPROVED=1.
+   allowlist.py may be added to without it.
 2. An edit can't introduce shell=True, SHA-1, or an active StageDef that is on by default. Only what the edit adds counts,
    so touching a file that already has one is fine.
 
@@ -13,7 +14,8 @@ import re
 import sys
 from collections import Counter
 
-PROTECTED = re.compile(r"/(backend/asm/(allowlist|scope|security|safe_http|secrets_store)\.py|\.github/workflows/[^/]+)$", re.IGNORECASE)
+from protected import refusal
+
 SHA1 = re.compile(r"^sha-?1$", re.IGNORECASE)
 JS_SHA1 = re.compile(r"""createHash\(\s*["'`]sha-?1|digest\(\s*["'`]sha-?1|\bsha1sum\b""", re.IGNORECASE)
 # used only when the edited file doesn't parse, so the syntax tree isn't available
@@ -21,10 +23,6 @@ PY_TEXT = {"shell=True": re.compile(r"\bshell\s*=\s*True\b"),
            "SHA-1": re.compile(r"""\bsha1\s*\(|["']sha-?1["']""", re.IGNORECASE),
            "an active StageDef that is on by default":
                re.compile(r"""StageDef\((?:(?!StageDef\(|default\s*=\s*False).)*?["']active["'](?:(?!StageDef\(|default\s*=\s*False).)*?(?=StageDef\(|\Z)""", re.DOTALL)}
-
-
-def is_protected(path):
-    return any(PROTECTED.search(p.replace(os.sep, "/")) for p in (path, os.path.realpath(path)))
 
 
 def _arg(call, name, position):
@@ -80,10 +78,6 @@ def check(event, env):
     """The reason to block this edit, or None."""
     tool = event["tool_input"]
     path = os.path.join(event.get("cwd") or "", tool["file_path"])
-    if is_protected(path) and env.get("ASM_PROTECTED_EDIT_APPROVED") != "1":
-        return (f"Blocked: {path} is a protected file. Stop and tell the user the exact change you need and why. They can "
-                "approve it by starting Claude Code with ASM_PROTECTED_EDIT_APPROVED=1. Don't set it yourself or make "
-                "the edit another way.")
     before = ""
     if os.path.exists(path):
         with open(path, encoding="utf-8", errors="replace") as f:
@@ -96,6 +90,10 @@ def check(event, env):
             after = before.replace(old, new) if tool.get("replace_all") else before.replace(old, new, 1)
         else:                                            # no exact match here: judge the new text next to the old file
             after = before + "\n" + new
+    if env.get("ASM_PROTECTED_EDIT_APPROVED") != "1":
+        reason = refusal(path, before, after)
+        if reason:
+            return f"Blocked: {reason}"
     bad = introduced(path, before, after)
     if bad:
         return (f"Blocked: this edit to {path} introduces {' and '.join(bad)}. See the hard constraints in CLAUDE.md: argv "

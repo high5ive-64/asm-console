@@ -7,8 +7,25 @@
           {
             "type": "command",
             "command": "python3",
-            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_edit.py"],
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_edit.py"
+            ],
             "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py",
+              "pre"
+            ],
+            "timeout": 15,
             "onFailure": "block"
           }
         ]
@@ -21,8 +38,40 @@
           {
             "type": "command",
             "command": "python3",
-            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/check_python.py"],
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/check_python.py"
+            ],
             "timeout": 60
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py",
+              "post"
+            ],
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py",
+              "post"
+            ],
+            "timeout": 15
           }
         ]
       }
