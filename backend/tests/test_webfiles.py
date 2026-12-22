@@ -29,20 +29,22 @@ def stage(tmp_path):
         p.parent.mkdir(parents=True, exist_ok=True)
         return p
 
+    def ctx(http_page):
+        return SimpleNamespace(scan_id="s1", db=lambda: DB(db_path), file=file, providers=SimpleNamespace(http_page=http_page),
+                               roots=["acme.com"], exclusions=["private.acme.com"], dns_hosts=["shop.acme.com"])
+
     def go(pages, default=MISSING):
         """Run the stage; `pages` maps a URL to its reply, None for no answer. Returns (summary, [(host, title)])."""
         async def http_page(url, timeout=15, max_bytes=0, follow=None):
             follows[url] = follow
             return pages.get(url, default)
-        c = SimpleNamespace(scan_id="s1", db=lambda: DB(db_path), file=file, providers=SimpleNamespace(http_page=http_page),
-                            roots=["acme.com"], exclusions=["private.acme.com"], dns_hosts=["shop.acme.com"])
-        out = asyncio.run(wf.st_webfiles(c))
+        out = asyncio.run(wf.st_webfiles(ctx(http_page)))
         db = DB(db_path)
         try:
             return out, sorted((r["host"], r["title"]) for r in db.all("SELECT host, title FROM findings"))
         finally:
             db.close()
-    return SimpleNamespace(go=go, follows=follows)
+    return SimpleNamespace(go=go, follows=follows, ctx=ctx)
 
 
 APP_ENV = ("app.acme.com", "Exposed environment file (.env) (/.env)")
@@ -92,3 +94,33 @@ def test_every_secret_or_repository_path_still_floors_at_critical(path):
 def test_a_harmless_web_file_gets_no_floor():
     assert fmod.p0_floor({"source_tool": "webfiles", "severity": "low", "title": "API description served publicly (/openapi.json)"}) is None
     assert fmod.p0_floor({"source_tool": "webfiles", "severity": "low"}) is None
+
+
+def test_robots_and_security_txt_follow_the_same_redirects_as_the_file_probes(stage):          # #314
+    stage.go({})
+    for path in ("/robots.txt", "/.well-known/security.txt", "/security.txt"):
+        follow = stage.follows[f"https://app.acme.com{path}"]
+        assert follow("app.acme.com") and follow("www.acme.com")
+        for refused in ("private.acme.com", "shop.acme.com", "evil.example"):
+            assert not follow(refused)
+
+
+def test_a_front_page_is_not_followed_out_of_scope_but_the_redirect_is_still_recorded(stage, monkeypatch, tmp_path):    # #314
+    from asm.scan_run.stages import tech
+    monkeypatch.setattr(tech, "_find_tech_dir", lambda: tmp_path)
+    follows = {}
+
+    async def http_page(url, timeout=15, max_bytes=0, follow=None):
+        follows[url] = follow
+        return {"status": 302, "headers": {"location": "https://login.evil.example/sso"}, "cookies": [], "body": "", "url": url}
+
+    async def ready():
+        pass
+    c = stage.ctx(http_page)
+    c.light_hosts, c.runner = ["app.acme.com"], SimpleNamespace(event=lambda *a: None, wait_while_paused=ready, cancelled=False)
+    asyncio.run(tech.st_tech(c))
+    follow = follows["https://app.acme.com/"]
+    assert follow("www.acme.com") and not any(follow(h) for h in ("private.acme.com", "shop.acme.com", "login.evil.example"))
+    db = c.db()
+    assert [tuple(r) for r in db.all("SELECT host, kind, target FROM web_refs")] == [("app.acme.com", "redirect", "login.evil.example")]
+    db.close()

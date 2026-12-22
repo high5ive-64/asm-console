@@ -8,15 +8,30 @@ from __future__ import annotations
 import json
 import re
 import urllib.error
+import urllib.parse
+from collections.abc import Callable
 from pathlib import Path
 
 from ..context import Ctx
-from ...scope import is_public_ip
+from ...scope import in_scope, is_public_ip
 
 
 def _under(host: str, roots: list[str]) -> bool:
     host = host.lower().rstrip(".")
     return any(host == r or host.endswith("." + r) for r in roots)
+
+
+def redirects_from(c: Ctx, url: str) -> Callable[[str], bool]:
+    """The hosts a fetch of `url` may be redirected to, for http_page(follow=…): its own, and any in-scope host that isn't
+    excluded or DNS-only."""
+    own = urllib.parse.urlsplit(url).hostname
+
+    def follow(h: str) -> bool:
+        h = h.rstrip(".")
+        # plain names only: DNS drops characters such as a soft hyphen, so another spelling could reach a refused host
+        return h == own or (bool(re.fullmatch(r"[a-z0-9_.-]+", h)) and bool(in_scope([h], c.roots, c.exclusions))
+                            and h not in c.dns_hosts)
+    return follow
 
 
 def _http_code(exc: Exception) -> int | None:
