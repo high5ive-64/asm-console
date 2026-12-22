@@ -40,7 +40,7 @@ async def st_lookalikes(c: Ctx) -> dict:
                            c.timeout("lookalikes", 30), stdout_file=out)
         try:
             rows = json.loads(out.read_text(errors="replace") or "[]")
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             rows = []
         db = c.db()
         try:

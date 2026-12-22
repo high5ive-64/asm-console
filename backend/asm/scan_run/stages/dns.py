@@ -20,7 +20,7 @@ def parse_dnsx(text: str) -> dict[str, dict[str, list[str]]]:
             continue
         try:
             r = json.loads(line)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             continue
         host = str(r.get("host") or "").lower().rstrip(".")
         if not host:
@@ -111,7 +111,7 @@ def parse_dnsx_ptr(text: str) -> dict[str, list[str]]:
             continue
         try:
             r = json.loads(line)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             continue
         ip = str(r.get("host") or r.get("ip") or "").strip()
         names = r.get("ptr") or r.get("a") or []

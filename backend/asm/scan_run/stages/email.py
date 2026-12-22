@@ -57,7 +57,7 @@ def email_findings(r: dict) -> list[tuple[str, str]]:
         try:
             if pct is not None and int(pct) < 100:
                 out.append(("low", f"DMARC applies to only {int(pct)}% of mail (pct={int(pct)})"))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             pass
         if not _tag(dmarc, "rua"):
             out.append(("low", "No DMARC aggregate reports (rua): spoofing attempts go unseen"))

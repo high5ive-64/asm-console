@@ -26,7 +26,7 @@ async def st_tls(c: Ctx) -> dict:
             for line in out.read_text(errors="replace").splitlines() if out.exists() else []:
                 try:
                     r = json.loads(line)
-                except json.JSONDecodeError:
+                except (ValueError, RecursionError):
                     continue
                 host = str(r.get("host", "")).lower()
                 if host not in c.all_hosts:

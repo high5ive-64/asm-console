@@ -50,14 +50,14 @@ def _load_json_any(path: Path):
         return []
     try:
         return json.loads(text)
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError):
         out = []
         for line in text.splitlines():
             line = line.strip()
             if line.startswith(("{", "[")):
                 try:
                     out.append(json.loads(line))
-                except json.JSONDecodeError:
+                except (ValueError, RecursionError):
                     pass
         return out
 
