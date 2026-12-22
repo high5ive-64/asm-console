@@ -5,7 +5,6 @@ import asyncio
 import json
 import urllib.parse
 
-from ...leaked_secrets import hide_all
 from ..context import Ctx, StageSkip
 from ..intake import _clear, _finding
 from ._common import _http_code, _under
@@ -35,12 +34,22 @@ def _stored_leakix(ev: dict) -> dict:
     return out
 
 
+def _stored_netlas(item: dict) -> dict:
+    """Netlas returns the whole page or banner, which can hold a password or key: keep where it was and its CVEs (#303)."""
+    x = _d(item.get("data"))
+    out = {k: x[k] for k in ("host", "ip", "port", "protocol") if isinstance(x.get(k), (str, int))}
+    cves = x.get("cve")
+    names = [cv.get("name") if isinstance(cv, dict) else cv for cv in cves] if isinstance(cves, list) else []
+    return {"data": {**out, "cve": [{"name": n} for n in names if isinstance(n, str)]}}
+
+
 def stored_feeds(raw: dict) -> dict:
     """The version of the feeds' replies that is written to disk."""
     out: dict = {}
     for key, data in raw.items():
         if not key.startswith("leakix:"):
-            out[key] = hide_all(data)
+            items = _d(data).get("items")
+            out[key] = {"items": [_stored_netlas(it) for it in items if isinstance(it, dict)] if isinstance(items, list) else []}
             continue
         out[key] = {k: [_stored_leakix(ev) for ev in _d(data).get(k) or _d(data).get(k.lower()) or [] if isinstance(ev, dict)] for k in ("Services", "Leaks")}
     return out

@@ -2,15 +2,19 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import json
+import os
 import re
 import time
 import urllib.parse
+from pathlib import Path
 
 import yaml
 
 from ..context import Ctx, StageSkip
 from ...db import DB
+from ...leaked_secrets import hide
 from ...runner import StageFailed, ZAP_PROGRESS
 from ...scope import host_of
 from ..intake import _clear, _finding, _sev, status_rank
@@ -168,6 +172,82 @@ def _reload_options(c: Ctx) -> None:
         db.close()
 
 
+WITHHELD = "Not stored, because ZAP can quote a secret here. Open the page to see it."
+
+
+# The rules that quote only a response header, a cookie's name or a private IP address, read from the source of the pinned
+# passive rules (pscanrules 70). Any other rule can quote the page or a request, so what it saw isn't kept (#302).
+SAFE_EVIDENCE = {"2", "10010", "10011", "10015", "10020", "10021", "10035", "10036", "10037", "10038", "10054", "10055", "10061", "10098"}
+
+
+def _clean_url(url: str) -> str:
+    """The address without what can be a secret in it: a login, and the value of every parameter."""
+    def values(s: str) -> str:
+        return "&".join(re.sub(r"=.+", "=[removed]", p, count=1, flags=re.S) for p in s.split("&"))
+    rest, hash_, fragment = url.partition("#")
+    path, mark, query = rest.partition("?")
+    path = re.sub(r"(;[^=/;]*=)[^/;]+", r"\1[removed]", re.sub(r"//[^/]*@", "//", path))
+    return hide(path + mark + values(query) + hash_ + values(fragment))
+
+
+def stored_report(data: dict) -> dict:
+    """The version of ZAP's JSON report that is kept."""
+    data.pop("sequences", None)
+    for site in data["site"]:
+        for al in site.get("alerts") or []:
+            safe = str(al.get("pluginid")) in SAFE_EVIDENCE
+            if not safe:
+                al.pop("otherinfo", None)
+            al["instances"] = [_stored_instance(i, safe) for i in al.get("instances") or []]
+    return data
+
+
+def _stored_instance(inst: dict, safe: bool) -> dict:
+    out = {k: _clean_url(str(inst[k])) for k in ("uri", "nodeName", "param") if k in inst}
+    out |= {k: inst[k] for k in ("id", "method") if k in inst}
+    if safe:
+        out |= {k: hide(str(inst[k])) for k in ("evidence", "otherinfo") if k in inst}
+    elif inst.get("evidence") or inst.get("attack"):
+        out["evidence"] = WITHHELD
+    return out
+
+
+def _stored_html(text: str) -> str:
+    """The same for the HTML report. It names an alert's rule after its evidence, so evidence is dropped from all of them."""
+    def cell(m: re.Match) -> str:
+        label, value = m[2].strip(), html.unescape(m[4])
+        if label in ("Node Name", "Parameter"):
+            value = _clean_url(value)
+        elif value.strip() and label != "Method":
+            value = WITHHELD
+        return m[1] + m[2] + m[3] + html.escape(value)
+
+    def link(m: re.Match) -> str:
+        url = html.escape(_clean_url(html.unescape(m[2])))
+        return f'{m[1]}<a href="{url}">{url}</a>'
+    text = re.sub(r'(class="indent2">)([^<]*)(</td>\s*<td[^>]*>)([^<]*)', cell, text)
+    return re.sub(r'(class="indent1">[^<]*</td>\s*<td[^>]*>)<a href="([^"]*)">[^<]*</a>', link, text)
+
+
+def clean_reports(folder: Path) -> None:
+    """Rewrite ZAP's two reports without the secrets they can quote. One that isn't complete can't be cleaned, so it goes."""
+    for name, clean in (("zap-estate.json", lambda t: json.dumps(stored_report(json.loads(t)), indent=1)), ("zap-estate.html", _stored_html)):
+        path = folder / name
+        if path.is_symlink() or not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        try:
+            if name.endswith(".html") and not text.rstrip().endswith("</html>"):
+                raise ValueError("cut off")
+            text = clean(text)
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            path.unlink()
+            continue
+        tmp = path.with_name(name + ".scrub")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+
+
 async def st_zap(c: Ctx) -> dict:
     active = bool(c.options.get("zap_active"))
     # A passive scan sends no attack traffic, so it starts automatically on the recommended hosts.
@@ -230,6 +310,7 @@ async def st_zap(c: Ctx) -> dict:
     finally:
         hb.cancel()
         prog["job"] = "done"
+        clean_reports(c.run_dir / "zap")
     report = c.run_dir / "zap" / "zap-estate.json"
     if not report.exists():
         raise StageFailed("ZAP produced no report")
