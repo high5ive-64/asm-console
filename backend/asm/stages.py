@@ -179,6 +179,8 @@ STAGE_KEYS = [s.key for s in STAGES]
 STAGE_DEPS: dict[str, set[str]] = {s.key: set(s.deps) for s in STAGES if s.deps}
 STAGE_DEPS["consolidate"] = {k for k in STAGE_KEYS if k != "consolidate"}
 ACTIVE_WHEN: dict[str, str] = {s.key: s.active_switch for s in STAGES if s.active_switch}
+# what each active switch adds, for the confirmation: the stage's own title can sound passive ("Web hygiene (ZAP passive)")
+ACTIVE_LABELS = {"bbot_active": "BBOT active modules", "zap_active": "ZAP active scan", "dns_bruteforce": "DNS brute-force"}
 SWITCH_KEYS: set[str] = {k for s in STAGES for k in s.switches}
 # (stage_key, display name, short chip code, is_active_optin, detail): the coverage card's sources, in card order
 COVERAGE_ORDER = ("dns", "discovery", "tls", "tech", "ports", "gau", "email", "buckets", "port_check")

@@ -5,6 +5,7 @@ import asyncio
 import json
 import re
 import secrets as pysecrets
+from collections.abc import Iterable
 from datetime import date, datetime, UTC
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from starlette.routing import Route
 from .db import now
 from .scan_run.run import estimate_minutes, estimate_total, run_scan
 from .scan_run.stages.zap import zap_candidates
-from .stages import STAGE_DEPS, STAGE_KEYS, STAGES
+from .stages import ACTIVE_LABELS, STAGE_DEPS, STAGE_KEYS, STAGES
 from .runner import DECLINED, GATES, ZAP_PROGRESS, ACTIVE, TASKS, waiting_stages
 from .scope import is_public_ip, snapshot_scope
 from .settings_model import Settings
@@ -462,6 +463,16 @@ def routes(state) -> list[Route]:
             return err(409, "this scan has no completed authorisation to re-run stages")
         return err(409, f"authorisation {reason}") if reason else None
 
+    def _confirm_428(request: Request, keys: Iterable[str], opts: dict) -> Response | None:
+        """Refuse to launch these stages if any sends active traffic and the caller hasn't confirmed it. Every route that
+        starts stages asks this before it changes anything (#260, #288, #292): the UI's warning is not the gate."""
+        wanted = set(keys)
+        active = [s.title if s.traffic == "active" else f"{s.title}, with {ACTIVE_LABELS[s.active_switch]} on"
+                  for s in STAGES if s.key in wanted and _active_now(s.key, opts)]
+        if not active or request.query_params.get("confirm") == "active":
+            return None
+        return err(428, f"these stages send active traffic, so confirm first: {'; '.join(active)}")
+
     async def start(request: Request) -> Response:
         sid = request.path_params["id"]
         if sid in ACTIVE or (sid in TASKS and not TASKS[sid].done()):
@@ -488,12 +499,12 @@ def routes(state) -> list[Route]:
                 opts["run"] = OptionsIn().model_dump()
             run_dir = Path(scan["run_dir"])
             resuming = scan["status"] in ("interrupted", "cancelled")
-            # the same server-side confirm a stage re-run needs (#260): the UI's warning is not the gate. A resume
-            # continues a run that was already confirmed when it started.
-            chosen_now = opts["run"].get("stages") or STAGE_KEYS
-            if (not resuming and any(_active_now(k, opts["run"]) for k in chosen_now)
-                    and request.query_params.get("confirm") != "active"):
-                return err(428, "this run sends active traffic; confirm it explicitly")
+            launch_opts = {**opts, **opts["run"]}      # the pipeline reads options["stages"] etc. at the top level
+            to_run = set(launch_opts.get("stages") or STAGE_KEYS)
+            if resuming:                   # finished stages don't run again; options may have changed since the first start
+                to_run -= {r["stage_key"] for r in db.all("SELECT stage_key FROM stages WHERE scan_id = ? AND status = 'done'", sid)}
+            if refused := _confirm_428(request, to_run, launch_opts):
+                return refused
             if not resuming:
                 snap = snapshot_scope(db, sid, run_dir)
                 if not snap["light_hosts"] and not snap["dns_hosts"]:
@@ -511,8 +522,7 @@ def routes(state) -> list[Route]:
                                    sid, k, json.dumps({"reason": "turned off in options"}))
             db.run("UPDATE scans SET options = ?, tool_versions = ?, finished_at = NULL WHERE id = ?",
                    json.dumps(opts), json.dumps(state.tool_versions), sid)
-            # the pipeline reads options["stages"] etc. at the top level
-            db.run("UPDATE scans SET options = ? WHERE id = ?", json.dumps({**opts, **opts["run"]}), sid)
+            db.run("UPDATE scans SET options = ? WHERE id = ?", json.dumps(launch_opts), sid)
         finally:
             db.close()
         _start(sid)
@@ -542,11 +552,10 @@ def routes(state) -> list[Route]:
                 db.close()
             if blocked:
                 return blocked
+        if refused := _confirm_428(request, [key], json.loads(scan["options"])):
+            return refused
         if not st:                     # a stage added after this scan ran: create its record and run it
             _add_missing(sid, [key])
-        run_opts = json.loads(scan["options"]).get("run") or {}
-        if _active_now(key, run_opts) and request.query_params.get("confirm") != "active":
-            return err(428, "this stage sends active traffic on this run; confirm it explicitly")
         reuse = request.query_params.get("reuse") == "1" and key == "bbot_light"
         _enable(sid, [key])
         _start(sid, only=[key] if key == "consolidate" else [key, "consolidate"], reuse_output=reuse)
@@ -585,6 +594,8 @@ def routes(state) -> list[Route]:
         new = [s.key for s in STAGES if s.key not in have and s.default and s.key != "consolidate"]
         if not new:
             return err(409, "no new stages to run")
+        if refused := _confirm_428(request, new, json.loads(scan["options"])):
+            return refused
         _add_missing(sid, new)
         _enable(sid, new)
         _start(sid, only=new + ["consolidate"])
@@ -619,8 +630,11 @@ def routes(state) -> list[Route]:
                 return err(409, f"can't re-run while the scan is {scan['status']}")
             if blocked := _busy_409(db, scan) or _auth_409(db, sid):
                 return blocked
-            enabled = set(json.loads(scan["options"]).get("stages") or []) | {"consolidate"}
+            opts = json.loads(scan["options"])
+            enabled = set(opts.get("stages") or []) | {"consolidate"}
             keys = [k for k in STAGE_KEYS if k in enabled]
+            if refused := _confirm_428(request, keys, opts):
+                return refused
             with db.tx():
                 for k in keys:
                     db.run("UPDATE stages SET status = 'pending', started_at = NULL, finished_at = NULL, summary = '{}' "
