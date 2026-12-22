@@ -11,6 +11,13 @@ import { blockedByAuth, isScheduleTemplate, runBlockText, validUntilHint } from 
 // statuses where the end date can still be changed on a scan that has run (the backend's EDITABLE, minus scope_confirmed)
 const FINISHED: string[] = ["completed", "completed_with_errors", "cancelled", "failed", "interrupted"];
 
+/** A stage becomes active traffic when its switch is on, even though its own traffic is lighter. SpiderFoot's switch is a mode.
+ *  Same rule as active_now() in backend/asm/stages.py. */
+const isActiveNow = (s: StageDef, o: RunOptions) => {
+  const sw = s.active_switch as keyof RunOptions | "";
+  return s.traffic === "active" || (!!sw && !!o[sw] && o[sw] !== "passive");
+};
+
 const TRAFFIC: Record<string, { label: string; tone: "good" | "info" | "warn" | "bad" }> = {
   none: { label: "no traffic to targets", tone: "good" },
   dns: { label: "DNS only", tone: "info" },
@@ -217,9 +224,7 @@ function OptionsStep(props: { scanId: string; onDone: () => void; onBack: () => 
         <div className="sources">
           {defs.map((s) => {
             const on = o.stages.includes(s.key);
-            // a stage becomes active traffic when its switch is on, even though its traffic is light/dns
-            const sw = s.active_switch as keyof RunOptions | "";
-            const activeNow = s.traffic === "active" || (!!sw && !!o[sw]);
+            const activeNow = isActiveNow(s, o);
             const cost = serviceBadge(s.service);
             const r = ready[s.key];
             return (
@@ -247,7 +252,7 @@ function OptionsStep(props: { scanId: string; onDone: () => void; onBack: () => 
                         ? "This stage verifies each secret it finds by testing it with the service that issued it, so that service sees the request. It asks you to confirm before it starts. Only tick it if your authorisation covers active testing and you own the GitHub organisation you name."
                         : s.key === "agent_probe"
                         ? "This stage sends unauthenticated requests to your AI-agent and MCP endpoints. It asks you to confirm before it starts. Only tick it if your authorisation covers active testing."
-                        : "This stage is set to ACTIVE mode: it sends scan/attack traffic to your hosts. Only with authorisation for active testing. The switch is in this stage's options below."}
+                        : "This stage is set to ACTIVE mode, so you confirm it before it runs. What it sends, and to whom, is explained in this stage's options below. Only with authorisation for active testing."}
                     </Invasive>
                   )}
                 </div>
@@ -637,7 +642,7 @@ function ReviewStep(props: {
         {chosen.map((s) => (
           <li key={s.key}>
             <span>{s.title}</span>
-            <Chip tone={TRAFFIC[s.traffic].tone}>{TRAFFIC[s.traffic].label}</Chip>
+            <Chip tone={TRAFFIC[isActiveNow(s, oo) ? "active" : s.traffic].tone}>{TRAFFIC[isActiveNow(s, oo) ? "active" : s.traffic].label}</Chip>
             {serviceBadge(s.service)?.label === "Paid" && <Chip tone="warn">Paid</Chip>}
             <span className="muted small">~{Math.max(1, Math.round(est.minutes[s.key] ?? 0))} min</span>
           </li>

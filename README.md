@@ -65,7 +65,7 @@ Back up `secrets/master.key` together with `data/`: without the key, saved API k
 1. **New scan** — enter the root domain and pick discovery sources. Candidates are grouped (*resolves* / *third-party* / *no-DNS* / *wildcard*); review and confirm the scope.
 2. **Authorisation** — record who approved the test, the reference, the window, your source IP and SOC awareness. It is saved with the run as audit evidence, and active stages can't run without it.
 3. **Options** — choose stages (each labelled with its [traffic tier](#traffic-tiers)), set ZAP/TLS limits, optionally add public IPs. The time estimate updates live.
-4. **Review → Start.** You can close the tab; the scan runs in the container. An active stage pauses at a checkpoint and asks you to **Confirm and start** or **Skip this stage** before it sends anything.
+4. **Review → Start.** You can close the tab; the scan runs in the container. You confirm all active traffic before the scan starts. The agent probe, data-service check and leaked-secrets stages also pause at a checkpoint and ask you to **Confirm and start** or **Skip this stage** before they send anything; ZAP pauses so you can choose its hosts.
 5. **Control it.** **Cancel** stops cleanly, **Resume** continues from the first unfinished stage, **Retry** re-runs one failed stage. A container restart mid-scan marks the scan *interrupted*, and it can be resumed.
 
 Run files live in `data/runs/<date>-<id>/`: the scope snapshot, `authorisation.json`, per-stage logs and raw tool output.
@@ -245,7 +245,7 @@ Every one of the 26 stages carries a traffic tier, so you always know what it se
 - **no traffic** — API lookups or fully offline (Shodan InternetDB, KEV/EPSS, breach feeds, cdncheck).
 - **DNS only** — resolver queries (DNS snapshot, takeover checks, email posture, lookalikes).
 - **light-touch** — ordinary web requests, roughly one front-page fetch per host (liveness, tech fingerprint, TLS, ZAP passive).
-- **active** — off by default, authorisation-gated and confirmed per stage.
+- **active** — off by default, authorisation-gated and confirmed before it runs.
 
 ### The stages
 
@@ -381,11 +381,11 @@ Outsider ASM is a thin, safety-focused orchestration layer over established open
 | **Exposure & threat intel** | [Shodan InternetDB](https://internetdb.shodan.io/), [Shodan CVEDB](https://cvedb.shodan.io/), [LeakIX](https://leakix.net/), [Netlas](https://netlas.io/), [urlscan.io](https://urlscan.io/), [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), [FIRST EPSS](https://www.first.org/epss/), [NVD](https://nvd.nist.gov/), [endoflife.date](https://endoflife.date/), [XposedOrNot](https://xposedornot.com/), [Have I Been Pwned](https://haveibeenpwned.com/) | none (fixed-host API calls) |
 | **Cloud inventory** | [cloudlist](https://github.com/projectdiscovery/cloudlist) (read-only) | none |
 | **Screenshots & reporting** | [gowitness](https://github.com/sensepost/gowitness), [Firefox](https://www.mozilla.org/firefox/) + [geckodriver](https://github.com/mozilla/geckodriver), [Typst](https://typst.app/) | light-touch |
-| **Optional sidecar** | [SpiderFoot](https://github.com/smicallef/spiderfoot) (passive use case only) | none |
+| **Optional sidecar** | [SpiderFoot](https://github.com/smicallef/spiderfoot) (passive use case by default) | none |
 
 **Built with** [Starlette](https://www.starlette.io/) · [Uvicorn](https://www.uvicorn.org/) · [SQLite](https://www.sqlite.org/) · [cryptography](https://cryptography.io/) · [React](https://react.dev/) · [TypeScript](https://www.typescriptlang.org/) · [esbuild](https://esbuild.github.io/).
 
-**Active switches** (off by default, warned, authorisation-gated, confirmed per stage): naabu port scan, ZAP active scan, agent / MCP endpoint probe, testssl.sh vulnerability probes, openSquat port check, dnstwist lookalike probes, SpiderFoot non-passive use cases, STARTTLS mail test.
+**Active switches** (off by default, warned, authorisation-gated, confirmed before the run): naabu port scan, ZAP active scan, agent / MCP endpoint probe, testssl.sh vulnerability probes, openSquat port check, dnstwist lookalike probes, SpiderFoot non-passive use cases. The server refuses to run any of them without a confirmation, and scheduled scans leave them out. The STARTTLS mail test is light-touch, and also off by default.
 
 Breach exposure stays domain-level by default; harvested emails are listed on the Overview, and a per-email breach check unlocks only once a domain is already flagged.
 

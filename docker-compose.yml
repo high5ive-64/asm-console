@@ -48,10 +48,11 @@ services:
     mem_limit: 6g
     restart: unless-stopped
 
-  # Optional SpiderFoot sidecar (passive use case only when driven by Outsider ASM).
+  # Optional SpiderFoot sidecar (passive use case unless you choose another in the scan options).
   #   docker compose --profile spiderfoot up -d
   # Its own web UI is on http://127.0.0.1:5001 (loopback only). That UI has no login and can run active modules:
-  # use it only for viewing, or leave the port mapping out. Outsider ASM always starts scans with usecase=passive.
+  # use it only for viewing, or leave the port mapping out. Outsider ASM starts scans with usecase=passive unless
+  # the scan options say otherwise; anything else counts as active traffic and needs confirming.
   spiderfoot:
     profiles: ["spiderfoot"]
     build:

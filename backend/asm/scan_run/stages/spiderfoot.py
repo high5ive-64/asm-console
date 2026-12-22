@@ -1,4 +1,4 @@
-"""SpiderFoot sidecar, passive use case only."""
+"""SpiderFoot sidecar: passive use case unless the scan options choose another, which counts as active traffic."""
 from __future__ import annotations
 
 import asyncio
@@ -53,7 +53,7 @@ async def st_spiderfoot(c: Ctx) -> dict:
         if not (isinstance(res, list) and len(res) > 1 and str(res[0]).upper() == "SUCCESS"):
             raise StageFailed(f"SpiderFoot refused the scan for {d}: {str(res)[:200]}")
         ids.append(str(res[1]))
-        c.runner.event("spiderfoot", f"SpiderFoot passive scan started for {d} (id {res[1]}).")
+        c.runner.event("spiderfoot", f"SpiderFoot {usecase} scan started for {d} (id {res[1]}).")
     deadline = time.monotonic() + c.timeout("spiderfoot", 120) - 120
     pending = set(ids)
     while pending and time.monotonic() < deadline:

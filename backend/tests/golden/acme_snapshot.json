@@ -17481,7 +17481,7 @@
     "traffic": "light"
    },
    {
-    "active_switch": "",
+    "active_switch": "testssl_vuln_checks",
     "coverage": null,
     "default": true,
     "deps": [
@@ -17798,7 +17798,7 @@
     "traffic": "none"
    },
    {
-    "active_switch": "",
+    "active_switch": "lookalike_probe",
     "coverage": null,
     "default": true,
     "deps": [],
@@ -17817,7 +17817,7 @@
     "traffic": "dns"
    },
    {
-    "active_switch": "",
+    "active_switch": "opensquat_portcheck",
     "coverage": null,
     "default": true,
     "deps": [
@@ -17878,18 +17878,18 @@
     "traffic": "none"
    },
    {
-    "active_switch": "",
+    "active_switch": "spiderfoot_usecase",
     "coverage": null,
     "default": false,
     "deps": [],
-    "description": "Runs SpiderFoot's passive modules in the optional sidecar container and imports new hosts, leak-site mentions and threat-feed hits. Start the sidecar first: docker compose --profile spiderfoot up -d.",
+    "description": "Runs SpiderFoot (passive modules by default) in its own container and imports new hosts, leak-site mentions and threat-feed hits. Start the sidecar first: docker compose --profile spiderfoot up -d.",
     "folder": "spiderfoot",
     "key": "spiderfoot",
     "service": "Free, open source (self-hosted)",
     "switches": [
      "spiderfoot_usecase"
     ],
-    "title": "SpiderFoot (passive sidecar)",
+    "title": "SpiderFoot (optional sidecar)",
     "tool_folders": {},
     "tools": {
      "spiderfoot": "SpiderFoot"
