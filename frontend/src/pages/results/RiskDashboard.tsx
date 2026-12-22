@@ -114,7 +114,7 @@ function ScoreHow() {
         <li><b>Asset criticality</b> multiplies the total: crown jewel ×{w.criticality.crown_jewel}, low value ×{w.criticality.low}.</li>
       </ol>
       <p>The result is capped at 100. Bands: <b>critical</b> 70 and up, <b>high</b> 45, <b>medium</b> 25, <b>low</b> below. An asset scores at least as high as its worst finding. Open any finding to see its own reasons. The weights are editable in Settings.</p>
-      <p><b>Floors</b> come last, so no weight or asset tag can rank these lower. <b>Critical</b> (70): a CISA KEV CVE whose version was fingerprinted on the host, a confirmed subdomain takeover, or a <code>.env</code>, <code>.git</code> or <code>.svn</code> file served publicly. <b>High</b> (45): a KEV CVE known only from a service banner, a takeover that is not confirmed, or a database or Docker port open to the internet (authentication is not checked).</p>
+      <p><b>Floors</b> come last, so no weight or asset tag can rank these lower. <b>Critical</b> (70): a CISA KEV CVE whose version was fingerprinted on the host, a confirmed subdomain takeover, a <code>.env</code>, <code>.git</code> or <code>.svn</code> file served publicly, a leaked secret in a public repository that its issuer confirmed is live, or a data service that answered without a login. <b>High</b> (45): a KEV CVE known only from a service banner, a takeover that is not confirmed, or a database or Docker port open to the internet (authentication is not checked).</p>
     </div>
   );
 }

@@ -112,3 +112,18 @@ def test_graph_and_paths_endpoints(authed, tools):
     assert full["graph"]["nodes"] and full["graph"]["edges"]
     ap = client.get(f"/api/scans/{sid}/attack-paths").json()
     assert ap["summary"]["total"] >= 6 and ap["paths"][0]["score"] > 0
+
+
+def test_a_verified_leaked_secret_starts_a_path_at_credentials_in_files(tmp_path):
+    from asm import findings
+    from asm.attackpaths import simulate
+    from asm.db import DB, migrate
+    migrate(tmp_path / "asm.db")
+    db = DB(tmp_path / "asm.db")
+    try:
+        db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) VALUES ('s1', 'acme.com', 'completed', '2026-01-01', '/tmp')")
+        findings.record(db, "s1", "exposure", "critical", "Verified AWS secret in GitHub repository acme-corp/infra", "acme.com", "trufflehog", confidence="confirmed")
+        (path,) = [p for p in simulate(db, "s1")["paths"] if p["id"].startswith("secret-")]
+    finally:
+        db.close()
+    assert "T1552.001" in path["mitre"]

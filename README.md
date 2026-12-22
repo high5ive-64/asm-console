@@ -137,7 +137,7 @@ That total is then multiplied by the host's **criticality**: crown jewel × 1.3,
 
 | Floor | Finding |
 |---|---|
-| **70, critical** | a CISA KEV CVE whose version was fingerprinted on the host; a confirmed subdomain takeover (dnsReaper *confirmed*, or baddns *CONFIRMED*); a `.env`, `.git` or `.svn` file served publicly |
+| **70, critical** | a CISA KEV CVE whose version was fingerprinted on the host; a confirmed subdomain takeover (dnsReaper *confirmed*, or baddns *CONFIRMED*); a `.env`, `.git` or `.svn` file served publicly; a leaked secret in a public repository that its issuer confirmed is live; a data service that answered without a login |
 | **45, high** | a KEV CVE known only from a service banner (version not confirmed); a takeover that is not confirmed; a database or Docker API port open to the internet (Redis, Elasticsearch, MongoDB, Memcached, Docker; authentication is not checked) |
 
 The floor is the first reason listed. A KEV CVE whose fingerprinted version is outside every affected range is not raised as a KEV finding; it joins the low-likelihood CVE list ([#258](https://github.com/high5ive-64/asm-console/issues/258)). Settings refuse weights that would let a critical finding on a live host score below medium ([#263](https://github.com/high5ive-64/asm-console/issues/263)). The intel stage records when KEV and EPSS were fetched (`kev_fetched`, `epss_fetched` in its summary). A stale KEV cache is reported with its real age, CVEs whose EPSS lookup failed are listed as *low* ("EPSS unavailable") rather than as low exploit likelihood, and the stage fails if KEV was never fetched ([#262](https://github.com/high5ive-64/asm-console/issues/262)).
