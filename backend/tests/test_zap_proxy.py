@@ -25,13 +25,13 @@ def go(tmp_path, monkeypatch):
         return PUBLIC.get(host)
     monkeypatch.setattr(zap, "public_ip", look_up)
 
-    def run_stage(hosts, listening=True, proxy=True, db=None):
+    def run_stage(hosts, listening=True, proxy=True, db=None, sites=()):
         monkeypatch.setattr(zap, "zap_targets", lambda c: [f"https://{h}/" for h in hosts])
         seen = SimpleNamespace(argv=None, plan="", events=[], port=0, error=None, summary=None)
 
         async def run(stage, argv, timeout, **kw):
             seen.argv, seen.plan = argv, (tmp_path / "zap/plan.yaml").read_text()
-            (tmp_path / "zap/zap-estate.json").write_text(json.dumps({"site": []}))
+            (tmp_path / "zap/zap-estate.json").write_text(json.dumps({"site": list(sites)}))
 
         def file(name):
             p = tmp_path / name
@@ -116,7 +116,8 @@ def test_history_does_not_count_it_as_fixed_either(db):
 def test_running_it_again_keeps_what_a_left_out_host_had(go, db, monkeypatch):
     _found(db, "s1")
     monkeypatch.setattr(db, "close", lambda: None)
-    go(["www.acme.com", "intranet.acme.com"], db=db)
+    refusal = {"@name": "https://intranet.acme.com", "alerts": [{"name": "No CSP", "riskdesc": "Medium", "count": 1}]}      # a page loaded a script from it
+    go(["www.acme.com", "intranet.acme.com"], db=db, sites=[refusal])
     assert [r["host"] for r in db.all("SELECT host FROM findings WHERE scan_id = 's1'")] == ["intranet.acme.com"]
 
 

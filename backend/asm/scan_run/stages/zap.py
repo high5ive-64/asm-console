@@ -395,6 +395,8 @@ async def st_zap(c: Ctx) -> dict:
                 if host not in in_scope_hosts:
                     counts["third_party_sites"] += 1
                     continue
+                if host in not_crawled:     # another page loaded something from it: this is the proxy's refusal, not its own answer
+                    continue
                 counts["sites"] += 1
                 for al in site.get("alerts", []):
                     n = al.get("count") or len(al.get("instances") or [])
