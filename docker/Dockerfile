@@ -166,8 +166,12 @@ RUN set -eu; \
 # BBOT downloads a prebuilt x86-64 Chrome for gowitness, which can't run on Apple silicon (arm64).
 # Point that path at Debian's Chromium instead (native on both arches). --no-sandbox is needed
 # because the container drops all capabilities; the container itself is the sandbox.
+# Its requests go through the app's proxy, which refuses private and metadata addresses (asm/browser_proxy.py).
+# <-loopback> matters: without it Chrome leaves loopback and link-local addresses out of the proxy. The WebRTC switch stops
+# a page sending UDP around it; Chrome's documented --force-webrtc-... name does nothing in this build, so re-test on an upgrade.
+ENV ASM_BROWSER_PROXY_PORT=8899
 RUN set -eu; d=/home/asm/.bbot/tools/chrome-linux; rm -rf "$d"; mkdir -p "$d"; \
-    printf '#!/bin/sh\nexec /usr/bin/chromium --no-sandbox --disable-dev-shm-usage "$@"\n' > "$d/chrome"; \
+    printf '#!/bin/sh\nexec /usr/bin/chromium --no-sandbox --disable-dev-shm-usage --proxy-server=http://127.0.0.1:8899 "--proxy-bypass-list=<-loopback>" --webrtc-ip-handling-policy=disable_non_proxied_udp "$@"\n' > "$d/chrome"; \
     chmod 755 "$d/chrome"; chown -R asm:asm /home/asm/.bbot; "$d/chrome" --version
 
 WORKDIR /app

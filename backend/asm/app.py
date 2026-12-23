@@ -17,6 +17,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from . import __version__
+from . import browser_proxy
 from . import config as config_mod
 from . import tickets
 from .db import DB, migrate
@@ -354,9 +355,17 @@ def create_app(cfg: config_mod.Config | None = None, check_tools: bool = True) -
         tasks = [asyncio.create_task(scheduler_loop(state))]
         if cfg.ticket_poll_minutes > 0:
             tasks.append(asyncio.create_task(ticket_poll_loop(state, cfg.ticket_poll_minutes)))
+        proxy = None
+        if cfg.browser_proxy_port:
+            try:
+                proxy = await browser_proxy.start(cfg.browser_proxy_port)
+            except OSError as exc:
+                print(f"No screenshots will be taken: the browser's proxy could not start ({exc}).", flush=True)
         try:
             yield
         finally:
+            if proxy:
+                proxy.close()
             for t in tasks:
                 t.cancel()
 
