@@ -91,6 +91,7 @@ export function hostSeverity(a: Asset): string {
 export const TAG_LABEL: Record<string, string> = {
   takeover: "Possible takeover", risky_service: "Risky services", kev: "On CISA KEV", likely_exploited: "Likely exploited",
   leak: "Leaks", attacker_list: "On a published attacker list", admin_page: "Admin pages reachable from the internet", js_key: "Keys in public web code", cert_expired: "Expired certificates", cert_expiring: "Expiring certificates", cert_expiry: "Certificates expired or expiring",
+  always_critical: "Always scored critical", domain_expired: "Expired domain registrations", domain_expiring: "Domain registrations expiring",
   spf_broken: "SPF over the lookup limit", dmarc_weak: "No DMARC reject", live_lookalike: "Live lookalikes",
   lookalike_mx: "Lookalikes worth watching", zap_high: "ZAP high-risk", zap_medium: "ZAP medium", netblock_own: "Org-owned netblocks",
   regression: "Regressions",

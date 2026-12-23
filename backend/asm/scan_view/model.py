@@ -251,9 +251,14 @@ def _overview(v: ScanView) -> dict:
         if n:
             reasons.append({"level": level, "count": n, "text": text, "link": link})
     reason("red", risky, f"{risky} risky service{'s' if risky != 1 else ''} exposed (RDP, databases, SSH…)", F(tag="risky_service"), "Risky services exposed (RDP, databases, SSH…)")
+    critical = count("always_critical")
+    reason("red", critical, f"{critical} finding{'s' if critical != 1 else ''} that always score{'s' if critical == 1 else ''} critical (such as an exposed secret, "
+           "an open data service or a known-exploited CVE on a version seen running)", F(tag="always_critical"), "Findings that always score critical (exposed secrets, open data services, known-exploited versions)")
     reason("red", takeover, f"{takeover} dangling DNS record{'s' if takeover != 1 else ''} (possible subdomain takeover)", F(tag="takeover"), "Dangling DNS records (possible subdomain takeover)")
     reason("red", leaks, f"{leaks} high-severity leak{'s' if leaks != 1 else ''} reported by LeakIX / SpiderFoot", F(tag="leak"), "High-severity leaks (LeakIX / SpiderFoot)")
     reason("red", expired, f"{expired} expired certificate{'s' if expired != 1 else ''}", F(tag="cert_expired"), "Expired certificates")
+    lapsed, lapsing = count("domain_expired"), count("domain_expiring")
+    reason("red", lapsed, f"{lapsed} domain registration{'s' if lapsed != 1 else ''} expired", F(tag="domain_expired"), "Expired domain registrations")
     reason("red", zap_high, f"{zap_high} high-risk web alert{'s' if zap_high != 1 else ''} from ZAP", F(tag="zap_high"), "High-risk web alerts (ZAP)")
     reason("amber", regressions, f"{regressions} regression{'s' if regressions != 1 else ''}: resolved before, found again",
            F(tag="regression"), "Regressions (resolved before, found again)")
@@ -274,6 +279,7 @@ def _overview(v: ScanView) -> dict:
     reason("amber", dmarc, f"{dmarc} domain{'s' if dmarc != 1 else ''} without DMARC reject", F(tag="dmarc_weak"), "Domains without DMARC reject")
     reason("amber", zap_med, f"{zap_med} medium web alerts from ZAP", F(tag="zap_medium"), "Medium web alerts (ZAP)")
     reason("amber", expiring, f"{expiring} certificate{'s' if expiring != 1 else ''} expiring within 30 days", F(tag="cert_expiring"), "Certificates expiring within 30 days")
+    reason("amber", lapsing, f"{lapsing} domain registration{'s' if lapsing != 1 else ''} expiring within 30 days", F(tag="domain_expiring"), "Domain registrations expiring within 30 days")
     reason("amber", len(agent_hosts), f"{len(agent_hosts)} AI-agent / MCP host{'s' if len(agent_hosts) != 1 else ''} exposed (review auth and rate limits)",
            {"tab": "assets", "filter": {"tag": "agent"}}, "AI-agent / MCP hosts exposed")
     rag = "red" if any(r["level"] == "red" for r in reasons) else "amber" if reasons else "green"
