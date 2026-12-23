@@ -99,7 +99,7 @@ A finished scan opens on **thirteen tabs**, grouped into five sections (Overview
 ### Findings and triage
 
 - **Status.** Mark a finding observation, verified, resolved or false positive. Resolved and false-positive findings stay listed but leave the counts and the RAG verdict. The status filter also splits open findings by whether a ticket covers them, and resolved ones by ticket or by hand.
-- **Per-host resolve.** A finding that covers several hosts tracks each one: "2 of 3 hosts resolved", with *Mark resolved* per host in the detail view. A host it is resolved on stops counting it towards its score, priority and clock. The finding resolves when its last host does.
+- **Per-host resolve.** A finding that covers several hosts tracks each one: "2 of 3 hosts resolved", with *Mark resolved* per host in the detail view. A host it is resolved on stops counting it towards its score, priority and clock. The issue's own risk follows the hosts still open. The finding resolves when its last host does.
 - **Regressions.** A finding that was resolved in the target's previous scan and is found again opens with a red *Regression* flag, a filter chip and an amber overview reason. False positives carry over with their note instead.
 - **Risk score.** Findings and assets carry a 0–100 business-risk score and band that fuses severity, exploitability (*act now / verify / defer*), live exposure and the host's business criticality (*crown jewel / standard / low*, set in Triage). Each score explains itself in plain English; the weights are tunable in Settings → Defaults → Risk score weights.
 - **AI risk explainer.** Optionally, each finding shows what / why / impact and a "Fix first" verdict built on the curated guidance.

@@ -1,12 +1,15 @@
-"""#423: a finding already resolved on a host is no longer that host's work, while it stays open on its other hosts."""
+"""#423, #428: a finding already resolved on a host is no longer that host's work, while it stays open on its other hosts."""
 from pathlib import Path
 
 import pytest
 
 from asm import findings as fmod
+from asm.attackpaths import simulate
 from asm.db import MIGRATIONS_DIR, _split_sql
-from asm.scan_view import ScanView, build_brief
-from asm.scan_view.serialise import build_assets_view, host_work
+from asm.graph import build_graph
+from asm.scan_run.stages import js_keys as jk
+from asm.scan_view import ScanView, build_brief, build_findings_view
+from asm.scan_view.serialise import build_assets_view, build_finding_view, host_work, overview_summary
 from test_how_fixed import HOST, OTHER, db, scan, ticket  # noqa: F401 (db is a fixture)
 
 ENV = "Exposed environment file (.env)"        # always scores at least 70
@@ -136,3 +139,75 @@ def test_resolved_then_false_positive_then_open_clears_the_marks(authed):
         assert fmod.resolved_hosts(d, sid) == {part: [HOST]}          # progress on a finding only partly done is kept
     finally:
         d.close()
+
+
+def takeover(db, hosts=BOTH, **kw):
+    return fmod.record(db, "a", "exposure", "high", "Possible subdomain takeover", list(hosts), "baddns-live", confidence="confirmed", **kw)
+
+
+def issue(db, fid):
+    """(score in the Findings list, the same in the finding's page)"""
+    row = next(f for f in build_findings_view(db, "a")["findings"] if f["id"] == fid)
+    return row["risk"], build_finding_view(db, "a", fid, lambda _scan: Path("/nonexistent"))["risk"]
+
+
+def test_an_issues_risk_follows_the_hosts_it_is_still_open_on(db):                # #428
+    fid, = scan(db, "a", "01", ["Internal page exposed"], BOTH)
+    db.run("INSERT INTO triage (scan_id, host, criticality) VALUES ('a', ?, 'crown_jewel')", HOST)
+    before = issue(db, fid)
+    fmod.set_host_resolved(db, "a", fid, HOST, True)              # the crown jewel is done
+    after = issue(db, fid)
+    assert before[0] == before[1] > after[0] == after[1]
+    fmod.set_host_resolved(db, "a", fid, OTHER, True)             # closed: nothing is open, so every host counts again
+    assert issue(db, fid)[0] == before[0]
+
+
+def test_an_issue_with_a_floor_keeps_it(db):
+    fid, = scan(db, "a", "01", [ENV], BOTH)
+    fmod.set_host_resolved(db, "a", fid, HOST, True)
+    assert issue(db, fid)[0] >= 70
+
+
+def test_the_ratings_reasons_count_only_hosts_still_open(db):
+    scan(db, "a", "01")
+    fid = takeover(db)
+    reason = lambda: next(r for r in ScanView.load(db, "a").overview["reasons"] if "takeover" in r["text"].lower())  # noqa: E731
+    assert reason()["text"].startswith("2 ")
+    fmod.set_host_resolved(db, "a", fid, HOST, True)
+    assert reason()["text"].startswith("1 ") and ScanView.load(db, "a").overview["rag"] == "red"
+
+
+def test_an_attack_path_moves_to_a_host_still_open(db):
+    scan(db, "a", "01")
+    fid = takeover(db)
+    path = lambda: next(p for p in simulate(db, "a")["paths"] if p["id"] == f"takeover-{fid}")  # noqa: E731
+    linked = lambda: {n.label for n in build_graph(db, "a").neighbours(f"finding:{fid}", "has_finding", incoming=True)}  # noqa: E731
+    assert path()["nodes"] == [HOST] and linked() == set(BOTH)
+    fmod.set_host_resolved(db, "a", fid, HOST, True)
+    assert path()["nodes"] == [OTHER] and OTHER in path()["title"] and linked() == {OTHER}
+
+
+@pytest.mark.parametrize("area,sev,title,tool,words", [
+    ("email", "high", "No DMARC record: the domain can be spoofed", "checkdmarc", "without DMARC"),
+    ("exposure", "medium", "Admin page reachable from the internet: VMware ESXi", "admin-pages", "admin sign-in page"),
+    ("exposure", "medium", jk.IDENTITY_POOL, "js-keys", "identity pool in public code")])
+def test_every_host_count_in_the_reasons_leaves_out_a_resolved_host(db, area, sev, title, tool, words):
+    scan(db, "a", "01")
+    fid = fmod.record(db, "a", area, sev, title, list(BOTH), tool)
+    text = lambda: next(r["text"] for r in ScanView.load(db, "a").overview["reasons"] if words in r["text"])  # noqa: E731
+    assert text().startswith("2 ")
+    fmod.set_host_resolved(db, "a", fid, HOST, True)
+    assert text().startswith("1 ")
+
+
+def test_homes_copy_of_the_counts_follows_a_resolved_host_and_the_upgrade(db):
+    scan(db, "a", "01")
+    fid = takeover(db)
+    assert overview_summary(db, "a")["values"]["takeover_risks"] == 2
+    fmod.set_host_resolved(db, "a", fid, HOST, True)
+    assert overview_summary(db, "a")["values"]["takeover_risks"] == 1
+    db.run("UPDATE overview_cache SET summary = replace(summary, '\"takeover_risks\": 1', '\"takeover_risks\": 2')")     # as the old rule left it
+    assert overview_summary(db, "a")["values"]["takeover_risks"] == 2
+    for statement in _split_sql((MIGRATIONS_DIR / "036_count_again.sql").read_text()):
+        db.run(statement)
+    assert overview_summary(db, "a")["values"]["takeover_risks"] == 1

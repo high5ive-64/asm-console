@@ -380,10 +380,10 @@ _CRIT_ORDER = {"low": 0, "standard": 1, "crown_jewel": 2}
 
 def _issue_risk(members: list[dict], crit: dict, abh: dict, risky: dict, takeover: set, w: dict) -> dict:
     """Risk of an issue (its open findings): the worst severity, the most exposed and most critical host any of
-    them names, and the earliest first-seen. The Findings list and the finding drawer both score through here, so
+    them is still open on (#428; every host it names, once closed), and the earliest first-seen. The Findings list and the finding drawer both score through here, so
     a row's risk chip matches the drawer it opens (#114)."""
     facts = member_facts(members)
-    hosts = facts["hosts"]
+    hosts = {h for m in members for h in (m["hosts"] if m["status"] in CLOSED_STATUSES else open_hosts(m))}
     ep, er = max((_exposure(abh, risky, takeover, h, w) for h in hosts), key=lambda e: e[0], default=(0, []))
     severity = min((m["severity"] for m in members), key=lambda s: SEV_ORDER.get(s, 9))
     criticality = max((crit.get(h) or "standard" for h in hosts), key=lambda v: _CRIT_ORDER.get(v, 1), default="standard")
