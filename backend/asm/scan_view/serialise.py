@@ -453,6 +453,7 @@ def build_finding_view(db: DB, sid: str, fid: int, run_dir_of, data_dir=None) ->
         # per host (#139): the findings of this issue naming it, and whether it's resolved in every one of them
         "host_findings": (hf := {h: [m["id"] for m in members if h in m["hosts"]] for h in hosts}),
         "hosts_resolved": (hres := [h for h, ids in hf.items() if ids and all(h in m.get("hosts_resolved", []) for m in members if m["id"] in ids)]),
+        "hosts_resolved_by": {h: "ticket" if "ticket" in (hby := {m["hosts_resolved_by"].get(h) for m in members}) else "manual" if "manual" in hby else None for h in hres},
         "exploit": facts["exploit"],
         "first_seen": row["first_seen"], "regression": bool(row["regression"]),
         **finding_sla({"hosts": hosts, "hosts_resolved": hres, "status": row["status"]}, by_host),

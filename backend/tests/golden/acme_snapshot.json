@@ -4549,6 +4549,7 @@
     "portal.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 70,
    "kev": true,
    "members": [
@@ -4777,6 +4778,7 @@
     "billing.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 71,
    "kev": true,
    "members": [
@@ -5014,6 +5016,7 @@
     "staging.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 72,
    "kev": true,
    "members": [
@@ -5250,6 +5253,7 @@
     "portal.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 73,
    "kev": false,
    "members": [
@@ -5380,6 +5384,9 @@
    "hosts_resolved": [
     "api.acme.com"
    ],
+   "hosts_resolved_by": {
+    "api.acme.com": "ticket"
+   },
    "id": 74,
    "kev": false,
    "members": [
@@ -5509,6 +5516,9 @@
    "hosts_resolved": [
     "api.acme.com"
    ],
+   "hosts_resolved_by": {
+    "api.acme.com": "ticket"
+   },
    "id": 75,
    "kev": false,
    "members": [
@@ -5637,6 +5647,7 @@
     "billing.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 76,
    "kev": false,
    "members": [
@@ -5776,6 +5787,7 @@
     "staging.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 77,
    "kev": false,
    "members": [
@@ -5910,6 +5922,7 @@
     "staging.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 78,
    "kev": false,
    "members": [
@@ -6048,6 +6061,7 @@
     "legacy.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 79,
    "kev": false,
    "members": [
@@ -6265,6 +6279,7 @@
     "vpn.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 80,
    "kev": true,
    "members": [
@@ -6490,6 +6505,7 @@
     "agent.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 81,
    "kev": false,
    "members": [
@@ -6628,6 +6644,7 @@
     "vpn.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 82,
    "kev": false,
    "members": [
@@ -6767,6 +6784,9 @@
    "hosts_resolved": [
     "api.acme.com"
    ],
+   "hosts_resolved_by": {
+    "api.acme.com": "ticket"
+   },
    "id": 83,
    "kev": false,
    "members": [
@@ -6991,6 +7011,7 @@
     "acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 84,
    "kev": false,
    "members": [
@@ -7254,6 +7275,7 @@
     "acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 85,
    "kev": false,
    "members": [
@@ -7406,6 +7428,7 @@
     "acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 86,
    "kev": false,
    "members": [
@@ -7543,6 +7566,7 @@
     "acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 87,
    "kev": false,
    "members": [
@@ -7667,6 +7691,9 @@
    "hosts_resolved": [
     "api.acme.com"
    ],
+   "hosts_resolved_by": {
+    "api.acme.com": "ticket"
+   },
    "id": 88,
    "kev": false,
    "members": [
@@ -7863,6 +7890,7 @@
     "portal.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 89,
    "kev": false,
    "members": [
@@ -8020,6 +8048,7 @@
     "portal.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 90,
    "kev": false,
    "members": [
@@ -8154,6 +8183,7 @@
     "staging.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 91,
    "kev": false,
    "members": [
@@ -8321,6 +8351,7 @@
     "api.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 92,
    "kev": false,
    "members": [
@@ -8442,6 +8473,7 @@
     "agent.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 93,
    "kev": false,
    "members": [
@@ -8579,6 +8611,7 @@
     "staging.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 94,
    "kev": false,
    "members": [
@@ -8742,6 +8775,7 @@
     "agent.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 95,
    "kev": false,
    "members": [
@@ -8895,6 +8929,7 @@
     "acrne-corp.example"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 96,
    "kev": false,
    "members": [
@@ -9131,6 +9166,7 @@
     "acme-login.example"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 97,
    "kev": false,
    "members": [
@@ -9256,6 +9292,7 @@
     "dev-old.acme.com"
    ],
    "hosts_resolved": [],
+   "hosts_resolved_by": {},
    "id": 98,
    "kev": false,
    "members": [

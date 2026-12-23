@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Asset, AttackPath, Finding, Issue, TriageHost, WorkFix, WorkFixHost } from "../api";
-import { matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst , observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary } from "../transforms";
+import { matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst , observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -244,6 +244,16 @@ describe("work dashboard (#215)", () => {
   it("orders ties by issues, then liveness, then name", () => {
     const x = wh("x", "owner", "P2", 5, null, 1), y = wh("y", "owner", "P2", 5, null, 4);
     expect([x, y].sort(urgentFirst).map((h) => h.host)).toEqual(["y", "x"]);
+  });
+});
+
+describe("matchesStatus (#402)", () => {
+  const f = (o: Partial<Finding>): Finding => ({ id: 1, status: "observation", ...o } as Finding);
+  const all = [f({ id: 1, on_ticket: true }), f({ id: 2, on_ticket: false }), f({ id: 3, status: "verified" }), f({ id: 4, status: "resolved", resolved_by: "ticket" }),
+    f({ id: 5, status: "resolved", resolved_by: "manual" }), f({ id: 6, status: "false_positive" })];
+  it.each([["open", [1, 2, 3]], ["open-ticket", [1]], ["open-no-ticket", [2, 3]], ["resolved", [4, 5]], ["resolved-ticket", [4]], ["resolved-hand", [5]],
+    ["false_positive", [6]], ["verified", [3]], ["all", [1, 2, 3, 4, 5, 6]]] as const)("%s", (want, ids) => {
+    expect(all.filter((x) => matchesStatus(x, want)).map((x) => x.id)).toEqual(ids);
   });
 });
 

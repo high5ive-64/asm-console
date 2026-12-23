@@ -691,6 +691,8 @@ export interface FindingDetail {
   hosts: string[];
   /** hosts already resolved (#139) and, per host, the findings of this issue that name it */
   hosts_resolved?: string[];
+  /** how each of those was resolved (#402) */
+  hosts_resolved_by?: Record<string, "ticket" | "manual" | null>;
   host_findings?: Record<string, number[]>;
   cves: string[];
   kev: boolean;

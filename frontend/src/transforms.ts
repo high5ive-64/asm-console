@@ -280,9 +280,21 @@ export function workDashboard(hosts: TriageHost[], nextN = 5): WorkDashboard {
   };
 }
 
-const FIXED_BY: [FixedBy, string][] = [["ticket", "with a ticket"], ["hand", "by hand"], ["none", "with no ticket"]];
+export const FIXED_BY: [FixedBy, string][] = [["ticket", "with a ticket"], ["hand", "by hand"], ["none", "with no ticket"]];
 /** "2 with a ticket, 1 with no ticket" (#402), as the server's changes headline says it. */
 export const fixedText = (by: Record<FixedBy, number>): string => FIXED_BY.filter(([k]) => by[k] > 0).map(([k, label]) => `${by[k]} ${label}`).join(", ");
+export const RESOLVED_BY: Record<string, string> = { ticket: "by ticket", manual: "by hand" };
+
+/** The Findings tab's status filter (#402): a status, "all", "open", or one of those split by whether a ticket covers or closed it. */
+export function matchesStatus(f: Finding, want: string): boolean {
+  const open = openOnly([f]).length > 0;
+  if (want === "all") return true;
+  if (want === "open") return open;
+  if (want === "open-ticket" || want === "open-no-ticket") return open && !!f.on_ticket === (want === "open-ticket");
+  if (want === "resolved-ticket" || want === "resolved-hand") return f.status === "resolved" && (f.resolved_by === "ticket") === (want === "resolved-ticket");
+  return f.status === want;
+}
+
 export function countFixed(fs: ChangeFinding[]): Record<FixedBy, number> {
   const n = { ticket: 0, hand: 0, none: 0 };
   for (const f of fs) n[f.fixed_by ?? "none"]++;

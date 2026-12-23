@@ -185,3 +185,23 @@ def test_a_ticket_is_not_offered_for_closing_while_something_there_was_not_check
     ticket(db, "a", state="open")
     scan(db, "b", "02")
     assert resolved(db, "b", "a") == {"A": ("ticket", False)}
+
+
+def test_the_drawer_says_how_each_host_was_resolved(db):
+    from asm.scan_view import build_finding_view
+    fid = scan(db, "a", "01", ["A"], hosts=(HOST, OTHER))[0]
+    ticket(db, "a", state="closed")
+    fmod.set_host_resolved(db, "a", fid, OTHER, True)
+    assert build_finding_view(db, "a", fid, lambda s: None)["hosts_resolved_by"] == {HOST: "ticket", OTHER: "manual"}
+
+
+def test_the_report_lists_resolved_findings_escaped_and_redacted(db):
+    from asm import reports
+    from asm.redaction import for_scan
+    scan(db, "a", "01", ['Bad #eval("x")'])
+    ticket(db, "a", state="open")
+    scan(db, "b", "02")
+    d = reports.collect(db, "b")
+    plain, hidden = (reports._sec_exec(d, for_scan(on, d)) for on in (False, True))
+    assert "with a ticket (still open)" in plain and HOST in plain and HOST not in hidden
+    assert '#"Bad #eval(\\"x\\")"' in plain
