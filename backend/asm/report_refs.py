@@ -106,8 +106,8 @@ _g(r"published attacker list",
 _FBI_ARTEX = ("FBI FLASH-20261113-001 (ARTEX)", "https://www.ic3.gov/CSA/2026/261113.pdf")
 
 _g(r"^secret in the site's public code",
-   what="A key was found in the web page or JavaScript that the site sends to every visitor. It has the format its issuer uses; it was not tested, so it may be revoked or a sample.",
-   why="Anyone who opens the site can copy the key and use it with whatever access it has. Automated attack tools such as ARTEX look for keys in public web code.",
+   what="A key was found in the web page or JavaScript that the site sends to every visitor. It has the format its issuer uses; it was not tested, so it may be revoked or a sample. An AWS access key ID only works with its secret key, which is often close by in the same file.",
+   why="Anyone who opens the site can copy the key and use whatever access it has. Automated attack tools such as ARTEX look for keys in public web code.",
    fix="Rotate the key first: removing it from the code doesn't stop a copy already taken. Then move the call that needs it to a server, check the issuer's logs for use you don't recognise, and scan builds for keys before they are published.",
    cwe=["CWE-798", "CWE-200"], owasp="A07", nist=["IA-5", "SC-28", "SI-4"],
    refs=[_FBI_ARTEX, ("CWE-798", cwe_url(798))])

@@ -17654,7 +17654,7 @@
      "reenrich",
      "dns"
     ],
-    "description": "Reads each live site's front page and up to 10 scripts it loads from the same address, and looks for keys anyone could copy: cloud, code hosting, payment, messaging and AI provider keys, storage tokens and private keys. It also notes Cognito pool and Entra tenant IDs. Up to 11 ordinary GETs to each of up to 150 live in-scope web hosts, plus redirects on the same host. No key is tested, and no value or page is kept. OFF BY DEFAULT because it sends more than about one request per host.",
+    "description": "Reads each live site's front page and up to 10 scripts it loads from the same host, and looks for keys anyone could copy: cloud, code hosting, payment, messaging and AI provider keys, storage tokens and private keys. It also notes Cognito pool and Entra tenant IDs. Up to 11 ordinary GETs to each of up to 150 live in-scope web hosts, plus redirects on the same host. No key is tested, and no value or page is kept. OFF BY DEFAULT because it sends more than about one request per host.",
     "folder": "js_keys",
     "key": "js_keys",
     "service": "Free, built in",

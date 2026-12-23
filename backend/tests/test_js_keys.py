@@ -112,7 +112,7 @@ def app(js, name="/app.js"):
 @pytest.mark.parametrize("kind", SAMPLES)
 def test_each_key_is_found_and_its_value_is_never_stored(stage, kind):
     r = stage.go(app(f'const cfg={{k:"{SAMPLES[kind]}"}};'))
-    assert r.titles == [f"Secret in the site's public code: {kind}"]
+    assert len(r.rows) == 1 and r.titles[0].startswith(f"Secret in the site's public code: {kind} (SHA-256 ")
     row = r.rows[0]
     assert (row["severity"], row["confidence"], row["area"], row["source_tool"]) == ("high", "unconfirmed", "exposure", "js-keys")
     assert "/app.js" in row["evidence_ref"] and "not tested" in row["evidence_ref"]
@@ -138,9 +138,8 @@ def test_placeholders_public_and_expired_values_are_not_reported(stage, text):
 
 def test_cloud_identifiers(stage):
     r = stage.go(app(f'Cognito({{IdentityPoolId:"eu-west-1:{UUID}",UserPoolId:"eu-west-1_aB3dE5fG7"}});"https://login.microsoftonline.com/{UUID}/v2.0"'))
-    assert [(x["title"], x["severity"]) for x in r.rows] == [
-        (jk.IDENTITY_POOL, "medium"), (jk.USER_POOL, "info"), (jk.TENANT, "info")]
-    assert f"eu-west-1:{UUID}" in r.rows[0]["evidence_ref"]                     # an identifier, not a secret: the owner needs it
+    assert [(x["title"], x["severity"]) for x in r.rows] == [                    # identifiers, not secrets: the owner needs them
+        (f"{jk.IDENTITY_POOL}: eu-west-1:{UUID}", "medium"), (f"{jk.USER_POOL}: eu-west-1_aB3dE5fG7", "info"), (f"{jk.TENANT}: {UUID}", "info")]
     assert stage.go(app('var x="eu-west-1_aB3dE5fG7"')).rows == []               # nothing else about Cognito in the file
 
 
@@ -176,8 +175,8 @@ def test_the_same_key_in_several_files_is_one_finding(stage):
 
 def test_a_script_address_that_holds_a_key_is_not_stored(stage):
     key = SAMPLES["GitHub token"]
-    r = stage.go(app(key, name=f"/{key}/app.js"))
-    assert len(r.rows) == 1
+    for name in (f"/{key}/app.js", f"/{key.replace('_', '%5F')}/app.js"):
+        assert len(stage.go(app(key, name=name)).rows) == 1
     for f in stage.dir.rglob("*"):
         if f.is_file():
             assert CORE["GitHub token"].encode() not in f.read_bytes(), f
@@ -192,6 +191,46 @@ def test_a_rerun_closes_only_what_was_read_again(stage):
         assert len(r.rows) == 1 and r.out["hosts_partly_read"] == 1, reply and reply["status"]
     assert len(stage.go({f"{HOST}/": None}).rows) == 1 and len(stage.go({f"{HOST}/": page(status=503)}).rows) == 1
     assert stage.go(app("clean")).rows == []
+
+
+def test_each_key_is_its_own_finding(stage):
+    """So a false positive on one says nothing about the next, and a file that fails keeps the key it held."""
+    a, b = SAMPLES["Stripe live secret key"], SAMPLES["Stripe live secret key"][::-1].join(["sk" + "_live_", ""])[:32]
+    both = {f"{HOST}/": page('<script src="/a.js"></script><script src="/b.js"></script>'), f"{HOST}/a.js": page(a), f"{HOST}/b.js": page(b)}
+    first = stage.go(both)
+    assert len(set(first.titles)) == len({r["fingerprint"] for r in first.rows}) == 2
+    assert stage.go({**both, f"{HOST}/b.js": None}).titles == first.titles
+    assert len(stage.go({**both, f"{HOST}/b.js": page("clean")}).rows) == 1
+
+
+def test_one_host_cannot_fill_the_scan(stage):
+    keys = " ".join("np" + "m_" + f"{i:04d}" + AZ[:32] for i in range(200))
+    r = stage.go({f"{HOST}/": page(keys)})
+    assert len(r.rows) == jk.MAX_FOUND and r.out["hosts_partly_read"] == 1
+
+
+def test_one_odd_host_does_not_lose_the_others(stage):
+    key = SAMPLES["npm token"]
+    pages = {f"{HOST}/": page(key), "https://odd.acme.com/": page(key)}
+    assert len(stage.go(pages, hosts=("odd.acme.com", "www.acme.com")).rows) == 2
+    r = stage.go({**pages, "https://odd.acme.com/": page("x", url="https://odd.acme.com:+443/")}, hosts=("odd.acme.com", "www.acme.com"))
+    assert [x["host"] for x in r.rows] == ["odd.acme.com", "www.acme.com"] and r.out["hosts_partly_read"] == 1
+
+
+def test_a_move_to_plain_http_closes_nothing(stage):
+    assert len(stage.go(app(SAMPLES["npm token"])).rows) == 1
+    assert len(stage.go({f"{HOST}/": page("clean", url="http://www.acme.com/")}).rows) == 1
+
+
+def test_unusual_script_names_are_asked_for_as_a_browser_would(stage):
+    assert stage.go({f"{HOST}/": page('<script src="/my app\u00e9.js?a=b c"></script>')}).calls[1:] == [f"{HOST}/my%20app%C3%A9.js?a=b%20c"]
+
+
+def test_a_private_key_is_told_apart_by_its_whole_body():
+    def pem(tail, nl):
+        return "-----BEGIN OPENSSH PRIV" + "ATE KEY-----" + nl + nl.join([AZ[:64], tail]) + nl + "-----END"
+    one, same, other = (jk.find_keys(pem(t, nl))[0][0] for t, nl in ((AZ[3:60], "\n"), (AZ[3:60], "\\n"), (AZ[5:62], "\n")))
+    assert one == same != other
 
 
 def test_a_host_that_says_slow_down_is_asked_nothing_more(stage):
@@ -232,11 +271,11 @@ def test_hostile_text_never_breaks_the_parsers(text):
 @given(st.sampled_from(sorted(SAMPLES)), st.text(alphabet=" \n\"';,(){}<>", min_size=1, max_size=20))
 def test_a_key_is_found_whatever_surrounds_it(kind, around):
     got = jk.find_keys(around + SAMPLES[kind] + around)
-    assert [t for t, _, _ in got] == [f"Secret in the site's public code: {kind}"] and CORE[kind] not in repr(got)
+    assert len(got) == 1 and got[0][0].startswith(f"Secret in the site's public code: {kind} (") and CORE[kind] not in repr(got)
 
 
 @pytest.mark.parametrize("piece", ["sk-proj-", "sk-ant-api03-", "xo" + "xb-" + "1" * 10 + "-", "SG.", "sig=", "s" + "ig=" + AZ[:40] + "&", "eu-west-1:", "glpat-", "-----BEGIN RSA PRIV" + "ATE KEY-----",
-                                   "<script ", "<base ", "<link ", "T3BlbkFJ", "AccountKey=", "a" * 50, "hooks.slack.com/services/T"])
+                                   "<script ", "<base ", "<base href=a/>", "<script src=a.js>", "<link ", "T3BlbkFJ", "AccountKey=", "a" * 50, "hooks.slack.com/services/T"])
 def test_a_page_built_to_be_slow_is_not(piece):
     text = piece * (1_000_000 // len(piece)) + "T3BlbkFJ cognito login.microsoftonline.com/"
     t = time.monotonic()
@@ -248,7 +287,7 @@ def f(title, sev="high", conf="unconfirmed", **kw):
     return {"severity": sev, "source_tool": "js-keys", "confidence": conf, "cves": [], "title": title, "area": "exposure", "kev": 0, "epss": None, **kw}
 
 
-KEY = "Secret in the site's public code: Stripe live secret key"
+KEY = "Secret in the site's public code: Stripe live secret key (SHA-256 3f9a1c7e)"
 
 
 def test_floors_and_rating_tag():

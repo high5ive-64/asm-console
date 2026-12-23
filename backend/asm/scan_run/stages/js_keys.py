@@ -4,7 +4,7 @@ Ordinary GETs, nothing more: no script on another host is read, no key is ever t
 default: up to eleven requests per host is more than about one.
 
 Values are never stored. A finding names the kind of key, the file and a hint: four characters, the length and the start of its
-SHA-256, so an owner can tell which key it is. Cognito and tenant IDs are identifiers, not secrets, and are kept whole.
+SHA-256, so an owner can tell which key it is, and each key is its own finding. Cognito and tenant IDs are identifiers, not secrets, and are kept whole.
 
 Formats: trufflesecurity/trufflehog v3.100.1, pkg/detectors. Every repeat is bounded, because the text is hostile.
 Left out on purpose: Google "AIza" and Stripe "pk_" keys, which are meant to be public, and test-mode keys.
@@ -33,6 +33,7 @@ MAX_HOSTS = 150
 MAX_SCRIPTS = 10
 MAX_BYTES = 3 * 1024 * 1024
 MAX_PLACES = 5
+MAX_FOUND = 25                    # findings per host, so one page can't fill the scan
 _pause = 0.25                     # seconds between requests to one host; tests set it to 0
 
 
@@ -67,7 +68,7 @@ KEYS = (
     _key("Databricks token", "dapi", r"\b(dapi[0-9a-f]{32})\b"),
     _key("Azure storage account key", "AccountKey=", r"AccountKey=([A-Za-z0-9+/]{86}==)"),
     # with key material after it: crypto libraries hold the bare marker
-    _key("private key", "PRIVATE KEY-----", r"-----BEGIN [A-Z ]{0,20}PRIVATE KEY-----(?:\\[rn]|\s){1,6}([A-Za-z0-9+/=]{40,5000})"),
+    _key("private key", "PRIVATE KEY-----", r"-----BEGIN [A-Z ]{0,20}PRIVATE KEY-----([A-Za-z0-9+/=\\\s]{40,8000})"),
 )
 SAS = "Azure storage SAS token"
 _SIG = re.compile(r"(?:[?&;]|u0026)sig=([A-Za-z0-9%+/=]{40,100})")
@@ -87,14 +88,6 @@ _ATTR = re.compile(r"""(?:^|\s)(?:src|href)\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)"""
 _AS_SCRIPT = re.compile(r"""\bas\s*=\s*["']?script\b""", re.I)
 
 
-def _hint(value: str) -> str:
-    return f"{mask(value)}, SHA-256 starting {hashlib.sha256(value.encode()).hexdigest()[:8]}"
-
-
-def _placeholder(value: str) -> bool:
-    return len(set(value)) < 8 or "example" in value.lower()
-
-
 def _sas_tokens(text: str) -> set[str]:
     """Signatures of storage tokens that haven't expired."""
     out = set()
@@ -109,19 +102,27 @@ def _sas_tokens(text: str) -> set[str]:
 
 
 def find_keys(text: str) -> list[tuple[str, str, str]]:
-    """(title, severity, what the evidence may say) for each key and identifier in the text. No secret value is returned."""
+    """(title, severity, hint) for each key and identifier in the text. No secret value is returned. Each key has its own title,
+    so a false positive on one says nothing about the next."""
     out: dict[tuple[str, str, str], None] = {}
+
+    def key(kind: str, value: str) -> None:
+        value = re.sub(r"\\[rn]|\s", "", value)        # one private key, however its lines are broken
+        if len(set(value)) >= 8 and "example" not in value.lower():        # else a placeholder
+            out[(f"{JS_KEY}{kind} (SHA-256 {hashlib.sha256(value.encode()).hexdigest()[:8]})", "high", mask(value))] = None
+
     for k in KEYS:
         if k.literal in text:
             for m in k.rx.finditer(text):
-                if not _placeholder(m[1]) and not (k.kind.startswith("AWS") and _SIGNED_URL.search(text[max(0, m.start() - 24):m.start()])):
-                    out[(JS_KEY + k.kind, "high", _hint(m[1]))] = None
+                if not (k.kind.startswith("AWS") and _SIGNED_URL.search(text[max(0, m.start() - 24):m.start()])):
+                    key(k.kind, m[1])
     if "sig=" in text:
-        out.update({(JS_KEY + SAS, "high", _hint(v)): None for v in sorted(_sas_tokens(text)) if not _placeholder(v)})
+        for v in sorted(_sas_tokens(text)):
+            key(SAS, v)
     lower = text.lower()
     for title, severity, literal, rx in _IDS:
         if literal in lower:
-            out.update({(title, severity, m[1]): None for m in rx.finditer(text)})
+            out.update({(f"{title}: {m[1]}", severity, ""): None for m in rx.finditer(text)})
     return list(out)
 
 
@@ -134,6 +135,7 @@ def scripts_of(page: dict) -> list[str]:
     """The scripts a page loads from its own scheme, host and port, in page order."""
     origin, base = _origin(page["url"]), page["url"]
     out: dict[str, None] = {}
+    based = False
     for tag in _TAG.finditer(page["body"]):
         name, attrs = tag[1].lower(), tag[2]
         if name == "link" and not ("modulepreload" in attrs.lower() or _AS_SCRIPT.search(attrs)):
@@ -145,25 +147,29 @@ def scripts_of(page: dict) -> list[str]:
             url = urllib.parse.urljoin(base, html.unescape(ref[1].strip("\"'")).strip())
             p = urllib.parse.urlsplit(url)
             if name == "base":
-                base = url
-            elif f"{p.scheme}://{p.netloc.lower()}" == origin and p.path.startswith("/") and re.fullmatch(r"[!-\[\]-~]+", url):
-                out[f"{origin}{p.path}" + (f"?{p.query}" if p.query else "")] = None
+                if not based:             # only the first counts, as in a browser
+                    base, based = url, True
+            elif f"{p.scheme}://{p.netloc.lower()}" == origin and p.path.startswith("/"):
+                path, query = (urllib.parse.quote(part, safe="/%:@!$&'()*+,;=~?") for part in (p.path, p.query))
+                out[f"{origin}{path}" + (f"?{query}" if query else "")] = None
         except ValueError:                # such as an unclosed [
             continue
     return [u for u in out if u != page["url"]]
 
 
 def _shown(url: str) -> str:
-    """An address fit to keep: no query string, and no key in its path."""
+    """An address fit to keep: no query string, and no path that holds a key."""
     url = url.split("?", 1)[0]
-    for k in KEYS:
-        url = k.rx.sub("[removed]", url)
-    return url[:300]
+    plain = urllib.parse.unquote(url)
+    return _origin(url) + "/[removed]" if _SIG.search(plain) or any(k.rx.search(plain) for k in KEYS) else url[:300]
 
 
-async def _read(c: Ctx, log, host: str, base: str) -> tuple[dict[str, tuple[str, dict[str, list[str]]]], bool, bool]:
-    """({title: (severity, {what: [addresses]})}, whether everything the page loads was read, whether a certificate failed)."""
-    found: dict[str, tuple[str, dict[str, list[str]]]] = {}
+Found = dict[str, tuple[str, str, list[str]]]        # title: (severity, hint, addresses it was seen at)
+
+
+async def _read(c: Ctx, log, host: str, base: str) -> tuple[Found, bool, bool]:
+    """(what was found, whether everything the page loads from the host was read, whether a certificate failed)."""
+    found: Found = {}
     complete, bad_cert, queue = True, False, [base + "/"]
     for n, url in enumerate(queue):       # the front page adds its scripts
         await c.runner.wait_while_paused()
@@ -171,7 +177,8 @@ async def _read(c: Ctx, log, host: str, base: str) -> tuple[dict[str, tuple[str,
             raise StageCancelled()
         await asyncio.sleep(_pause)
         page = await c.providers.http_page(url, timeout=15, max_bytes=MAX_BYTES, follow=lambda h: h == host)
-        log({"ts": datetime.now(UTC).isoformat(timespec="seconds"), "target": _shown(url), "kind": "GET",
+        shown = _shown(url)
+        log({"ts": datetime.now(UTC).isoformat(timespec="seconds"), "target": shown, "kind": "GET",
              "result": f"HTTP {page['status']}" if page else "no answer"})
         if not page or page["status"] == 429:
             complete = False
@@ -180,12 +187,16 @@ async def _read(c: Ctx, log, host: str, base: str) -> tuple[dict[str, tuple[str,
             continue
         bad_cert = bad_cert or bool(page.get("bad_cert"))
         whole = page["headers"].get("content-encoding", "identity") == "identity" and len(page["body"].encode("utf-8", "replace")) < MAX_BYTES
-        if not whole or (page["status"] != 200 and (n == 0 or page["status"] not in (404, 410))):
+        downgraded = base.startswith("https:") and not page["url"].startswith("https:")      # no certificate to say whose page it is
+        if not whole or downgraded or (page["status"] != 200 and (n == 0 or page["status"] not in (404, 410))):
             complete = False
-        for title, severity, what in await asyncio.to_thread(find_keys, page["body"]):
-            places = found.setdefault(title, (severity, {}))[1].setdefault(what, [])
-            if _shown(url) not in places:
-                places.append(_shown(url))
+        for title, severity, hint in await asyncio.to_thread(find_keys, page["body"]):
+            if title in found or len(found) < MAX_FOUND:
+                places = found.setdefault(title, (severity, hint, []))[2]
+                if shown not in places:
+                    places.append(shown)
+            else:
+                complete = False
         if n == 0:
             scripts = await asyncio.to_thread(scripts_of, page)
             complete = complete and len(scripts) <= MAX_SCRIPTS
@@ -193,11 +204,10 @@ async def _read(c: Ctx, log, host: str, base: str) -> tuple[dict[str, tuple[str,
     return found, complete, bad_cert
 
 
-def _evidence(severity: str, seen: dict[str, list[str]], bad_cert: bool) -> str:
-    def more(items: list[str], sep: str) -> str:
-        return sep.join(items[:MAX_PLACES]) + (f"{sep}{len(items) - MAX_PLACES} more" if len(items) > MAX_PLACES else "")
-    said = more([f"{what} in {more(places, ', ')}" for what, places in seen.items()], "; ")
-    return said + (". It was not tested with its issuer, and its value is not stored." if severity == "high" else ".") + (BAD_CERT if bad_cert else "")
+def _evidence(severity: str, hint: str, places: list[str], bad_cert: bool) -> str:
+    where = ", ".join(places[:MAX_PLACES]) + (f" and {len(places) - MAX_PLACES} more" if len(places) > MAX_PLACES else "")
+    said = f"{hint} in {where}. It was not tested with its issuer, and its value is not stored." if severity == "high" else f"In {where}."
+    return said + (BAD_CERT if bad_cert else "")
 
 
 async def st_js_keys(c: Ctx) -> dict:
@@ -213,7 +223,13 @@ async def st_js_keys(c: Ctx) -> dict:
 
     async def one(host: str, base: str):
         async with sem:
-            return host, *await _read(c, log, host, base)
+            try:
+                return host, *await _read(c, log, host, base)
+            except StageCancelled:
+                raise
+            except Exception as e:        # one odd host must not lose the others' results
+                c.runner.event("warn", f"js_keys: {host} could not be read ({type(e).__name__})")
+                return host, {}, False, False
 
     results = await asyncio.gather(*(one(h, b) for h, b in web.live[:MAX_HOSTS]))
     db = c.db()
@@ -223,12 +239,12 @@ async def st_js_keys(c: Ctx) -> dict:
                 for r in db.all("SELECT id, title FROM findings WHERE scan_id = ? AND source_tool = ? AND host = ?", c.scan_id, TOOL, host):
                     if (complete and not bad_cert) or r["title"] in found:
                         db.run("DELETE FROM findings WHERE id = ?", r["id"])
-                for title, (severity, seen) in found.items():
-                    _finding(db, c.scan_id, "exposure", severity, title, host, TOOL, _evidence(severity, seen, bad_cert),
+                for title, (severity, hint, places) in found.items():
+                    _finding(db, c.scan_id, "exposure", severity, title, host, TOOL, _evidence(severity, hint, places, bad_cert),
                              efile="js_keys/probe-log.jsonl", confidence="unconfirmed" if severity == "high" else None)
     finally:
         db.close()
-    return {"hosts": len(results), "keys": sum(s == "high" for _, found, *_ in results for s, _ in found.values()),
-            "identifiers": sum(s != "high" for _, found, *_ in results for s, _ in found.values()),
+    return {"hosts": len(results), "keys": sum(s == "high" for _, found, *_ in results for s, *_ in found.values()),
+            "identifiers": sum(s != "high" for _, found, *_ in results for s, *_ in found.values()),
             "hosts_partly_read": sum(not done or bad for _, _, done, bad in results), "third_party_hosts": len(web.hosted),
             "hosts_not_checked": len(web.live) - len(results) + len(web.unresolved)}
