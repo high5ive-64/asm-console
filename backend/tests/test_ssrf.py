@@ -4,6 +4,8 @@ A scanned target must not be able to point our fetch at an internal or metadata 
 not by re-resolving between the check and the connect (DNS rebinding, #172), and not with a redirect.
 """
 import asyncio
+import time
+import contextlib
 import http.server
 import re
 import socket
@@ -269,6 +271,27 @@ def test_a_body_shorter_than_it_says_is_marked_as_cut(site, monkeypatch, status)
     real = _Site.send_header
     monkeypatch.setattr(_Site, "send_header", lambda self, k, v: real(self, k, "500" if k == "Content-Length" else v))
     assert (_get(url)["body"], _get(url)["cut"]) == ("hello", True)
+
+
+def test_a_page_that_drips_is_cut_off(site, monkeypatch):
+    """#380: every read ends well inside its own time limit, so only an overall one stops it."""
+    monkeypatch.setattr(discovery, "FETCH_LIMIT", 0.5)
+    site["dns"]["site.example"] = ["93.184.216.34"]
+
+    def drip(self):
+        self.wfile.write(b"HTTP/1.1 200 OK\r\n\r\n")
+        with contextlib.suppress(OSError):
+            for _ in range(40):
+                self.wfile.write(b"x")
+                time.sleep(0.1)
+    monkeypatch.setattr(_Site, "do_GET", drip)
+
+    async def timed():
+        began = time.monotonic()
+        r = await discovery.Providers("asm-test").http_page(f"http://site.example:{site['port']}/", timeout=1)
+        return r, time.monotonic() - began
+    r, took = asyncio.run(timed())
+    assert took < 2.5 and r["cut"] and set(r["body"]) == {"x"}
 
 
 def test_a_body_cut_at_our_own_limit_is_still_an_answer(site):
