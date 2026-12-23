@@ -77,6 +77,7 @@ async def st_takeover(c: Ctx) -> dict:
         baddns = await run_baddns(c, sorted(c.light_hosts)) if deep else []
     except StageFailed as exc:
         baddns_failed = exc
+        c.runner.event("takeover", str(exc), "error")
     seen = set()
     counts = {"hosts_checked": len(hosts), "confirmed": 0, "potential": 0, "unlikely": 0, "from_zones_only": zone_names,
               "baddns_live_hits": 0}

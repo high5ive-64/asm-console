@@ -125,6 +125,7 @@ async def st_bbot_light(c: Ctx) -> dict:
         passes.append(await _bbot_pass(c, "dnsonly", c.dns_hosts, DNS_ONLY_MODULES))
     except StageFailed as exc:
         failed = exc
+        c.runner.event("bbot_light", str(exc), "error")
     await _tenant_lookup(c)
     if c.options.get("bbot_active") and c.light_hosts:
         c.runner.event("bbot_light", "ACTIVE scanning is ON: BBOT will send fuzzing, vulnerability-probe and "
@@ -136,6 +137,7 @@ async def st_bbot_light(c: Ctx) -> dict:
                                                                 "hosts in BBOT's active pass"), ACTIVE_PASS_MODULES, active=True))
         except StageFailed as exc:
             failed = failed or exc
+            c.runner.event("bbot_light", str(exc), "error")
     hosts = c.all_hosts
     live: dict[str, str] = {}
     counts = {"live_hosts": 0, "findings": 0, "technologies": 0, "netblocks": 0, "own_netblocks": 0}
@@ -318,7 +320,7 @@ def _new_inscope_hosts(c: Ctx, cap: int = 300) -> list[str]:
 async def st_reenrich(c: Ctx) -> dict:
     """Close the discovery loop: probe and enrich in-scope hosts that later sources surfaced but the
     first pass never added (liveness, technologies, TLS, screenshots), so they flow into the CVE, port,
-    takeover and DNS checks downstream. One hosted by a third party is recorded but, as in discovery, gets no requests. Bounded and strictly in-scope; best-effort — never fails the scan."""
+    takeover and DNS checks downstream. One hosted by a third party is recorded but, as in discovery, gets no requests. Bounded and strictly in-scope."""
     if not c.use_bbot:
         raise StageSkip("BBOT disabled")
     new_hosts = _new_inscope_hosts(c)
@@ -332,11 +334,8 @@ async def st_reenrich(c: Ctx) -> dict:
                                f"checking which are live and enriching them. {len(hosted)} hosted by a third party get no requests.")
     if unknown:
         c.runner.event("reenrich", f"{len(unknown)} host(s) left out because their DNS lookup failed; re-run this stage to try again.", "warn")
-    out = c.run_dir / "bbot" / REENRICH_PASS / "output.json"
-    try:
-        out = await _bbot_pass(c, REENRICH_PASS, probe, LIGHT_MODULES + ["gowitness"], stage="reenrich") or out
-    except StageFailed as exc:
-        c.runner.event("reenrich", f"Re-enrichment probe stopped early; keeping what it found: {exc}", "warn")
+    # A failure fails the stage: carrying on would report every host as gone when none was asked. Partial results are kept.
+    out = await _bbot_pass(c, REENRICH_PASS, probe, LIGHT_MODULES + ["gowitness"], stage="reenrich") or c.run_dir / "bbot" / REENRICH_PASS / "output.json"
     newset = set(probe)
     live = 0
     resolved: set[str] = set()      # hosts that actually resolve / answer — the only ones we persist as assets

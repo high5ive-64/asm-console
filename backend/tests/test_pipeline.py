@@ -39,9 +39,11 @@ FAKE_TOOLS = {
         out = a[a.index("-o") + 1]; name = a[a.index("-n") + 1]
         hosts = [h.strip() for h in open(a[a.index("-t") + 1]) if h.strip()]
         d = os.path.join(out, name); os.makedirs(d, exist_ok=True)
-        if os.path.exists(os.path.join(home, "BBOT_STUCK_" + name)):      # as BBOT does: a start record first, then nothing
+        if os.path.exists(os.path.join(home, "BBOT_STUCK_" + name)):      # what BBOT writes before any module has run (seen in 200 real files)
             import time as _t
-            open(os.path.join(d, "output.json"), "w").write(json.dumps({"type": "SCAN", "data": {"name": name}}) + "\n")
+            with open(os.path.join(d, "output.json"), "w") as f:
+                for t, m in (("SCAN", "SEED"), ("DNS_NAME", "SEED"), ("ORG_STUB", "speculate"), ("DNS_NAME", "NS"), ("DNS_NAME", "SOA")):
+                    f.write(json.dumps({"type": t, "module": m, "data": hosts[0], "host": hosts[0], "resolved_hosts": ["93.184.216.34"]}) + "\n")
             _t.sleep(60)
         with open(os.path.join(d, "output.json"), "w") as f:
             for h in hosts:
@@ -464,7 +466,7 @@ def test_bbot_timeout_keeps_partial_results(authed, tools, monkeypatch):
 
 
 def _stuck(authed, tools, monkeypatch, name, **options):
-    """Run the first stage (and takeover, if asked) with one BBOT pass stuck before its first result. Returns (stages, findings, client, sid)."""
+    """Run the first stage (and takeover, if asked) with one BBOT pass stuck before its first result. Returns (stages by key, client, headers, scan id)."""
     from asm.scan_run.context import Ctx
     monkeypatch.setattr(Ctx, "timeout", lambda self, stage, default: 2)
     client, h, sid = ready_scan(authed, tools)
@@ -503,6 +505,13 @@ def test_a_stuck_later_pass_keeps_its_own_earlier_findings(authed, tools, monkey
     client.post(f"/api/scans/{sid}/stages/bbot_light/retry", headers=h)
     st = wait_done(client, sid)
     assert next(s for s in st["stages"] if s["key"] == "bbot_light")["status"] == "failed" and titles() == before
+    # re-reading the saved output neither turns that into a clean result nor runs BBOT again
+    calls = (tools / "home" / "bbot_calls.log").read_text()
+    client.post(f"/api/scans/{sid}/stages/bbot_light/retry?reuse=1", headers=h)
+    st = wait_done(client, sid)
+    bb = next(s for s in st["stages"] if s["key"] == "bbot_light")
+    assert bb["status"] == "failed" and "no saved output" in bb["summary"]["error"] and titles() == before
+    assert (tools / "home" / "bbot_calls.log").read_text() == calls
 
 
 def test_a_stuck_takeover_pass_fails_the_stage_but_keeps_dnsreapers_results(authed, tools, monkeypatch):
@@ -510,6 +519,24 @@ def test_a_stuck_takeover_pass_fails_the_stage_but_keeps_dnsreapers_results(auth
     by, client, _h, sid = _stuck(authed, tools, monkeypatch, "baddns", stages=["bbot_light", "takeover"])
     assert by["bbot_light"]["status"] == "done" and by["takeover"]["status"] == "failed"
     assert any("Possible subdomain takeover" in f["title"] for f in client.get(f"/api/scans/{sid}/findings").json()["findings"])
+
+
+def test_a_stuck_takeover_pass_keeps_its_own_earlier_findings(authed, tools, monkeypatch):
+    from asm.scan_run.context import Ctx
+    _add_fake_dnsreaper(tools)
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light", "takeover"]}, headers=h)
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    wait_done(client, sid)
+    live = lambda: [f["title"] for f in client.get(f"/api/scans/{sid}/findings").json()["findings"] if f["source_tool"] == "baddns-live"]
+    before = live()
+    assert before
+    monkeypatch.setattr(Ctx, "timeout", lambda self, stage, default: 2)
+    (tools / "home" / "BBOT_STUCK_baddns").write_text("")
+    client.post(f"/api/scans/{sid}/stages/takeover/retry", headers=h)
+    st = wait_done(client, sid)
+    assert next(s for s in st["stages"] if s["key"] == "takeover")["status"] == "failed" and live() == before
 
 
 def test_bbot_error_fails_stage_and_zap_falls_back_to_tls(authed, tools):

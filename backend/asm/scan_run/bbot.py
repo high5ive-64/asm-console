@@ -51,6 +51,13 @@ def _setup_failed(log: Path, start: int, modules: list[str]) -> set[str]:
     return set(names) & set(modules)
 
 
+def _is_result(ev: dict) -> bool:
+    """Did a BBOT module report this? Before any module runs, BBOT 3.1.1 writes the scan itself, its targets (module SEED) and
+    their DNS records (module NS, SOA, MX and so on, or host), and `speculate` guesses from those: none of that is a check."""
+    module = str(ev.get("module") or "")
+    return ev.get("type") != "SCAN" and not module.isupper() and module not in ("speculate", "host")
+
+
 async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], active: bool = False,
                      stage: str = "bbot_light") -> Path | None:
     if not hosts:
@@ -58,7 +65,9 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
     existing = c.run_dir / "bbot" / name / "output.json"
     record = c.run_dir / "bbot" / f"{name}_dropped_modules.json"     # so re-reading the output still knows what the pass lacked
     c.runner.scrub(stage, existing.parent)               # an earlier pass that was killed never got to clean up after itself
-    if c.reuse_output and existing.exists() and existing.stat().st_size:
+    if c.reuse_output and not (existing.exists() and existing.stat().st_size):
+        raise StageFailed(f"BBOT pass {name} has no saved output to read again; re-run the stage instead")
+    if c.reuse_output:
         c.runner.event(stage, f"Re-reading the saved output of BBOT pass {name} (not re-scanning).")
         try:
             _note_dropped(c, stage, json.loads(record.read_text()))
@@ -155,9 +164,9 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
             raise
         # BBOT writes output.json as it goes: keep what it found rather than losing the whole pass
         # (the runner already logged why it stopped — idle watchdog or the outer time budget).
-        # Its first line only says that the scan started, so on its own that is no result (#374).
         partial = out_root / name / "output.json"
-        if all(ev.get("type") == "SCAN" for ev in parse_bbot_events(partial)):
+        if not any(_is_result(ev) for ev in parse_bbot_events(partial)):       # (#374)
+            partial.unlink(missing_ok=True)                 # so re-reading saved output can't take it for a clean result
             raise StageFailed(f"BBOT pass {name} ran out of time before it found anything, so nothing was checked") from exc
         c.runner.event(stage, f"BBOT pass {name} stopped early; keeping the results gathered so far.", "warn")
         return partial
