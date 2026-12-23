@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from .. import findings as fmod
 from ..db import DB
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from datetime import datetime, UTC
 from .grouping import finding_keys
 from ..stages import stage_of_finding
@@ -33,11 +33,22 @@ def stage_statuses(db: DB, sid: str) -> dict[str, str]:
     return {r["stage_key"]: r["status"] for r in db.all("SELECT stage_key, status FROM stages WHERE scan_id = ?", sid)}
 
 
-def checked(f, statuses: dict[str, str]) -> bool:
+def moved_hosts(db: DB, old: str, new: str) -> set[str]:
+    """The hosts that went to someone else's servers between two scans: the later one left them out of its checks (#395)."""
+    return {r["host"] for r in db.all("SELECT n.host FROM assets n JOIN assets o ON o.host = n.host AND o.scan_id = ? "
+                                      "WHERE n.scan_id = ? AND n.third_party = 1 AND o.third_party = 0", old, new)}
+
+
+def checked(f, statuses: dict[str, str], moved: Collection[str] = ()) -> bool:
     """Whether a scan with these stage statuses looked for finding `f`. If not, its absence from that scan isn't a fix (#327).
+    `moved` are the hosts it no longer visited (see moved_hosts): only the DNS and takeover checks still covered them. CVEs, for one,
+    come from what a visit found.
     shortcut: judged per stage, so a source or switch turned off inside a stage that ran still counts as checked."""
     st = stage_of_finding(f)
-    return st is None or statuses.get(st.key) == "done"
+    if st is None:
+        return True
+    covered = st.key in ("dns", "takeover") or f["source_tool"] == "bbot:baddns" or not set(moved).intersection(f["hosts"] or [f["host"]])
+    return covered and statuses.get(st.key) == "done"
 
 
 def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Iterator[tuple[str, list[dict]]]:

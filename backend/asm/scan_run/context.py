@@ -38,6 +38,8 @@ class Ctx:
     reuse_output: bool = False
     results: dict = field(default_factory=dict)
     late_hosts: dict[str, dict | None] = field(default_factory=dict)     # hosts found since discovery -> their DNS answer, None if it failed
+    moved_hosts: list[str] = field(default_factory=list)       # confirmed hosts now on someone else's servers, so no longer in light_hosts
+    scope_rechecked: bool = False       # the confirmed hosts have been looked up again in this run
     late_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     dropped_modules: dict[str, set[str]] = field(default_factory=dict)   # stage -> BBOT modules it asked for that didn't load
     over_limit: dict[str, dict[str, None]] = field(default_factory=dict)  # stage -> what its caps left out, in our own words (it goes in reports)
