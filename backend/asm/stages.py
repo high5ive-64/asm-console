@@ -89,6 +89,13 @@ STAGES: list[StageDef] = [
              "hosts, plus redirects on the same host. It never tries to sign in and keeps no page content. OFF BY DEFAULT because it sends more than about one request per host.",
              default=False, service="Free, built in",
              deps=("bbot_light", "reenrich", "dns"), tools={"admin-pages": "Admin pages"}, folder="admin_pages"),
+    StageDef("api_docs", "API descriptions, GraphQL and SAML metadata", "light",
+             "Looks for documents that tell a stranger how your APIs and single sign-on work: OpenAPI or Swagger descriptions, a GraphQL "
+             "endpoint or query console, and SAML metadata. Up to 7 ordinary GETs to each of up to 150 live in-scope web hosts, plus redirects "
+             "on the same host. It calls no API, sends no GraphQL query, never tries to sign in and keeps no document. OFF BY DEFAULT because it "
+             "sends more than about one request per host.",
+             default=False, service="Free, built in",
+             deps=("bbot_light", "reenrich", "dns"), tools={"api-docs": "API and sign-in documents"}, folder="api_docs"),
     StageDef("js_keys", "Keys in your sites' JavaScript", "light",
              "Reads each live site's front page and up to 10 scripts it loads from the same address (scheme, host and port), and looks for keys anyone could "
              "copy: cloud, code hosting, payment, messaging and AI provider keys, storage tokens and private keys. It also notes Cognito pool "
