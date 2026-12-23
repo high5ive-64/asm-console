@@ -1,4 +1,6 @@
 """Issue #31: a 'resolved' finding status, and auto-resolve from the host's linked ticket (both directions)."""
+import pytest
+
 from test_pipeline import ready_scan, tools  # noqa: F401  (fixture)
 from test_tickets import GH, _set, http  # noqa: F401  (fixture)
 from asm import findings
@@ -137,3 +139,44 @@ def test_closed_findings_no_longer_raise_the_hosts_risk(authed, tools, http):  #
     _poll(client, h, sid, http, "closed")
     after = risk()
     assert after["acme.com"] < before["acme.com"]
+
+
+NEW = "https://github.com/acme/infra/issues/8"
+
+
+def _link(client, h, sid, ticket):
+    r = client.put(f"/api/scans/{sid}/triage", json={"hosts": ["acme.com"], "ticket": ticket}, headers=h)
+    assert r.status_code == 200
+    return r.json()
+
+
+@pytest.mark.parametrize("link", [NEW, ""])      # another ticket, or none
+def test_changing_the_link_reopens_what_the_old_ticket_resolved(authed, tools, http, link):  # noqa: F811
+    client, h, sid, ids = _seed(authed, tools, http)
+    _poll(client, h, sid, http, "closed")
+    assert _link(client, h, sid, link)["reopened"] == 2
+    st = _status(client, h, sid)
+    assert st[ids["obs"]] == ("observation", None) and st[ids["ver"]] == ("verified", None)
+    assert st[ids["man"]] == ("resolved", "manual") and st[ids["fp"]] == ("false_positive", None)
+    if link:                                                        # a new ticket that is closed too resolves them again
+        assert _poll(client, h, sid, http, "closed")["resolved"] == 2
+        assert _status(client, h, sid)[ids["obs"]] == ("resolved", "ticket")
+
+
+def test_saving_the_same_link_or_another_field_changes_no_findings(authed, tools, http):  # noqa: F811
+    client, h, sid, ids = _seed(authed, tools, http)
+    _poll(client, h, sid, http, "closed")
+    before = _status(client, h, sid)
+    assert _link(client, h, sid, f"  {URL} ")["reopened"] == 0
+    r = client.put(f"/api/scans/{sid}/triage", json={"hosts": ["acme.com"], "note": "n"}, headers=h)
+    assert r.json()["reopened"] == 0 and _status(client, h, sid) == before
+
+
+def test_a_person_resolving_after_the_ticket_keeps_it_resolved_when_the_ticket_reopens(authed, tools, http):  # noqa: F811
+    client, h, sid, ids = _seed(authed, tools, http)
+    _poll(client, h, sid, http, "closed")
+    r = client.request("PATCH", f"/api/scans/{sid}/findings/{ids['obs']}/hosts", json={"host": "acme.com", "resolved": True}, headers=h)
+    assert r.status_code == 200, r.text
+    assert _poll(client, h, sid, http, "open")["reopened"] == 1        # only the one no person touched
+    st = _status(client, h, sid)
+    assert st[ids["obs"]][0] == "resolved" and st[ids["ver"]] == ("verified", None)

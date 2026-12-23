@@ -137,7 +137,8 @@ def set_host_resolved(db: DB, scan_id: str, finding_id: int, host: str, resolved
         if row is None:
             return None
         if resolved:
-            db.run("UPDATE finding_hosts SET resolved_at = COALESCE(resolved_at, ?), resolved_by = COALESCE(resolved_by, 'manual') "
+            # a person's resolve is theirs even where a ticket got there first, so reopening the ticket doesn't undo it (#424)
+            db.run("UPDATE finding_hosts SET resolved_at = COALESCE(resolved_at, ?), resolved_by = 'manual' "
                    "WHERE finding_id = ? AND host = ?", now(), finding_id, host)
             _resolve_complete(db, scan_id, "id = ?", (finding_id,), "manual")
         else:
@@ -146,6 +147,16 @@ def set_host_resolved(db: DB, scan_id: str, finding_id: int, host: str, resolved
                    "status_at = ? WHERE scan_id = ? AND id = ? AND status = 'resolved'", now(), scan_id, finding_id)
         f = db.one("SELECT status FROM findings WHERE id = ?", finding_id)
     return {"status": f["status"], "hosts_resolved": resolved_hosts(db, scan_id).get(finding_id, [])}
+
+
+def reopen_ticket_resolved(db: DB, scan_id: str, host: str) -> int:
+    """Take back what a ticket resolved on this host: its mark goes, and so does any finding it left resolved that now has an
+    open host, whoever resolved the last one (#417). What a person resolved stays. Run inside the caller's transaction."""
+    db.run("UPDATE finding_hosts SET resolved_at = NULL, resolved_by = NULL WHERE host = ? AND resolved_by = 'ticket' "
+           "AND finding_id IN (SELECT id FROM findings WHERE scan_id = ?)", host, scan_id)
+    return db.run(f"UPDATE findings SET status = COALESCE(resolved_from, 'observation'), resolved_from = NULL, resolved_by = NULL, "
+                  f"status_at = ? WHERE scan_id = ? AND id IN (SELECT finding_id FROM finding_hosts WHERE host = ?) "
+                  f"AND status = 'resolved' AND NOT ({EVERY_HOST_RESOLVED})", now(), scan_id, host).rowcount
 
 
 def set_all_hosts_resolved(db: DB, scan_id: str, ids: list[int], resolved: bool) -> None:
@@ -283,9 +294,5 @@ def apply_ticket_state(db: DB, scan_id: str, host: str, state: str, expect_ticke
                    f"AND finding_id IN (SELECT id FROM findings WHERE scan_id = ? AND {OPEN_SQL})", now(), host, scan_id)
             out["resolved"] = _resolve_complete(db, scan_id, names_host, (host,), "ticket")
         elif row["ticket_state"] == "closed":
-            db.run("UPDATE finding_hosts SET resolved_at = NULL, resolved_by = NULL WHERE host = ? AND resolved_by = 'ticket' "
-                   "AND finding_id IN (SELECT id FROM findings WHERE scan_id = ?)", host, scan_id)
-            out["reopened"] = db.run(f"UPDATE findings SET status = COALESCE(resolved_from, 'observation'), resolved_from = NULL, "
-                                     f"resolved_by = NULL, status_at = ? WHERE scan_id = ? AND {names_host} AND status = 'resolved' "
-                                     f"AND NOT ({EVERY_HOST_RESOLVED})", now(), scan_id, host).rowcount
+            out["reopened"] = reopen_ticket_resolved(db, scan_id, host)
     return out
