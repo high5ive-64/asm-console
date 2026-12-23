@@ -19,7 +19,7 @@ from .grouping import SEV_ORDER, member_facts
 from .model import compute_overview
 from ..db import now
 from ..evidence import build_evidence
-from ..findings import CLOSED_STATUSES, exploit_tag, p0_floor
+from ..findings import CLOSED_STATUSES, exploit_tag, open_hosts, p0_floor
 from ..findings import STATUSES as FINDING_STATUSES
 from ..stages import stage_of_finding
 from ..surface import classify_host, peripheral_role
@@ -491,7 +491,7 @@ def build_assets_view(db: DB, sid: str, run_dir_of) -> dict:
     abh = {a["host"]: a for a in rows}
     worst: dict[str, int] = {}
     for r in view.open:                    # a false positive or resolved finding no longer raises its host's score
-        for host in r["hosts"] or [r["host"]]:     # every host the finding names, not only its first (#101)
+        for host in open_hosts(r):         # every host the finding is still open on, not only its first (#101, #423)
             ep, er = _exposure(abh, risky, takeover, host, weights)
             sc = risk.score_finding(severity=r["severity"], exploit=exploit_tag(r), exposure_pts=ep, exposure_reasons=er,
                                     criticality=crit.get(host), age_days=_age_days(r["first_seen"]), w=weights, floor=p0_floor(r))["score"]
@@ -619,7 +619,7 @@ def host_work(db: DB, sid: str, view: ScanView, hosts: list[str]) -> dict[str, d
         "SELECT fh.finding_id, fh.host, fh.first_seen FROM finding_hosts fh JOIN findings f ON f.id = fh.finding_id "
         "WHERE f.scan_id = ?", sid)}
     for r in view.open:
-        for h in r["hosts"] or [r["host"]]:
+        for h in open_hosts(r):
             ep, er = _exposure(abh, risky, takeover, h, weights)
             sc = risk.score_finding(severity=r["severity"], exploit=exploit_tag(r), exposure_pts=ep, exposure_reasons=er,
                                     criticality=crit.get(h), age_days=_age_days(r["first_seen"]), w=weights, floor=p0_floor(r))["score"]
@@ -682,14 +682,26 @@ def _outcomes(db: DB, view: ScanView, tri: dict, hosts: list[str]) -> dict[str, 
     want = {st.key for r in db.all("SELECT DISTINCT f.source_tool, f.evidence_file FROM findings f JOIN scans s ON s.id = f.scan_id WHERE s.root_domain = ? "
                                    "AND s.rowid < (SELECT rowid FROM scans WHERE id = ?)", view.scan["root_domain"], view.scan["id"]) if (st := stage_of_finding(r))}
     past = [{**f, "moved": moved} for back, rows in last_checked(db, view.scan, want) for moved in [moved_hosts(db, back, view.scan["id"])] for f in rows]
-    covered = [f for f in past if f["status"] not in CLOSED_STATUSES or (f["status"] == "resolved" and f.get("resolved_by") == "ticket")]
-    # this scan's open findings in the covered ones' keys: a host joining a finding doesn't make it a different one
+    def on_ticket(f: dict, h: str) -> bool:      # its ticket's to fix there: still open on the host, or resolved there by the ticket (#423)
+        is_open = f["status"] not in CLOSED_STATUSES
+        if h not in f["hosts"] or not (is_open or f["status"] == "resolved"):
+            return False
+        if h in f["hosts_resolved"]:
+            return f["hosts_resolved_by"].get(h) == "ticket"
+        return is_open or f["resolved_by"] == "ticket"
+    covered = [f for f in past if any(on_ticket(f, h) for h in closed)]
+    # this scan's findings in the covered ones' keys: a host joining a finding doesn't make it a different one
+    here = [f for f in view.findings if f["status"] not in CLOSED_STATUSES or f["status"] == "resolved"]
     ck = aligned_keys(covered)
-    ok = aligned_keys(view.open, zip(covered, ck, strict=True))
+    ok = aligned_keys(here, zip(covered, ck, strict=True))
     ran = {k: s["status"] for k, s in view.stages.items()}
-    return {h: wk.outcome_of("closed", {k for f, k in zip(covered, ck, strict=True) if h in (f["hosts"] or [f["host"]])},
-                             {k for f, k in zip(view.open, ok, strict=True) if h in (f["hosts"] or [f["host"]])},
-                             any(h in (f["hosts"] or [f["host"]]) and not checked(f, ran, f["moved"]) for f in covered)) for h in closed}
+    out = {}
+    for h in closed:
+        mine = {k for f, k in zip(covered, ck, strict=True) if on_ticket(f, h)}
+        still = {k for f, k in zip(here, ok, strict=True) if f["status"] not in CLOSED_STATUSES and h in open_hosts(f)}
+        found = {k for f, k in zip(here, ok, strict=True) if h in f["hosts"]}      # resolved since this scan found it: nothing has looked again
+        out[h] = wk.outcome_of("closed", mine, still, bool(mine & found) or any(on_ticket(f, h) and not checked(f, ran, f["moved"]) for f in covered))
+    return out
 
 
 def scan_history(db: DB, scan: dict) -> list[dict]:
@@ -761,10 +773,9 @@ def _fixes(view: ScanView, rows: list[dict]) -> list[dict]:
     """The same per-host fixes the brief lists (owner_actions), grouped across the hosts in `rows` (#212)."""
     issues: dict[str, dict[str, dict]] = {}
     for f in view.open:
-        for h in f["hosts"] or [f["host"]]:
-            if h not in f.get("hosts_resolved", ()):
-                guide = refs.guidance_for(f["group"], f["area"], f["source_tool"])
-                issues.setdefault(h, {}).setdefault(f["issue"], {"title": f["group"], "guidance": {"fix": guide.get("fix", "")}})
+        for h in open_hosts(f):
+            guide = refs.guidance_for(f["group"], f["area"], f["source_tool"])
+            issues.setdefault(h, {}).setdefault(f["issue"], {"title": f["group"], "guidance": {"fix": guide.get("fix", "")}})
     by_host = {r["host"]: r for r in rows}
     return wk.fix_groups(
         {h: wk.owner_actions(list(issues.get(h, {}).values()), decision=r["decision"], due=None)[:-1] for h, r in by_host.items()},

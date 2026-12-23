@@ -230,7 +230,8 @@ def outcome_of(ticket_state: str | None, covered: set, still_open: set, unchecke
     """Did the next scan confirm the fix? Only for a host whose ticket is closed and that had findings to confirm.
 
     covered: keys of the findings the ticket covered (open, or resolved by the ticket, in the previous scan).
-    still_open: keys open in this scan. unchecked: a stage that reports one of covered didn't finish in this scan (#327).
+    still_open: keys open in this scan. unchecked: a stage that reports one of covered didn't finish in this scan (#327),
+    or one was resolved after this scan found it.
     verified: all of covered were checked and none is open; reopened: at least one is; else None."""
     if ticket_state != "closed" or not covered:
         return None
