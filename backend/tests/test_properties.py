@@ -22,7 +22,7 @@ from asm.scan_run.stages.ports import parse_nmap_names, parse_nmap_normal
 from asm.scan_run.stages.squat import parse_opensquat
 from asm.scan_run.stages.takeover import parse_dnsreaper
 from asm.scan_run.stages.tls_deep import parse_testssl
-from asm.scope import ScopeError, in_scope, normalise_domain
+from asm.scope import ScopeError, host_of, in_scope, normalise_domain
 
 # CI loads the "ci" profile (conftest.py): derandomised, so a run is reproducible and a new random find
 # can't fail an unrelated PR; local runs explore at random and keep failures in .hypothesis/.
@@ -80,6 +80,16 @@ def test_in_scope_suffix_confusion(root, sub, evil):
     outside = [f"{sub}{root}", f"{root}.{evil}", f"{sub}-{root}", f"https://{root}.{evil}/{root}", f"{root}x"]
     assert in_scope(inside, [root]) == inside
     assert in_scope(outside, [root]) == []
+
+
+@FAST
+@given(root=domain, host=domain, user=label, password=st.none() | st.text("abc.:@-", max_size=12), port=st.none() | st.integers(1, 65535))
+def test_a_login_in_a_url_never_changes_its_host(root, host, user, password, port):
+    for name in (user, root, f"[{root}]"):
+        login = name if password is None else f"{name}:{password}"
+        url = f"http://{login}@{host}" + (f":{port}" if port else "") + f"/{root}"
+        assert host_of(url) == host
+        assert bool(in_scope([url], [root])) == bool(in_scope([host], [root]))
 
 
 @FAST

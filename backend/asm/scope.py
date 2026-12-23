@@ -34,16 +34,20 @@ def normalise_domain(value: str) -> str:
 
 
 def host_of(value: str) -> str:
-    """Extract the host from a hostname, URL or 'host<TAB>extra' line."""
-    h = value.strip().lower()
-    h = SCHEME_RE.sub("", h)
-    h = re.split(r"[\s/?#]", h, maxsplit=1)[0]
+    """Extract the host from a hostname, URL or 'host<TAB>extra' line; "" when a URL's host is ambiguous."""
+    v = value.strip().lower()
+    h = SCHEME_RE.sub("", v)
+    is_url = h != v
+    h = re.split(r"[/?#]", h, maxsplit=1)[0]
+    # browsers and HTTP libraries disagree on which host these name, so it is nobody's (#312)
+    if "\\" in h or (is_url and re.search(r"\s", h)):
+        return ""
+    h = re.split(r"\s", h, maxsplit=1)[0]
+    h = h.rsplit("@", 1)[-1]  # the login goes first: it may hold a colon
     if h.startswith("["):  # [ipv6]:port
         return h[1:].split("]", 1)[0]
     if h.count(":") == 1:
         h = h.split(":", 1)[0]
-    if "@" in h:
-        h = h.rsplit("@", 1)[1]
     return h.rstrip(".")
 
 
