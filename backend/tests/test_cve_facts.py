@@ -48,7 +48,7 @@ def test_exploit_references_are_counted_and_never_kept():
     refs_ = [{"url": "https://a.example/poc", "tags": ["Exploit", "Third Party Advisory"]}, {"url": "https://a.example/poc", "tags": ["Exploit"]},
              {"url": "javascript:alert(1)", "tags": ["Exploit"]}, {"url": "https://b.example/", "tags": ["Patch"]}, {"url": "https://c.example/"}, None, "x"]
     p = _parse_nvd({"references": refs_})
-    assert p["exploits"] == 2 and "example" not in json.dumps(p)            # the same address listed twice is one reference
+    assert p["exploits"] == 2 and "a.example" not in json.dumps(p) and "alert" not in json.dumps(p)            # the same address listed twice is one reference
     assert _parse_nvd({})["exploits"] == 0
     for odd in (5, "x", {"a": 1}, [{"url": "https://d.example/", "tags": "NotExploit"}, {"url": {}, "tags": 5}]):
         assert _parse_nvd({"references": odd})["exploits"] == 0             # must not stop the stage, KEV findings and all

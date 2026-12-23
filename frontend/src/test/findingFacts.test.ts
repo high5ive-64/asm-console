@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ActionInput, exploitRefs, GateInput, hostActions, nextAction, urgencyGate } from "../findingFacts";
+import { ActionInput, exploitRefs, GateInput, hostActions, nextAction, nvdStatusText, ssvcText, urgencyGate } from "../findingFacts";
 
 const gate = (over: Partial<GateInput> = {}): GateInput => ({
   status: "observation", confidence: "unconfirmed", kev: true, epss: 0.58, exploit: "act_now", likelihood: "observed", band: "critical",
@@ -85,5 +85,19 @@ describe("hostActions", () => {
     expect(state(hostActions(act({ confidence: null })), "real")).toBe("done");
     expect(state(hostActions(act({ findingStatus: "verified" })), "close")).toBe("done");
     expect(hostActions(act({ stage: "closed" }))).toEqual([]);
+  });
+});
+
+describe("what NVD's record says beyond the score (#407)", () => {
+  it("puts CISA's assessment in words, with whatever parts it has", () => {
+    expect(ssvcText({ exploitation: "active", automatable: "yes", technicalImpact: "total" })).toBe("exploited in the wild, can be automated, full control");
+    expect(ssvcText({ exploitation: "none" })).toBe("no exploitation known");
+    expect(ssvcText(null)).toBe("");
+  });
+  it("explains a thin record, and says nothing about an analysed or older one", () => {
+    expect(nvdStatusText("Awaiting Analysis")).toMatch(/hasn't fully analysed/);
+    expect(nvdStatusText("No record")).toMatch(/no record/);
+    expect(nvdStatusText("Rejected")).toMatch(/withdrawn/);
+    for (const s of ["Analyzed", "Modified", null, undefined]) expect(nvdStatusText(s)).toBe("");
   });
 });
