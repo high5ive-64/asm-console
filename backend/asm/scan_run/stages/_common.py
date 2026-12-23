@@ -47,7 +47,10 @@ def redirects_from(c: Ctx, url: str) -> Callable[[str], bool]:
 async def settle_late_hosts(c: Ctx, found: Iterable[str] = ()) -> None:
     """Discovery decides which hosts run on someone else's servers, so a host found since (in `found`, or already an asset)
     never got that check. Look each one up in DNS once per run: one hosted by a third party joins the DNS-only hosts, and so
-    does an asset whose lookup fails, for this run. run_scan calls this before every stage that sends requests to hosts."""
+    does an asset whose lookup fails, for this run. run_scan calls this before every stage that sends requests to hosts.
+
+    The hosts in the confirmed scope are looked up again too, since one can have moved to someone else's servers since (#395). A failed
+    lookup changes nothing for them: discovery already judged them. A root is a domain you named yourself, so it stays."""
     async with c.late_lock:         # stages run side by side: none may read the list half done
         db = c.db()
         try:
@@ -55,6 +58,7 @@ async def settle_late_hosts(c: Ctx, found: Iterable[str] = ()) -> None:
         finally:
             db.close()
         late = set(in_scope({*assets, *found}, c.roots, c.exclusions)) - {*c.light_hosts, *c.dns_hosts, *c.roots, *c.late_hosts}
+        confirmed = set() if c.scope_rechecked else set(c.light_hosts) - set(c.roots)
         sem = asyncio.Semaphore(8)
         answers: dict[str, dict] = {}
 
@@ -69,20 +73,40 @@ async def settle_late_hosts(c: Ctx, found: Iterable[str] = ()) -> None:
                     got = {"cname": [], "ips": [], "error": "lookup failed"}
             answers[host] = got
 
-        await asyncio.gather(*(look_up(h) for h in sorted(late)))
+        await asyncio.gather(*(look_up(h) for h in sorted(late | confirmed)))
+        moved: list[str] = []
+        dns_only: list[str] = []
+        settled: dict[str, dict | None] = {}
         db = c.db()
         try:
             with db.tx():
                 for h, got in sorted(answers.items()):
                     hosted = bool(assets.get(h)) or any(is_third_party(t, c.settings.third_party_providers) for t in got["cname"])
+                    if h in confirmed and not hosted:
+                        continue
                     if hosted:
                         _upsert_asset(db, c.scan_id, h, third_party=True, ips=[ip for ip in got["ips"] if is_public_ip(ip)])
                     if hosted or (h in assets and not got["ips"]):
-                        c.dns_hosts.append(h)
-                    c.late_hosts[h] = None if got.get("error") else got
+                        dns_only.append(h)
+                    if h in confirmed:
+                        moved.append(h)
+                        continue
+                    settled[h] = None if got.get("error") else got
         finally:
             db.close()
-        failed = sum(1 for got in answers.values() if got.get("error"))
+        c.dns_hosts += dns_only             # only once the assets are saved: a stage that fails before this leaves the next one to look again
+        c.late_hosts.update(settled)
+        c.moved_hosts += moved
+        if moved:
+            c.light_hosts[:] = [h for h in c.light_hosts if h not in moved]
+            c.runner.event(None, f"On someone else's servers, so this run gives them only DNS and takeover checks: {', '.join(moved[:50])}"
+                           + (f" and {len(moved) - 50} more" if len(moved) > 50 else ""), "warn")
+        c.scope_rechecked = True
+        kept = sum(1 for h, got in answers.items() if h in confirmed and got.get("error"))
+        if kept:
+            c.runner.event(None, f"{kept} host{'s' if kept != 1 else ''} in the scope couldn't be looked up in DNS, so this run can't tell "
+                           "whether they moved to someone else's servers. It treats them as before", "warn")
+        failed = sum(1 for h, got in answers.items() if h in late and got.get("error"))
         if failed:
             c.runner.event(None, f"{failed} host{'s' if failed != 1 else ''} found during the scan couldn't be looked up in DNS, "
                            "so this run treats them as DNS-only", "warn")
