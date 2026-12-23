@@ -96,6 +96,18 @@ SAMPLES = {
 }
 
 
+def test_an_answer_behind_a_bad_certificate_reports_but_never_closes(stage):
+    """It may come from someone else's server, e.g. through a stale DNS record (#332)."""
+    bad = {**SAMPLES["pfSense"][1], "bad_cert": True}
+    r = stage.go({"https://fw.acme.com/": bad})
+    assert r.titles == [("fw.acme.com", "Admin page reachable from the internet: pfSense")]
+    assert "certificate" in r.rows[0]["evidence_ref"]
+    assert len(stage.go({"https://fw.acme.com/": bad}).rows) == 1                 # seen again: kept once
+    r = stage.go({}, default={**MISSING, "bad_cert": True})
+    assert len(r.rows) == 1 and r.out["hosts_not_checked"] == 0
+    assert stage.go({}).rows == []                                                # a verified answer closes it
+
+
 @pytest.mark.parametrize("product", SAMPLES)
 def test_each_product_page_is_recognised(stage, product):
     path, reply = SAMPLES[product]

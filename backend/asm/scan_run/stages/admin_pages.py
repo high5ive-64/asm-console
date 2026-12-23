@@ -23,7 +23,7 @@ from ...runner import StageCancelled
 from ...scope import in_scope
 from ...surface import classify_host
 from ..context import Ctx, StageSkip
-from ..intake import _finding, _valid_web_url
+from ..intake import BAD_CERT, _finding, _valid_web_url
 
 TOOL = "admin-pages"
 MAX_HOSTS = 150
@@ -103,8 +103,9 @@ class _Busy(Exception):
     """The host answered 429: ask it nothing more."""
 
 
-async def _check(c: Ctx, log, host: str, base: str, kudu: bool) -> tuple[list[tuple[str, str, str]], bool]:
-    """([(severity, title, evidence)], whether every page asked for got an answer) for one host."""
+async def _check(c: Ctx, log, host: str, base: str, kudu: bool, bad_certs: set[str]) -> tuple[list[tuple[str, str, str]], bool]:
+    """([(severity, title, evidence)], whether every page asked for got an answer) for one host, which joins `bad_certs`
+    if a page came over a certificate that didn't verify."""
     pages: dict[str, dict] = {}
 
     async def get(path: str) -> dict | None:
@@ -115,6 +116,8 @@ async def _check(c: Ctx, log, host: str, base: str, kudu: bool) -> tuple[list[tu
         page = await c.providers.http_page(base + path, timeout=12, max_bytes=MAX_BYTES, follow=lambda h: h == host)
         log({"ts": datetime.now(UTC).isoformat(timespec="seconds"), "target": base + path, "kind": "GET",
              "result": f"HTTP {page['status']}" if page else "no answer"})
+        if page and page.get("bad_cert"):
+            bad_certs.add(host)
         if page and page["status"] == 429:
             raise _Busy()
         if not page or page["status"] == 408 or page["status"] >= 500:
@@ -123,7 +126,7 @@ async def _check(c: Ctx, log, host: str, base: str, kudu: bool) -> tuple[list[tu
         return page
 
     def saw(path: str, what: str) -> str:
-        return f"GET {base}{path} {what}. No sign-in was tried and the page was not kept."
+        return f"GET {base}{path} {what}. No sign-in was tried and the page was not kept." + (BAD_CERT if host in bad_certs else "")
 
     if kudu:
         try:
@@ -187,9 +190,11 @@ async def st_admin_pages(c: Ctx) -> dict:
     def is_kudu(host: str) -> bool:
         return bool(_SCM.match(host)) and (host.endswith(AZURE_APPS) or host in azure)
 
+    bad_certs: set[str] = set()                  # their answers may come from someone else's server: report, never close
+
     async def one(host: str, base: str):
         async with sem:
-            return host, *await _check(c, log, host, base, is_kudu(host))
+            return host, *await _check(c, log, host, base, is_kudu(host), bad_certs)
 
     results = await asyncio.gather(*(one(h, b) for h, b in live[:MAX_HOSTS]))
     db = c.db()
@@ -205,7 +210,7 @@ async def st_admin_pages(c: Ctx) -> dict:
                                 c.scan_id, TOOL, host, APP_SERVICE):
                     if (r["title"] == ADMIN_KUDU) != is_kudu(host):      # this run didn't ask the page that found it
                         continue
-                    if complete or r["title"] in {title for _, title, _ in found}:
+                    if (complete and host not in bad_certs) or r["title"] in {title for _, title, _ in found}:
                         db.run("DELETE FROM findings WHERE id = ?", r["id"])
                 for sev, title, evidence in found:
                     _finding(db, c.scan_id, "exposure", sev, title, host, TOOL, evidence, efile="admin_pages/probe-log.jsonl", confidence="probable")

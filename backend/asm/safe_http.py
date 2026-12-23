@@ -47,7 +47,7 @@ class PinnedHTTP(http.client.HTTPConnection):
 
 
 class PinnedHTTPS(http.client.HTTPSConnection):
-    """Connects to the pinned address; TLS still names and verifies the URL's hostname (SNI, certificate)."""
+    """Connects to the pinned address; TLS still names the URL's hostname (SNI). `context` decides how the certificate is checked."""
     def __init__(self, *args, ip: str, context: ssl.SSLContext, **kwargs):
         super().__init__(*args, context=context, **kwargs)
         self._ip, self._tls = ip, context
@@ -67,16 +67,20 @@ class _PinnedHTTPHandler(urllib.request.HTTPHandler):
 
 
 class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
-    def __init__(self, ip: str):
+    def __init__(self, ip: str, verify: bool):
         super().__init__()
         self._ip, self._tls = ip, ssl.create_default_context()      # verifies the certificate and the hostname
+        if not verify:
+            self._tls.check_hostname = False
+            self._tls.verify_mode = ssl.CERT_NONE
 
     def https_open(self, req):
         return self.do_open(functools.partial(PinnedHTTPS, ip=self._ip, context=self._tls), req)
 
 
-def pinned_opener(ip: str) -> urllib.request.OpenerDirector:
-    """An opener whose every connection goes to `ip`, with no proxy and no redirects."""
+def pinned_opener(ip: str, *, verify: bool = True) -> urllib.request.OpenerDirector:
+    """An opener whose every connection goes to `ip`, with no proxy and no redirects. `verify=False` accepts any TLS
+    certificate: only for reading a scanned host's page, never for a request that carries a key or a session (#332)."""
     # no proxy: through one, the proxy resolves the name and the pin would mean nothing
     return urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect,
-                                       _PinnedHTTPHandler(ip), _PinnedHTTPSHandler(ip))
+                                       _PinnedHTTPHandler(ip), _PinnedHTTPSHandler(ip, verify))
