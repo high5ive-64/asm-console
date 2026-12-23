@@ -388,6 +388,7 @@ def routes(state) -> list[Route]:
                 if not present:
                     return cur_val
                 return (raw.strip() or None) if isinstance(raw, str) else (None if raw is None else raw)
+            reopened = 0
             with db.tx():
                 for h in hosts:
                     cur = db.one("SELECT decision, note, owner, team, ticket, criticality, actions FROM triage WHERE scan_id = ? AND host = ?", sid, h)
@@ -404,9 +405,11 @@ def routes(state) -> list[Route]:
                            "ticket_state = CASE WHEN triage.ticket IS excluded.ticket THEN triage.ticket_state END, "
                            "criticality = excluded.criticality, actions = excluded.actions, decided_at = excluded.decided_at",
                            sid, h, dec, nt, ow, tm, tk, cv, ac, now())
+                    if cur and cur["ticket"] != tk:      # another ticket, or none: the old one's fixes no longer stand (#424)
+                        reopened += fmod.reopen_ticket_resolved(db, sid, h)
         finally:
             db.close()
-        return JSONResponse({"updated": len(hosts)})
+        return JSONResponse({"updated": len(hosts), "reopened": reopened})
 
     async def triage_cmdb(request: Request) -> Response:
         """Record hosts as known assets in the CMDB (and mark them so in this scan)."""
@@ -557,9 +560,13 @@ def routes(state) -> list[Route]:
             creating.discard((sid, host))
         db = state.db()
         try:
-            db.run("INSERT INTO triage (scan_id, host, ticket, decided_at) VALUES (?, ?, ?, ?) "
-                   "ON CONFLICT(scan_id, host) DO UPDATE SET ticket = excluded.ticket, ticket_state = NULL",
-                   sid, host, res["url"], now())
+            with db.tx():
+                old = db.one("SELECT ticket FROM triage WHERE scan_id = ? AND host = ?", sid, host)
+                db.run("INSERT INTO triage (scan_id, host, ticket, decided_at) VALUES (?, ?, ?, ?) "
+                       "ON CONFLICT(scan_id, host) DO UPDATE SET ticket = excluded.ticket, ticket_state = NULL",
+                       sid, host, res["url"], now())
+                if old:      # linked meanwhile, or unlinked before #424: whatever that resolved no longer stands
+                    fmod.reopen_ticket_resolved(db, sid, host)
         finally:
             db.close()
         return JSONResponse({"ticket": res["url"], "ref": res["ref"], "provider": res["provider"]}, status_code=201)
