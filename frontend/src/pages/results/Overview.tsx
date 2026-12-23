@@ -3,7 +3,7 @@ import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap, Gauge, Ring, SegBar, Sparkline } from "../../components/Charts";
 import { navigate } from "../../router";
-import { api, ApiError, AttackPathsResponse, Asset, WorkSummary, Changes, EmailsResponse, EmailCheckResult, Tenant, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
+import { api, ApiError, AttackPathsResponse, Asset, WorkSummary, Changes, EmailsResponse, EmailCheckResult, SignInPage, Tenant, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
 import { useScan } from "../../scanData";
 import { AssetClass, CLASS_LABEL, inClass, rankIssues, tilesOf } from "../../transforms";
 import { Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
@@ -202,6 +202,40 @@ export function ScheduleControl({ scanId, root }: { scanId: string; root: string
         </div>
       )}
     </div>
+  );
+}
+
+const SIGN_IN_KIND = { remote: "VPN or remote access", form: "Password form", prompt: "Browser prompt", provider: "Identity provider" };
+const SIGN_IN_ROWS = 50;
+
+/** Hosts whose front page asks for a sign-in (#381). Shown only when there are some: a sign-in deeper in a site isn't seen. */
+function SignInCard({ scanId, onEntity }: { scanId: string; onEntity: OpenEntity }) {
+  const { data, err, retry } = useCardData<{ pages: SignInPage[] }>(`/api/scans/${scanId}/sign-in-pages`);
+  if (err) return <CardLoadError title="Sign-in pages" what="the sign-in pages" err={err} retry={retry} />;
+  if (!data?.pages.length) return null;
+  const more = data.pages.length - SIGN_IN_ROWS;
+  return (
+    <Card title={`Sign-in pages (${data.pages.length})`}>
+      <p className="muted small mt-0">
+        Hosts whose front page asks people to sign in. Attackers try stolen passwords here first, so check that each one still needs to be public, has an owner and requires multi-factor sign-in. A scan can't tell whether it does, and lists only the hosts whose front page it fetched.
+      </p>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>Host</th><th>Type</th><th>Product or provider</th><th>Second step</th></tr></thead>
+          <tbody>
+            {data.pages.slice(0, SIGN_IN_ROWS).map((p) => (
+              <tr key={p.host}>
+                <td><button type="button" className="chip mono chip-btn" onClick={() => onEntity("host", p.host)}>{p.host}</button></td>
+                <td>{SIGN_IN_KIND[p.kind]}</td>
+                <td>{p.name ?? "—"}</td>
+                <td className="small">{p.second_step ? "Mentions a code or passkey" : "Can't tell"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {more > 0 && <p className="muted small">And {more} more.</p>}
+    </Card>
   );
 }
 
@@ -699,6 +733,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
             <ScanCoverageCard o={o} />
           </div>
           <EmailPostureCard scanId={props.scanId} go={props.go} />
+          <SignInCard scanId={props.scanId} onEntity={props.onEntity} />
           <TenantCard scanId={props.scanId} />
           <DiscoveredEmails scanId={props.scanId} />
           {techBlock}
@@ -756,6 +791,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
         <ScanCoverageCard o={o} />
       </div>
       <EmailPostureCard scanId={props.scanId} go={props.go} />
+      <SignInCard scanId={props.scanId} onEntity={props.onEntity} />
       <TenantCard scanId={props.scanId} />
       <DiscoveredEmails scanId={props.scanId} />
       <AgentSurfaceCard scanId={props.scanId} onEntity={props.onEntity} go={props.go} />

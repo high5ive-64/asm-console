@@ -33,6 +33,7 @@ from .scan_view import (
 )
 from . import eol as eolmod
 from .scope import in_scope
+from .signin import saved_pages
 from .tenants import entra_tenants
 
 TEXT_EXT = {".txt", ".log", ".json", ".yaml", ".yml", ".csv", ".tsv", ".md", ".xml", ".nmap", ".gnmap", ".conf", ""}
@@ -925,6 +926,17 @@ def routes(state) -> list[Route]:
         emails = _harvested_emails(_run_dir(scan))
         return JSONResponse({"emails": emails, "count": len(emails), "flagged": bool(flagged)})
 
+    async def sign_in_pages(request: Request) -> Response:
+        """The hosts whose front page asks people to sign in (#381)."""
+        db = state.db()
+        try:
+            scan = scan_row(db, request.path_params["id"])
+        finally:
+            db.close()
+        if not scan:
+            return err(404, "scan not found")
+        return JSONResponse({"pages": await run_in_threadpool(saved_pages, _run_dir(scan))})
+
     async def tenants_view(request: Request) -> Response:
         """Microsoft tenants BBOT found, each with its domains that this scan's scope leaves out."""
         sid = request.path_params["id"]
@@ -1128,6 +1140,7 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/search", search, methods=["GET"]),
         Route("/api/tech/eol", tech_eol, methods=["GET"]),
         Route("/api/scans/{id:str}/emails", emails_view, methods=["GET"]),
+        Route("/api/scans/{id:str}/sign-in-pages", sign_in_pages, methods=["GET"]),
         Route("/api/scans/{id:str}/tenants", tenants_view, methods=["GET"]),
         Route("/api/scans/{id:str}/emails/check", emails_check, methods=["POST"]),
         Route("/api/scans/{id:str}/email-posture", email_posture_view, methods=["GET"]),

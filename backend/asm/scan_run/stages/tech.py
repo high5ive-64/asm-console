@@ -9,6 +9,7 @@ from pathlib import Path
 
 from ..context import Ctx, StageSkip
 from ..intake import _upsert_asset, _valid_web_url
+from ...signin import FILE as SIGN_IN_FILE, sign_in_page
 from ...webrefs import extract_refs
 from ._common import redirects_from
 
@@ -167,6 +168,7 @@ async def st_tech(c: Ctx) -> dict:
     sem = asyncio.Semaphore(8)
     results: dict[str, dict[str, str]] = {}
     refs: dict[str, set[tuple[str, str]]] = {}
+    sign_in: dict[str, dict] = {}
     failed: list[str] = []
 
     async def one(host: str, url: str) -> None:
@@ -179,6 +181,8 @@ async def st_tech(c: Ctx) -> dict:
                 if page:
                     results[host] = fingerprint(page, techs)
                     refs[host] = extract_refs(host, url, page)
+                    if asks := sign_in_page(host, page):
+                        sign_in[host] = asks
             except Exception as exc:             # one odd page never fails the stage
                 failed.append(host)
                 c.runner.event("tech", f"{host}: couldn't fingerprint ({type(exc).__name__}: {str(exc)[:120]})", "warn")
@@ -199,7 +203,8 @@ async def st_tech(c: Ctx) -> dict:
     finally:
         db.close()
     c.file("tech/fingerprints.json").write_text(json.dumps(results, indent=2))
+    c.file(SIGN_IN_FILE).write_text(json.dumps(sign_in, indent=2))
     c.file("tech/cpes.json").write_text(json.dumps(cpes, indent=2))
-    return {"hosts_fetched": len(results), "hosts_failed": len(failed), "technologies": len({n for f in results.values() for n in f}),
+    return {"sign_in_pages": len(sign_in), "hosts_fetched": len(results), "hosts_failed": len(failed), "technologies": len({n for f in results.values() for n in f}),
             "with_versions": len({f"{n} {v}" for f in results.values() for n, v in f.items() if v}),
             "cpes": len({x for v in cpes.values() for x in v})}

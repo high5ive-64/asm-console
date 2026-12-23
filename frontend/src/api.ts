@@ -921,6 +921,8 @@ export interface EolInfo {
 }
 
 export interface HarvestedEmail { email: string; host: string | null; sources: string[] }
+/** A host whose front page asks for a sign-in; second_step false means "not seen", not "none". */
+export interface SignInPage { host: string; kind: "remote" | "form" | "prompt" | "provider"; name: string | null; second_step: boolean }
 /** A Microsoft (Entra ID) tenant the scan found; a missing signal means "not seen", not "off". */
 export interface Tenant {
   id: string | null; names: string[]; brand: string | null; region: string | null; cloud: string | null;

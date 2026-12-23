@@ -175,6 +175,8 @@ ACME = Company(
     scans=SCANS, hosts=HOSTS, findings=FINDINGS, triage=TRIAGE, approver=("Jordan Reyes", "CISO"), scope_ref="SEC-1042",
     mx="mail.acme.com", spf="v=spf1 ip4:203.0.113.90 include:_spf.acme.com ~all", spf_over_from=2, dmarc_steps=[(3, "none")],
     regress=("Missing Anti-clickjacking%", "Header added in the portal release."),
+    sign_in={"vpn.acme.com": {"kind": "remote", "name": "OpenVPN", "second_step": False}, "portal.acme.com": {"kind": "form", "name": None, "second_step": True},
+             "billing.acme.com": {"kind": "form", "name": None, "second_step": False}},
     tenant={"tenant-names": ["acmesoftware"], "tenant-id": "00000000-ac3e-4000-8000-000000000001", "federation-brand-name": "Acme Software",
             "domains": ["acme.com", "acme-labs.example", "acmesoftware.onmicrosoft.com"], "tenant-region": "EU", "cloud-type": "commercial",
             "account-type": "Federated", "federation-redirect-url": "https://sso.acme.com/adfs/ls/", "directory-sync-enabled": True},
@@ -220,6 +222,7 @@ def write_run_files(run_dir: Path, co: Company, n: int, hosts: list[dict]) -> No
     names = {h["host"] for h in hosts}
     (run_dir / "tech").mkdir(exist_ok=True)
     (run_dir / "tech" / "fingerprints.json").write_text(json.dumps({k: v for k, v in co.versions.items() if k in names}))
+    (run_dir / "tech" / "sign_in.json").write_text(json.dumps({k: v for k, v in co.sign_in.items() if k in names}))
     (run_dir / "tech" / "cpes.json").write_text(json.dumps({k: v for k, v in co.cpes.items() if k in names}))
     (run_dir / "bbot" / "light").mkdir(parents=True, exist_ok=True)
     events = [{"type": "EMAIL_ADDRESS", "data": f"{e}@{co.domain}", "host": co.domain, "module": "emailformat"} for e in co.emails]
