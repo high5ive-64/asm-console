@@ -434,6 +434,15 @@ def test_changes_between_scans(authed, xtools):
     assert any(x["title"].startswith("Expired") for x in r["findings"]["resolved"])
     assert any("1 new finding" in x for x in r["headline"])
     assert client.get(f"/api/scans/{sid2}/changes?against=nope").status_code == 422
+    db = state.db()
+    try:
+        db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) VALUES ('other', 'other.example', 'completed', '2026-01-01T00:00:00+00:00', '/tmp')")
+        db.run("INSERT INTO metrics (scan_id, metrics) VALUES ('other', '{}')")
+    finally:
+        db.close()
+    for path in ("changes", "report/preview", "report"):      # none can pull in another client's finished scan
+        assert client.get(f"/api/scans/{sid2}/{path}?against=other").status_code == 422
+    assert client.get(f"/api/scans/{sid2}/report/preview?against={sid1}").status_code == 200
     assert client.get(f"/api/scans/{sid1}/changes").json()["against"] is None
 
 

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError, Finding, FindingsResponse, Issue as ScanIssue, NavLink } from "../../api";
 import { toolLabel } from "../../stages";
 import { invalidateScan, useScan } from "../../scanData";
-import { fmtHosts, hostsOf, overdueText } from "../../transforms";
+import { fmtHosts, hostsOf, matchesStatus, overdueText } from "../../transforms";
 import { Chip, Button, Empty, fmtDate, LoadError, SortTh, useToast } from "../../components/ui";
 import { Sort, sortRows } from "../../tableSort";
 import { WorkChips } from "./WorkState";
@@ -55,7 +55,7 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
         (!tool || f.source_tool === tool) &&
         (!tag || (f.tags ?? []).includes(tag)) &&
         (!issueKey || f.issue === issueKey) &&
-        (status === "all" || (status === "open" ? !isClosed(f) : f.status === status)) &&
+        matchesStatus(f, status) &&
         (!conf || f.version_confidence === conf) &&
         (!attack || (f.attack ?? []).includes(attack)) &&
         (!ql || f.title.toLowerCase().includes(ql) || hostsOf(f).some((h) => h.toLowerCase().includes(ql)))
@@ -139,10 +139,14 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
         </select>
         <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
           <option value="open">Open (not false positive or resolved)</option>
+          <option value="open-ticket">Open, with a ticket</option>
+          <option value="open-no-ticket">Open, no ticket on any host</option>
           <option value="observation">Observation</option>
           <option value="verified">Verified</option>
           <option value="false_positive">False positive</option>
           <option value="resolved">Resolved</option>
+          <option value="resolved-ticket">Resolved by ticket</option>
+          <option value="resolved-hand">Resolved by hand</option>
           <option value="all">All statuses</option>
         </select>
         {(q || area || sev.size || tool || tag || issueKey || status !== "open") && (
@@ -247,7 +251,8 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
                                 </option>
                               ))}
                             </select>
-                            {f.status === "resolved" && f.resolved_by === "ticket" && <span className="small muted" title="Resolved when the host's linked ticket closed; reopening the ticket puts it back"> by ticket</span>}
+                            {f.status === "resolved" && f.fixed_by === "ticket" && <span className="small muted" title="Resolved when the host's linked ticket closed; reopening the ticket puts it back"> by ticket</span>}
+                            {f.status === "resolved" && f.fixed_by === "hand" && <span className="small muted" title="Marked resolved by a person"> by hand</span>}
                           </td>
                           <td data-label="Note">
                             <NoteBox initial={f.note ?? ""} placeholder="Add a note" onSave={(n) => patch([f.id], { note: n })} compact />
