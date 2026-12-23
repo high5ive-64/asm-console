@@ -252,6 +252,8 @@ def _overview(v: ScanView) -> dict:
            F(tag="attacker_list"), "IP addresses on a published attacker list")
     admin = len({h for x in v.tagged("admin_page") for h in x["hosts"]})
     reason("amber", admin, f"{admin} host{'s' if admin != 1 else ''} with an admin sign-in page reachable from the internet", F(tag="admin_page"), "Hosts with an admin sign-in page reachable from the internet")
+    js = len({h for x in v.tagged("js_key") for h in x["hosts"]})
+    reason("amber", js, f"{js} site{'s' if js != 1 else ''} with a key or identity pool in public code: check and rotate", F(tag="js_key"), "Sites with a key or identity pool in public code")
     reason("amber", spf_broken, f"{spf_broken} domain{'s' if spf_broken != 1 else ''} with SPF over the 10-lookup limit", F(tag="spf_broken"), "Domains with SPF over the 10-lookup limit")
     reason("amber", live_lookalikes, f"{live_lookalikes} lookalike domain{'s' if live_lookalikes != 1 else ''} with live pages (phishing risk)",
            F(tag="live_lookalike"), "Lookalike domains with live pages")

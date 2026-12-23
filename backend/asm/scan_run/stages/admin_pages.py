@@ -17,13 +17,14 @@ import urllib.parse
 from datetime import datetime, UTC
 from typing import NamedTuple
 
-from ...domains import is_third_party, registrable_domain
+from ...domains import registrable_domain
 from ...findings import ADMIN_BASIC, ADMIN_KUDU
 from ...runner import StageCancelled
 from ...scope import in_scope
 from ...surface import classify_host
 from ..context import Ctx, StageSkip
-from ..intake import BAD_CERT, _finding, _valid_web_url
+from ..intake import BAD_CERT, _finding
+from ._common import own_web_hosts
 
 TOOL = "admin-pages"
 MAX_HOSTS = 150
@@ -87,18 +88,6 @@ def _is_certsrv(page: dict) -> bool:
     return urllib.parse.urlsplit(page["url"]).path.lower().startswith("/certsrv")
 
 
-def _base(host: str, web_url: str) -> str:
-    """The host's own origin: the stored address gives the scheme and port only, never the name (#312)."""
-    if not _valid_web_url(web_url):
-        return f"https://{host}"
-    p = urllib.parse.urlsplit(web_url)
-    try:
-        port = p.port if p.hostname == host else None
-    except ValueError:
-        port = None
-    return f"{p.scheme}://{host}" + (f":{port}" if port else "")
-
-
 class _Busy(Exception):
     """The host answered 429: ask it nothing more."""
 
@@ -160,26 +149,12 @@ async def _check(c: Ctx, log, host: str, base: str, kudu: bool, bad_certs: set[s
 
 
 async def st_admin_pages(c: Ctx) -> dict:
-    db = c.db()
-    try:
-        rows = db.all("SELECT host, web_url FROM assets WHERE scan_id = ? AND is_live = 1 AND web_url IS NOT NULL", c.scan_id)
-        cnames = [(r["host"], str(r["value"]).lower().rstrip(".")) for r in
-                  db.all("SELECT host, value FROM dns_records WHERE scan_id = ? AND rtype = 'CNAME' ORDER BY host", c.scan_id)]
-    finally:
-        db.close()
-    for host, got in c.late_hosts.items():       # the DNS stage only covers the hosts the scan started with
-        cnames.extend((host, target) for target in (got or {"cname": []})["cname"])
-    names = set(in_scope([r["host"] for r in rows], c.roots, c.exclusions))
-    unresolved = {h for h in names & set(c.dns_hosts) if h in c.late_hosts and not (c.late_hosts[h] or {}).get("ips")}
-    azure = {h for h, target in cnames if target.endswith(AZURE_APPS)}
-    third = c.settings.third_party_providers
-    hosted = (names & set(c.dns_hosts)) - unresolved       # someone else's server; a host's DNS can also have changed since discovery
-    hosted |= {h for h, target in cnames if h in names and is_third_party(target, third) and not is_third_party(h, third)}
-    live = sorted(((r["host"], _base(r["host"], r["web_url"])) for r in rows if r["host"] in names - hosted - unresolved),
-                  key=lambda t: (not _admin_name(t[0]), t[0]))      # likely ones first
+    web = own_web_hosts(c)
+    azure = {h for h, target in web.cnames if target.endswith(AZURE_APPS)}
+    live = sorted(web.live, key=lambda t: (not _admin_name(t[0]), t[0]))      # likely ones first
     apps = [h for h in in_scope(sorted(azure), c.roots, c.exclusions) if not _SCM.match(h)]
     if not live and not apps:
-        raise StageSkip("no live web hosts of yours to check" + (f" ({len(hosted)} hosted by a third party, {len(unresolved)} not resolving)" if hosted or unresolved else ""))
+        raise StageSkip("no live web hosts of yours to check" + web.left_out())
     sem = asyncio.Semaphore(8)
     log_path = c.file("admin_pages/probe-log.jsonl")
 
@@ -217,4 +192,4 @@ async def st_admin_pages(c: Ctx) -> dict:
     finally:
         db.close()
     return {"hosts": len(results), "admin_pages": sum(len(f) for _, f, _ in results), "azure_apps": len(apps),
-            "third_party_hosts": len(hosted), "hosts_not_checked": len(live) + len(unresolved) - sum(done for *_, done in results)}
+            "third_party_hosts": len(web.hosted), "hosts_not_checked": len(live) + len(web.unresolved) - sum(done for *_, done in results)}

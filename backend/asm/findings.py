@@ -177,6 +177,8 @@ DATA_SERVICE_PORTS = {2375, 6379, 9200, 11211, 27017}   # open = data readable u
 P0_FILE_TITLES = ("Exposed Git repository", "Exposed environment file", "Exposed Subversion metadata")
 ADMIN_KUDU = "Azure deployment site (Kudu) offers basic sign-in"      # recorded by the admin_pages stage
 ADMIN_BASIC = "Admin site uses basic sign-in over the internet"
+JS_KEY = "Secret in the site's public code: "                      # recorded by the js_keys stage, then the kind of key and the start of its hash
+JS_IDENTITY_POOL = "Cognito identity pool ID in the site's public code"
 BADDNS_TOOLS = ("baddns-live", "bbot:baddns")   # confidence parsed from baddns's own CONFIRMED/HIGH/... label
 
 
@@ -205,6 +207,10 @@ def p0_floor(f: dict) -> tuple[int, str] | None:
         return CRITICAL_FLOOR, "P0: deployment site that can run commands prompts for basic sign-in"
     if tool == "admin-pages" and f.get("title") == ADMIN_BASIC:
         return HIGH_FLOOR, "admin site protected only by basic sign-in"
+    if tool == "js-keys" and str(f.get("title") or "").startswith(JS_KEY):
+        return HIGH_FLOOR, "key readable by anyone who opens the site; not tested"
+    if tool == "js-keys" and str(f.get("title") or "").startswith(JS_IDENTITY_POOL):
+        return HIGH_FLOOR, "identity pool that may give cloud credentials to guests; not tested"
     if tool == "attacker-ips":
         return HIGH_FLOOR, "IP address on a published attacker list; it may have been reassigned since"
     port = str(f.get("evidence_ref") or "").rpartition(":")[2]

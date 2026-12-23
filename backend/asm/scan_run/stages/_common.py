@@ -12,9 +12,10 @@ import urllib.error
 import urllib.parse
 from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import NamedTuple
 
 from ..context import Ctx
-from ..intake import _upsert_asset
+from ..intake import _upsert_asset, _valid_web_url
 from ...domains import is_third_party
 from ...runner import StageCancelled, StageFailed
 from ...scope import in_scope, is_public_ip
@@ -85,6 +86,48 @@ async def settle_late_hosts(c: Ctx, found: Iterable[str] = ()) -> None:
         if failed:
             c.runner.event(None, f"{failed} host{'s' if failed != 1 else ''} found during the scan couldn't be looked up in DNS, "
                            "so this run treats them as DNS-only", "warn")
+
+
+def own_address(host: str, web_url: str) -> str:
+    """The host's own origin: the stored address gives the scheme and port only, never the name (#312)."""
+    if not _valid_web_url(web_url):
+        return f"https://{host}"
+    p = urllib.parse.urlsplit(web_url)
+    try:
+        port = p.port if p.hostname == host else None
+    except ValueError:
+        port = None
+    return f"{p.scheme}://{host}" + (f":{port}" if port else "")
+
+
+class OwnWeb(NamedTuple):
+    live: list[tuple[str, str]]       # (host, its own address), by name
+    hosted: set[str]                  # on someone else's server
+    unresolved: set[str]              # found mid-scan, and their DNS lookup gave nothing
+    cnames: list[tuple[str, str]]     # every alias known, for the caller's own use
+
+    def left_out(self) -> str:
+        return f" ({len(self.hosted)} hosted by a third party, {len(self.unresolved)} not resolving)" if self.hosted or self.unresolved else ""
+
+
+def own_web_hosts(c: Ctx) -> OwnWeb:
+    """The live in-scope web hosts on your own servers: the only ones a stage may send more than an ordinary visit."""
+    db = c.db()
+    try:
+        rows = db.all("SELECT host, web_url FROM assets WHERE scan_id = ? AND is_live = 1 AND web_url IS NOT NULL", c.scan_id)
+        cnames = [(r["host"], str(r["value"]).lower().rstrip(".")) for r in
+                  db.all("SELECT host, value FROM dns_records WHERE scan_id = ? AND rtype = 'CNAME' ORDER BY host", c.scan_id)]
+    finally:
+        db.close()
+    for host, got in c.late_hosts.items():       # the DNS stage only covers the hosts the scan started with
+        cnames.extend((host, target) for target in (got or {"cname": []})["cname"])
+    names = set(in_scope([r["host"] for r in rows], c.roots, c.exclusions))
+    unresolved = {h for h in names & set(c.dns_hosts) if h in c.late_hosts and not (c.late_hosts[h] or {}).get("ips")}
+    third = c.settings.third_party_providers
+    hosted = (names & set(c.dns_hosts)) - unresolved       # a host's DNS can also have changed since discovery
+    hosted |= {h for h, target in cnames if h in names and is_third_party(target, third) and not is_third_party(h, third)}
+    live = sorted((r["host"], own_address(r["host"], r["web_url"])) for r in rows if r["host"] in names - hosted - unresolved)
+    return OwnWeb(live, hosted, unresolved, cnames)
 
 
 def _http_code(exc: Exception) -> int | None:
