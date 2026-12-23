@@ -182,3 +182,13 @@ def test_a_takeover_confirmed_since_it_was_last_seen_is_still_new(db):
         stamp_first_seen(db, sid)
     ch = compute_changes(db, "c", "b")
     assert len(ch["findings"]["new"]) == 1 and ch["findings"]["seen_before"] == []
+
+
+def test_the_netblock_count_survives_a_first_stage_that_fails_after_saving(db):
+    """#376: its summary then holds only the error."""
+    scan(db, "a", "01", None)
+    db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES ('a', 'bbot_light', 'failed', ?)", '{"error": "BBOT pass dnsonly stopped"}')
+    fmod.record(db, "a", "surface", "low", "Netblock worth checking as org-owned: 198.51.100.0/24 (AS64500 ACME)", "198.51.100.0/24", "asn")
+    fmod.record(db, "a", "surface", "info", "Netblock on a shared platform: 93.184.216.0/24 (AS16509 AMAZON-02)", "93.184.216.0/24", "asn")
+    values = ScanView.load(db, "a").overview["values"]
+    assert (values["netblocks_own"], values["netblocks_all"]) == (1, 2)

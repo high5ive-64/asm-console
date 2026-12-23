@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from ..allowlist import FORBIDDEN_BBOT_MODULES, NEVER_BBOT_MODULES
-from ..discovery import BBOT_EXCLUDE_FLAGS, parse_bbot_events
+from ..discovery import BBOT_EXCLUDE_FLAGS, bbot_finished, parse_bbot_events
 from ..runner import StageFailed
 from .context import Ctx
 from .events import ev_data
@@ -59,6 +59,15 @@ def _is_result(ev: dict) -> bool:
     return ev.get("type") != "SCAN" and not module.isupper() and module not in ("speculate", "host", "asn")
 
 
+def _keep_partial(c: Ctx, stage: str, name: str, out: Path, why: str) -> Path:
+    """What a pass that didn't finish found, or a failed stage if that is nothing: its silence isn't a clean result."""
+    if not any(_is_result(ev) for ev in parse_bbot_events(out)):               # (#374)
+        out.unlink(missing_ok=True)                         # so re-reading saved output can't take it for one either
+        raise StageFailed(f"BBOT pass {name} {why} before it found anything, so this is not a clean result")
+    c.runner.event(stage, f"BBOT pass {name} stopped early; keeping the results gathered so far.", "warn")
+    return out
+
+
 async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], active: bool = False,
                      stage: str = "bbot_light") -> Path | None:
     if not hosts:
@@ -80,7 +89,7 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
             pass
         except ValueError:
             c.runner.event(stage, f"Can't tell which modules BBOT pass {name} went without: {record.name} is damaged.", "warn")
-        return existing
+        return existing if bbot_finished(existing) else _keep_partial(c, stage, name, existing, "was stopped")
     tfile = c.file(f"scope/{name}_targets.txt")
     tfile.write_text("\n".join(hosts) + "\n")
     out_root = c.run_dir / "bbot"
@@ -169,12 +178,7 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
             raise
         # BBOT writes output.json as it goes: keep what it found rather than losing the whole pass
         # (the runner already logged why it stopped — idle watchdog or the outer time budget).
-        partial = out_root / name / "output.json"
-        if not any(_is_result(ev) for ev in parse_bbot_events(partial)):       # (#374)
-            partial.unlink(missing_ok=True)                 # so re-reading saved output can't take it for a clean result
-            raise StageFailed(f"BBOT pass {name} ran out of time before it found anything, so this is not a clean result") from exc
-        c.runner.event(stage, f"BBOT pass {name} stopped early; keeping the results gathered so far.", "warn")
-        return partial
+        return _keep_partial(c, stage, name, out_root / name / "output.json", "ran out of time")
     finally:                                  # finished, timed out or cancelled: BBOT writes secrets it finds into its own files
         c.runner.scrub(stage, out_root / name)
         failed = _setup_failed(log, start, modules)
@@ -188,7 +192,7 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
         c.runner.event(stage, f"BBOT pass {name} exited with code {rc}", "warn")
     if not out.exists():
         raise StageFailed(f"BBOT pass {name} produced no output (exit code {rc}); see the log")
-    return out
+    return out if bbot_finished(out) else _keep_partial(c, stage, name, out, "stopped with an error")
 
 
 async def run_baddns(c: Ctx, hosts: list[str], stage: str = "takeover") -> list[dict]:

@@ -312,9 +312,22 @@ def parse_bbot_events(path: Path):
     with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
             try:
-                yield json.loads(line)
+                ev = json.loads(line)
             except (ValueError, RecursionError):
                 continue
+            if isinstance(ev, dict):
+                yield ev
+
+
+def bbot_finished(path: Path) -> bool:
+    """Did the BBOT scan that wrote this output end by itself? Its exit code can't say: BBOT 3.1.1 logs an error that stops the scan
+    and still exits 0. It ends its output with the scan's status, FINISHED or FAILED, and a scan that was killed never gets there (#377)."""
+    status = None
+    for ev in parse_bbot_events(path):
+        if ev.get("type") == "SCAN":
+            d = ev.get("data_json") or ev.get("data")
+            status = d.get("status") if isinstance(d, dict) else None
+    return status == "FINISHED"
 
 
 async def run_discovery(state, scan_id: str, sources: set[str], expand: str | None = None,
@@ -402,9 +415,9 @@ async def bbot_names(runner, stage: str, run_dir: Path, col: Collector, target: 
     finished = False
     try:
         rc = await runner.run(stage, argv, timeout, line_filter=_bbot_line_filter)
-        finished = rc == 0
-        if rc != 0:
-            runner.event(stage, f"BBOT exited with code {rc}; continuing with other sources.", "warn")
+        finished = rc == 0 and bbot_finished(run_dir / "bbot" / name / "output.json")
+        if not finished:
+            runner.event(stage, f"BBOT did not finish its search (exit code {rc}), so names may be missing; continuing with other sources.", "warn")
     except StageFailed as exc:
         runner.event(stage, f"BBOT did not complete ({exc}); continuing with other sources.", "warn")
     finally:

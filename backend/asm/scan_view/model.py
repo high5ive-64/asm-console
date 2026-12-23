@@ -222,8 +222,9 @@ def _overview(v: ScanView) -> dict:
     vuln_act_now = vuln_matrix["confirmed"]["critical"] + vuln_matrix["confirmed"]["high"]
     # AI-agent / MCP surface: live hosts whose name marks them as agent, MCP, model or digital-twin infrastructure
     agent_hosts = sorted({a["host"] for a in assets if a["is_live"] and is_agent_surface(a["host"])})
-    own_netblocks = summ("bbot_light").get("own_netblocks", 0)
-    all_netblocks = summ("bbot_light").get("netblocks", 0)
+    # from the findings, not the stage's summary: a stage that fails after saving them has no counts in it (#376)
+    netblocks = [x["title"] for x in v.findings if x["source_tool"] == "asn"]
+    own_netblocks, all_netblocks = sum(t.startswith("Netblock worth checking") for t in netblocks), len(netblocks)
     # deduped technology breakdown (BBOT double-counts by case: Amazon/amazon, HSTS/hsts)
     tech_counter: dict[str, dict] = {}        # case-insensitive name -> {name, count}
     for a in assets:
