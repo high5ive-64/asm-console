@@ -255,8 +255,9 @@ def apply_ticket_state(db: DB, scan_id: str, host: str, state: str, expect_ticke
 
     closed: the open findings naming the host become resolved (resolved_by 'ticket', earlier status kept),
     but a finding that names several hosts only once every one of them is resolved, by its ticket or by hand (#139).
-    open after closed: the ticket-resolved findings naming the host go back; a manual resolve stays. 'unknown'
-    and 'none' change nothing. Findings are the ones the ticket listed: this scan's, naming `host`.
+    open after closed: the host is open again in the findings its ticket resolved it in, and so are those findings,
+    whoever resolved their last host (#417); a host or a whole finding resolved by hand stays. 'unknown' and 'none'
+    change nothing. Findings are the ones the ticket listed: this scan's, naming `host`.
     expect_ticket: the ticket `state` was read from; if the host has been re-linked since, nothing changes.
     """
     names_host = "id IN (SELECT finding_id FROM finding_hosts WHERE host = ?)"
@@ -277,5 +278,5 @@ def apply_ticket_state(db: DB, scan_id: str, host: str, state: str, expect_ticke
                    "AND finding_id IN (SELECT id FROM findings WHERE scan_id = ?)", host, scan_id)
             out["reopened"] = db.run(f"UPDATE findings SET status = COALESCE(resolved_from, 'observation'), resolved_from = NULL, "
                                      f"resolved_by = NULL, status_at = ? WHERE scan_id = ? AND {names_host} AND status = 'resolved' "
-                                     "AND resolved_by = 'ticket'", now(), scan_id, host).rowcount
+                                     f"AND NOT ({_EVERY_HOST_RESOLVED})", now(), scan_id, host).rowcount
     return out
