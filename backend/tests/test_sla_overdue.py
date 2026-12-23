@@ -47,6 +47,14 @@ def test_a_lowered_priority_keeps_the_start():
     assert clock_since(("P1", day(-5)), "P3", day(-5), PSLA, NOW) == day(-5)
 
 
+def test_raising_and_lowering_a_priority_gains_no_time():      # #383: an owner can be set and cleared at will
+    state = ("P3", day(-28))
+    for p in ("P2", "P3", "P1", "P2", "P3"):
+        state = (p, clock_since(state, p, day(-28), PSLA, NOW))
+    assert state == ("P3", day(-28))
+    assert clock_since(("P1", day(-5)), "P3", day(-1), PSLA, NOW) == day(-5)      # its oldest finding was fixed since: the clock still doesn't restart
+
+
 # ---- the endpoints ---------------------------------------------------------------------------------------------------
 
 def _seed(authed, tools):  # noqa: F811
