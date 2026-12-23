@@ -105,6 +105,7 @@ def test_an_answer_behind_a_bad_certificate_reports_but_never_closes(stage):
     assert len(stage.go({"https://fw.acme.com/": bad}).rows) == 1                 # seen again: kept once
     r = stage.go({}, default={**MISSING, "bad_cert": True})
     assert len(r.rows) == 1 and r.out["hosts_not_checked"] == 0
+    assert len(stage.go({}, default={**MISSING, "cut": True}).rows) == 1          # nor does a page that broke off (#351)
     assert stage.go({}).rows == []                                                # a verified answer closes it
 
 

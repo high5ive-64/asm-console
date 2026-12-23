@@ -32,7 +32,7 @@ def go(tmp_path):
         p.parent.mkdir(parents=True, exist_ok=True)
         return p
 
-    def run_stage(tool, replies, roots=("acme.com",), hosts=("www.acme.com",)):
+    def run_stage(tool, replies, roots=("acme.com",), hosts=("www.acme.com",), **options):
         """Run the tool's stage; `replies` holds what the tool writes on each run. None: it times out, writing nothing."""
         replies, events = list(replies), []
 
@@ -46,7 +46,7 @@ def go(tmp_path):
             return 0
         c = SimpleNamespace(scan_id="s1", db=lambda: DB(tmp_path / "asm.db"), file=file, run_dir=tmp_path, roots=list(roots), exclusions=[], secrets={},
                             light_hosts=list(hosts), all_hosts=set(hosts), timeout=lambda *a: 60, settings=SimpleNamespace(tlsx_concurrency=5),
-                            options={"testssl_hosts": list(hosts), "takeover_deep": False},
+                            options={"testssl_hosts": list(hosts), "takeover_deep": False, **options},
                             runner=SimpleNamespace(run=run, event=lambda *a: events.append(a)))
         error = None
         try:
@@ -55,6 +55,7 @@ def go(tmp_path):
             error = str(e)
         rows = db.all("SELECT host, title FROM findings WHERE source_tool = ? ORDER BY host, title", tool)
         return SimpleNamespace(error=error, rows=[tuple(r) for r in rows], events=events)
+    run_stage.titles = lambda tool: [r["title"] for r in db.all("SELECT title FROM findings WHERE source_tool = ?", tool)]
     yield run_stage
     db.close()
 
@@ -106,3 +107,15 @@ def test_what_counts_as_unreadable(tmp_path):
     p.write_text("noise")
     with pytest.raises(StageFailed, match="x.json"):
         _load_json_any(p)
+
+
+@pytest.mark.parametrize("reply", ["oops", None])
+def test_the_second_takeover_check_still_counts_when_dnsreaper_fails(go, monkeypatch, reply):
+    async def baddns(c, hosts):
+        return [{"host": "www.acme.com", "severity": "high", "title": "Dangling CNAME", "confidence": "confirmed"}] if again else []
+    monkeypatch.setattr(takeover, "run_baddns", baddns)
+    again = False
+    first = go("dnsreaper", [GOOD["dnsreaper"]], takeover_deep=True)
+    again = True
+    r = go("dnsreaper", [reply], takeover_deep=True)
+    assert r.error and r.rows == first.rows and go.titles("baddns-live") == ["Dangling CNAME"]

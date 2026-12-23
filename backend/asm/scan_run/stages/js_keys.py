@@ -188,7 +188,7 @@ async def _read(c: Ctx, log, host: str, base: str) -> tuple[Found, bool, bool]:
                 break
             continue
         bad_cert = bad_cert or bool(page.get("bad_cert"))
-        whole = page["headers"].get("content-encoding", "identity") == "identity" and len(page["body"].encode("utf-8", "replace")) < MAX_BYTES
+        whole = not page.get("cut") and page["headers"].get("content-encoding", "identity") == "identity" and len(page["body"].encode("utf-8", "replace")) < MAX_BYTES
         downgraded = base.startswith("https:") and not page["url"].startswith("https:")      # no certificate to say whose page it is
         if not whole or downgraded or (page["status"] != 200 and (n == 0 or page["status"] not in (404, 410))):
             complete = False

@@ -21,7 +21,7 @@ class ScanView:
     """A scan's rows, read once, and everything derived from them. Build with ScanView.load(db, sid)."""
 
     def __init__(self, scan: dict, stages: dict, findings: list[dict], assets: list[dict], triage: dict,
-                 in_scope: set, dns: set):
+                 in_scope: set, dns: set, joined: dict | None = None):
         self.scan = scan
         self.stages = stages                  # stage_key -> {status, summary}
         self.findings = findings              # every finding, closed ones included, facts decoded
@@ -34,6 +34,7 @@ class ScanView:
         self.triage = triage
         self.in_scope = in_scope
         self.dns = dns                        # {(host, rtype, value)}
+        self.joined = joined or {}            # finding id -> when its newest host was first seen with it
         self._overview: dict | None = None
         self._issues: list[dict] | None = None
 
@@ -49,7 +50,9 @@ class ScanView:
                                                "AND decision = 'included' AND value NOT LIKE '*.%'", sid)}
         in_scope.add(scan["root_domain"])
         dns = {(r["host"], r["rtype"], r["value"]) for r in db.all("SELECT host, rtype, value FROM dns_records WHERE scan_id = ?", sid)}
-        return cls(dict(scan), stages, fmod.load(db, sid), assets, triage, in_scope, dns)
+        joined = {r["id"]: r["at"] for r in db.all("SELECT f.id, max(coalesce(fh.first_seen, f.first_seen)) AS at FROM findings f "
+                                                   "JOIN finding_hosts fh ON fh.finding_id = f.id WHERE f.scan_id = ? GROUP BY f.id", sid)}
+        return cls(dict(scan), stages, fmod.load(db, sid), assets, triage, in_scope, dns, joined)
 
     @property
     def issues(self) -> list[dict]:
@@ -367,7 +370,7 @@ def _ip_changes(new: ScanView, old: ScanView) -> dict:
             "removed": sorted(_own_ips(old).keys() - seen_new)}
 
 
-PORT_STAGES = ("ports", "cloud", "bbot_light")      # the stages that record an asset's ports
+PORT_STAGES = ("ports", "cloud", "bbot_light", "reenrich")      # the stages that record an asset's ports
 
 
 def _changes(new: ScanView, old: ScanView) -> dict:
@@ -391,8 +394,11 @@ def _changes(new: ScanView, old: ScanView) -> dict:
     sevkey = lambda r: (SEV_ORDER[r["severity"]], r["title"], r["host"] or "")
     ran, ran_old = ({k: s["status"] for k, s in v.stages.items()} for v in (new, old))
     began = old.scan["created_at"]
-    # dated before the older scan, whose stage didn't finish: it was there all along (#339). One that was resolved and is back stays new
-    known = {k for k in f_new.keys() - f_old.keys() if (f_new[k]["first_seen"] or began) < began and not f_new[k]["regression"] and not checked(f_new[k], ran_old)}
+    # Dated before the older scan, on every host, and that scan's stage didn't finish: it was there all along (#339).
+    # Still new: one that was resolved and is back, and any critical, which may have been less serious when last seen.
+    known = {k for k in f_new.keys() - f_old.keys()
+             if (new.joined.get(f_new[k]["id"]) or f_new[k]["first_seen"] or began) < began
+             and not f_new[k]["regression"] and f_new[k]["severity"] != "critical" and not checked(f_new[k], ran_old)}
     seen_before = sorted((row(f_new[k]) for k in known), key=sevkey)
     new_f = sorted((row(f_new[k]) for k in f_new.keys() - f_old.keys() - known), key=sevkey)
     gone = [f_old[k] for k in f_old.keys() - f_new.keys()]

@@ -93,7 +93,7 @@ class _Busy(Exception):
 
 
 async def _check(c: Ctx, log, host: str, base: str, kudu: bool, bad_certs: set[str]) -> tuple[list[tuple[str, str, str]], bool]:
-    """([(severity, title, evidence)], whether every page asked for got an answer) for one host, which joins `bad_certs`
+    """([(severity, title, evidence)], whether every page asked for got a whole answer) for one host, which joins `bad_certs`
     if a page came over a certificate that didn't verify."""
     pages: dict[str, dict] = {}
 
@@ -125,7 +125,7 @@ async def _check(c: Ctx, log, host: str, base: str, kudu: bool, bad_certs: set[s
         if page and asks_for(page, "basic"):
             return [("high", ADMIN_KUDU, saw("/basicauth", "answered HTTP 401 with a basic sign-in prompt")
                      + " Check the app's \"SCM Basic Auth Publishing Credentials\" setting: Microsoft doesn't document what this page answers once it is off.")], True
-        return [], page is not None
+        return [], page is not None and not page.get("cut")
 
     found: list[tuple[str, str, str]] = []
     try:
@@ -145,7 +145,7 @@ async def _check(c: Ctx, log, host: str, base: str, kudu: bool, bad_certs: set[s
     enrol = pages.get(CERTSRV)
     if enrol and _is_certsrv(enrol) and not gated and asks_for(enrol, "ntlm|negotiate"):
         found.append(("high", ADCS, saw(CERTSRV, "answered HTTP 401 with a Windows sign-in prompt, and the site's other pages did not")))
-    return found, len(pages) == len(PATHS) + 1
+    return found, len(pages) == len(PATHS) + 1 and not any(p.get("cut") for p in pages.values())
 
 
 async def st_admin_pages(c: Ctx) -> dict:

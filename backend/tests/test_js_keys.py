@@ -185,7 +185,7 @@ def test_a_script_address_that_holds_a_key_is_not_stored(stage):
 def test_a_rerun_closes_only_what_was_read_again(stage):
     found = app(SAMPLES["GitHub token"])
     assert len(stage.go(found).rows) == len(stage.go(found).rows) == 1          # kept once
-    for reply in (None, page(status=503), page(status=429), page(status=408), page("ok", bad_cert=True), page("ok", headers={"content-encoding": "br"}),
+    for reply in (None, page(status=503), page(status=429), page(status=408), page("ok", bad_cert=True), page("ok", cut=True), page("ok", headers={"content-encoding": "br"}),
                   page("a" * jk.MAX_BYTES)):
         r = stage.go({**found, f"{HOST}/app.js": reply})
         assert len(r.rows) == 1 and r.out["hosts_partly_read"] == 1, reply and reply["status"]

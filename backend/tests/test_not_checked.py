@@ -147,7 +147,7 @@ def test_what_stays_new(db):
 
 
 @pytest.mark.parametrize("before,after,closed", [("done", "done", 1), ("done", "skipped", 0), ("done", "failed", 0), ("done", None, 0), ("skipped", "skipped", 1)])
-@pytest.mark.parametrize("stage", ["ports", "cloud", "bbot_light"])
+@pytest.mark.parametrize("stage", ["ports", "cloud", "bbot_light", "reenrich"])
 def test_a_port_is_closed_only_if_its_sources_ran_again(db, stage, before, after, closed):
     for sid, month, status, ports in (("a", "01", before, [22, 443]), ("b", "02", after, [443])):
         scan(db, sid, month, "done")
@@ -157,3 +157,16 @@ def test_a_port_is_closed_only_if_its_sources_ran_again(db, stage, before, after
     ch = compute_changes(db, "b", "a")
     assert len(ch["ports"]["closed"]) == closed and len(ch["ports"]["not_checked"]) == 1 - closed
     assert any("1 earlier port wasn't checked" in line for line in ch["headline"]) == (not closed)
+
+
+def test_a_known_finding_that_spread_or_is_critical_is_still_new(db):
+    """Neither may go unannounced because the scan in between skipped the stage."""
+    for sid, month, hosts, sev in (("a", "01", [HOST], "high"), ("c", "03", [HOST, "b.acme.com"], "high"), ("e", "05", [HOST, "b.acme.com"], "critical")):
+        scan(db, sid, month, None)
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'webfiles', 'done')", sid)
+        fmod.record(db, sid, "exposure", sev, TITLE, hosts, "webfiles")
+        stamp_first_seen(db, sid)
+        scan(db, chr(ord(sid) + 1), f"{int(month) + 1:02}", "skipped")
+    for sid, prev in (("c", "b"), ("e", "d")):
+        ch = compute_changes(db, sid, prev)
+        assert len(ch["findings"]["new"]) == 1 and ch["findings"]["seen_before"] == [], sid

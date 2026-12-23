@@ -254,19 +254,19 @@ def test_only_the_page_fetcher_turns_verification_off():
 
 
 @pytest.mark.parametrize("status", [200, 404])
-def test_a_body_shorter_than_it_says_is_no_answer(site, monkeypatch, status):
-    """#351: a connection dropped part-way must not pass for a whole page."""
+def test_a_body_shorter_than_it_says_is_marked_as_cut(site, monkeypatch, status):
+    """#351: a connection dropped part-way must not pass for a whole page, though what did arrive is still worth reading."""
     site["dns"]["site.example"] = ["93.184.216.34"]
     site["routes"]["/"] = (status, {}, b"hello")
     url = f"http://site.example:{site['port']}/"
-    assert _get(url)["body"] == "hello"
+    assert (_get(url)["body"], _get(url)["cut"]) == ("hello", False)
     real = _Site.send_header
     monkeypatch.setattr(_Site, "send_header", lambda self, k, v: real(self, k, "500" if k == "Content-Length" else v))
-    assert _get(url) is None
+    assert (_get(url)["body"], _get(url)["cut"]) == ("hello", True)
 
 
 def test_a_body_cut_at_our_own_limit_is_still_an_answer(site):
     site["dns"]["site.example"] = ["93.184.216.34"]
     site["routes"]["/"] = (200, {}, b"x" * 100)
     r = asyncio.run(discovery.Providers("asm-test").http_page(f"http://site.example:{site['port']}/", max_bytes=10))
-    assert r and r["body"] == "x" * 10
+    assert r and r["body"] == "x" * 10 and not r["cut"]
