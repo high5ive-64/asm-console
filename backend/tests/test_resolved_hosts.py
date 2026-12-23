@@ -94,3 +94,31 @@ def test_a_ticket_closed_after_the_scan_found_it_is_not_verified(db, hosts):
     scan(db, "b", "02", ["A"], hosts)
     ticket(db, "b", HOST, "closed")
     assert host_outcome(db) is None
+
+
+@pytest.mark.parametrize("hosts", [(HOST,), BOTH])
+def test_an_open_finding_marked_resolved_on_every_host_still_counts(db, hosts):
+    """A saved scan can hold one: it is open, so it is open somewhere."""
+    fid, = scan(db, "a", "01", [ENV], hosts)
+    before = seen(db)
+    fmod.set_all_hosts_resolved(db, "a", [fid], True)
+    assert seen(db) == before and before[HOST][0] >= 70 and before[HOST][3]
+    f, = ScanView.load(db, "a").open
+    assert f["hosts_resolved"] == [] and f["hosts_resolved_by"] == {}
+
+
+def test_resolved_then_false_positive_then_open_clears_the_marks(authed):
+    from asm.app import state
+    client, h = authed[0], authed[1]
+    sid = client.post("/api/scans", json={"root_domain": "acme.com"}, headers=h).json()["id"]
+    d = state.db()
+    try:
+        fid = fmod.record(d, sid, "exposure", "high", ENV, list(BOTH), "webfiles")
+        part = fmod.record(d, sid, "exposure", "high", "Exposed Git repository", list(BOTH), "webfiles")
+        fmod.set_host_resolved(d, sid, part, HOST, True)
+        for status in ("resolved", "false_positive", "observation"):
+            assert client.request("PATCH", f"/api/scans/{sid}/findings", json={"ids": [fid], "status": status}, headers=h).status_code == 200
+        assert client.request("PATCH", f"/api/scans/{sid}/findings", json={"ids": [part], "status": "verified"}, headers=h).status_code == 200
+        assert fmod.resolved_hosts(d, sid) == {part: [HOST]}          # progress on a finding only partly done is kept
+    finally:
+        d.close()

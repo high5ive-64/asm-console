@@ -102,7 +102,11 @@ def load(db: DB, scan_id: str, *, include_closed: bool = True) -> list[dict]:
     for r in db.all("SELECT fh.finding_id, fh.host, fh.resolved_by FROM finding_hosts fh JOIN findings f ON f.id = fh.finding_id "
                     "WHERE f.scan_id = ? AND fh.resolved_by IS NOT NULL", scan_id):
         by.setdefault(r["finding_id"], {})[r["host"]] = r["resolved_by"]
-    return [{**as_dict(r, hosts), "hosts_resolved": done.get(r["id"], []), "hosts_resolved_by": by.get(r["id"], {})} for r in db.all(sql, scan_id)]
+    out = [{**as_dict(r, hosts), "hosts_resolved": done.get(r["id"], []), "hosts_resolved_by": by.get(r["id"], {})} for r in db.all(sql, scan_id)]
+    for f in out:      # open yet marked done on every host (reopened after a false positive, before #423): it is open on all of them
+        if f["status"] not in CLOSED_STATUSES and not open_hosts(f):
+            f["hosts_resolved"], f["hosts_resolved_by"] = [], {}
+    return out
 
 
 def open_hosts(f: dict) -> list[str]:
@@ -120,12 +124,12 @@ def resolved_hosts(db: DB, scan_id: str) -> dict[int, list[str]]:
 
 
 # A finding resolves once every host it covers is resolved (#139); `by` is who resolved the last one.
-_EVERY_HOST_RESOLVED = "NOT EXISTS (SELECT 1 FROM finding_hosts fh WHERE fh.finding_id = findings.id AND fh.resolved_at IS NULL)"
+EVERY_HOST_RESOLVED = "NOT EXISTS (SELECT 1 FROM finding_hosts fh WHERE fh.finding_id = findings.id AND fh.resolved_at IS NULL)"
 
 
 def _resolve_complete(db: DB, scan_id: str, where: str, args: tuple, by: str) -> int:
     return db.run(f"UPDATE findings SET resolved_from = status, status = 'resolved', resolved_by = ?, status_at = ? "
-                  f"WHERE scan_id = ? AND {OPEN_SQL} AND {_EVERY_HOST_RESOLVED} AND {where}", by, now(), scan_id, *args).rowcount
+                  f"WHERE scan_id = ? AND {OPEN_SQL} AND {EVERY_HOST_RESOLVED} AND {where}", by, now(), scan_id, *args).rowcount
 
 
 def set_host_resolved(db: DB, scan_id: str, finding_id: int, host: str, resolved: bool) -> dict | None:
@@ -287,5 +291,5 @@ def apply_ticket_state(db: DB, scan_id: str, host: str, state: str, expect_ticke
                    "AND finding_id IN (SELECT id FROM findings WHERE scan_id = ?)", host, scan_id)
             out["reopened"] = db.run(f"UPDATE findings SET status = COALESCE(resolved_from, 'observation'), resolved_from = NULL, "
                                      f"resolved_by = NULL, status_at = ? WHERE scan_id = ? AND {names_host} AND status = 'resolved' "
-                                     f"AND NOT ({_EVERY_HOST_RESOLVED})", now(), scan_id, host).rowcount
+                                     f"AND NOT ({EVERY_HOST_RESOLVED})", now(), scan_id, host).rowcount
     return out

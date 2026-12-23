@@ -301,12 +301,12 @@ def routes(state) -> list[Route]:
             with db.tx():
                 if status is not None:
                     was_resolved = [r["id"] for r in db.all(f"SELECT id FROM findings WHERE scan_id = ? AND id IN ({marks}) "
-                                                            "AND status = 'resolved'", sid, *ids)]
+                                                            f"AND (status = 'resolved' OR {fmod.EVERY_HOST_RESOLVED})", sid, *ids)]
                     # a manual status clears any ticket link, so a reopened ticket never overrides a person's call
                     db.run(f"UPDATE findings SET status = ?, status_at = ?, resolved_by = ?, resolved_from = NULL "
                            f"WHERE scan_id = ? AND id IN ({marks})", status, now(), "manual" if status == "resolved" else None, sid, *ids)
                     # keep the per-host marks in step (#139): resolved resolves every host; a resolved finding set back to
-                    # open reopens them; any other change (verified, false positive) keeps the progress made so far
+                    # open reopens them, even by way of false positive (#423); any other change (verified, false positive) keeps the progress made so far
                     if status == "resolved":
                         fmod.set_all_hosts_resolved(db, sid, ids, True)
                     elif status not in fmod.CLOSED_STATUSES and was_resolved:
