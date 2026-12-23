@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from asm import findings as fmod
+from asm.db import MIGRATIONS_DIR, _split_sql
 from asm.scan_view import ScanView, build_brief
 from asm.scan_view.serialise import build_assets_view, host_work
 from test_how_fixed import HOST, OTHER, db, scan, ticket  # noqa: F401 (db is a fixture)
@@ -96,15 +97,28 @@ def test_a_ticket_closed_after_the_scan_found_it_is_not_verified(db, hosts):
     assert host_outcome(db) is None
 
 
+@pytest.mark.parametrize("how", ["hand", "ticket"])
 @pytest.mark.parametrize("hosts", [(HOST,), BOTH])
-def test_an_open_finding_marked_resolved_on_every_host_still_counts(db, hosts):
-    """A saved scan can hold one: it is open, so it is open somewhere."""
+def test_the_upgrade_reopens_an_open_finding_that_was_marked_done_on_every_host(db, hosts, how):
+    """A saved scan can hold one, reopened by way of false positive. It is open, so it is open on its hosts."""
     fid, = scan(db, "a", "01", [ENV], hosts)
+    part, gone, wrong = (fmod.record(db, "a", "exposure", "high", t, list(BOTH), "webfiles") for t in ("Partly", "Resolved", "Not real"))
     before = seen(db)
-    fmod.set_all_hosts_resolved(db, "a", [fid], True)
-    assert seen(db) == before and before[HOST][0] >= 70 and before[HOST][3]
-    f, = ScanView.load(db, "a").open
-    assert f["hosts_resolved"] == [] and f["hosts_resolved_by"] == {}
+    fmod.set_all_hosts_resolved(db, "a", [fid, gone, wrong], True)
+    fmod.set_host_resolved(db, "a", part, HOST, True)
+    db.run("UPDATE findings SET status = 'resolved', resolved_by = 'manual' WHERE id = ?", gone)
+    db.run("UPDATE findings SET status = 'false_positive' WHERE id = ?", wrong)
+    for statement in _split_sql((MIGRATIONS_DIR / "035_reopen_marked_hosts.sql").read_text()):
+        db.run(statement)
+    assert fmod.resolved_hosts(db, "a") == {part: [HOST], gone: list(BOTH), wrong: list(BOTH)}      # only the open one is cleared
+    assert seen(db) == before and before[HOST][0] >= 70
+    if how == "hand":                                             # and one host's fix can't close it on the other
+        fmod.set_host_resolved(db, "a", fid, HOST, True)
+    else:
+        ticket(db, "a", HOST, "open")
+        ticket(db, "a", HOST, "closed")
+    assert db.one("SELECT status FROM findings WHERE id = ?", fid)["status"] == ("resolved" if hosts == (HOST,) else "observation")
+    assert seen(db)[OTHER][0] == before[OTHER][0]
 
 
 def test_resolved_then_false_positive_then_open_clears_the_marks(authed):

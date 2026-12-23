@@ -102,11 +102,7 @@ def load(db: DB, scan_id: str, *, include_closed: bool = True) -> list[dict]:
     for r in db.all("SELECT fh.finding_id, fh.host, fh.resolved_by FROM finding_hosts fh JOIN findings f ON f.id = fh.finding_id "
                     "WHERE f.scan_id = ? AND fh.resolved_by IS NOT NULL", scan_id):
         by.setdefault(r["finding_id"], {})[r["host"]] = r["resolved_by"]
-    out = [{**as_dict(r, hosts), "hosts_resolved": done.get(r["id"], []), "hosts_resolved_by": by.get(r["id"], {})} for r in db.all(sql, scan_id)]
-    for f in out:      # open yet marked done on every host (reopened after a false positive, before #423): it is open on all of them
-        if f["status"] not in CLOSED_STATUSES and not open_hosts(f):
-            f["hosts_resolved"], f["hosts_resolved_by"] = [], {}
-    return out
+    return [{**as_dict(r, hosts), "hosts_resolved": done.get(r["id"], []), "hosts_resolved_by": by.get(r["id"], {})} for r in db.all(sql, scan_id)]
 
 
 def open_hosts(f: dict) -> list[str]:
