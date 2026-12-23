@@ -119,6 +119,8 @@ async def st_bbot_light(c: Ctx) -> dict:
     if c.options.get("asn_lookup", True):
         light_mods.append("asn")        # passive: maps resolved IPs to their ASN and netblock from public data
     a = await _bbot_pass(c, "light", c.light_hosts, light_mods)
+    if c.reuse_output and c.light_hosts and a is None:
+        raise StageFailed("there is no saved output to read again; re-run the stage instead")
     passes = [a]
     failed: StageFailed | None = None       # a later pass's failure: raised once what the others found is saved
     try:

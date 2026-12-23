@@ -514,6 +514,29 @@ def test_a_stuck_later_pass_keeps_its_own_earlier_findings(authed, tools, monkey
     assert (tools / "home" / "bbot_calls.log").read_text() == calls
 
 
+def test_only_a_check_counts_as_a_bbot_result():
+    from asm.scan_run.bbot import _is_result
+    before_any_check = [("SCAN", "SEED"), ("DNS_NAME", "SEED"), ("DNS_NAME", "NS"), ("DNS_NAME", "host"), ("ORG_STUB", "speculate"), ("ASN", "asn")]
+    assert not any(_is_result({"type": t, "module": m}) for t, m in before_any_check)
+    assert _is_result({"type": "URL", "module": "http"}) and _is_result({"type": "FINDING", "module": "baddns"})
+
+
+def test_rereading_output_leaves_out_a_pass_that_never_ran(authed, tools):
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light"]}, headers=h)
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    wait_done(client, sid)
+    assert client.request("PATCH", f"/api/scans/{sid}/switches", json={"bbot_active": True}, headers=h).status_code == 200    # switched on since
+    calls = (tools / "home" / "bbot_calls.log").read_text()
+    client.post(f"/api/scans/{sid}/stages/bbot_light/retry?reuse=1&confirm=active", headers=h)
+    st = wait_done(client, sid)
+    bb = next(s for s in st["stages"] if s["key"] == "bbot_light")
+    assert bb["status"] == "done" and bb["summary"]["live_hosts"] > 0, bb["summary"]
+    assert (tools / "home" / "bbot_calls.log").read_text() == calls
+    assert any("active hasn't run" in e["message"] for e in client.get(f"/api/scans/{sid}/events").json()["events"])
+
+
 def test_a_stuck_takeover_pass_fails_the_stage_but_keeps_dnsreapers_results(authed, tools, monkeypatch):
     _add_fake_dnsreaper(tools)
     by, client, _h, sid = _stuck(authed, tools, monkeypatch, "baddns", stages=["bbot_light", "takeover"])

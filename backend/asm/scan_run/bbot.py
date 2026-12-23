@@ -53,10 +53,10 @@ def _setup_failed(log: Path, start: int, modules: list[str]) -> set[str]:
 
 def _is_result(ev: dict) -> bool:
     """Did a BBOT module report this? Before any module runs, BBOT 3.1.1 writes the scan itself, its targets (module SEED) and
-    their DNS records (module NS, SOA, MX and so on, or host), and `speculate` guesses from those: none of that is a check.
+    their DNS records (module NS, SOA, MX and so on, or host), and `speculate` guesses and `asn` lookups from those: none of that is a check.
     The takeover passes write nothing more unless they find a problem, so for them silence is only good news if the pass finished."""
     module = str(ev.get("module") or "")
-    return ev.get("type") != "SCAN" and not module.isupper() and module not in ("speculate", "host")
+    return ev.get("type") != "SCAN" and not module.isupper() and module not in ("speculate", "host", "asn")
 
 
 async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], active: bool = False,
@@ -66,6 +66,10 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
     existing = c.run_dir / "bbot" / name / "output.json"
     record = c.run_dir / "bbot" / f"{name}_dropped_modules.json"     # so re-reading the output still knows what the pass lacked
     c.runner.scrub(stage, existing.parent)               # an earlier pass that was killed never got to clean up after itself
+    tfile = c.run_dir / "scope" / f"{name}_targets.txt"         # written when the pass runs
+    if c.reuse_output and not tfile.exists():
+        c.runner.event(stage, f"BBOT pass {name} hasn't run in this scan, so there is no output of it to read; re-run the stage to include it.", "warn")
+        return None
     if c.reuse_output and not (existing.exists() and existing.stat().st_size):
         raise StageFailed(f"BBOT pass {name} has no saved output to read again; re-run the stage instead")
     if c.reuse_output:
