@@ -195,7 +195,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
         ...("ticket" in body ? { ticket: body.ticket || null } : {}),
         ...("criticality" in body ? { criticality: body.criticality || null } : {}) } : h)));
       if ("decision" in body) toast(`${hs.length} host${hs.length === 1 ? "" : "s"}: ${body.decision ? decisions[body.decision] : "decision cleared"}`, "good");
-      if (r.reopened) toast(`Ticket link changed: ${r.reopened} finding${r.reopened === 1 ? "" : "s"} back to their earlier status`);
+      if (r.reopened) toast(`Ticket link changed: ${r.reopened} finding${r.reopened === 1 ? "" : "s"} back to ${r.reopened === 1 ? "its" : "their"} earlier status`);
       if ("ticket" in body) void load();   // issue counts, priority and outcome follow the link
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn't save", "bad");

@@ -560,9 +560,13 @@ def routes(state) -> list[Route]:
             creating.discard((sid, host))
         db = state.db()
         try:
-            db.run("INSERT INTO triage (scan_id, host, ticket, decided_at) VALUES (?, ?, ?, ?) "
-                   "ON CONFLICT(scan_id, host) DO UPDATE SET ticket = excluded.ticket, ticket_state = NULL",
-                   sid, host, res["url"], now())
+            with db.tx():
+                old = db.one("SELECT ticket FROM triage WHERE scan_id = ? AND host = ?", sid, host)
+                db.run("INSERT INTO triage (scan_id, host, ticket, decided_at) VALUES (?, ?, ?, ?) "
+                       "ON CONFLICT(scan_id, host) DO UPDATE SET ticket = excluded.ticket, ticket_state = NULL",
+                       sid, host, res["url"], now())
+                if old:      # linked meanwhile, or unlinked before #424: whatever that resolved no longer stands
+                    fmod.reopen_ticket_resolved(db, sid, host)
         finally:
             db.close()
         return JSONResponse({"ticket": res["url"], "ref": res["ref"], "provider": res["provider"]}, status_code=201)
