@@ -224,7 +224,8 @@ def test_worked_scores(sev, title, criticality, score):
                               age_days=0, floor=fmod.p0_floor(f))["score"] == score
 
 
-@pytest.mark.parametrize("body", ["\n" * 65536, "<?php" + "\n" * 65536, " " * 65536, "//a:\n" * 13000, "<?php\n" + "define(\n" * 8000])
+@pytest.mark.parametrize("body", ["\n" * 65536, "<?php" + "\n" * 65536, " " * 65536, "//a:\n" * 13000, "<?php\n" + "define(\n" * 8000,
+                                  "//" + ":_" * 32000, "<?php\ndefine('DB_PASSWORD','" + "\\a" * 32000, "_auth=" + "$" * 65000])
 def test_a_hostile_page_cannot_hold_up_the_app(body):
     from time import perf_counter
     start = perf_counter()
@@ -240,6 +241,13 @@ def test_a_hostile_page_cannot_hold_up_the_app(body):
     ("/.npmrc", "\ufeff_auth=" + PLANTED + "\r\n", True),
     ("/wp-config.php.bak", "<?php\ndefine('DB_PASSWORD', 'your_password_here');", False),
     ("/wp-config.php.bak", "<?php\ndefine('DB_PASSWORD', 'changeme');", False),
+    ("/.npmrc", '//r.acme.com/:_authToken="$TOKEN"\n', False),
+    ("/.npmrc", '//r.acme.com/:_authToken="${PAT}"\n', False),
+    ("/.npmrc", '//r.acme.com/:_authToken="xxxxxxxx"\n', False),
+    ("/.npmrc", f'//r.acme.com/:_authToken="{PLANTED}"\n', True),
+    ("/wp-config.php.bak", "<?php\ndefine('DB_PASSWORD', '%k2(vT9!');", True),      # generated passwords start with anything
+    ("/wp-config.php.bak", "<?php\ndefine('DB_PASSWORD', '$k2(vT9!');", True),
+    ("/wp-config.php.bak", "<?php\ndefine('DB_PASSWORD', 'ChangeMe123!');", True),  # weak, but in use
     ("/wp-config.php.bak", "\ufeff<?php\r\ndefine('DB_PASSWORD', 'ab\"cd\\'ef');\r\n", True),
     ("/.aws/credentials", "[default]\r\naws_secret_access_key=" + PLANTED + "\r\n", True),
 ])

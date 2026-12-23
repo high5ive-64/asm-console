@@ -48,9 +48,9 @@ def _text(detect):
 
 # [ \t], not \s: \s also takes line ends, so a page of blank lines would hold up the event loop.
 _AWS_SECRET = re.compile(r"(?m)^[ \t]*aws_secret_access_key[ \t]*=[ \t]*([A-Za-z0-9/+]{40})[ \t\r]*$")
-_NPM_LOGIN = re.compile(r"""(?m)^[ \t]*(?://\S+:)?_(?:authToken|auth|password)[ \t]*=[ \t]*["']?(\S{8,})""")
+_NPM_LOGIN = re.compile(r"""(?m)^[ \t]*(?://\S+:)?_(?:authToken|auth|password)[ \t]*=[ \t]*["']?+([^\s"']{8,})""")
 _WP_PASSWORD = re.compile(r"""(?m)^[ \t]*define\([ \t]*['"]DB_PASSWORD['"][ \t]*,[ \t]*(?:'((?:\\.|[^'\\\n])+)'|"((?:\\.|[^"\\\n])+)")""")
-_PLACEHOLDER = re.compile(r"^[$<%{]|example|change_?me|your[_-]|password_here|placeholder|^(.)\1+$", re.I)
+_PLACEHOLDER = re.compile(r"^\$\{?[a-z_]\w*\}?$|^<.*>$|^%\w+%$|^\{\{.*\}\}$|EXAMPLEKEY$|^(example|change_?me|placeholder)$|your[_-]|password_here|^(.)\2+$", re.I)
 
 
 def _holds(rx: re.Pattern, body: str) -> bool:
