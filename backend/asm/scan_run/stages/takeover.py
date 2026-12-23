@@ -70,7 +70,8 @@ async def st_takeover(c: Ctx) -> dict:
             c.runner.event("takeover", f"Cloudflare zone check failed ({exc}); file-based results kept.", "warn")
     # baddns over the LIVE hosts catches dangling SaaS/CNAME records that resolve fine (and so never reach the
     # dnsonly pass) — e.g. a CNAME to sites.framer.app or *.herokuapp.com. Light-touch (DNS + a little HTTP).
-    baddns = await run_baddns(c, sorted(c.light_hosts)) if c.options.get("takeover_deep", True) else []
+    deep = c.options.get("takeover_deep", True) and c.use_bbot
+    baddns = await run_baddns(c, sorted(c.light_hosts)) if deep else []
     seen = set()
     counts = {"hosts_checked": len(hosts), "confirmed": 0, "potential": 0, "unlikely": 0, "from_zones_only": zone_names,
               "baddns_live_hits": 0}
@@ -79,7 +80,8 @@ async def st_takeover(c: Ctx) -> dict:
         with db.tx():
             if not failed:
                 _clear(db, c.scan_id, "dnsreaper")
-            _clear(db, c.scan_id, "baddns-live")   # deep-pass findings are kept separate from the dnsonly baddns ones
+            if deep or not failed:
+                _clear(db, c.scan_id, "baddns-live")   # deep-pass findings are kept separate from the dnsonly baddns ones
             for b in baddns:
                 if not _under(b["host"], c.roots):
                     continue

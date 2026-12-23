@@ -170,3 +170,15 @@ def test_a_known_finding_that_spread_or_is_critical_is_still_new(db):
     for sid, prev in (("c", "b"), ("e", "d")):
         ch = compute_changes(db, sid, prev)
         assert len(ch["findings"]["new"]) == 1 and ch["findings"]["seen_before"] == [], sid
+
+
+def test_a_takeover_confirmed_since_it_was_last_seen_is_still_new(db):
+    """Its severity stays high, but it now always ranks critical."""
+    for sid, month, confidence in (("a", "01", "unconfirmed"), ("b", "02", None), ("c", "03", "confirmed")):
+        scan(db, sid, month, None)
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'takeover', ?)", sid, "done" if confidence else "skipped")
+        if confidence:
+            fmod.record(db, sid, "exposure", "high", "Dangling CNAME", HOST, "baddns-live", confidence=confidence)
+        stamp_first_seen(db, sid)
+    ch = compute_changes(db, "c", "b")
+    assert len(ch["findings"]["new"]) == 1 and ch["findings"]["seen_before"] == []

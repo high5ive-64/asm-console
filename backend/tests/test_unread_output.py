@@ -45,7 +45,7 @@ def go(tmp_path):
             (path.with_suffix(".json") if flag == "--out" else path).write_text(reply)
             return 0
         c = SimpleNamespace(scan_id="s1", db=lambda: DB(tmp_path / "asm.db"), file=file, run_dir=tmp_path, roots=list(roots), exclusions=[], secrets={},
-                            light_hosts=list(hosts), all_hosts=set(hosts), timeout=lambda *a: 60, settings=SimpleNamespace(tlsx_concurrency=5),
+                            use_bbot=True, light_hosts=list(hosts), all_hosts=set(hosts), timeout=lambda *a: 60, settings=SimpleNamespace(tlsx_concurrency=5),
                             options={"testssl_hosts": list(hosts), "takeover_deep": False, **options},
                             runner=SimpleNamespace(run=run, event=lambda *a: events.append(a)))
         error = None
@@ -119,3 +119,5 @@ def test_the_second_takeover_check_still_counts_when_dnsreaper_fails(go, monkeyp
     again = True
     r = go("dnsreaper", [reply], takeover_deep=True)
     assert r.error and r.rows == first.rows and go.titles("baddns-live") == ["Dangling CNAME"]
+    r = go("dnsreaper", [reply], takeover_deep=False)                  # turned off for a re-run that then fails: nothing replaces it
+    assert r.error and go.titles("baddns-live") == ["Dangling CNAME"]
