@@ -215,6 +215,26 @@ def test_a_timeout_keeps_results_and_removes_the_clones(stage, monkeypatch):
     assert not (stage.run_dir / "code_secrets/scan").exists() and SECRET not in stage.stored()
 
 
+def free_space(monkeypatch, *amounts):
+    """What the disk has free each time it is asked; the last answer repeats."""
+    left = list(amounts)
+    monkeypatch.setattr(cs.shutil, "disk_usage", lambda path: SimpleNamespace(free=left.pop(0) if len(left) > 1 else left[0]))
+
+
+def test_it_does_not_start_on_a_nearly_full_disk(stage, monkeypatch):          # #307
+    free_space(monkeypatch, cs.MIN_FREE - 1)
+    with pytest.raises(rmod.StageFailed, match="disk space"):
+        stage.go([*ending()])
+    assert not stage.asked and not (stage.tmp / "argv").exists()
+
+
+def test_it_stops_before_it_fills_the_disk_and_keeps_what_it_found(stage, monkeypatch):
+    free_space(monkeypatch, cs.MIN_FREE * 2, cs.MIN_FREE - 1)
+    summary = stage.go([hit(), log("Completed enumeration", num_repos=9)], then="sleep 30")
+    assert summary["incomplete"] and len(stage.rows()) == 1 and not (stage.run_dir / "code_secrets/scan").exists()
+    assert "before it filled the disk" in " ".join(r["message"] for r in stage.rows("SELECT message FROM events"))
+
+
 def test_a_cancel_removes_the_clones(stage):
     async def cancel_soon():
         while not list(stage.run_dir.glob("code_secrets/scan/*/.env")):

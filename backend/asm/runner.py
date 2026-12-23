@@ -31,6 +31,9 @@ class StageCancelled(Exception):
     pass
 
 
+LOW_DISK = "low disk space"
+
+
 class StageFailed(Exception):
     pass
 
@@ -89,9 +92,10 @@ class Runner:
                   line_filter: Callable[[str], bool] | None = None, cwd: Path | None = None,
                   stdout_file: Path | None = None, allow_active: bool = False,
                   idle_timeout_s: int | None = None, is_progress: Callable[[str], bool] | None = None,
-                  clean: Callable[[str], str] | None = None) -> int:
+                  clean: Callable[[str], str] | None = None, min_free: int = 0) -> int:
         """Run argv. stdout_file: write the tool's stdout there (for JSON output) instead of the log.
         clean: turns each line into what may be stored, for a tool whose output holds secrets. "" stores nothing.
+        min_free: stop the tool (StageFailed LOW_DISK) once the run folder's disk has fewer free bytes than this.
 
         allow_active=True permits BBOT's active-tier modules/flags for this one command: set only by the pipeline
         when the scan explicitly requested an authorised active pass.
@@ -138,6 +142,11 @@ class Runner:
                     self._kill(proc)
                     self.event(stage, f"Timed out after {timeout_s // 60} min; stopped.", "error")
                     raise StageFailed("timeout")
+                if min_free and shutil.disk_usage(self.run_dir).free < min_free:
+                    pump.cancel()
+                    self._kill(proc)
+                    self.event(stage, f"Stopped: less than {min_free / 1e9:.0f} GB of disk space is left.", "error")
+                    raise StageFailed(LOW_DISK)
                 if idle_timeout_s and (now - activity[0]) > idle_timeout_s:
                     pump.cancel()
                     self._kill(proc)

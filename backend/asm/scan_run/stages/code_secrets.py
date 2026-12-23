@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 
 from ...allowlist import TRUFFLEHOG_DETECTORS
-from ...runner import StageFailed
+from ...runner import LOW_DISK, StageFailed
 from ...safe_http import pinned_opener, public_ip
 from ...tools import TRUFFLEHOG
 from ..context import Ctx, StageSkip
@@ -30,6 +30,7 @@ from ..intake import _clear, _finding
 STAGE = "code_secrets"
 ORG_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 MAX_FINDINGS = 50
+MIN_FREE = 2 * 10**9              # bytes: the copies share a disk with the database, and nothing caps their size (#307)
 
 
 def _github(path: str) -> tuple[int, object]:
@@ -130,10 +131,8 @@ class Report:
             return "GitHub's rate limit is reached: waiting for it to reset"
         return msg
 
-    def problem(self, rc: int, timed_out: bool) -> str | None:
+    def problem(self, rc: int) -> str | None:
         """Why this isn't a full scan, or None if it is."""
-        if timed_out:
-            return "it ran out of time"
         if self.errors:
             return f"trufflehog reported {self.errors} error{'s' if self.errors != 1 else ''}; see the log"
         if rc or self.claimed is None:
@@ -151,6 +150,8 @@ async def st_code_secrets(c: Ctx) -> dict:
         raise StageSkip("not a valid GitHub organisation name")
     if not shutil.which(str(TRUFFLEHOG)):
         raise StageFailed("trufflehog isn't installed in this image (rebuild the container)")
+    if shutil.disk_usage(c.run_dir).free < MIN_FREE:
+        raise StageFailed(f"less than {MIN_FREE / 1e9:.0f} GB of disk space is free, and the repositories are copied to it first")
     await c.runner.await_confirmation(STAGE, f"Waiting for you to confirm the code-secrets scan of github.com/{org}. It copies the organisation's "
                                              "public repositories to this machine, tests any key it finds against the service that issued it (verification), so those "
                                              "services see the request, then deletes the copies. Key values are never stored.")
@@ -159,19 +160,19 @@ async def st_code_secrets(c: Ctx) -> dict:
     out = c.run_dir / STAGE
     clones = out / "scan"                      # its temp folder. /tmp is a small RAM disk, and nobody would clean it after a kill
     clones.mkdir(parents=True, exist_ok=True)
-    report, rc, timed_out = Report(), 0, False
+    report, rc, stopped = Report(), 0, None
     try:
-        rc = await c.runner.run(STAGE, trufflehog_argv(org), c.timeout(STAGE, 45), clean=report.read,
+        rc = await c.runner.run(STAGE, trufflehog_argv(org), c.timeout(STAGE, 45), clean=report.read, min_free=MIN_FREE,
                                 env={"TMPDIR": str(clones), "GIT_TERMINAL_PROMPT": "0"})
     except StageFailed as exc:
-        if str(exc) != "timeout":
+        stopped = {"timeout": "it ran out of time", LOW_DISK: "it was stopped before it filled the disk"}.get(str(exc))
+        if not stopped:
             raise
-        timed_out = True
     finally:                                   # whatever happened: cancelled, failed or done
         shutil.rmtree(clones, ignore_errors=True)
         if clones.exists():
             c.runner.event(STAGE, "Couldn't delete the copied repositories, which may contain secrets. Delete this scan to remove them.", "error")
-    problem = report.problem(rc, timed_out)
+    problem = stopped or report.problem(rc)
     if not report.found and (problem or not report.repos):         # an empty result from part of a scan proves nothing
         if problem or report.repos is None:
             raise StageFailed(f"nothing was found, but the scan is incomplete: {problem or 'GitHub listed no repositories'}")

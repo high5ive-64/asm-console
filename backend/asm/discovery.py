@@ -12,6 +12,7 @@ import json
 import os
 import secrets as pysecrets
 import ssl
+import time
 import urllib.parse
 import urllib.error
 import urllib.request
@@ -35,6 +36,7 @@ BBOT_EXCLUDE_FLAGS = ["invasive", "loud", "download", "web-heavy", "web-parammin
 MAX_CANDIDATES = 5000
 RESOLVE_CONCURRENCY = 40
 MAX_REDIRECTS = 10                  # what urllib followed before #172
+FETCH_LIMIT = 4                 # a page and its redirects may take this many times one read's timeout
 CRT_BACKOFF_S = 3.0
 
 # Our secret name -> prefix of BBOT module names that take that service's API key.
@@ -166,10 +168,16 @@ class Providers:
         """One ordinary GET (redirects followed): status, lower-cased headers, cookies set (name: value), body text, final URL.
         With `follow`, a redirect to a hostname it refuses is returned as it came and that host is never contacted.
         `bad_cert`: a TLS certificate on the way didn't verify, so the answer may not be from the host that was asked.
-        `cut`: the body broke off before its Content-Length. Report from either, but never close a finding on it."""
+        `cut`: the body broke off before its Content-Length, or was still coming after FETCH_LIMIT times the timeout. Report from
+        either, but never close a finding on it."""
+        limit = FETCH_LIMIT * timeout             # `timeout` covers one read, so a server that drips never reaches it (#380)
+        ends = time.monotonic() + limit
+
         def go():
             current, bad_cert = url, False
             for _ in range(MAX_REDIRECTS + 1):
+                if time.monotonic() > ends:
+                    return None
                 parts = urllib.parse.urlsplit(current)
                 # SSRF guard: public http(s) hosts only, each hop resolved once and connected to that address (#172)
                 try:
@@ -206,10 +214,13 @@ class Providers:
                         continue
                 with r:
                     try:
-                        raw = r.read(max_bytes)
+                        raw, late = b"", False
+                        while len(raw) < max_bytes and not late and (chunk := r.read1(max_bytes - len(raw))):
+                            raw += chunk
+                            late = time.monotonic() > ends
                     except (OSError, http.client.HTTPException):      # cut off or stalled part-way
                         return None
-                    cut = len(raw) < max_bytes and bool(getattr(r, "length", None))      # fewer bytes than Content-Length said (#351)
+                    cut = len(raw) < max_bytes and (late or bool(getattr(r, "length", None)))      # fewer bytes than Content-Length said (#351)
                     hdrs: dict[str, str] = {}
                     for k, v in r.headers.items():
                         k = k.lower()
@@ -218,7 +229,10 @@ class Providers:
                     cookies = {k.strip(): v.strip() for k, _, v in sent}
                     return {"status": status, "headers": hdrs, "cookies": cookies, "body": raw.decode("utf-8", "replace"), "url": current, "bad_cert": bad_cert, "cut": cut}
             return None                 # too many redirects
-        return await asyncio.to_thread(go)
+        try:            # headers can drip too, where only this can stop waiting; that thread lives on until the server lets go
+            return await asyncio.wait_for(asyncio.to_thread(go), limit + timeout)
+        except TimeoutError:
+            return None
 
 
 # ---- candidate collection ------------------------------------------------
