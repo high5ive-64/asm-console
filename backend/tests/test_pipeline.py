@@ -44,6 +44,8 @@ FAKE_TOOLS = {
             with open(os.path.join(d, "output.json"), "w") as f:
                 for t, m in (("SCAN", "SEED"), ("DNS_NAME", "SEED"), ("ORG_STUB", "speculate"), ("DNS_NAME", "NS"), ("DNS_NAME", "SOA")):
                     f.write(json.dumps({"type": t, "module": m, "data": hosts[0], "host": hosts[0], "resolved_hosts": ["93.184.216.34"]}) + "\n")
+                if os.path.exists(os.path.join(home, "BBOT_LINGERS")):        # it finished, then hangs while it shuts down
+                    f.write(json.dumps({"type": "SCAN", "module": "SEED", "data_json": {"status": "FINISHED"}}) + "\\n")
                 if os.path.exists(os.path.join(home, "BBOT_FAILS")):          # an error inside BBOT: it says FAILED and still exits 0
                     f.write(json.dumps({"type": "SCAN", "module": "SEED", "data_json": {"status": "FAILED"}}) + "\n"); sys.exit(0)
             _t.sleep(60)
@@ -533,6 +535,12 @@ def test_a_bbot_pass_that_fails_with_nothing_is_not_a_clean_result_though_bbot_e
     (tools / "home" / "BBOT_FAILS").write_text("")
     by, *_ = _stuck(authed, tools, monkeypatch, name)
     assert by["bbot_light"]["status"] == "failed" and f"{name} stopped with an error before it found anything" in by["bbot_light"]["summary"]["error"]
+
+
+def test_a_bbot_pass_that_finishes_and_then_hangs_is_a_clean_result(authed, tools, monkeypatch):
+    (tools / "home" / "BBOT_LINGERS").write_text("")
+    by, *_ = _stuck(authed, tools, monkeypatch, "dnsonly")
+    assert by["bbot_light"]["status"] == "done"
 
 
 def test_a_bbot_pass_that_fails_part_way_keeps_its_results_and_says_so(authed, tools):

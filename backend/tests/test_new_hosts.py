@@ -169,6 +169,20 @@ def test_bbots_names_count_and_it_is_told_what_is_excluded(target, monkeypatch):
     assert target.status(r) == "done" and target.listed() == {NEW: None} and "pay.acme.com" in seen[0]
 
 
+@pytest.mark.parametrize("names, status, listed", [([NEW], "done", {NEW: None}), ([], "failed", {})])
+def test_what_a_search_found_before_it_broke_off_is_kept(target, monkeypatch, names, status, listed):       # #377
+    async def broke_off(runner, stage, run_dir, col, root, timeout, affiliates=False, exclusions=None):
+        for n in names:
+            col.add(n, "subdomain-enum", "found by certspotter")
+        return False
+    monkeypatch.setattr("asm.scan_run.stages.new_hosts.bbot_names", broke_off)
+    r = target.run(fail_crt=True)
+    state.use_bbot = True
+    target.client.post(f"/api/scans/{r}/stages/new_hosts/retry", headers=target.h)
+    wait_done(target.client, r)
+    assert target.status(r) == status and target.listed() == listed
+
+
 def test_cancelling_during_a_lookup_records_nothing(target, monkeypatch):
     async def stop(runner, *a, **kw):
         runner.cancelled = True

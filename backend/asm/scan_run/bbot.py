@@ -178,7 +178,8 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
             raise
         # BBOT writes output.json as it goes: keep what it found rather than losing the whole pass
         # (the runner already logged why it stopped — idle watchdog or the outer time budget).
-        return _keep_partial(c, stage, name, out_root / name / "output.json", "ran out of time")
+        partial = out_root / name / "output.json"           # a pass can finish and then hang while it shuts down
+        return partial if bbot_finished(partial) else _keep_partial(c, stage, name, partial, "ran out of time")
     finally:                                  # finished, timed out or cancelled: BBOT writes secrets it finds into its own files
         c.runner.scrub(stage, out_root / name)
         failed = _setup_failed(log, start, modules)
