@@ -1,7 +1,6 @@
 """Milestone 4 routes: authorisation, options, estimate, start/retry, stage status, metrics."""
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 import secrets as pysecrets
@@ -15,7 +14,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from .db import now
-from .scan_run.run import estimate_minutes, estimate_total, run_scan
+from .scan_run.run import estimate_minutes, estimate_total, run_scan, start_task
 from .scan_run.stages.zap import zap_candidates
 from .stages import ACTIVE_LABELS, STAGE_DEPS, STAGE_KEYS, STAGES, active_now
 from .runner import DECLINED, GATES, ZAP_PROGRESS, ACTIVE, TASKS, waiting_stages
@@ -445,8 +444,8 @@ def routes(state) -> list[Route]:
                              "dns_only_hosts": len(snap["dns_hosts"]), "roots": snap["roots"]})
 
     def _start(sid: str, only: list[str] | None = None, reuse_output: bool = False):
-        TASKS[sid] = asyncio.create_task(run_scan(state, sid, only=only, providers=getattr(state, "providers", None),
-                                                      use_bbot=getattr(state, "use_bbot", True), reuse_output=reuse_output))
+        start_task(state, sid, run_scan(state, sid, only=only, providers=getattr(state, "providers", None),
+                                        use_bbot=getattr(state, "use_bbot", True), reuse_output=reuse_output))
 
     def _busy_409(db, scan) -> Response | None:
         """409 if another scan of this target is in progress (#73): a stage re-run must not overlap it either."""

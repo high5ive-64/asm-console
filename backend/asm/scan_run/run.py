@@ -12,12 +12,13 @@ import asyncio
 import json
 import logging
 import shutil
+from collections.abc import Coroutine
 from pathlib import Path
 
 from ..db import DB, now
 from ..discovery import Providers, _write_bbot_config
 from ..leaked_secrets import scrub_tree
-from ..runner import ACTIVE, Runner, StageCancelled
+from ..runner import ACTIVE, TASKS, Runner, StageCancelled
 from ..secrets_store import SecretStore
 from ..settings_model import Settings
 from ..stages import STAGE_DEPS, STAGE_KEYS, STAGES
@@ -102,6 +103,37 @@ def _set_status(state, scan_id: str, status: str, **extra) -> None:
             db.run("UPDATE scans SET finished_at = ? WHERE id = ?", extra["finished_at"], scan_id)
     finally:
         db.close()
+
+
+def start_task(state, scan_id: str, pipeline: Coroutine) -> asyncio.Task:
+    """Run a scan's pipeline in the background. The scan counts as running from here, not from the task's first step, so
+    its options can't change between the caller's checks and the pipeline reading them (#298)."""
+    db = state.db()
+    try:
+        was = db.one("SELECT status FROM scans WHERE id = ?", scan_id)["status"]
+    finally:
+        db.close()
+    _set_status(state, scan_id, "running", started_at=now())
+    task = TASKS[scan_id] = asyncio.create_task(pipeline)
+
+    def ended(t: asyncio.Task) -> None:
+        if t.cancelled() or TASKS.get(scan_id) is not t:      # the app is stopping (see mark_interrupted), or a newer run took over
+            return
+        exc = t.exception()
+        if exc:                          # run_scan reports its own failures, except those before its first stage
+            log.error("scan %s could not start", scan_id, exc_info=exc)
+            ACTIVE.pop(scan_id, None)
+        db = state.db()
+        try:
+            if exc:
+                db.run("INSERT INTO events (scan_id, ts, stage_key, level, message) VALUES (?, ?, NULL, 'error', ?)", scan_id, now(),
+                       f"The scan could not start: {type(exc).__name__}. The server log has the details.")
+            db.run("UPDATE scans SET status = ?, finished_at = ? WHERE id = ? AND status = 'running'",
+                   was if was in ("interrupted", "cancelled") else "failed", now(), scan_id)      # those can still be resumed
+        finally:
+            db.close()
+    task.add_done_callback(ended)
+    return task
 
 
 async def run_scan(state, scan_id: str, only: list[str] | None = None, providers=None, use_bbot: bool = True,

@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, UTC
 
 from .db import DB, now
 from .runner import TASKS
-from .scan_run.run import run_scan
+from .scan_run.run import run_scan, start_task
 from .scope import snapshot_scope
 from .stages import ACTIVE_WHEN, STAGE_KEYS, STAGES
 
@@ -153,9 +153,8 @@ def clone_scan(state, db: DB, template_id: str, origin: str | None = None) -> st
 
 
 def launch(state, sid: str) -> None:
-    task = asyncio.create_task(run_scan(state, sid, providers=getattr(state, "providers", None),
-                                            use_bbot=getattr(state, "use_bbot", True)))
-    TASKS[sid] = task   # visible to _root_busy now, not only once run_scan writes 'running' (#73)
+    task = start_task(state, sid, run_scan(state, sid, providers=getattr(state, "providers", None),
+                                           use_bbot=getattr(state, "use_bbot", True)))
     _TASKS.add(task)
     task.add_done_callback(_TASKS.discard)
 
