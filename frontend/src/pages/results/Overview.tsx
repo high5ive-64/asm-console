@@ -218,7 +218,7 @@ function NewHostsCard({ scanId }: { scanId: string }) {
     setBusy(true);
     try {
       await api(`/api/scans/${scanId}/new-hosts`, { method: "POST", json: { host, decision } });
-      toast(decision === "included" ? `${host} joins the next scheduled scan or re-run` : `${host} will be left out of scans`, "good");
+      toast(decision === "included" ? `${host} joins the next scheduled scan or re-run` : `${host} is left out from the next scheduled scan or re-run`, "good");
       retry();
     } catch (e) { toast(e instanceof ApiError ? e.message : "Couldn't save the decision", "bad"); }
     setBusy(false);
@@ -252,7 +252,7 @@ function NewHostsCard({ scanId }: { scanId: string }) {
   return (
     <Card title={`New hosts to decide on (${waiting.length})`}>
       <p className="muted small mt-0">
-        Found under your approved domains since the scope was confirmed. Add a host only if it&apos;s yours and your authorisation covers it: it then joins the next scheduled scan or re-run. Leaving one out also leaves out every name under it.
+        Found under your approved domains since the scope was confirmed. Add a host only if it&apos;s yours and your authorisation covers it: it then joins the next scheduled scan or re-run. Leaving one out works from then too, and covers every name under it. A scan already set up keeps its own scope, even if you resume it or run a stage again.
       </p>
       {waiting.length > 0 && rows(waiting)}
       {decided.length > 0 && <details className="gap-top"><summary>Already decided ({decided.length})</summary>{rows(decided)}</details>}

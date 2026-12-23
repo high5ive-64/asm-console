@@ -266,6 +266,7 @@ async def run_scan(state, scan_id: str, only: list[str] | None = None, providers
 MAX_PARALLEL_STAGES = 5
 
 
+# new_hosts is near zero because the estimate is for a scan about to start after discovery, when the stage skips itself
 def estimate_minutes(options: dict, snap: dict) -> dict[str, float]:
     n_light, n_dns, n_roots = len(snap["light_hosts"]), len(snap["dns_hosts"]), len(snap["roots"])
     st = set(options.get("stages", []))

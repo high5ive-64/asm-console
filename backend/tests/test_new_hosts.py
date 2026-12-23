@@ -91,6 +91,97 @@ def test_a_host_left_out_is_excluded_and_not_offered_again_and_the_choice_can_be
     assert NEW in snapshot(target.run())["light_hosts"]
 
 
+def rerun(target, sid):
+    """Re-run a finished scan, as its Re-run button does. Returns the new scan's id."""
+    r = target.client.post(f"/api/scans/{sid}/rescan", headers=target.h)
+    assert r.status_code == 202, r.text
+    new = next(v for v in r.json().values() if isinstance(v, str))
+    wait_done(target.client, new)
+    return new
+
+
+def test_leaving_a_host_out_also_works_on_a_scan_that_already_has_it(target):
+    target.run()
+    target.decide(NEW, "included")
+    has_it = target.run()
+    target.decide(NEW, "excluded")
+    without = rerun(target, has_it)
+    assert NEW in snapshot(has_it)["light_hosts"] and NEW not in snapshot(without)["light_hosts"] and NEW in snapshot(without)["exclusions"]
+    target.decide(NEW, "included")
+    assert NEW in snapshot(rerun(target, without))["light_hosts"]
+
+
+def test_leaving_a_host_out_leaves_out_the_names_under_it_that_were_in_scope(target):
+    _run("INSERT INTO scope_items (scan_id, value, kind, grp, decision) VALUES (?, ?, 'subdomain', 'resolves', 'included')", target.sid, f"api.{NEW}")
+    target.run()
+    assert f"api.{NEW}" in snapshot(target.run())["light_hosts"]
+    target.decide(NEW, "excluded")
+    snap = snapshot(target.run())
+    assert NEW not in json.dumps(snap["light_hosts"] + snap["dns_hosts"])
+
+
+def test_a_persons_own_exclusion_beats_an_added_host_and_its_parent_too(target):
+    target.run()
+    target.decide(NEW, "included")
+    _run("INSERT INTO scope_items (scan_id, value, kind, decision) VALUES (?, 'new.acme.com', 'exclusion', 'excluded')", target.sid)
+    target.run(["a.new.acme.com"], dns={"a.new.acme.com": ANSWER})
+    _run("INSERT INTO new_hosts (root_domain, host, grp, scan_id, first_seen, decision, decided_at) VALUES ('acme.com', 'a.new.acme.com', 'resolves', 'x', 'x', 'included', '2099-01-01')")
+    assert "a.new.acme.com" not in snapshot(target.run())["light_hosts"]
+
+
+def test_a_host_added_before_a_full_scan_was_set_up_is_not_slipped_into_it(target):
+    target.run()
+    target.decide(NEW, "included")
+    _run("UPDATE new_hosts SET decided_at = '2020-01-01T00:00:00+00:00'")          # so the source scan is the newer one
+    assert NEW not in snapshot(target.run())["light_hosts"]
+    _run("UPDATE new_hosts SET decision = 'excluded'")
+    assert NEW in snapshot(target.run())["exclusions"]                             # leaving out always holds
+
+
+def test_the_run_log_names_the_hosts_a_decision_changed(target):
+    target.run()
+    target.decide(NEW, "included")
+    sid = target.run()
+    assert any(NEW in r["message"] and "Added to this scan" in r["message"] for r in target.client.get(f"/api/scans/{sid}/events").json()["events"])
+
+
+def test_hosts_already_waiting_do_not_use_up_the_limit(target, monkeypatch):
+    monkeypatch.setattr("asm.scan_run.stages.new_hosts.MAX_NEW", 1)
+    target.run(["aaa.acme.com"], dns={"aaa.acme.com": ANSWER})
+    target.run(["aaa.acme.com", NEW], dns={"aaa.acme.com": ANSWER})
+    assert set(target.listed()) == {"aaa.acme.com", NEW}
+
+
+def test_bbots_names_count_and_it_is_told_what_is_excluded(target, monkeypatch):
+    seen = []
+
+    async def names(runner, stage, run_dir, col, root, timeout, affiliates=False, exclusions=None):
+        seen.append(exclusions.read_text())
+        col.add(NEW, "subdomain-enum", "found by certspotter")
+        return True
+    monkeypatch.setattr("asm.scan_run.stages.new_hosts.bbot_names", names)
+    r = target.run(fail_crt=True)                                                   # the schedule's own run has BBOT off: run the stage again with it on
+    state.use_bbot = True
+    target.client.post(f"/api/scans/{r}/stages/new_hosts/retry", headers=target.h)
+    wait_done(target.client, r)
+    assert target.status(r) == "done" and target.listed() == {NEW: None} and "pay.acme.com" in seen[0]
+
+
+def test_cancelling_during_a_lookup_records_nothing(target, monkeypatch):
+    async def stop(runner, *a, **kw):
+        runner.cancelled = True
+        return True
+    monkeypatch.setattr("asm.scan_run.stages.new_hosts._cert_transparency", stop)
+    assert target.status(target.run()) != "done" and target.listed() == {}
+
+
+def test_a_draft_does_not_bring_back_hosts_already_decided(target):
+    sid = target.run()
+    _run("INSERT INTO scope_items (scan_id, value, kind, decision) VALUES (?, ?, 'subdomain', 'excluded')", sid, NEW)
+    target.client.post("/api/scans", json={"root_domain": "acme.com"}, headers=target.h)
+    assert target.listed() == {}
+
+
 def test_an_added_host_on_someone_elses_servers_is_only_looked_up_in_dns(target):
     target.run(dns={NEW: {"cname": ["acme.myshopify.com"], "ips": ["23.227.38.1"]}})
     target.decide(NEW, "included")

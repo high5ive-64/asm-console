@@ -390,12 +390,13 @@ async def run_discovery(state, scan_id: str, sources: set[str], expand: str | No
         ACTIVE.pop(scan_id, None)
 
 
-async def bbot_names(runner, stage: str, run_dir: Path, col: Collector, target: str, timeout: int, affiliates: bool = False) -> bool:
+async def bbot_names(runner, stage: str, run_dir: Path, col: Collector, target: str, timeout: int, affiliates: bool = False,
+                     exclusions: Path | None = None) -> bool:
     """Fold the names BBOT's passive modules know into the collector; True when BBOT finished cleanly."""
     targets_file = run_dir / "scope" / f"discovery_target_{target}.txt"
     targets_file.write_text(target + "\n")
     name = _bbot_name(run_dir)
-    argv = ["bbot", "-t", str(targets_file), "-p", "subdomain-enum", "-rf", "passive",
+    argv = ["bbot", "-t", str(targets_file), *(["-b", str(exclusions)] if exclusions else []), "-p", "subdomain-enum", "-rf", "passive",
             "-ef", *BBOT_EXCLUDE_FLAGS, "-em", "portscan", "azure_tenant",   # azure_tenant asks a host of yours: bbot_light runs it
             "-om", "json", "-o", str(run_dir / "bbot"), "-n", name, "-y", "--no-deps", "--no-color"]
     finished = False

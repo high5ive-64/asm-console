@@ -18287,7 +18287,7 @@
     "coverage": null,
     "default": true,
     "deps": [],
-    "description": "In a scheduled scan or re-run, looks again for hosts under your approved root domains (up to 20), in the same public sources as discovery and with DNS lookups. This stage sends nothing to the hosts. A new one waits on the Overview until you add it or leave it out. Skipped when discovery ran less than a day ago.",
+    "description": "In a scheduled scan, a re-run or a scan started a day or more after discovery, looks again for hosts under your approved root domains (up to 20), in the same public sources as discovery and with DNS lookups. This stage sends nothing to the hosts. A new one waits on the Overview until you add it or leave it out. Skipped when discovery ran less than a day ago.",
     "folder": "",
     "key": "new_hosts",
     "service": "Free, no key (more with BBOT source keys)",

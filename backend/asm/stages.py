@@ -182,7 +182,7 @@ STAGES: list[StageDef] = [
              "requests to crt.sh per root domain (up to 50), each tried up to twice. Nothing is sent to your servers. The Changes tab lists "
              "those the earlier scan hadn't seen. crt.sh often doesn't answer, and then the scan says so.", default=True, service="Free, no key"),
     StageDef("new_hosts", "New hosts under your domains", "dns",
-             "In a scheduled scan or re-run, looks again for hosts under your approved root domains (up to 20), in the same public sources as "
+             "In a scheduled scan, a re-run or a scan started a day or more after discovery, looks again for hosts under your approved root domains (up to 20), in the same public sources as "
              "discovery and with DNS lookups. This stage sends nothing to the hosts. A new one waits on the Overview until you add it or leave it "
              "out. Skipped when discovery ran less than a day ago.", default=True, service="Free, no key (more with BBOT source keys)"),
     StageDef("gau", "Historical URLs", "none",

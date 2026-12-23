@@ -35,23 +35,32 @@ async def st_new_hosts(c: Ctx) -> dict:
     totals = {"no_dns": 0, "wildcard": 0}
     roots = c.first(STAGE, c.roots, MAX_ROOTS, "root domains in the search for new hosts")
     silent = []
-    for n, root in enumerate(roots):
+    blocked = c.run_dir / "scope" / "blacklist.txt" if c.exclusions else None
+
+    async def go_on() -> None:
         await c.runner.wait_while_paused()
         if c.runner.cancelled:
             raise StageCancelled()
+
+    for n, root in enumerate(roots):
+        paused = time.monotonic()
+        await go_on()
+        deadline += time.monotonic() - paused
         left = deadline - time.monotonic()
         if left < 60:
             c.left_out(STAGE, f"{len(roots) - n} of {len(roots)} root domains in the search for new hosts (out of time)")
             break
         col = Collector(root, c.roots, third)
-        by_bbot = c.use_bbot and await bbot_names(c.runner, STAGE, c.run_dir, col, root, int(left))
+        by_bbot = c.use_bbot and await bbot_names(c.runner, STAGE, c.run_dir, col, root, int(left), exclusions=blocked)
         by_ct = await _cert_transparency(c.runner, c.providers, col, root, related=False, stage=STAGE)
+        await go_on()
         if not (by_bbot or by_ct):
             silent.append(root)
             continue
         allowed = set(in_scope([v for v, x in col.c.items() if x.kind == "subdomain"], c.roots, c.exclusions)) - known
         col.c = {v: x for v, x in col.c.items() if v in allowed}
         await _group_subdomains(c.runner, c.providers, col, root, third, stage=STAGE)
+        await go_on()
         for host, x in col.c.items():
             if host not in allowed:                 # the root itself, which grouping adds
                 continue
@@ -63,9 +72,11 @@ async def st_new_hosts(c: Ctx) -> dict:
         raise StageFailed("neither BBOT nor crt.sh answered, so nobody looked for new hosts")
     if silent:
         c.runner.event(STAGE, f"No source answered for {', '.join(silent)}, so new hosts there weren't looked for.", "warn")
-    kept = dict(c.first(STAGE, sorted(found.items()), MAX_NEW, "new hosts"))
     db = c.db()
     try:
+        have = {r["host"] for r in db.all("SELECT host FROM new_hosts WHERE root_domain = ?", target)}
+        fresh = c.first(STAGE, sorted(h for h in found if h not in have), MAX_NEW, "new hosts")
+        kept = {h: found[h] for h in found if h in have or h in fresh}
         new = new_hosts.record(db, target, c.scan_id, kept)
         waiting = sum(1 for r in new_hosts.listed(db, target) if not r["decision"])
     finally:
