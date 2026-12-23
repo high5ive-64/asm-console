@@ -34,12 +34,16 @@ SURFACE_PATTERNS: dict[str, re.Pattern] = {
 }
 # Roles that ARTEX-style attacks favour because they get less attention than the main site (#383). Read without the company's
 # own domain, so that every host of partners.com isn't a "partner" one. A name is a hint, never proof.
+_ROLE = r"(?:^|[._-])"          # these two also take shop_old, crm01 and old2
+_ROLE_END = r"\d*(?:[._-]|$)"
 ROLE_PATTERNS: dict[str, re.Pattern] = {
-    "partner": re.compile(_LABEL + r"(?:partner|supplier|vendor|reseller|dealer|distributor|extranet|b2b)", re.I),
-    "staff": re.compile(_LABEL + r"(?:(?:hr|crm|erp|intranet)" + _END + r"|payroll|employee|staff|salesforce|timesheet)", re.I),
-    "mobile": re.compile(_LABEL + r"(?:mobile|mapi" + _END + r"|(?:ios|android)" + _END + r")", re.I),
-    "legacy": re.compile(_LABEL + r"(?:legacy|deprecated|(?:old|archive|retired)" + _END + r")", re.I),
+    "partner": re.compile(_ROLE + r"(?:partner|supplier|vendor|reseller|dealer|distributor|extranet|b2b)", re.I),
+    "staff": re.compile(_ROLE + r"(?:(?:hr|crm|erp|intranet)" + _ROLE_END + r"|payroll|employee|staff(?!ing|ord)|salesforce|timesheet)", re.I),
+    "mobile": re.compile(_ROLE + r"(?:mobile|(?:mapi|ios|android)" + _ROLE_END + r")", re.I),
+    "legacy": re.compile(_ROLE + r"(?:legacy|deprecated|(?:old|archive|retired)" + _ROLE_END + r")", re.I),
 }
+# registrable_domain() lists only the common suffixes; without this every host of partners.com.sa would be a "partner" one
+_COUNTRY_SUFFIX = re.compile(r"[^.]+\.(?:com|co|org|net|gov|edu|ac)\.[a-z]{2}$")
 AGENT_TAGS = ("mcp", "agent", "ai", "twin")   # the tags that make a host part of the "AI-agent surface"
 
 # Ports that administer a machine or cluster. A newly open one is named in the scan comparison and the webhook.
@@ -57,7 +61,8 @@ def classify_host(host: str) -> list[str]:
 def peripheral_role(host: str) -> str | None:
     """partner, staff, mobile or legacy, from the part of the name in front of the registered domain."""
     host = (host or "").lower()
-    name = host.removesuffix(registrable_domain(host)).rstrip(".")
+    own = _COUNTRY_SUFFIX.search(host)
+    name = host.removesuffix(own.group() if own else registrable_domain(host)).rstrip(".")
     return next((role for role, rx in ROLE_PATTERNS.items() if rx.search(name)), None) if name else None
 
 

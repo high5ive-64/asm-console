@@ -72,22 +72,22 @@ def _dt(iso: str) -> datetime:
 
 
 def clock_since(stored: tuple[str, str] | None, priority: str | None, first_seen: str | None,
-                sla: dict[str, int], now: datetime) -> str | None:
+                sla: dict[str, int], now: datetime, start: str | None = None) -> str | None:
     """When the host's priority clock started (#264). `stored` is the last (priority, since); `first_seen` the host's
     oldest open finding. Resolving that finding doesn't move the clock; a raised priority can only bring the due date
-    forward (it never resets an overdue clock); a lowered one gives the longer target from the original start, because a raise moved the stored
-    one: otherwise raising and lowering again would gain time (#383). None: no clock."""
+    forward (it never resets an overdue clock). A lowered one gives the longer target from `start`, when the clock first
+    began, so raising and lowering again gains no time (#383), but never an earlier due date than it had. None: no clock."""
     if priority is None or first_seen is None:
         return None
     if stored is None:
         return first_seen
     # shortcut: a reopened older finding doesn't pull the start back; take min(since, first_seen) if that matters
     old_pri, since = stored
-    if priority > old_pri:                                                 # lower ("P2" > "P1")
-        return min(since, first_seen, key=_dt)
     if priority == old_pri or old_pri not in sla or priority not in sla:
         return since
-    moved = _dt(since) + timedelta(days=sla[old_pri] - sla[priority])
+    moved = _dt(since) + timedelta(days=sla[old_pri] - sla[priority])      # the start that keeps today's due date
+    if priority > old_pri:                                                 # lower ("P2" > "P1")
+        return max(moved, _dt(start or since)).isoformat()
     return min(moved, now).isoformat()
 
 

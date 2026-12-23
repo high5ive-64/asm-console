@@ -29,12 +29,13 @@ def test_tech_dedup():
     ("partners.acme.com", "partner"), ("supplier-portal.acme.com", "partner"), ("b2b.eu.acme.co.uk", "partner"), ("vendorhub.acme.com", "partner"),
     ("hr.acme.com", "staff"), ("payroll.acme.com", "staff"), ("crm-emea.acme.com", "staff"), ("mobile-api.acme.com", "mobile"), ("ios.acme.com", "mobile"),
     ("legacy.acme.com", "legacy"), ("shop-old.acme.com", "legacy"), ("old.shop.acme.com", "legacy"),
+    ("crm01.acme.com", "staff"), ("old2.acme.com", "legacy"), ("shop_old.acme.com", "legacy"), ("hr_portal.acme.com", "staff"), ("supplier.partners.com.sa", "partner"),
 ])
 def test_peripheral_roles_come_from_the_name(host, role):            # #383
     assert peripheral_role(host) == role and role in classify_host(host)
 
 
-@pytest.mark.parametrize("host", ["www.acme.com", "partners.com", "www.partners.com", "legacy.co.uk", "threads.acme.com", "chrome.acme.com", "gold.acme.com", "automobile.acme.com",
+@pytest.mark.parametrize("host", ["www.acme.com", "partners.com", "www.partners.com", "legacy.co.uk", "www.partners.com.sa", "partners.co.th", "staffing.acme.com", "staffordshire.acme.com", "threads.acme.com", "chrome.acme.com", "gold.acme.com", "automobile.acme.com",
                                   "folders.acme.com", "portal.acme.com", "", "acme.com"])
 def test_other_names_have_no_role(host):                             # the company's own domain name says nothing about a host
     assert peripheral_role(host) is None

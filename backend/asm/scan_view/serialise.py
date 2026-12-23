@@ -634,7 +634,9 @@ def host_work(db: DB, sid: str, view: ScanView, hosts: list[str]) -> dict[str, d
         paths = [p["nodes"] for p in attackpaths.simulate(db, sid)["paths"]]
         links = wk.crown_links(crowns, paths, {c: attackpaths.co_hosting_for(g, c) for c in crowns})
     outcomes = _outcomes(db, view, tri, hosts)
-    clocks = {r["host"]: (r["priority"], r["since"]) for r in db.all("SELECT host, priority, since FROM host_clock WHERE scan_id = ?", sid)}
+    clocks, starts = {}, {}
+    for row in db.all("SELECT host, priority, since, start FROM host_clock WHERE scan_id = ?", sid):
+        clocks[row["host"]], starts[row["host"]] = (row["priority"], row["since"]), row["start"] or row["since"]
     moment = datetime.now(UTC)
     out = {}
     for h in hosts:
@@ -647,11 +649,11 @@ def host_work(db: DB, sid: str, view: ScanView, hosts: list[str]) -> dict[str, d
         pri, why = wk.priority_of(band=band, decision=dec, open_issues=opens.get(h, 0),
                                   crown_linked=bool(links.get(h)), is_crown=h in crowns, in_cmdb=in_cmdb,
                                   unowned_role=None if owner or team or in_cmdb else peripheral_role(h))
-        since = wk.clock_since(clocks.get(h), pri, first.get(h) if opens.get(h) else None, sla, moment)
+        since = wk.clock_since(clocks.get(h), pri, first.get(h) if opens.get(h) else None, sla, moment, starts.get(h))
         if since is None and h in clocks:      # nothing open: the clock stops, and a new finding starts a new one
             db.run("DELETE FROM host_clock WHERE scan_id = ? AND host = ?", sid, h)
         elif since is not None and clocks.get(h) != (pri, since):
-            db.run("INSERT OR REPLACE INTO host_clock (scan_id, host, priority, since) VALUES (?, ?, ?, ?)", sid, h, pri, since)
+            db.run("INSERT OR REPLACE INTO host_clock (scan_id, host, priority, since, start) VALUES (?, ?, ?, ?, ?)", sid, h, pri, since, starts.get(h, since))
         out[h] = {"stage": wk.stage_of(dec, owner, team, ticket, in_cmdb), "priority": pri, "why": why,
                   "crown_links": links.get(h, []), "first_seen": first.get(h),
                   "sla": wk.sla_of(pri, since, sla), "outcome": outcomes.get(h)}

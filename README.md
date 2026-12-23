@@ -158,7 +158,7 @@ Work turns a host's risk into something a person can act on:
 2. **The SLA clock** gives each priority a target: P1 7 days, P2 14, P3 30, P4 90 (change them under Settings → Defaults → Work priority SLA). It starts on the **earliest date any of the host's open findings was first seen on that host**, not when someone opened the ticket, and shows "3 d left of 7" or "overdue 47 d" with a due date. It is the only SLA ([#264](https://github.com/high5ive-64/asm-console/issues/264)): a finding is overdue when a host it is still open on is. The clock is kept per host, so:
    - resolving the host's oldest finding doesn't restart it; it stops only when nothing is open on the host;
    - a host that joins an old finding starts from the day it joined, not already overdue;
-   - a raised priority can only bring the due date forward (P3 on day 20 raised to P1 is due in 7 days, not overdue at once; an overdue host stays overdue), and a lowered one gets the longer target from the original start date, so raising and lowering a priority gains no time;
+   - a raised priority can only bring the due date forward (P3 on day 20 raised to P1 is due in 7 days, not overdue at once; an overdue host stays overdue), and a lowered one gets the longer target from the date the clock first started, so raising and lowering a priority gains no time, and never an earlier due date than it had;
    - a finding keeps its first-seen date and false-positive verdict across scans when only its title count, its host order or the CVEs in a roll-up change ([#265](https://github.com/high5ive-64/asm-console/issues/265)); a renamed host or a changed IP still counts as a new finding.
 3. The Triage list sorts by priority, then by least time left, then by most issues.
 
