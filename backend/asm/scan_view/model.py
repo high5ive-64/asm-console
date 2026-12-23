@@ -196,7 +196,7 @@ def _overview(v: ScanView) -> dict:
     def count(tag) -> int:
         return len(v.tagged(tag))
 
-    takeover = len({h for x in v.tagged("takeover") for h in x["hosts"]})      # one per host across tools
+    takeover = len(v.hosts_tagged("takeover"))      # one per host across tools
     kev = len({c for x in v.tagged("kev") for c in x["cves"]})                   # distinct CVEs
     epss = count("likely_exploited")
     spf_broken = count("spf_broken")
@@ -207,7 +207,7 @@ def _overview(v: ScanView) -> dict:
     expiring = count("cert_expiring")
     zap_high = count("zap_high")
     zap_med = count("zap_medium")
-    dmarc = len({h for x in v.tagged("dmarc_weak") for h in x["hosts"]})
+    dmarc = len(v.hosts_tagged("dmarc_weak"))
     unknown_hosts = [a["host"] for a in assets if a["host"] in in_scope and not a["in_cmdb"] and triage.get(a["host"]) not in KNOWN_DECISIONS]
     own_ips = {ip for a in assets if not a["cdn"] and not a["third_party"] for ip in json.loads(a["ips"])}
     open_ports = summ("ports").get("open_ports", 0) + summ("cloud").get("open_ports", 0)
@@ -268,9 +268,9 @@ def _overview(v: ScanView) -> dict:
     listed = count("attacker_list")
     reason("amber", listed, f"{listed} of your IP addresses {'is' if listed == 1 else 'are'} on a published attacker list: check who holds {'it' if listed == 1 else 'them'}",
            F(tag="attacker_list"), "IP addresses on a published attacker list")
-    admin = len({h for x in v.tagged("admin_page") for h in x["hosts"]})
+    admin = len(v.hosts_tagged("admin_page"))
     reason("amber", admin, f"{admin} host{'s' if admin != 1 else ''} with an admin sign-in page reachable from the internet", F(tag="admin_page"), "Hosts with an admin sign-in page reachable from the internet")
-    js = len({h for x in v.tagged("js_key") for h in x["hosts"]})
+    js = len(v.hosts_tagged("js_key"))
     reason("amber", js, f"{js} site{'s' if js != 1 else ''} with a key or identity pool in public code: check and rotate", F(tag="js_key"), "Sites with a key or identity pool in public code")
     reason("amber", spf_broken, f"{spf_broken} domain{'s' if spf_broken != 1 else ''} with SPF over the 10-lookup limit", F(tag="spf_broken"), "Domains with SPF over the 10-lookup limit")
     reason("amber", live_lookalikes, f"{live_lookalikes} lookalike domain{'s' if live_lookalikes != 1 else ''} with live pages (phishing risk)",
