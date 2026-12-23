@@ -171,7 +171,7 @@ async def st_admin_pages(c: Ctx) -> dict:
         async with sem:
             return host, *await _check(c, log, host, base, is_kudu(host), bad_certs)
 
-    results = await asyncio.gather(*(one(h, b) for h, b in live[:MAX_HOSTS]))
+    results = await asyncio.gather(*(one(h, b) for h, b in c.first("admin_pages", live, MAX_HOSTS, "hosts in the admin page check")))
     db = c.db()
     try:
         with db.tx():

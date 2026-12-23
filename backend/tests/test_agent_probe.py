@@ -35,7 +35,8 @@ def ctx(tmp_path, monkeypatch):
         p = tmp_path / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         return p
-    c = SimpleNamespace(scan_id="s1", runner=runner, db=lambda: DB(db_path), file=file, run_dir=tmp_path,
+    c = SimpleNamespace(scan_id="s1", first=lambda stage, items, limit, what: items[:limit],
+                        runner=runner, db=lambda: DB(db_path), file=file, run_dir=tmp_path,
                         light_hosts={"mcp.acme.com", "agent.acme.com", "copilot.acme.com", "www.acme.com", "127.0.0.1"},
                         settings=SimpleNamespace(user_agent="asm-test"))
     yield c

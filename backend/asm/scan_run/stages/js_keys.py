@@ -234,7 +234,7 @@ async def st_js_keys(c: Ctx) -> dict:
                 c.runner.event("js_keys", f"{host} could not be read ({type(e).__name__})", "warn")
                 return host, {}, False, False
 
-    results = await asyncio.gather(*(one(h, b) for h, b in web.live[:MAX_HOSTS]))
+    results = await asyncio.gather(*(one(h, b) for h, b in c.first("js_keys", web.live, MAX_HOSTS, "hosts in the JavaScript key check")))
     db = c.db()
     try:
         with db.tx():

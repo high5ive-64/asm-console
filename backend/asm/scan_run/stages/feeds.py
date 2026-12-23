@@ -108,9 +108,11 @@ async def st_feeds(c: Ctx) -> dict:
     netlas_cves: dict[str, list[str]] = {}
     if netlas:
         budget = int(c.options.get("netlas_max_requests", 5))
+        more = False
         for d in c.roots:
             for page in range(budget):
                 if counts["netlas_requests"] >= budget:
+                    more = True
                     break
                 q = urllib.parse.quote(f"host:*.{d} OR host:{d}")
                 try:
@@ -136,6 +138,10 @@ async def st_feeds(c: Ctx) -> dict:
                 if len(items) < 20:
                     break
                 await asyncio.sleep(1.0)
+            else:                       # the last page allowed was a full one
+                more = True
+        if more:
+            c.left_out("feeds", "Netlas results past its request limit")
     c.file("intel/netlas_cves.json").write_text(json.dumps({k: sorted(set(v)) for k, v in netlas_cves.items()}, indent=2))
     c.file("intel/feeds_raw.json").write_text(json.dumps(stored_feeds(raw), indent=1, default=str)[:20_000_000])
     db = c.db()

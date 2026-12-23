@@ -213,7 +213,7 @@ async def _nvd(c: Ctx, cves: list[str]) -> dict[str, dict]:
     key = c.secrets.get("nvd")
     headers = {"apiKey": key} if key else None
     interval = NVD_INTERVAL_KEY if key else NVD_INTERVAL_NOKEY
-    for i, v in enumerate(pending[:NVD_MAX_LOOKUPS]):
+    for i, v in enumerate(c.first("intel", pending, NVD_MAX_LOOKUPS, "new CVEs in the NVD detail lookup (later scans fill them in)")):
         if i:
             await asyncio.sleep(interval)
         try:
@@ -229,9 +229,6 @@ async def _nvd(c: Ctx, cves: list[str]) -> dict[str, dict]:
             (cache_dir / f"{v}.json").write_text(json.dumps(parsed))
         except Exception:
             pass
-    if len(pending) > NVD_MAX_LOOKUPS:
-        c.runner.event("intel", f"NVD: enriched {NVD_MAX_LOOKUPS} CVEs this scan; "
-                                f"{len(pending) - NVD_MAX_LOOKUPS} more will fill in on the next run.", "warn")
     return out
 
 
@@ -257,7 +254,7 @@ async def st_intel(c: Ctx) -> dict:
     cpef = c.run_dir / "tech" / "cpes.json"
     if not ips and not cpef.exists():
         raise StageSkip("no public IPs of yours known (CDN and shared-platform IPs are excluded)")
-    targets = sorted(ips)[:400]
+    targets = c.first("intel", sorted(ips), 400, "public IPs in the known-vulnerability lookup")
     sem = asyncio.Semaphore(5)
     per_ip: dict[str, dict] = {}
 
@@ -276,7 +273,7 @@ async def st_intel(c: Ctx) -> dict:
     used_shodan = 0
     if shodan_key and c.settings.shodan_lookups:
         # host lookups are free on a free account; 1 request/second
-        for ip in [ip for ip in targets if per_ip[ip]["ports"]][:100]:
+        for ip in c.first("intel", [ip for ip in targets if per_ip[ip]["ports"]], 100, "public IPs in the Shodan lookup"):
             try:
                 d = await c.providers.http_json(f"https://api.shodan.io/shodan/host/{ip}?key={urllib.parse.quote(shodan_key)}",
                                                 timeout=30) or {}
@@ -412,7 +409,7 @@ CVEDB_URL = "https://cvedb.shodan.io/cves"
 async def cves_for_cpes(c: Ctx, cpes: list[str]) -> dict[str, list[str]]:
     """CVE IDs per CPE from Shodan's free CVEDB (no key)."""
     out: dict[str, list[str]] = {}
-    for cp in cpes[:100]:
+    for cp in c.first("intel", cpes, 100, "detected products in the CVE lookup"):
         try:
             data = await c.providers.http_json(f"{CVEDB_URL}?cpe23={urllib.parse.quote(cp)}&limit=200", timeout=30) or {}
         except Exception as exc:

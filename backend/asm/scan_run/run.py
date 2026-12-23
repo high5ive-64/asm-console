@@ -164,7 +164,8 @@ async def run_scan(state, scan_id: str, only: list[str] | None = None, providers
 
     def stored(key: str, summary: dict) -> str:
         dropped = sorted(c.dropped_modules.get(key, ()))
-        return json.dumps({**summary, "modules_dropped": dropped} if dropped else summary)
+        limited = list(c.over_limit.get(key, ()))
+        return json.dumps({**summary, **({"modules_dropped": dropped} if dropped else {}), **({"over_limit": limited} if limited else {})})
 
     async def run_one(key: str) -> None:
         runner.set_stage(key, "running")

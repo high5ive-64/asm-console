@@ -45,6 +45,12 @@ def test_nothing_is_listed_for_a_source_turned_off_or_with_its_key():
     assert coverage_gaps(rows(feeds=("done", {"no_key": ["Netlas"]}))) == ["Netlas (skipped: no key)"]
 
 
+def test_what_a_limit_left_out_is_listed_whatever_the_stage_did_next():
+    assert coverage_gaps(rows(port_check=("done", {"over_limit": ["44 of 300 public IPs in the port scan"]}),
+                              tls_deep=("failed", {"over_limit": ["3 of 8 hosts in the deep TLS check"]}), intel=("done", {}))) == \
+        ["what this scan's limits left out: 44 of 300 public IPs in the port scan, 3 of 8 hosts in the deep TLS check"]
+
+
 def test_dropped_bbot_modules_from_every_stage_are_named():
     assert coverage_gaps(rows(bbot_light=("done", {"modules_dropped": ["hunt", "ntlm"]}), takeover=("failed", {"modules_dropped": ["baddns"]}))) == \
         ["checks by BBOT modules that didn't load: baddns, hunt, ntlm"]

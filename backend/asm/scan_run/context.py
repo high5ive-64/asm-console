@@ -40,10 +40,22 @@ class Ctx:
     late_hosts: dict[str, dict | None] = field(default_factory=dict)     # hosts found since discovery -> their DNS answer, None if it failed
     late_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     dropped_modules: dict[str, set[str]] = field(default_factory=dict)   # stage -> BBOT modules it asked for that didn't load
+    over_limit: dict[str, dict[str, None]] = field(default_factory=dict)  # stage -> what its caps left out, in our own words (it goes in reports)
 
     @property
     def all_hosts(self) -> set[str]:
         return set(self.light_hosts) | set(self.dns_hosts)
+
+    def left_out(self, stage: str, what: str) -> None:
+        if what not in self.over_limit.setdefault(stage, {}):
+            self.over_limit[stage][what] = None
+            self.runner.event(stage, f"Limit reached, not checked: {what}.", "warn")
+
+    def first(self, stage: str, items: list, limit: int, what: str) -> list:
+        """The first `limit` items; the rest are noted for the log and the coverage card."""
+        if len(items) > limit:
+            self.left_out(stage, f"{len(items) - limit} of {len(items)} {what}")
+        return items[:limit]
 
     def db(self) -> DB:
         return self.state.db()

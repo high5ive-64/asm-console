@@ -265,7 +265,7 @@ def test_full_pipeline(authed, tools):
     assert by["bbot_light"]["summary"]["live_hosts"] >= 3 and by["bbot_light"]["summary"]["screenshots"] == 1
 
     # ZAP: capped at 2 hosts, root first; third-party site ignored
-    assert by["zap"]["summary"] == {"sites": 2, "third_party_sites": 1, "alerts": 2}
+    assert by["zap"]["summary"] == {"sites": 2, "third_party_sites": 1, "alerts": 2, "over_limit": ["2 of 4 hosts in the ZAP crawl"]}
     plan = (client.get(f"/api/scans/{sid}").json())  # noqa
     # TLS, ports, email, gau, lookalikes, hibp, cloud
     assert by["tls"]["summary"]["expired"] == 1 and by["tls"]["summary"]["legacy_tls"] == 1

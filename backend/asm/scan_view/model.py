@@ -154,7 +154,7 @@ def why_missing(row) -> str | None:
 
 
 def coverage_gaps(stages: dict) -> list[str]:
-    """What the scan couldn't collect for want of a key, an export, a container or a BBOT module. Fixed wording: these go in reports."""
+    """What the scan couldn't collect for want of a key, an export, a container or a BBOT module, or because of a limit. Fixed wording: these go in reports."""
     summaries = {k: json.loads(r["summary"] or "{}") for k, r in stages.items()}
 
     def not_set_up(key: str) -> bool:             # these stages skip themselves for no other reason
@@ -165,12 +165,14 @@ def coverage_gaps(stages: dict) -> list[str]:
     if summaries.get("hibp", {}).get("sources") == ["XposedOrNot"]:
         no_key.add("XposedOrNot domain key or HIBP")
     dropped = {m for s in summaries.values() for m in s.get("modules_dropped", [])}
+    limited = [w for s in summaries.values() for w in s.get("over_limit", [])]
     return [*([f"{', '.join(sorted(no_key))} (skipped: no key)"] if no_key else []),
             *(["cloud inventory (skipped: no cloud keys or export)"] if not_set_up("cloudlist") else []),
             *(["SpiderFoot (skipped: its container wasn't reachable)"] if not_set_up("spiderfoot") else []),
             *(["published attacker addresses (the lists shipped with this version have expired)"]
               if "expired" in summaries.get("attacker_ips", {}).get("reason", "") else []),
-            *([f"checks by BBOT modules that didn't load: {', '.join(sorted(dropped))}"] if dropped else [])]
+            *([f"checks by BBOT modules that didn't load: {', '.join(sorted(dropped))}"] if dropped else []),
+            *([f"what this scan's limits left out: {', '.join(limited)}"] if limited else [])]
 
 
 def compute_overview(db: DB, sid: str) -> dict:

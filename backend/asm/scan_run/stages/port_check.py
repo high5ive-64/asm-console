@@ -52,7 +52,7 @@ async def st_port_check(c: Ctx) -> dict:
                     reported.setdefault(ip, set()).update(int(p) for p in json.loads(r["ports"]))
     finally:
         db.close()
-    targets = sorted(ips)[:256]
+    targets = c.first("port_check", sorted(ips), 256, "public IPs in the port scan")
     ports = sorted(set(TOP_100_PORTS) | {p for s in reported.values() for p in s if 0 < p < 65536})
     c.runner.event("port_check", f"ACTIVE: TCP connect checks on {len(ports)} ports across {len(targets)} of your own IPs "
                                  "(~100 packets/second). CDN edges and shared third-party platforms are excluded.", "warn")

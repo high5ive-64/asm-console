@@ -127,7 +127,7 @@ async def st_bbot_light(c: Ctx) -> dict:
                        "exposure-check traffic (nuclei, lightfuzz, telerik, SSRF/host-header probes, and secret / "
                        ".git / NTLM exposure checks) to your hosts. Credential brute-force and data-download modules "
                        "stay disabled. Only with authorisation for active testing.", "warn")
-        e = await _bbot_pass(c, "active", c.light_hosts[:int(c.options.get("bbot_active_max_hosts", 150))],
+        e = await _bbot_pass(c, "active", c.first("bbot_light", c.light_hosts, int(c.options.get("bbot_active_max_hosts", 150)), "hosts in BBOT's active pass"),
                              ACTIVE_PASS_MODULES, active=True)
         passes.append(e)
     hosts = c.all_hosts
@@ -299,7 +299,7 @@ def _new_inscope_hosts(c: Ctx, cap: int = 300) -> list[str]:
         except Exception as exc:
             c.runner.event("reenrich", "couldn't read the ZAP estate for re-enrichment: " + str(exc)[:160], "warn")
     names = {h.rstrip(".") for h in cand if plain_name(h)}
-    return sorted(h for h in in_scope(names, c.roots, c.exclusions) if h not in assets)[:cap]
+    return c.first("reenrich", sorted(h for h in in_scope(names, c.roots, c.exclusions) if h not in assets), cap, "hosts found late in the scan")
 
 
 async def st_reenrich(c: Ctx) -> dict:
