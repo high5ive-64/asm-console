@@ -8,7 +8,7 @@ from .. import findings as fmod
 from ..db import DB
 from collections.abc import Collection, Iterator
 from datetime import datetime, UTC
-from .grouping import finding_keys
+from .grouping import SEV_ORDER, aligned_keys, finding_keys
 from ..stages import stage_of_finding
 
 
@@ -60,6 +60,57 @@ def checked(f, statuses: dict[str, str], moved: Collection[str | tuple[str, str]
     hosts = f["hosts"] or [f["host"]]
     covered = st.key in ("dns", "takeover") or f["source_tool"] == "bbot:baddns" or not set(moved).intersection([*hosts, *((st.key, h) for h in hosts)])
     return covered and statuses.get(st.key) == "done"
+
+
+def ticketed_hosts(db: DB, sid: str) -> set[str]:
+    """The hosts with a ticket that isn't closed, as far as was last known."""
+    return {r["host"] for r in db.all("SELECT host FROM triage WHERE scan_id = ? AND COALESCE(ticket, '') != '' "
+                                      "AND COALESCE(ticket_state, '') != 'closed'", sid)}
+
+
+def with_tickets(db: DB, sid: str) -> list[dict]:
+    """A scan's findings, each with two more facts (#402). on_ticket: it is open, and a host it is still open on has a ticket that
+    isn't closed. fixed_by: how it counts once it is gone: "ticket" if one closed it or was open on it, "hand" if a person resolved
+    it, else "none"."""
+    linked = ticketed_hosts(db, sid)
+    by: dict[int, set] = {}
+    for r in db.all("SELECT fh.finding_id, fh.resolved_by FROM finding_hosts fh JOIN findings f ON f.id = fh.finding_id "
+                    "WHERE f.scan_id = ? AND fh.resolved_by IS NOT NULL", sid):
+        by.setdefault(r["finding_id"], set()).add(r["resolved_by"])
+    rows = fmod.load(db, sid)
+    for f in rows:
+        who = by.get(f["id"], set()) | {f["resolved_by"]}
+        f["on_ticket"] = f["status"] not in fmod.CLOSED_STATUSES and not linked.isdisjoint(set(f["hosts"]) - set(f["hosts_resolved"]))
+        f["fixed_by"] = "ticket" if f["on_ticket"] or "ticket" in who else "hand" if "manual" in who else "none"
+    return rows
+
+
+def fixed_between(db: DB, old, new) -> dict:
+    """finding key -> how it was last seen to be fixed in the scans between two (None: a false positive), for a comparison that skips some."""
+    return {k: None if f["status"] in CARRIED_STATUSES else f["fixed_by"]
+            for r in db.all("SELECT s.id FROM scans s JOIN metrics m ON m.scan_id = s.id WHERE s.root_domain = ? AND s.rowid > (SELECT rowid FROM scans "
+                            "WHERE id = ?) AND s.rowid < (SELECT rowid FROM scans WHERE id = ?) ORDER BY s.rowid", new["root_domain"], old["id"], new["id"])
+            for f in with_tickets(db, r["id"]) for k in finding_keys(f)}
+
+
+def gone_since(before: list[tuple[dict, tuple]], here: Collection[tuple], closed: list[dict], statuses: dict[str, str],
+               moved: Collection[str | tuple[str, str]], between: dict | None = None) -> tuple[list[tuple[dict, str]], list[dict]]:
+    """([(finding, how it was fixed)], [findings this scan didn't check]) since the scan before (#402).
+
+    before: that scan's open findings with their keys. here: this scan's open keys. closed: its resolved and false-positive ones.
+    A finding both found and resolved in this scan counts too; a false positive is neither."""
+    old = {k: f for f, k in sorted(before, key=lambda p: -SEV_ORDER[p[0]["severity"]])}      # duplicates: the most severe
+    now = {k: f for k, f in sorted(zip(aligned_keys(closed, before), closed, strict=True), key=lambda p: p[1]["status"] == "resolved") if k not in here}
+    fixed, unchecked = [(f, f["fixed_by"]) for f in now.values() if f["status"] == "resolved"], []
+    for k, f in old.items():
+        if k in here or k in now:
+            continue
+        by = next((between[kk] for kk in finding_keys(f) if kk in between), f["fixed_by"]) if between else f["fixed_by"]
+        if not checked(f, statuses, moved):
+            unchecked.append(f)
+        elif by:
+            fixed.append((f, by))
+    return fixed, unchecked
 
 
 def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Iterator[tuple[str, list[dict]]]:

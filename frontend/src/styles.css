@@ -1510,7 +1510,9 @@ button.pc-node { cursor: pointer; } button.pc-node:hover { border-color: var(--a
 
 .rt-trend { width: 100%; height: auto; display: block; }
 .rt-trend-n { fill: var(--text); font-size: 11px; font-weight: 600; } .rt-trend-l { fill: var(--muted); font-size: 11px; } .rt-trend-fix { fill: var(--good); font-size: 11px; font-weight: 700; }
-.rt-trend-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 2px; }
+.table.compact.rt-trend-table th, .table.compact.rt-trend-table td { text-align: right; padding: 4px 6px; } .rt-trend-table th { font-size: 11px; } .rt-trend-table th[scope="row"] { white-space: nowrap; } .rt-trend-table th[rowspan]:first-child, .rt-trend-table th[scope="row"] { text-align: left; }
+.rt-trend-table th[colspan] { text-align: center; }
+@media (max-width: 480px) { .table.compact.rt-trend-table th, .table.compact.rt-trend-table td { padding: 4px 3px; } }
 .rt-up { color: var(--bad); } .rt-down { color: var(--good); }
 .rt-ot { display: grid; gap: 6px; }
 .rt-ot-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: left; font: inherit; color: inherit; cursor: pointer; padding: 6px 8px; background: none; border: 1px solid transparent; border-radius: 8px; }

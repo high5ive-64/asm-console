@@ -177,6 +177,9 @@ export interface ChangeFinding {
   host: string | null;
   tool: string;
   was?: string;
+  /** resolved ones only (#402). ticket_open: gone, but its host's ticket is still open. */
+  fixed_by?: FixedBy;
+  ticket_open?: boolean;
   /** resolved in an earlier scan and found again (#88) */
   regression?: boolean;
 }
@@ -514,7 +517,10 @@ export interface SearchResponse {
   more?: { hosts: number; ips: number; findings: number };
 }
 
-export interface ScanHistoryPoint { scan_id: string; date: string | null; new: number; fixed: number; open: number }
+/** How findings that are gone were fixed (#402): a ticket closed them or was open on them, a person marked them, or neither. */
+export type FixedBy = "ticket" | "hand" | "none";
+/** on_ticket: how many of the open ones a ticket that isn't closed covers. */
+export interface ScanHistoryPoint { scan_id: string; date: string | null; new: number; fixed: number; fixed_by: Record<FixedBy, number>; open: number; on_ticket: number }
 
 export interface Overview {
   rag: "red" | "amber" | "green";
@@ -595,6 +601,8 @@ export interface Finding {
   regression?: number;
   /** the hosts of this finding already resolved, by ticket or by hand (#139) */
   hosts_resolved?: string[];
+  /** open, and a host it is still open on has a ticket that isn't closed (#402) */
+  on_ticket?: boolean;
   age_days?: number | null;
   sla_days?: number | null;
   overdue?: boolean;

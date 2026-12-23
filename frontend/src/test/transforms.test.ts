@@ -249,13 +249,13 @@ describe("work dashboard (#215)", () => {
 
 describe("trendModel", () => {
   it("scales both bars to the tallest, labels by UTC date and says the numbers in a sentence", () => {
-    const m = trendModel([{ scan_id: "a", date: "2026-11-16T09:00:00+00:00", new: 17, fixed: 0, open: 17 }, { scan_id: "b", date: null, new: 4, fixed: 8, open: 13 }]);
+    const m = trendModel([{ scan_id: "a", date: "2026-11-16T09:00:00+00:00", new: 17, fixed: 0, fixed_by: { ticket: 0, hand: 0, none: 0 }, open: 17, on_ticket: 0 }, { scan_id: "b", date: null, new: 4, fixed: 8, fixed_by: { ticket: 5, hand: 0, none: 3 }, open: 13, on_ticket: 2 }]);
     expect(m.bars.map((b) => [b.newH, b.fixedH])).toEqual([[100, 0], [24, 47]]);
     expect(m.bars.map((b) => b.label)).toEqual(["16 Nov", "unknown"]);
-    expect(m.summary).toBe("New versus fixed findings, last 2 scans: 16 Nov, 17 new, 0 fixed; unknown, 4 new, 8 fixed");
+    expect(m.summary).toBe("New versus fixed findings, last 2 scans: 16 Nov, 17 new, 0 fixed; unknown, 4 new, 8 fixed (5 with a ticket, 3 with no ticket)");
   });
   it("does not divide by zero with no findings", () => {
-    expect(trendModel([{ scan_id: "a", date: null, new: 0, fixed: 0, open: 0 }]).bars[0]).toMatchObject({ newH: 0, fixedH: 0 });
+    expect(trendModel([{ scan_id: "a", date: null, new: 0, fixed: 0, fixed_by: { ticket: 0, hand: 0, none: 0 }, open: 0, on_ticket: 0 }]).bars[0]).toMatchObject({ newH: 0, fixedH: 0 });
   });
 });
 
@@ -286,7 +286,7 @@ describe("risk dashboard redesign helpers", () => {
     expect(servicesSummary([])).toMatchObject({ total: 0, hostCount: 0, hosts: [] });
   });
   it("draws open findings as a line, oldest first, and needs two scans", () => {
-    const h = (open: number, i: number) => ({ scan_id: String(i), date: null, new: 0, fixed: 0, open });
+    const h = (open: number, i: number) => ({ scan_id: String(i), date: null, new: 0, fixed: 0, fixed_by: { ticket: 0, hand: 0, none: 0 }, open, on_ticket: 0 });
     const l = openLine([h(10, 0), h(4, 1), h(10, 2)], 100, 50, 10);
     expect(l.pts.map((p) => [p.x, p.y])).toEqual([[10, 10], [50, 40], [90, 10]]);
     expect(l.path.startsWith("M10.0 10.0 L50.0 40.0")).toBe(true);
