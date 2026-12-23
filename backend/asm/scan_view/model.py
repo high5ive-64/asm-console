@@ -164,6 +164,7 @@ def coverage_gaps(stages: dict) -> list[str]:
         no_key |= {"LeakIX", "Netlas"}
     if summaries.get("hibp", {}).get("sources") == ["XposedOrNot"]:
         no_key.add("XposedOrNot domain key or HIBP")
+    unread = summaries.get("registration", {}).get("not_checked", 0)
     dropped = {m for s in summaries.values() for m in s.get("modules_dropped", [])}
     limited = [w for k, s in summaries.items() if stages[k]["status"] != "skipped" for w in s.get("over_limit", [])]     # a declined stage checked nothing
     return [*([f"{', '.join(sorted(no_key))} (skipped: no key)"] if no_key else []),
@@ -171,6 +172,8 @@ def coverage_gaps(stages: dict) -> list[str]:
             *(["SpiderFoot (skipped: its container wasn't reachable)"] if not_set_up("spiderfoot") else []),
             *(["published attacker addresses (the lists shipped with this version have expired)"]
               if "expired" in summaries.get("attacker_ips", {}).get("reason", "") else []),
+            *(["domain registrations (no registry publishes them for these domains)"] if not_set_up("registration") else []),
+            *([f"the registration of {unread} root domain{'s' if unread != 1 else ''} ({'their' if unread != 1 else 'its'} registry doesn't publish it)"] if unread else []),
             *([f"checks by BBOT modules that didn't load: {', '.join(sorted(dropped))}"] if dropped else []),
             *([f"what this scan's limits left out: {', '.join(limited)}"] if limited else [])]
 

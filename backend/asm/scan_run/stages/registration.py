@@ -2,7 +2,8 @@
 
 Asked over RDAP (RFC 9083): one request to IANA for its list of registries (RFC 9224), then one per root domain to the
 registry itself, never to the domain's servers. Many country registries aren't on that list or leave out the expiry date;
-those domains are listed as not checked, never as fine. Only a clear answer replaces an earlier finding.
+those domains are listed as not checked, never as fine. If a registry doesn't answer clearly the stage fails, keeping what the
+others said, so that a later comparison doesn't call that domain's findings fixed.
 """
 from __future__ import annotations
 
@@ -24,9 +25,11 @@ TOOL = "rdap"
 IANA = "https://data.iana.org/rdap/dns.json"
 MAX_DOMAINS = 50
 MAX_BYTES = 1024 * 1024
-TIMEOUT_S = 15
+TIMEOUT_S = 15                    # for each read
+DEADLINE_S = 40                   # for the whole answer: a server that drips bytes never hits TIMEOUT_S
 LAPSED = {"redemption period", "pending delete"}         # past expiry: only the last owner can still get it back, then nobody
-LOCKS = {"client transfer prohibited", "server transfer prohibited", "transfer prohibited"}
+LOCKS = {"clienttransferprohibited", "servertransferprohibited", "transferprohibited"}     # some registries leave the spaces out
+NO_LOCK = "Domain has no transfer lock"
 
 _pause = 1.0                      # seconds between requests: registries limit how fast you may ask
 
@@ -37,17 +40,17 @@ def _now() -> datetime:
 
 def _fetch(url: str, ua: str) -> tuple[int | None, str]:
     """One GET at a pinned public address, no redirects: (status, body); (None, "") if there was no answer."""
-    ip = public_ip(urllib.parse.urlsplit(url).hostname or "")
-    if ip is None:
-        return None, ""
-    req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept": "application/rdap+json, application/json"})
     try:
+        ip = public_ip(urllib.parse.urlsplit(url).hostname or "")
+        if ip is None:
+            return None, ""
+        req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept": "application/rdap+json, application/json"})
         with pinned_opener(ip).open(req, timeout=TIMEOUT_S) as r:
             return r.getcode(), r.read(MAX_BYTES).decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         e.close()
         return e.code, ""
-    except Exception:  # noqa: BLE001 - any network failure just means "no answer"
+    except Exception:  # noqa: BLE001 - a network failure or an address that makes no sense is "no answer"
         return None, ""
 
 
@@ -106,6 +109,10 @@ def read(domain: str, body: str) -> dict | None:
             "status": [s.lower()[:60] for s in _items(data.get("status")) if isinstance(s, str) and s.isprintable()][:20]}
 
 
+RELEASED = ("expired", "high", "Domain registration has expired", "The registry has no record of this domain, so it may have been released and anyone could "
+            "register it. Check with your registrar today.")
+
+
 def _problems(domain: str, r: dict) -> list[tuple[str, str, str, str]]:
     """(summary key, severity, title, evidence) for each thing wrong with one record."""
     out = []
@@ -118,8 +125,9 @@ def _problems(domain: str, r: dict) -> list[tuple[str, str, str, str]]:
         out.append(("expiring_30d", "medium", "Domain registration expires within 30 days",
                     f"The registry gives an expiry date of {day}.{by} It can't be seen from outside whether it will renew by itself."))
     # generic domains only: country registries have their own transfer rules and often no such status
-    if r["status"] and not LOCKS & set(r["status"]) and len(domain.rsplit(".", 1)[-1]) > 2:
-        out.append(("no_transfer_lock", "low", "Domain has no transfer lock", f"The registry lists its status as: {', '.join(r['status'])}.{by}"))
+    suffix = domain.rsplit(".", 1)[-1]
+    if r["status"] and not LOCKS & {s.replace(" ", "") for s in r["status"]} and len(suffix) > 2 and not suffix.startswith("xn--"):
+        out.append(("no_transfer_lock", "low", NO_LOCK, f"The registry lists its status as: {', '.join(r['status'])}.{by}"))
     return out
 
 
@@ -132,46 +140,61 @@ async def st_registration(c: Ctx) -> dict:
         await c.runner.wait_while_paused()
         if c.runner.cancelled:
             raise StageCancelled()
-        return await asyncio.to_thread(_fetch, url, c.settings.user_agent)
+        try:
+            return await asyncio.wait_for(asyncio.to_thread(_fetch, url, c.settings.user_agent), DEADLINE_S)
+        except TimeoutError:                                 # its thread is left to finish by itself
+            return None, ""
 
     status, body = await ask(IANA)
     known = registries(body) if status == 200 else {}
     if not known:
         raise StageFailed("couldn't read IANA's list of domain registries, so no registration was checked")
     records: dict[str, dict] = {}
-    missed: dict[str, list[str]] = {}
+    released: list[str] = []
+    unclear: list[str] = []
+    unpublished: list[str] = []
+    unknown: list[str] = []
     for root in roots:
         base = registry_for(root, known)
         if base is None:
-            missed.setdefault("their registry isn't on IANA's list", []).append(root)
+            unpublished.append(root)
             continue
         await asyncio.sleep(_pause)
         status, body = await ask(f"{base}domain/{root}")
         rec = read(root, body) if status == 200 else None
         if rec and rec["expires"]:
             records[root] = rec
+        elif rec:
+            unpublished.append(root)
+        elif status == 404:                                  # a longer name may be a subdomain, or run by someone else (nhs.uk)
+            (released if root.count(".") == 1 else unknown).append(root)
         else:
-            why = ("the registry gives no expiry date" if rec else
-                   "the registry has no record of that name (a subdomain, or no longer registered)" if status == 404 else "the registry didn't answer clearly")
-            missed.setdefault(why, []).append(root)
-    gaps = [f"the registration of {', '.join(names)}: {why}" for why, names in missed.items()]
+            unclear.append(root)
+    for names, why in ((unpublished, "the registry isn't on IANA's list or gives no expiry date"), (unknown, "the registry has no record of the name, so it is probably a subdomain"),
+                       (unclear, "the registry didn't answer clearly")):
+        if names:
+            c.runner.event("registration", f"Not checked, because {why}: {', '.join(names)}.", "warn")
     c.file("registration/domains.json").write_text(json.dumps(
-        {"domains": {d: {**r, "expires": r["expires"].isoformat()} for d, r in records.items()}, "not_checked": missed}, indent=2))
-    if not records:
-        if "the registry didn't answer clearly" in missed:
-            raise StageFailed("no registry gave a clear answer, so no registration was checked")
-        raise StageSkip("; ".join(gaps))
-    for g in gaps:
-        c.left_out("registration", g)
-    counts = {"domains": len(roots), "checked": len(records), "expired": 0, "expiring_30d": 0, "no_transfer_lock": 0}
+        {"domains": {d: {**r, "expires": r["expires"].isoformat()} for d, r in records.items()}, "no_record": released + unknown,
+         "not_published": unpublished, "no_clear_answer": unclear}, indent=2))
+    counts = {"domains": len(roots), "checked": len(records) + len(released), "expired": 0, "expiring_30d": 0, "no_transfer_lock": 0,
+              "not_checked": len(unpublished) + len(unknown)}
     db = c.db()
     try:
         with db.tx():
-            for root, rec in records.items():
-                _clear(db, c.scan_id, TOOL, root)
-                for key, severity, title, evidence in _problems(root, rec):
+            for root in [*records, *released]:
+                rec = records.get(root)
+                if rec and not rec["status"]:                # says nothing about a lock, so an earlier finding about one stands
+                    db.run("DELETE FROM findings WHERE scan_id = ? AND source_tool = ? AND host = ? AND title != ?", c.scan_id, TOOL, root, NO_LOCK)
+                else:
+                    _clear(db, c.scan_id, TOOL, root)
+                for key, severity, title, evidence in _problems(root, rec) if rec else [RELEASED]:
                     counts[key] += 1
-                    _finding(db, c.scan_id, "dns", severity, title, root, TOOL, evidence, efile="registration/domains.json", confidence="confirmed")
+                    _finding(db, c.scan_id, "dns", severity, title, root, TOOL, evidence, efile="registration/domains.json", confidence="confirmed" if rec else "probable")
     finally:
         db.close()
+    if unclear:
+        raise StageFailed(f"no clear answer from the registry for {len(unclear)} of {len(roots)} domains; what the others said is kept")
+    if not counts["checked"]:
+        raise StageSkip("no registry publishes an expiry date for these domains")
     return counts
