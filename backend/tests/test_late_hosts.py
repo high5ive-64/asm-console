@@ -46,9 +46,9 @@ def make(tmp_path):
             async def resolve(self, host):
                 c.asked.append(host)
                 await asyncio.sleep(0)
-                if isinstance(answers[host], Exception):
+                if isinstance(answers.get(host, OWN), Exception):
                     raise answers[host]
-                return answers[host]
+                return answers.get(host, OWN)
         c = Ctx(state=state, scan_id="s1", run_dir=tmp_path, runner=rmod.Runner(state.path, "s1", tmp_path, []), providers=Providers(),
                 settings=Settings(), options={}, roots=["acme.com"], light_hosts=["www.acme.com"], dns_hosts=["shop.acme.com"],
                 exclusions=["pay.acme.com"], secrets={})
@@ -69,13 +69,13 @@ def test_a_late_host_on_someone_elses_server_becomes_dns_only(make):
     c = make({"help.acme.com": SAAS, "mcp.acme.com": SAAS, "own.acme.com": OWN},
              ["www.acme.com", "shop.acme.com", "help.acme.com", "mcp.acme.com", "own.acme.com", "pay.acme.com", "8.8.8.8"])
     asyncio.run(settle_late_hosts(c))
-    assert sorted(c.asked) == ["help.acme.com", "mcp.acme.com", "own.acme.com"]      # not the known, excluded or bare-IP ones
+    assert sorted(c.asked) == ["help.acme.com", "mcp.acme.com", "own.acme.com", "www.acme.com"]      # not the DNS-only, excluded or bare-IP ones
     assert c.dns_hosts == ["shop.acme.com", "help.acme.com", "mcp.acme.com"] and flagged(c) == {"help.acme.com", "mcp.acme.com"}
     assert not redirects_from(c, "https://www.acme.com/")("help.acme.com")
     assert redirects_from(c, "https://www.acme.com/")("own.acme.com")
     assert agent_targets(c) == []           # active: never a DNS-only host, though it is named like an agent and answers
     asyncio.run(settle_late_hosts(c))
-    assert len(c.asked) == 3                # once per run
+    assert len(c.asked) == 4                # once per run
 
 
 def test_its_address_is_not_yours_to_port_scan(make):
@@ -140,7 +140,7 @@ def test_stages_side_by_side_all_wait_for_the_answer(make):
     async def both():
         await asyncio.gather(stage(), stage())
     asyncio.run(both())
-    assert len(c.asked) == 30 and len(c.dns_hosts) == 31
+    assert len(c.asked) == 31 and len(c.dns_hosts) == 31        # www, confirmed, is looked up too
 
 
 def test_a_cancelled_scan_looks_nothing_up(make):
@@ -235,3 +235,31 @@ def test_a_line_that_does_not_parse_does_not_hide_the_rest(make):
     c.file("zap/zap-estate.json").write_text(json.dumps({"site": ["x", {"@name": "http://[acme.com]/"}, {"@name": 5, "@host": 5},
                                                                   {"@name": "https://zap.acme.com"}]}))
     assert bl._new_inscope_hosts(c) == ["own.acme.com", "san.acme.com", "zap.acme.com"]
+
+
+def events(c):
+    db = c.db()
+    try:
+        return [r["message"] for r in db.all("SELECT message FROM events")]
+    finally:
+        db.close()
+
+
+def test_a_confirmed_host_that_moved_to_someone_elses_server_becomes_dns_only(make):
+    """#395: the scope was confirmed when www ran on your own server."""
+    c = make({"www.acme.com": SAAS, "mail.acme.com": OWN})
+    c.light_hosts[:] = ["acme.com", "mail.acme.com", "www.acme.com"]
+    asyncio.run(settle_late_hosts(c))
+    assert c.light_hosts == ["acme.com", "mail.acme.com"] and c.dns_hosts == ["shop.acme.com", "www.acme.com"]      # a root is never moved
+    assert flagged(c) == {"www.acme.com"} and not redirects_from(c, "https://mail.acme.com/")("www.acme.com")
+    assert any("www.acme.com" in m and "someone else's servers" in m for m in events(c))
+    asyncio.run(settle_late_hosts(c))
+    assert sorted(c.asked) == ["mail.acme.com", "www.acme.com"]          # once per run
+
+
+@pytest.mark.parametrize("answer", [FAILED, None, ValueError("x")], ids=["failed", "no such name", "malformed"])
+def test_a_confirmed_host_whose_lookup_fails_keeps_its_place(make, answer):
+    c = make({"www.acme.com": answer})
+    asyncio.run(settle_late_hosts(c))
+    assert c.light_hosts == ["www.acme.com"] and c.dns_hosts == ["shop.acme.com"] and flagged(c) == set()
+    assert redirects_from(c, "https://shop.acme.com/")("www.acme.com")
