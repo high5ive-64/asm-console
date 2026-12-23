@@ -438,6 +438,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- A report could be compared with a scan of another domain by editing its address, which mixed the two in *What changed*. It is refused now, as on the Changes tab (#402).
 - **A web page sent a few bytes at a time can no longer hold up a scan** (#380). A page fetch had a time limit for each read but none for the whole page. It now stops after four times that limit, and a page still arriving counts as cut off, so it can't close a finding. A server that never finishes its headers, or the size line of a chunk, can still hold up a stage (#405).
 - **The leaked-secrets stage can no longer fill the disk** (#307). It copies an organisation's repositories next to the database, with no limit on their size. It now needs 2 GB free to start and stops if less is left. What it had found is kept, and the scan is marked incomplete.
 - **A BBOT check that breaks off is no longer read as a clean result** (#377). BBOT exits normally even when an error stops its scan, so a pass that failed before finding anything counted as finished, and re-reading the output of a cancelled one did too. The app now looks for the status BBOT writes when it ends. A pass that failed or was stopped with nothing found fails its stage, and its earlier findings stay. One with results keeps them, with a warning. The searches in discovery and for new hosts use the same rule.
