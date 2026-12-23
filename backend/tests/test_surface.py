@@ -35,7 +35,7 @@ def test_peripheral_roles_come_from_the_name(host, role):            # #383
     assert peripheral_role(host) == role and role in classify_host(host)
 
 
-@pytest.mark.parametrize("host", ["www.acme.com", "partners.com", "www.partners.com", "legacy.co.uk", "www.partners.com.sa", "partners.co.th", "staffing.acme.com", "staffordshire.acme.com", "threads.acme.com", "chrome.acme.com", "gold.acme.com", "automobile.acme.com",
+@pytest.mark.parametrize("host", ["www.acme.com", "partners.com", "www.partners.com", "legacy.co.uk", "www.partners.com.sa", "partners.co.th", "www.partners.gob.mx", "www.partners.go.th", "staffing.acme.com", "staffordshire.acme.com", "threads.acme.com", "chrome.acme.com", "gold.acme.com", "automobile.acme.com",
                                   "folders.acme.com", "portal.acme.com", "", "acme.com"])
 def test_other_names_have_no_role(host):                             # the company's own domain name says nothing about a host
     assert peripheral_role(host) is None

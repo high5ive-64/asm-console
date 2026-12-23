@@ -62,6 +62,13 @@ def test_lowering_a_priority_never_brings_the_due_date_nearer():
     assert since == day(0) and clock_since(("P1", since), "P3", day(-40), PSLA, NOW, day(-40)) == day(-23)
 
 
+def test_changing_a_priority_never_gains_more_than_the_longest_target():      # #386: lowering first can gain some, but it doesn't add up
+    start, state = day(-20), ("P2", day(-20))
+    for p in ("P3", "P2") * 5:
+        state = (p, clock_since(state, p, start, PSLA, NOW, start))
+        assert datetime.fromisoformat(state[1]) + timedelta(days=PSLA[p]) <= datetime.fromisoformat(start) + timedelta(days=PSLA["P3"])
+
+
 # ---- the endpoints ---------------------------------------------------------------------------------------------------
 
 def _seed(authed, tools):  # noqa: F811

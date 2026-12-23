@@ -43,7 +43,7 @@ ROLE_PATTERNS: dict[str, re.Pattern] = {
     "legacy": re.compile(_ROLE + r"(?:legacy|deprecated|(?:old|archive|retired)" + _ROLE_END + r")", re.I),
 }
 # registrable_domain() lists only the common suffixes; without this every host of partners.com.sa would be a "partner" one
-_COUNTRY_SUFFIX = re.compile(r"[^.]+\.(?:com|co|org|net|gov|edu|ac)\.[a-z]{2}$")
+_COUNTRY_SUFFIX = re.compile(r"[^.]+\.(?:com|co|org|net|gov|gob|go|edu|ac|in)\.[a-z]{2}$")
 AGENT_TAGS = ("mcp", "agent", "ai", "twin")   # the tags that make a host part of the "AI-agent surface"
 
 # Ports that administer a machine or cluster. A newly open one is named in the scan comparison and the webhook.

@@ -76,7 +76,8 @@ def clock_since(stored: tuple[str, str] | None, priority: str | None, first_seen
     """When the host's priority clock started (#264). `stored` is the last (priority, since); `first_seen` the host's
     oldest open finding. Resolving that finding doesn't move the clock; a raised priority can only bring the due date
     forward (it never resets an overdue clock). A lowered one gives the longer target from `start`, when the clock first
-    began, so raising and lowering again gains no time (#383), but never an earlier due date than it had. None: no clock."""
+    began, so raising and lowering again gains no time (#383), but never an earlier due date than it had. Lowering and then raising can
+    still gain some, up to the longest target from `start` (#386). None: no clock."""
     if priority is None or first_seen is None:
         return None
     if stored is None:
