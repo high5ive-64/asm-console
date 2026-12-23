@@ -1,18 +1,20 @@
 """The screenshot browser's only way out (#337).
 
 A scanned page can send gowitness's Chrome anywhere by script or a meta refresh, including to loopback, private and
-cloud metadata addresses, and what it lands on would be saved as a screenshot. The image's Chrome wrapper sends every
-request to this proxy, which resolves each name once, refuses anything that isn't public and connects to the address it
+cloud metadata addresses, and what it lands on would be saved as a screenshot. The image's Chrome wrapper sends its
+requests to this proxy (and turns off WebRTC's UDP, which would go around it), which resolves each name once, refuses anything that isn't public and connects to the address it
 checked, so a second DNS answer can't change it. If the proxy isn't running the browser loads nothing.
 """
 from __future__ import annotations
 
 import asyncio
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 from .safe_http import public_ip
 
 HEAD_LIMIT = 64 * 1024
+_lookups = ThreadPoolExecutor(max_workers=8, thread_name_prefix="browser-proxy")     # its own: a page full of slow names must not hold up the app's threads
 _connect = asyncio.open_connection      # replaced in tests
 
 
@@ -34,7 +36,7 @@ def _parse(head: bytes) -> tuple[str, int, bytes]:
     if url.scheme != "http" or not url.hostname:
         raise ValueError("not an http address")
     path = (url.path or "/") + (f"?{url.query}" if url.query else "")
-    # one request per connection: the browser may use the next one for another host, which has to be checked too
+    # ask the site to hang up after one answer: whatever follows on this connection would go to the same address
     kept = [h for h in headers if h and not h.lower().startswith(("proxy-", "connection:"))]
     return url.hostname, url.port or 80, "\r\n".join([f"{method} {path} {version}", *kept, "Connection: close", "", ""]).encode("latin-1")
 
@@ -53,7 +55,10 @@ async def _handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) ->
         except ValueError:
             writer.write(_refusal("400 Bad Request", "the request could not be read"))
             return
-        ip = await asyncio.to_thread(public_ip, host)
+        try:
+            ip = await asyncio.get_running_loop().run_in_executor(_lookups, public_ip, host)
+        except ValueError:                   # a name DNS can't hold, such as a..b
+            ip = None
         if not ip:
             writer.write(_refusal("403 Forbidden", "its address is private, or its name could not be looked up"))
             return

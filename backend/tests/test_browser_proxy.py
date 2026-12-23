@@ -43,7 +43,10 @@ def ask(monkeypatch):
                 got = b""
                 if not request:
                     writer.write_eof()
-            got += await asyncio.wait_for(reader.read(), 5)
+            try:
+                got += await asyncio.wait_for(reader.read(), 5)
+            except ConnectionResetError:             # it hung up with some of an oversized request unread
+                pass
             writer.close()
             proxy.close()
             server.close()
@@ -85,10 +88,12 @@ def test_a_name_that_leads_to_a_private_address_is_refused(ask, monkeypatch):
 
 
 @pytest.mark.parametrize("request_bytes", [b"", b"nonsense\r\n\r\n", b"GET /relative HTTP/1.1\r\n\r\n", b"GET ftp://site.example/ HTTP/1.1\r\n\r\n", b"GET file:///etc/passwd HTTP/1.1\r\n\r\n",
+                                           b"CONNECT a..b:443 HTTP/1.1\r\n\r\n", b"CONNECT " + b"a" * 70 + b".example:443 HTTP/1.1\r\n\r\n", b"GET http://a\x00b/ HTTP/1.1\r\n\r\n",
                                            b"CONNECT site.example HTTP/1.1\r\n\r\n", b"CONNECT site.example:99999 HTTP/1.1\r\n\r\n", b"GET http://[bad/ HTTP/1.1\r\n\r\n",
                                            b"GET http://site.example/ HTTP/1.1\r\n" + b"a: b\r\n" * 20_000 + b"\r\n", b"\xff\xfe \x00 \x01\r\n\r\n"])
-def test_malformed_requests_are_refused_quietly(ask, request_bytes):
+def test_malformed_requests_are_refused_quietly(ask, caplog, request_bytes):
     got, sent, dialled = ask(request_bytes)
+    assert caplog.text == ""                   # a page could repeat it to fill the log
     assert (got == b"" or got.startswith((b"HTTP/1.1 400", b"HTTP/1.1 403"))) and dialled == [] and sent == b""
 
 
@@ -98,6 +103,7 @@ def test_the_image_makes_chrome_use_it():
     wrapper = next(line for line in DOCKERFILE.splitlines() if "exec /usr/bin/chromium" in line)
     assert f"--proxy-server=http://127.0.0.1:{port}" in wrapper
     assert "--proxy-bypass-list=<-loopback>" in wrapper.replace('"', "").replace("'", "")
+    assert "--webrtc-ip-handling-policy=disable_non_proxied_udp" in wrapper      # the name this Chrome knows; --force-... is ignored
 
 
 def test_the_app_starts_it_only_when_told_to(app_env, monkeypatch):
