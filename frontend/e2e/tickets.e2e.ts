@@ -47,6 +47,18 @@ test("Changes and the host drawer say how findings were resolved (#402)", async 
   await expect(drawer.getByText("by ticket", { exact: true })).toHaveCount(4);
 });
 
+test("a resolved finding doesn't label its issue's still-open host as resolved (#402)", async ({ page }) => {
+  await page.route(/\/api\/scans\/[^/]+\/findings\/\d+$/, async (route) => {      // what the server sends when another finding of the issue is open
+    const res = await route.fetch();
+    return route.fulfill({ response: res, json: { ...(await res.json()), hosts: ["open.acme.com"], hosts_resolved: [], hosts_resolved_by: {} } });
+  });
+  await page.goto(`/scans/${LATEST}?tab=findings&status=resolved-ticket`);
+  await page.locator("button.fgroup-head", { hasText: /nginx/i }).first().click();
+  await page.getByRole("button", { name: /Details, references/ }).first().click();
+  await expect(page.getByRole("button", { name: "open.acme.com" }).first()).toBeVisible();
+  await expect(page.getByText(/^resolved by/)).toHaveCount(0);
+});
+
 test("a linked ticket shows its last known state when the provider can't be asked", async ({ page }) => {
   await page.goto(`/scans/${LATEST}?tab=triage`);
   const row = page.locator("tr", { has: page.getByText("agent.acme.com", { exact: true }) }).first();

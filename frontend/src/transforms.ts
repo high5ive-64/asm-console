@@ -291,7 +291,7 @@ export function findingsOn(findings: Finding[], hosts: string[]): { open: Findin
     const here = hostsOf(f).filter((h) => hosts.includes(h));
     if (!here.length || f.status === "false_positive") continue;
     if (f.status !== "resolved" && !here.every((h) => f.hosts_resolved?.includes(h))) { open.push(f); continue; }
-    const by = new Set(here.map((h) => f.hosts_resolved_by?.[h] ?? f.resolved_by ?? ""));
+    const by = new Set(here.map((h) => f.hosts_resolved_by?.[h] ?? ""));
     resolved.push({ f, by: by.size === 1 ? RESOLVED_BY[[...by][0]] ?? "" : "" });
   }
   return { open, resolved };
