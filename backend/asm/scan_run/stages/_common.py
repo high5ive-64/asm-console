@@ -100,6 +100,14 @@ def own_address(host: str, web_url: str) -> str:
     return f"{p.scheme}://{host}" + (f":{port}" if port else "")
 
 
+def whole_answer(page: dict, asked: str, max_bytes: int) -> bool:
+    """Is this the full page, from the host itself? Only then may a finding that isn't seen again be closed. A page can be cut off,
+    compressed though nobody asked, or come over a connection that doesn't prove whose it is."""
+    return (not page.get("cut") and not page.get("bad_cert") and page["headers"].get("content-encoding", "identity") == "identity"
+            and len(page["body"].encode("utf-8", "replace")) < max_bytes
+            and not (asked.startswith("https:") and not page["url"].startswith("https:")))
+
+
 class OwnWeb(NamedTuple):
     live: list[tuple[str, str]]       # (host, its own address), by name
     hosted: set[str]                  # on someone else's server

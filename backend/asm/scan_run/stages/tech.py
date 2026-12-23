@@ -8,12 +8,14 @@ import re
 from pathlib import Path
 
 from ..context import Ctx, StageSkip
-from ..intake import _upsert_asset, _valid_web_url
+from ..intake import BAD_CERT, _finding, _upsert_asset, _valid_web_url
+from ...signin import REMOTE, TOOL as SIGN_IN_TOOL, sign_in_page
 from ...webrefs import extract_refs
-from ._common import redirects_from
+from ._common import redirects_from, whole_answer
 
 
 WAPPALYZER_DIRS = [Path(os.environ.get("ASM_WAPPALYZER_DIR", "/opt/wappalyzer"))]
+MAX_BYTES = 512 * 1024
 
 
 def _find_tech_dir() -> Path | None:
@@ -167,6 +169,7 @@ async def st_tech(c: Ctx) -> dict:
     sem = asyncio.Semaphore(8)
     results: dict[str, dict[str, str]] = {}
     refs: dict[str, set[tuple[str, str]]] = {}
+    sign_in: dict[str, tuple[tuple[str, str] | None, bool]] = {}       # host -> what its page asks for, and whether that can close an earlier finding
     failed: list[str] = []
 
     async def one(host: str, url: str) -> None:
@@ -175,10 +178,13 @@ async def st_tech(c: Ctx) -> dict:
             if c.runner.cancelled:
                 return
             try:
-                page = await c.providers.http_page(url, timeout=15, follow=redirects_from(c, url))
+                page = await c.providers.http_page(url, timeout=15, max_bytes=MAX_BYTES, follow=redirects_from(c, url))
                 if page:
                     results[host] = fingerprint(page, techs)
                     refs[host] = extract_refs(host, url, page)
+                    asks = sign_in_page(host, page)
+                    clear = page["status"] not in (403, 408, 429) and page["status"] < 500 and whole_answer(page, url, MAX_BYTES)
+                    sign_in[host] = ((asks[0], asks[1] + (BAD_CERT if page.get("bad_cert") else "")) if asks else None, clear)
             except Exception as exc:             # one odd page never fails the stage
                 failed.append(host)
                 c.runner.event("tech", f"{host}: couldn't fingerprint ({type(exc).__name__}: {str(exc)[:120]})", "warn")
@@ -196,10 +202,16 @@ async def st_tech(c: Ctx) -> dict:
                     cp = versioned_cpe(techs.get(n, {}).get("cpe"), v)
                     if cp:
                         cpes.setdefault(host, []).append(cp)
+            for host, (asks, clear) in sign_in.items():
+                if asks or clear:
+                    db.run("DELETE FROM findings WHERE scan_id = ? AND source_tool = ? AND host = ?", c.scan_id, SIGN_IN_TOOL, host)
+                if asks:
+                    _finding(db, c.scan_id, "surface", "info", asks[0], host, SIGN_IN_TOOL, asks[1], confidence="probable")
     finally:
         db.close()
     c.file("tech/fingerprints.json").write_text(json.dumps(results, indent=2))
     c.file("tech/cpes.json").write_text(json.dumps(cpes, indent=2))
-    return {"hosts_fetched": len(results), "hosts_failed": len(failed), "technologies": len({n for f in results.values() for n in f}),
+    pages = [asks[0] for asks, _ in sign_in.values() if asks]
+    return {"sign_in_pages": len(pages), "remote_access_pages": sum(t.startswith(REMOTE) for t in pages), "hosts_fetched": len(results), "hosts_failed": len(failed), "technologies": len({n for f in results.values() for n in f}),
             "with_versions": len({f"{n} {v}" for f in results.values() for n, v in f.items() if v}),
             "cpes": len({x for v in cpes.values() for x in v})}
