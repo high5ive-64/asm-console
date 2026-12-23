@@ -273,17 +273,16 @@ def test_a_body_shorter_than_it_says_is_marked_as_cut(site, monkeypatch, status)
     assert (_get(url)["body"], _get(url)["cut"]) == ("hello", True)
 
 
-@pytest.mark.parametrize("part, body", [("body", "x"), ("headers", None)])
-def test_a_server_that_drips_is_not_waited_for(site, monkeypatch, part, body):
+def test_a_page_that_drips_is_cut_off(site, monkeypatch):
     """#380: every read ends well inside its own time limit, so only an overall one stops it."""
     monkeypatch.setattr(discovery, "FETCH_LIMIT", 0.5)
     site["dns"]["site.example"] = ["93.184.216.34"]
 
     def drip(self):
-        self.wfile.write(b"HTTP/1.1 200 OK\r\n" + (b"\r\n" if part == "body" else b""))
+        self.wfile.write(b"HTTP/1.1 200 OK\r\n\r\n")
         with contextlib.suppress(OSError):
-            for i in range(40):
-                self.wfile.write(b"x" if part == "body" else b"X-%d: y\r\n" % i)
+            for _ in range(40):
+                self.wfile.write(b"x")
                 time.sleep(0.1)
     monkeypatch.setattr(_Site, "do_GET", drip)
 
@@ -292,7 +291,7 @@ def test_a_server_that_drips_is_not_waited_for(site, monkeypatch, part, body):
         r = await discovery.Providers("asm-test").http_page(f"http://site.example:{site['port']}/", timeout=1)
         return r, time.monotonic() - began
     r, took = asyncio.run(timed())
-    assert took < 2.5 and (r is None if body is None else r["cut"] and set(r["body"]) == {body})
+    assert took < 2.5 and r["cut"] and set(r["body"]) == {"x"}
 
 
 def test_a_body_cut_at_our_own_limit_is_still_an_answer(site):

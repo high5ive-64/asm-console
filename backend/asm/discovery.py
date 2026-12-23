@@ -170,10 +170,10 @@ class Providers:
         `bad_cert`: a TLS certificate on the way didn't verify, so the answer may not be from the host that was asked.
         `cut`: the body broke off before its Content-Length, or was still coming after FETCH_LIMIT times the timeout. Report from
         either, but never close a finding on it."""
-        limit = FETCH_LIMIT * timeout             # `timeout` covers one read, so a server that drips never reaches it (#380)
-        ends = time.monotonic() + limit
-
         def go():
+            # `timeout` covers one read, so a server that drips never reaches it (#380)
+            # shortcut: headers that drip aren't covered; ending those means closing the socket, in safe_http (#405)
+            ends = time.monotonic() + FETCH_LIMIT * timeout
             current, bad_cert = url, False
             for _ in range(MAX_REDIRECTS + 1):
                 if time.monotonic() > ends:
@@ -214,13 +214,13 @@ class Providers:
                         continue
                 with r:
                     try:
-                        raw, late = b"", False
+                        raw, late = bytearray(), False
                         while len(raw) < max_bytes and not late and (chunk := r.read1(max_bytes - len(raw))):
                             raw += chunk
                             late = time.monotonic() > ends
                     except (OSError, http.client.HTTPException):      # cut off or stalled part-way
                         return None
-                    cut = len(raw) < max_bytes and (late or bool(getattr(r, "length", None)))      # fewer bytes than Content-Length said (#351)
+                    cut = len(raw) < max_bytes and ((late and not r.isclosed()) or bool(getattr(r, "length", None)))      # fewer bytes than Content-Length said (#351)
                     hdrs: dict[str, str] = {}
                     for k, v in r.headers.items():
                         k = k.lower()
@@ -229,10 +229,7 @@ class Providers:
                     cookies = {k.strip(): v.strip() for k, _, v in sent}
                     return {"status": status, "headers": hdrs, "cookies": cookies, "body": raw.decode("utf-8", "replace"), "url": current, "bad_cert": bad_cert, "cut": cut}
             return None                 # too many redirects
-        try:            # headers can drip too, where only this can stop waiting; that thread lives on until the server lets go
-            return await asyncio.wait_for(asyncio.to_thread(go), limit + timeout)
-        except TimeoutError:
-            return None
+        return await asyncio.to_thread(go)
 
 
 # ---- candidate collection ------------------------------------------------

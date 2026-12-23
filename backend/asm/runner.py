@@ -144,7 +144,7 @@ class Runner:
                     raise StageFailed("timeout")
                 if min_free and shutil.disk_usage(self.run_dir).free < min_free:
                     pump.cancel()
-                    self._kill(proc)
+                    self._force_kill(proc.pid)      # at once: it could write gigabytes more while it shuts down
                     self.event(stage, f"Stopped: less than {min_free / 1e9:.0f} GB of disk space is left.", "error")
                     raise StageFailed(LOW_DISK)
                 if idle_timeout_s and (now - activity[0]) > idle_timeout_s:
