@@ -113,11 +113,17 @@ def _get(url):
     return asyncio.run(discovery.Providers("asm-test").http_page(url))
 
 
+def test_cookie_values_come_without_their_attributes(site):
+    site["dns"]["site.example"] = ["93.184.216.34"]
+    site["routes"]["/"] = (200, {"Set-Cookie": "sid = a=b ; Path=/; HttpOnly"}, b"")
+    assert _get(f"http://site.example:{site['port']}/")["cookies"] == {"sid": "a=b"}
+
+
 def test_a_name_that_rebinds_after_the_check_is_still_fetched_from_the_checked_address(site):
     site["dns"]["site.example"] = ["93.184.216.34", "10.0.0.5"]       # public first, internal on any second lookup
     site["routes"]["/"] = (200, {"Set-Cookie": "sid=1"}, b"hello")
     r = _get(f"http://site.example:{site['port']}/")
-    assert r and r["status"] == 200 and r["body"] == "hello" and r["cookies"] == ["sid"]
+    assert r and r["status"] == 200 and r["body"] == "hello" and r["cookies"] == {"sid": "1"}
     assert site["lookups"] == ["site.example"]                       # resolved once
     assert site["connects"] == ["93.184.216.34"]                     # and connected to that answer
     assert site["hosts"] == [f"site.example:{site['port']}"]          # still naming the host
