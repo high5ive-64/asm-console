@@ -42,7 +42,9 @@ test("Changes and the host drawer say how findings were resolved (#402)", async 
   await page.getByRole("button", { name: /Details, references/ }).first().click();
   await expect(page.getByText("resolved by ticket")).toBeVisible();
   await page.getByTitle("Open host").first().click();
-  await expect(page.getByRole("dialog", { name: "Detail" }).getByRole("heading", { name: "Resolved on this host (2)" })).toBeVisible();
+  const drawer = page.getByRole("dialog", { name: "Detail" });
+  await expect(drawer.getByRole("heading", { name: "Resolved on this host (4)" })).toBeVisible();      // its own two, and two shared with other hosts
+  await expect(drawer.getByText("by ticket", { exact: true })).toHaveCount(4);
 });
 
 test("a linked ticket shows its last known state when the provider can't be asked", async ({ page }) => {
