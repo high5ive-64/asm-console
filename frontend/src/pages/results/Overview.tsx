@@ -241,7 +241,7 @@ function SignInCard({ scanId, onEntity }: { scanId: string; onEntity: OpenEntity
 
 const THIRD_PARTY_USE: Record<ThirdParty["uses"][number]["kind"], string> = {
   script: "Runs code on your pages", form: "Receives form entries", dns: "Answers your DNS", mail_in: "Receives your email", mail_out: "Can send email as you",
-  hosting: "Hosts your names", frame: "Embedded in your pages", redirect: "Visitors are sent there", style: "Styles your pages",
+  hosting: "Hosts your names", frame: "Embedded in your pages", redirect: "Visitors are sent there", style: "Styles or links on your pages",
 };
 const THIRD_PARTY_ROWS = 50;
 
@@ -254,7 +254,7 @@ function ThirdPartyCard({ scanId, onEntity }: { scanId: string; onEntity: OpenEn
   return (
     <Card title={`Third parties (${data.parties.length})`}>
       <p className="muted small mt-0">
-        Outside suppliers your sites and domains rely on, those that could do the most harm if they were taken over first. Check that you know each one and still use it. Only front pages and public DNS are read, so suppliers used deeper in a site or by your staff aren't listed.
+        Outside suppliers your sites and domains rely on, those that could do the most harm if they were taken over first. Check that you know each one and still use it. Only public DNS and the front pages the scan fetched are read, so suppliers used deeper in a site or by your staff aren't listed.
       </p>
       <div className="table-wrap">
         <table className="table">

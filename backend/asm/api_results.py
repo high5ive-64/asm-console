@@ -51,6 +51,10 @@ def _roots(scan, items) -> list[str]:
     return [scan["root_domain"], *(r["value"] for r in items if r["kind"] == "related" and r["decision"] == "included" and not r["third_party"])]
 
 
+def _excluded(items) -> list[str]:
+    return [r["value"] for r in items if r["kind"] == "exclusion" or r["decision"] == "excluded"]
+
+
 def _harvested_emails(run_dir) -> list[dict]:
     """Emails BBOT extracted (EMAIL_ADDRESS events), deduped. Read-time from the run folder."""
     from pathlib import Path as _P
@@ -957,7 +961,7 @@ def routes(state) -> list[Route]:
         roots = _roots(scan, items)
         out = []
         for t in await run_in_threadpool(entra_tenants, _run_dir(scan)):
-            covered = set(in_scope(t["domains"], roots, [r["value"] for r in items if r["kind"] == "exclusion" or r["decision"] == "excluded"]))
+            covered = set(in_scope(t["domains"], roots, _excluded(items)))
             missing = [d for d in t["domains"] if d not in covered]
             out.append({**t, "domains": len(t["domains"]), "not_in_scope": missing[:30], "not_in_scope_total": len(missing)})
         return JSONResponse({"tenants": out})
@@ -970,9 +974,11 @@ def routes(state) -> list[Route]:
             scan = scan_row(db, sid)
             if not scan:
                 return err(404, "scan not found")
-            return JSONResponse({"parties": third_parties.for_scan(db, sid, _roots(scan, db.all("SELECT value, kind, decision, third_party FROM scope_items WHERE scan_id = ?", sid)))})
+            items = db.all("SELECT value, kind, decision, third_party FROM scope_items WHERE scan_id = ?", sid)
+            refs, dns = third_parties.stored(db, sid)
         finally:
             db.close()
+        return JSONResponse({"parties": await run_in_threadpool(third_parties.third_parties, _roots(scan, items), refs, dns, _excluded(items))})
 
     async def emails_check(request: Request) -> Response:
         sid = request.path_params["id"]

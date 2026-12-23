@@ -1,4 +1,6 @@
 """The third-party list (#392): built from stored page references and DNS records, never from a request."""
+import re
+
 from hypothesis import given, strategies as st
 
 from asm.app import state
@@ -23,9 +25,9 @@ def test_one_row_per_supplier_with_the_most_serious_use_first():
 def test_dns_shows_who_hosts_you_answers_for_you_and_handles_your_mail():
     got = third_parties(ROOTS, [], [("acme.com", "NS", "ns1.dns.example."), ("acme.com", "MX", "10 mx.mail.example."), ("acme.co.uk", "MX", "mx2.mail.example"),
                                     ("blog.acme.com", "CNAME", "acme.host.example"), ("acme.com", "A", "192.0.2.1"),
-                                    ("acme.com", "TXT", '"v=spf1 include:_spf.send.example ip4:192.0.2.0/24 redirect=_spf.other.example -all"'),
+                                    ("acme.com", "TXT", '"v=spf1 include:_spf.send.example ip4:192.0.2.0/24"'),
                                     ("acme.com", "TXT", "note include:not-spf.example")])
-    assert kinds(got) == {"dns.example": ["dns"], "mail.example": ["mail_in"], "send.example": ["mail_out"], "other.example": ["mail_out"], "host.example": ["hosting"]}
+    assert kinds(got) == {"dns.example": ["dns"], "mail.example": ["mail_in"], "send.example": ["mail_out"], "host.example": ["hosting"]}
 
 
 def test_your_own_domains_and_mere_mentions_are_left_out():
@@ -37,11 +39,39 @@ def test_a_look_alike_of_your_domain_is_a_third_party():
     assert kinds(third_parties(ROOTS, [("www.acme.com", "script", "cdn.notacme.com")], [])) == {"notacme.com": ["script"]}
 
 
-@given(st.lists(st.tuples(st.text(max_size=12) | st.just("www.acme.com"), st.sampled_from(["script", "form", "mention"]) | st.text(max_size=5), st.text(max_size=30))),
-       st.lists(st.tuples(st.just("acme.com"), st.sampled_from(["NS", "MX", "CNAME", "TXT", "A"]), st.text(max_size=40) | st.text(max_size=30).map(lambda t: "v=spf1 include:" + t))))
+def senders(*spf):
+    return {d for v in spf for d, k in kinds(third_parties(ROOTS, [], [("acme.com", "TXT", v)])).items() if k == ["mail_out"]}
+
+
+def test_only_the_parts_of_an_spf_record_that_count_are_read():
+    assert senders("v=spf1 redirect=_spf.other.example") == {"other.example"}
+    assert senders("v=spf1 -all redirect=_spf.old.example include:_spf.late.example") == set()         # nothing after "all" is used (RFC 7208)
+    assert senders("v=spf1 ?include:_spf.maybe.example -include:_spf.no.example ~all") == set()
+    assert senders("v=spf1 include:%{i}._ip.%{h}._ehlo.%{d}._spf.checker.example ~all") == {"checker.example"}
+
+
+def test_unrelated_suppliers_are_not_merged_and_yours_are_not_listed():
+    page = [("www.acme.com", "script", t) for t in ("cdn.foo.co.th", "someone.github.io", "bucket-x.s3.amazonaws.com", "cdn.b\u00fccher.example")]
+    assert set(kinds(third_parties(ROOTS, page, []))) == {"foo.co.th", "someone.github.io", "bucket-x.s3.amazonaws.com", "xn--bcher-kva.example"}
+    assert third_parties(["app.acme.com"], [("app.acme.com", "script", "static.acme.com")], []) == []
+
+
+def test_whoever_answers_your_dns_comes_first_and_excluded_hosts_are_left_out():
+    refs = [("www.acme.com", "script", "js.tags.example"), ("old.acme.com", "script", "js.gone.example")]
+    got = third_parties(ROOTS, refs, [("acme.com", "NS", "ns1.dns.example")], ["old.acme.com"])
+    assert [p["domain"] for p in got] == ["dns.example", "tags.example"]
+
+
+NAMES = st.text(max_size=30) | st.sampled_from(["js.tags.example", "b\u00fccher.example", "x.co.th", "-a.example", "a..example", "<b>.example"])
+
+
+@given(st.lists(st.tuples(st.text(max_size=12) | st.just("www.acme.com"), st.sampled_from(["script", "form", "mention"]), NAMES)),
+       st.lists(st.tuples(st.just("acme.com"), st.sampled_from(["NS", "MX", "CNAME", "TXT", "A"]), NAMES | NAMES.map(lambda t: "v=spf1 include:" + t))))
 def test_odd_values_never_raise_or_reach_the_list(refs, dns):
-    for p in third_parties(ROOTS, refs, dns):
-        assert p["domain"].isascii() and p["domain"].isprintable() and p["uses"] and all(u["kind"] in USES for u in p["uses"])
+    got = third_parties(ROOTS, [*refs, ("www.acme.com", "script", "cdn.sure.example")], dns)
+    assert "sure.example" in kinds(got)
+    for p in got:
+        assert re.fullmatch(r"[a-z0-9_.-]+", p["domain"]) and p["uses"] and all(u["kind"] in USES for u in p["uses"])
 
 
 def test_the_route_reads_the_scan_and_knows_your_other_domains(authed, tools):  # noqa: F811
