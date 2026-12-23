@@ -40,11 +40,15 @@ ARG TARGETARCH
 ARG ZAP_VERSION=2.17.0
 ARG ZAP_SHA256=efe799aaa3627db683b43f00c9c210aea0b75c00cc8f0a0f0434d12bb3ddde5a
 ARG GECKODRIVER_VERSION=0.36.0
+ARG GECKODRIVER_SHA256_AMD64=0bde38707eb0a686a20c6bd50f4adcc7d60d4f73c60eb83ee9e0db8f65823e04
+ARG GECKODRIVER_SHA256_ARM64=b5fd13fc8f05ca99292700896d43fa986747a01b5fdc77f7bfc88a3707dc4241
 ARG TYPST_VERSION=0.13.1
+ARG TYPST_SHA256_AMD64=7d214bfeffc2e585dc422d1a09d2b144969421281e8c7f5d784b65fc69b5673f
+ARG TYPST_SHA256_ARM64=4f5b7ee6e57fb639019ee0f6bffcf940edad228ede6ff5269a9f05a1544ceed4
 ARG BBOT_VERSION=3.1.1
 ARG DNSTWIST_VERSION=20250130
 ARG URO_VERSION=1.0.2
-ARG TESTSSL_REF=3.2
+ARG TESTSSL_REF=ee9d834e76894015a0a3675864516fd1b795e5ad
 ARG DNSREAPER_REF=c1588b22772d157f207e9334a7f4d7c24afbfd0a
 ARG CHECKDMARC_VERSION=6.0.4
 ARG OPENSQUAT_VERSION=2.3.1
@@ -72,15 +76,17 @@ RUN set -eux; \
 
 # geckodriver for ZAP's AJAX spider (headless Firefox)
 RUN set -eux; \
-    case "${TARGETARCH}" in arm64) GD=linux-aarch64 ;; amd64) GD=linux64 ;; *) echo "unsupported arch"; exit 1 ;; esac; \
-    curl -fsSL "https://github.com/mozilla/geckodriver/releases/download/v${GECKODRIVER_VERSION}/geckodriver-v${GECKODRIVER_VERSION}-${GD}.tar.gz" \
-      | tar -xz -C /usr/local/bin geckodriver
+    case "${TARGETARCH}" in arm64) GD=linux-aarch64; SUM="${GECKODRIVER_SHA256_ARM64}" ;; amd64) GD=linux64; SUM="${GECKODRIVER_SHA256_AMD64}" ;; *) echo "unsupported arch"; exit 1 ;; esac; \
+    curl -fsSL -o /tmp/gd.tgz "https://github.com/mozilla/geckodriver/releases/download/v${GECKODRIVER_VERSION}/geckodriver-v${GECKODRIVER_VERSION}-${GD}.tar.gz"; \
+    echo "${SUM}  /tmp/gd.tgz" | sha256sum -c -; \
+    tar -xzf /tmp/gd.tgz -C /usr/local/bin geckodriver && rm /tmp/gd.tgz
 
 # Typst for PDF reports
 RUN set -eux; \
-    case "${TARGETARCH}" in arm64) TA=aarch64-unknown-linux-musl ;; amd64) TA=x86_64-unknown-linux-musl ;; esac; \
-    curl -fsSL "https://github.com/typst/typst/releases/download/v${TYPST_VERSION}/typst-${TA}.tar.xz" \
-      | tar -xJ -C /tmp && mv /tmp/typst-${TA}/typst /usr/local/bin/typst && rm -rf /tmp/typst-*
+    case "${TARGETARCH}" in arm64) TA=aarch64-unknown-linux-musl; SUM="${TYPST_SHA256_ARM64}" ;; amd64) TA=x86_64-unknown-linux-musl; SUM="${TYPST_SHA256_AMD64}" ;; *) echo "unsupported arch"; exit 1 ;; esac; \
+    curl -fsSL -o /tmp/typst.txz "https://github.com/typst/typst/releases/download/v${TYPST_VERSION}/typst-${TA}.tar.xz"; \
+    echo "${SUM}  /tmp/typst.txz" | sha256sum -c -; \
+    tar -xJf /tmp/typst.txz -C /tmp && rm /tmp/typst.txz && mv /tmp/typst-${TA}/typst /usr/local/bin/typst && rm -rf /tmp/typst-*
 
 COPY --from=gotools /out/ /usr/local/bin/
 
@@ -105,7 +111,7 @@ RUN set -eux; \
     /opt/venvs/dnsreaper/bin/pip install "setuptools<80" -r /opt/dnsreaper/requirements.txt; \
     printf '#!/bin/sh\ncd /opt/dnsreaper && exec /opt/venvs/dnsreaper/bin/python main.py "$@"\n' > /usr/local/bin/dnsreaper; \
     chmod 755 /usr/local/bin/dnsreaper; \
-    git clone --depth 1 --branch "${TESTSSL_REF}" https://github.com/testssl/testssl.sh /opt/testssl; \
+    gitpin https://github.com/testssl/testssl.sh "${TESTSSL_REF}" /opt/testssl; \
     ln -s /opt/testssl/testssl.sh /usr/local/bin/testssl.sh; \
     gitpin https://github.com/dochne/wappalyzer "${WAPPALYZER_REF}" /opt/wappalyzer; \
     test -n "$(find /opt/wappalyzer -path '*technologies*' -name 'a.json' | head -1)"; \

@@ -10,7 +10,11 @@ services:
         - ZAP_VERSION
         - ZAP_SHA256
         - GECKODRIVER_VERSION
+        - GECKODRIVER_SHA256_AMD64
+        - GECKODRIVER_SHA256_ARM64
         - TYPST_VERSION
+        - TYPST_SHA256_AMD64
+        - TYPST_SHA256_ARM64
         - BBOT_VERSION
         - DNSTWIST_VERSION
         - URO_VERSION
@@ -56,7 +60,7 @@ services:
   spiderfoot:
     profiles: ["spiderfoot"]
     build:
-      context: https://github.com/smicallef/spiderfoot.git#${SPIDERFOOT_REF:-v4.0}
+      context: https://github.com/smicallef/spiderfoot.git#${SPIDERFOOT_REF:-b9c345de5b085debc7444fc10e0e26e7745df5f2}
     image: outsider-spiderfoot:local
     container_name: outsider-spiderfoot
     ports:
