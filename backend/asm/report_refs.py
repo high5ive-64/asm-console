@@ -105,6 +105,26 @@ _g(r"published attacker list",
 
 _FBI_ARTEX = ("FBI FLASH-20261113-001 (ARTEX)", "https://www.ic3.gov/CSA/2026/261113.pdf")
 
+_g(r"^secret in the site's public code",
+   what="A key was found in the web page or JavaScript that the site sends to every visitor. It has the format its issuer uses; it was not tested, so it may be revoked or a sample.",
+   why="Anyone who opens the site can copy the key and use it with whatever access it has. Automated attack tools such as ARTEX look for keys in public web code.",
+   fix="Rotate the key first: removing it from the code doesn't stop a copy already taken. Then move the call that needs it to a server, check the issuer's logs for use you don't recognise, and scan builds for keys before they are published.",
+   cwe=["CWE-798", "CWE-200"], owasp="A07", nist=["IA-5", "SC-28", "SI-4"],
+   refs=[_FBI_ARTEX, ("CWE-798", cwe_url(798))])
+
+_g(r"^cognito identity pool id",
+   what="The site's public code names an Amazon Cognito identity pool. The ID is not a secret, but a pool that allows guests gives temporary AWS credentials to anyone who knows it. Guest access was not tested.",
+   why="If guest access is on and its role is broad, a visitor can read or change AWS resources without signing in.",
+   fix="Turn off guest (unauthenticated) access on the identity pool, or cut the guest role down to the few actions the site needs.",
+   cwe=["CWE-284"], owasp="A01", nist=["AC-3", "AC-6"],
+   refs=[("AWS: identity pools", "https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-identity.html")])
+
+_g(r"^(cognito user pool|microsoft entra tenant) id",
+   what="The site's public code names a sign-in directory. These IDs are public by design; this is recorded so you know which directory the site uses.",
+   why="On its own it gives no access. It tells an attacker where the site's accounts live.",
+   fix="Nothing to fix. For a Cognito user pool, check that self sign-up is off unless the site needs it.",
+   cwe=["CWE-200"], owasp="A05", nist=["CM-8"], refs=[])
+
 _g(r"deployment site \(kudu\)",
    what="An Azure App Service app has a deployment site (Kudu) that can browse its files and run commands in it. This finding says it accepts a basic sign-in, or that you should check who can reach it.",
    why="Whoever gets the app's publishing credentials can run commands through Kudu. The FBI reports ARTEX intrusions doing this. A basic sign-in has no second factor.",
@@ -469,6 +489,7 @@ _TACTIC_ORDER = ["TA0043", "TA0042", "TA0001", "TA0002", "TA0005", "TA0006", "TA
 _ATTACK_RULES: list[tuple[re.Pattern, list[str]]] = [
     (re.compile(r"known-exploited|CISA KEV|EPSS|likely-exploited|\bCVE\b|suggested by service banners", re.I), ["T1190"]),
     (re.compile(r"published attacker list", re.I), ["T1584.004"]),
+    (re.compile(r"^secret in the site's public code", re.I), ["T1552.001"]),
     (re.compile(r"dangling|takeover|\bCNAME\b", re.I), ["T1584.001"]),
     (re.compile(r"lookalike|look-alike|typosquat|homograph", re.I), ["T1583.001"]),
     (re.compile(r"\bdmarc\b|\bspf\b|\bdkim\b|spoof", re.I), ["T1566"]),
