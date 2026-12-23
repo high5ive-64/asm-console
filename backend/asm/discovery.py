@@ -172,7 +172,7 @@ class Providers:
         either, but never close a finding on it."""
         def go():
             # `timeout` covers one read, so a server that drips never reaches it (#380)
-            # shortcut: headers that drip aren't covered; ending those means closing the socket, in safe_http (#405)
+            # shortcut: headers and chunk sizes that drip aren't covered; ending those means closing the socket, in safe_http (#405)
             ends = time.monotonic() + FETCH_LIMIT * timeout
             current, bad_cert = url, False
             for _ in range(MAX_REDIRECTS + 1):
