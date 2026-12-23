@@ -926,7 +926,7 @@ def routes(state) -> list[Route]:
         return JSONResponse({"emails": emails, "count": len(emails), "flagged": bool(flagged)})
 
     async def tenants_view(request: Request) -> Response:
-        """Microsoft tenants discovery found, each with its domains that this scan's scope leaves out."""
+        """Microsoft tenants BBOT found, each with its domains that this scan's scope leaves out."""
         sid = request.path_params["id"]
         db = state.db()
         try:

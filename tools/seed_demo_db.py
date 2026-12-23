@@ -225,8 +225,8 @@ def write_run_files(run_dir: Path, co: Company, n: int, hosts: list[dict]) -> No
     events = [{"type": "EMAIL_ADDRESS", "data": f"{e}@{co.domain}", "host": co.domain, "module": "emailformat"} for e in co.emails]
     (run_dir / "bbot" / "light" / "output.json").write_text("\n".join(json.dumps(e) for e in events) + "\n")
     if co.tenant:
-        (run_dir / "bbot" / "discovery_1").mkdir(exist_ok=True)
-        (run_dir / "bbot" / "discovery_1" / "output.json").write_text(json.dumps({"type": "AZURE_TENANT", "data_json": co.tenant, "module": "azure_tenant"}) + "\n")
+        (run_dir / "bbot" / "tenant").mkdir(exist_ok=True)
+        (run_dir / "bbot" / "tenant" / "output.json").write_text(json.dumps({"type": "AZURE_TENANT", "data_json": co.tenant, "module": "azure_tenant"}) + "\n")
 
 
 def build_metrics(db, sid: str, finished: str, stage_status: dict) -> dict:

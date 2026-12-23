@@ -236,7 +236,8 @@ def test_bbot_runs_through_allowlist_and_is_parsed(authed, tmp_path, monkeypatch
         import json, sys, os
         a = sys.argv[1:]
         out = a[a.index("-o") + 1]; name = a[a.index("-n") + 1]
-        assert "--no-deps" in a and "passive" in a and "portscan" in a and "--no-color" in a
+        assert "--no-deps" in a and "passive" in a and "--no-color" in a
+        assert a[a.index("-em") + 1:][:2] == ["portscan", "azure_tenant"]      # #324: it contacts mta-sts.<domain>
         ef = a[a.index("-ef") + 1:]
         assert {"invasive", "loud", "download"} <= set(ef) and "deadly" not in a
         d = os.path.join(out, name); os.makedirs(d, exist_ok=True)

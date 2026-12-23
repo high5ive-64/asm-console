@@ -344,8 +344,8 @@ async def run_discovery(state, scan_id: str, sources: set[str], expand: str | No
             targets_file.write_text(target + "\n")
             name = _bbot_name(run_dir)
             argv = ["bbot", "-t", str(targets_file), "-p", "subdomain-enum", "-rf", "passive",
-                    "-ef", *BBOT_EXCLUDE_FLAGS, "-em", "portscan", "-om", "json",
-                    "-o", str(run_dir / "bbot"), "-n", name, "-y", "--no-deps", "--no-color"]
+                    "-ef", *BBOT_EXCLUDE_FLAGS, "-em", "portscan", "azure_tenant",   # azure_tenant asks a host of yours: bbot_light runs it
+                    "-om", "json", "-o", str(run_dir / "bbot"), "-n", name, "-y", "--no-deps", "--no-color"]
             try:
                 rc = await runner.run(stage, argv, timeout, line_filter=_bbot_line_filter)
                 if rc != 0:

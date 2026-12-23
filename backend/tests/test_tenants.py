@@ -1,4 +1,4 @@
-"""The Microsoft tenants BBOT's azure_tenant module found in discovery, read from its saved output (#323)."""
+"""The Microsoft tenants BBOT's azure_tenant module found, read from its saved output (#323)."""
 import json
 
 from hypothesis import given, strategies as st

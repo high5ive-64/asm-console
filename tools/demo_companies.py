@@ -48,7 +48,7 @@ class Company:
     dmarc_steps: list = field(default_factory=list)  # [(from scan, policy)]: the DMARC policy in force from that scan on
     versions: dict = field(default_factory=dict)     # host -> {product: version}
     cpes: dict = field(default_factory=dict)         # host -> [cpe]
-    tenant: dict = field(default_factory=dict)       # the AZURE_TENANT record discovery found
+    tenant: dict = field(default_factory=dict)       # the AZURE_TENANT record BBOT found
 
 
 def _mail(domain: str, ip: str) -> dict:
