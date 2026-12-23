@@ -33,7 +33,7 @@ MAX_HOSTS = 150
 MAX_SCRIPTS = 10
 MAX_BYTES = 3 * 1024 * 1024
 MAX_PLACES = 5
-MAX_FOUND = 25                    # findings per host, so one page can't fill the scan
+MAX_FOUND = 25                    # keys per host, and as many identifiers, so one page can't fill the scan
 _pause = 0.25                     # seconds between requests to one host; tests set it to 0
 
 
@@ -68,7 +68,7 @@ KEYS = (
     _key("Databricks token", "dapi", r"\b(dapi[0-9a-f]{32})\b"),
     _key("Azure storage account key", "AccountKey=", r"AccountKey=([A-Za-z0-9+/]{86}==)"),
     # with key material after it: crypto libraries hold the bare marker
-    _key("private key", "PRIVATE KEY-----", r"-----BEGIN [A-Z ]{0,20}PRIVATE KEY-----([A-Za-z0-9+/=\\\s]{40,8000})"),
+    _key("private key", "PRIVATE KEY-----", r"-----BEGIN [A-Z ]{0,20}PRIVATE KEY-----(?=(?:\\[rn]|\s){0,8}[A-Za-z0-9+/=]{40})([A-Za-z0-9+/=\\\s]{40,8000})"),
 )
 SAS = "Azure storage SAS token"
 _SIG = re.compile(r"(?:[?&;]|u0026)sig=([A-Za-z0-9%+/=]{40,100})")
@@ -137,6 +137,8 @@ def scripts_of(page: dict) -> list[str]:
     out: dict[str, None] = {}
     based = False
     for tag in _TAG.finditer(page["body"]):
+        if len(out) > MAX_SCRIPTS + 1:    # enough to know there are too many
+            break
         name, attrs = tag[1].lower(), tag[2]
         if name == "link" and not ("modulepreload" in attrs.lower() or _AS_SCRIPT.search(attrs)):
             continue
@@ -191,7 +193,8 @@ async def _read(c: Ctx, log, host: str, base: str) -> tuple[Found, bool, bool]:
         if not whole or downgraded or (page["status"] != 200 and (n == 0 or page["status"] not in (404, 410))):
             complete = False
         for title, severity, hint in await asyncio.to_thread(find_keys, page["body"]):
-            if title in found or len(found) < MAX_FOUND:
+            alike = [t for t, (s, *_) in found.items() if (s == "high") == (severity == "high")]        # keys and identifiers each have their own share
+            if title in found or len(alike) < MAX_FOUND:
                 places = found.setdefault(title, (severity, hint, []))[2]
                 if shown not in places:
                     places.append(shown)
@@ -228,7 +231,7 @@ async def st_js_keys(c: Ctx) -> dict:
             except StageCancelled:
                 raise
             except Exception as e:        # one odd host must not lose the others' results
-                c.runner.event("warn", f"js_keys: {host} could not be read ({type(e).__name__})")
+                c.runner.event("js_keys", f"{host} could not be read ({type(e).__name__})", "warn")
                 return host, {}, False, False
 
     results = await asyncio.gather(*(one(h, b) for h, b in web.live[:MAX_HOSTS]))

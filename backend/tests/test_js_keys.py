@@ -131,7 +131,7 @@ def test_a_key_in_the_page_itself_counts(stage):
 @pytest.mark.parametrize("text", [
     "AK" + "IA" + "IOSFODNN7EXAMPLE", "gh" + "p_" + "x" * 36, "AI" + "zaSy" + AZ[:33], "pk" + "_live_" + AZ[:24], "sk" + "_test_" + AZ[:24],
     "X-Amz-Credential=" + SAMPLES["AWS access key ID"] + "%2F20260101", "X-Amz-Credential%3D" + SAMPLES["AWS access key ID"],
-    "-----BEGIN RSA PRIV" + "ATE KEY-----", SAMPLES["Azure storage SAS token"].replace("2999", "2020"), "s" + "ig=" + AZ[:43], "task-force", ""])
+    "-----BEGIN RSA PRIV" + "ATE KEY-----", "-----BEGIN PRIV" + "ATE KEY----- paste your private key here and then press the button to continue", SAMPLES["Azure storage SAS token"].replace("2999", "2020"), "s" + "ig=" + AZ[:43], "task-force", ""])
 def test_placeholders_public_and_expired_values_are_not_reported(stage, text):
     assert stage.go(app(f'"{text}"')).rows == []
 
@@ -207,6 +207,13 @@ def test_one_host_cannot_fill_the_scan(stage):
     keys = " ".join("np" + "m_" + f"{i:04d}" + AZ[:32] for i in range(200))
     r = stage.go({f"{HOST}/": page(keys)})
     assert len(r.rows) == jk.MAX_FOUND and r.out["hosts_partly_read"] == 1
+    ids = " ".join(f"login.microsoftonline.com/{i:08d}{UUID[8:]}" for i in range(200))
+    r = stage.go({f"{HOST}/": page(f'{ids}<script src="/app.js"></script>'), f"{HOST}/app.js": page(SAMPLES["Stripe live secret key"])})
+    assert r.out["keys"] == 1 and r.out["identifiers"] == jk.MAX_FOUND            # identifiers don't crowd out a key
+
+
+def test_a_long_script_list_is_not_kept():
+    assert len(jk.scripts_of({"url": f"{HOST}/", "body": "".join(f"<script src={i}.js>" for i in range(5000))})) <= jk.MAX_SCRIPTS + 2
 
 
 def test_one_odd_host_does_not_lose_the_others(stage):
@@ -215,6 +222,9 @@ def test_one_odd_host_does_not_lose_the_others(stage):
     assert len(stage.go(pages, hosts=("odd.acme.com", "www.acme.com")).rows) == 2
     r = stage.go({**pages, "https://odd.acme.com/": page("x", url="https://odd.acme.com:+443/")}, hosts=("odd.acme.com", "www.acme.com"))
     assert [x["host"] for x in r.rows] == ["odd.acme.com", "www.acme.com"] and r.out["hosts_partly_read"] == 1
+    db = DB(stage.db_path)
+    assert [(e["stage_key"], e["level"]) for e in db.all("SELECT stage_key, level FROM events WHERE message LIKE '%odd.acme.com%'")] == [("js_keys", "warn")]
+    db.close()
 
 
 def test_a_move_to_plain_http_closes_nothing(stage):

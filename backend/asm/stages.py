@@ -90,7 +90,7 @@ STAGES: list[StageDef] = [
              default=False, service="Free, built in",
              deps=("bbot_light", "reenrich", "dns"), tools={"admin-pages": "Admin pages"}, folder="admin_pages"),
     StageDef("js_keys", "Keys in your sites' JavaScript", "light",
-             "Reads each live site's front page and up to 10 scripts it loads from the same host, and looks for keys anyone could "
+             "Reads each live site's front page and up to 10 scripts it loads from the same address (scheme, host and port), and looks for keys anyone could "
              "copy: cloud, code hosting, payment, messaging and AI provider keys, storage tokens and private keys. It also notes Cognito pool "
              "and Entra tenant IDs. Up to 11 ordinary GETs to each of up to 150 live in-scope web hosts, plus redirects on the same host. No key is "
              "tested, and no value or page is kept. OFF BY DEFAULT because it sends more than about one request per host.",
