@@ -70,15 +70,16 @@ def test_a_leak_that_could_not_be_checked_again_stays_open(stage, reply):
     assert out["files_not_checked"] == 1
 
 
-def test_an_answer_behind_a_bad_certificate_never_closes_a_leak(stage):
-    """It may come from someone else's server, e.g. through a stale DNS record (#332)."""
+@pytest.mark.parametrize("why", ["bad_cert", "cut"])
+def test_a_doubtful_answer_never_closes_a_leak(stage, why):
+    """It may come from someone else's server, e.g. through a stale DNS record (#332), or have broken off part-way (#351)."""
     stage.go(LEAKING)
-    out, found = stage.go({"https://app.acme.com/.env": {**MISSING, "bad_cert": True}})
+    out, found = stage.go({"https://app.acme.com/.env": {**MISSING, why: True}})
     assert found == [APP_ENV] and out["files_not_checked"] == 0
-    assert stage.go({"https://app.acme.com/.env": {**ENV, "bad_cert": True}})[1] == [APP_ENV]      # seen again: kept once
+    assert stage.go({"https://app.acme.com/.env": {**ENV, why: True}})[1] == [APP_ENV]      # seen again: kept once
     db = DB(stage.db_path)
     try:
-        assert "certificate" in db.one("SELECT evidence_ref FROM findings")["evidence_ref"]
+        assert ("certificate" in db.one("SELECT evidence_ref FROM findings")["evidence_ref"]) == (why == "bad_cert")
     finally:
         db.close()
 

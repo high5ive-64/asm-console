@@ -17,7 +17,7 @@ from typing import NamedTuple
 from ..context import Ctx
 from ..intake import _upsert_asset, _valid_web_url
 from ...domains import is_third_party
-from ...runner import StageCancelled
+from ...runner import StageCancelled, StageFailed
 from ...scope import in_scope, is_public_ip
 
 
@@ -138,7 +138,7 @@ def _http_code(exc: Exception) -> int | None:
 
 
 def _load_json_any(path: Path):
-    """JSON document or JSON lines."""
+    """JSON document or JSON lines. Raises StageFailed if the tool wrote something and none of it can be read: that is not a clean result (#340)."""
     if not path.exists():
         return []
     text = path.read_text(errors="replace").strip()
@@ -155,6 +155,8 @@ def _load_json_any(path: Path):
                     out.append(json.loads(line))
                 except (ValueError, RecursionError):
                     pass
+        if not out:
+            raise StageFailed(f"{path.name} could not be read") from None
         return out
 
 

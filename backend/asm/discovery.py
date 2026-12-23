@@ -165,7 +165,8 @@ class Providers:
                         follow: Callable[[str], bool] | None = None) -> dict | None:
         """One ordinary GET (redirects followed): status, lower-cased headers, Set-Cookie names, body text, final URL.
         With `follow`, a redirect to a hostname it refuses is returned as it came and that host is never contacted.
-        `bad_cert`: a TLS certificate on the way didn't verify, so the answer may not be from the host that was asked."""
+        `bad_cert`: a TLS certificate on the way didn't verify, so the answer may not be from the host that was asked.
+        `cut`: the body broke off before its Content-Length. Report from either, but never close a finding on it."""
         def go():
             current, bad_cert = url, False
             for _ in range(MAX_REDIRECTS + 1):
@@ -205,15 +206,16 @@ class Providers:
                         continue
                 with r:
                     try:
-                        body = r.read(max_bytes).decode("utf-8", "replace")
+                        raw = r.read(max_bytes)
                     except (OSError, http.client.HTTPException):      # cut off or stalled part-way
                         return None
+                    cut = len(raw) < max_bytes and bool(getattr(r, "length", None))      # fewer bytes than Content-Length said (#351)
                     hdrs: dict[str, str] = {}
                     for k, v in r.headers.items():
                         k = k.lower()
                         hdrs[k] = f"{hdrs[k]}, {v}" if k in hdrs and k != "set-cookie" else v
                     cookies = [c.split("=", 1)[0].strip() for c in r.headers.get_all("Set-Cookie") or []]
-                    return {"status": status, "headers": hdrs, "cookies": cookies, "body": body, "url": current, "bad_cert": bad_cert}
+                    return {"status": status, "headers": hdrs, "cookies": cookies, "body": raw.decode("utf-8", "replace"), "url": current, "bad_cert": bad_cert, "cut": cut}
             return None                 # too many redirects
         return await asyncio.to_thread(go)
 

@@ -62,7 +62,7 @@ async def st_webfiles(c: Ctx) -> dict:
     allowlist of classic leaks (.git/config, .env, .svn) that raise an exposure finding on a real 200. BBOT's
     own modules are conditional and often silent, so fetch directly - ordinary GETs, no attack traffic; secret
     values are never stored. A leak found earlier is closed only when its file was asked for again and got an answer,
-    and not over a certificate that didn't verify: that server may be someone else's."""
+    and not over a certificate that didn't verify (that server may be someone else's) or from a page that broke off."""
     db = c.db()
     try:
         rows = db.all("SELECT host, web_url FROM assets WHERE scan_id = ? AND is_live = 1 AND web_url IS NOT NULL", c.scan_id)
@@ -102,7 +102,7 @@ async def st_webfiles(c: Ctx) -> dict:
                 answered.append(host)
                 eb, bad_cert = ep["body"], ep.get("bad_cert")
                 leaking = ep["status"] == 200 and "<html" not in eb[:200].lower() and eb.lstrip()[:1] != "<" and detect(eb)
-                if leaking or not bad_cert:
+                if leaking or not (bad_cert or ep.get("cut")):
                     settled.append((host, title))
                 if leaking:
                     leaks.append({"host": host, "severity": sev, "title": title,

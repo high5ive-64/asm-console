@@ -2111,7 +2111,8 @@
       "title": "12 CVEs listed for nginx 1.18.0 (low exploit likelihood)",
       "tool": "intel-cve"
      }
-    ]
+    ],
+    "seen_before": []
    },
    "headline": [
     "2 new findings (0 high) and 3 resolved (0 high).",
@@ -2176,6 +2177,7 @@
    "ports": {
     "closed": [],
     "management": [],
+    "not_checked": [],
     "opened": []
    },
    "rag": {

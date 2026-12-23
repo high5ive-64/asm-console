@@ -50,10 +50,15 @@ async def st_takeover(c: Ctx) -> dict:
         raise StageSkip("no hosts")
     f = c.file("takeover/hosts.txt")
     f.write_text("\n".join(hosts) + "\n")
-    found = await _dnsreaper_run(c, "dnsreaper", ["file", "--filename", str(f)])
+    failed: StageFailed | None = None
+    found: list[dict] = []
+    try:
+        found = await _dnsreaper_run(c, "dnsreaper", ["file", "--filename", str(f)])
+    except StageFailed as exc:       # raised once the baddns pass has been recorded: it doesn't depend on dnsReaper
+        failed = exc
     zone_names = 0
     token = c.secrets.get("cloud_cloudflare")
-    if token and c.options.get("takeover_zones", True):
+    if token and not failed and c.options.get("takeover_zones", True):
         # Every record in your Cloudflare zones, including names no enumeration found. Still DNS-only.
         c.runner.event("takeover", "Also checking every record in your Cloudflare zones (read-only token).")
         try:
@@ -65,15 +70,18 @@ async def st_takeover(c: Ctx) -> dict:
             c.runner.event("takeover", f"Cloudflare zone check failed ({exc}); file-based results kept.", "warn")
     # baddns over the LIVE hosts catches dangling SaaS/CNAME records that resolve fine (and so never reach the
     # dnsonly pass) — e.g. a CNAME to sites.framer.app or *.herokuapp.com. Light-touch (DNS + a little HTTP).
-    baddns = await run_baddns(c, sorted(c.light_hosts)) if c.options.get("takeover_deep", True) else []
+    deep = c.options.get("takeover_deep", True) and c.use_bbot
+    baddns = await run_baddns(c, sorted(c.light_hosts)) if deep else []
     seen = set()
     counts = {"hosts_checked": len(hosts), "confirmed": 0, "potential": 0, "unlikely": 0, "from_zones_only": zone_names,
               "baddns_live_hits": 0}
     db = c.db()
     try:
         with db.tx():
-            _clear(db, c.scan_id, "dnsreaper")
-            _clear(db, c.scan_id, "baddns-live")   # deep-pass findings are kept separate from the dnsonly baddns ones
+            if not failed:
+                _clear(db, c.scan_id, "dnsreaper")
+            if deep or not failed:
+                _clear(db, c.scan_id, "baddns-live")   # deep-pass findings are kept separate from the dnsonly baddns ones
             for b in baddns:
                 if not _under(b["host"], c.roots):
                     continue
@@ -94,4 +102,6 @@ async def st_takeover(c: Ctx) -> dict:
                          (r["info"] + (" " + r["more_info"] if r["more_info"] else "")).strip()[:400] or None, efile="takeover/dnsreaper.json")
     finally:
         db.close()
+    if failed:
+        raise failed
     return counts
