@@ -172,6 +172,11 @@ STAGES: list[StageDef] = [
              "SPF (including the 10-lookup limit), DMARC policy, subdomain policy and reporting, MTA-STS, TLS-RPT and "
              "BIMI for each root domain.", service="Free, open source",
              switches=("email_starttls",), tools={"checkdmarc": "checkdmarc", "dns-email": "DNS (email)"}, folder="email", coverage=("Email auth (SPF/DMARC)", "Email", "Email security posture — SPF, DKIM and DMARC records that decide whether the domain can be spoofed.")),
+    StageDef("registration", "Domain registrations (RDAP)", "none",
+             "When each root domain's own registration expires and whether it is locked against transfer, asked of its registry: one "
+             "request to IANA for the list of registries, then one per root domain (up to 50). Nothing is sent to your servers. Many country "
+             "registries, and .io and .co, don't publish this; those domains are listed as not checked.", default=True, service="Free, no key",
+             tools={"rdap": "Domain registry (RDAP)"}, folder="registration"),
     StageDef("gau", "Historical URLs", "none",
              "Archived URLs from the Wayback Machine, Common Crawl, OTX and URLScan, filtered to scope.",
              service="Free, no key",

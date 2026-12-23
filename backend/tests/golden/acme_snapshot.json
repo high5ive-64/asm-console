@@ -18105,6 +18105,23 @@
    },
    {
     "active_switch": "",
+    "coverage": null,
+    "default": true,
+    "deps": [],
+    "description": "When each root domain's own registration expires and whether it is locked against transfer, asked of its registry: one request to IANA for the list of registries, then one per root domain (up to 50). Nothing is sent to your servers. Many country registries, and .io and .co, don't publish this; those domains are listed as not checked.",
+    "folder": "registration",
+    "key": "registration",
+    "service": "Free, no key",
+    "switches": [],
+    "title": "Domain registrations (RDAP)",
+    "tool_folders": {},
+    "tools": {
+     "rdap": "Domain registry (RDAP)"
+    },
+    "traffic": "none"
+   },
+   {
+    "active_switch": "",
     "coverage": [
      "Historical URLs (Wayback)",
      "URLs",
@@ -18367,6 +18384,11 @@
     "folder": "dns",
     "label": "Reverse DNS (PTR)",
     "stage": "dns"
+   },
+   "rdap": {
+    "folder": "registration",
+    "label": "Domain registry (RDAP)",
+    "stage": "registration"
    },
    "reenrich": {
     "folder": "bbot",
