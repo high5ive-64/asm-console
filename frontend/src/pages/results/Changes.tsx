@@ -108,7 +108,7 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
       {c.findings?.new.some((f) => f.regression) && list("Regressions: resolved before, found again", c.findings.new.filter((f) => f.regression), "new")}
       {list("New findings", (c.findings?.new ?? []).filter((f) => !f.regression), "new")}
       {list("Resolved findings", c.findings?.resolved ?? [], "gone")}
-      {(c.findings?.not_checked?.length ?? 0) > 0 && list("Not checked: their stage didn't finish in this scan", c.findings!.not_checked!, "gone")}
+      {(c.findings?.not_checked?.length ?? 0) > 0 && list("Not checked: their stage didn't finish, or had to leave their host out", c.findings!.not_checked!, "gone")}
       {(c.findings?.seen_before?.length ?? 0) > 0 && list("Seen before: the earlier scan didn't finish their stage", c.findings!.seen_before!, "moved")}
       {(c.findings?.changed.length ?? 0) > 0 && list("Severity changed", c.findings!.changed, "moved")}
       {c.dns && c.dns.length > 0 && (

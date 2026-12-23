@@ -70,11 +70,12 @@ async def st_takeover(c: Ctx) -> dict:
             c.runner.event("takeover", f"Cloudflare zone check failed ({exc}); file-based results kept.", "warn")
     # baddns over the LIVE hosts catches dangling SaaS/CNAME records that resolve fine (and so never reach the
     # dnsonly pass) — e.g. a CNAME to sites.framer.app or *.herokuapp.com. Light-touch (DNS + a little HTTP).
+    # A host that moved to someone else's servers stays in: a name pointed at an unclaimed service is what this looks for (#395).
     deep = c.options.get("takeover_deep", True) and c.use_bbot
     baddns: list[dict] = []
     baddns_failed: StageFailed | None = None         # likewise raised at the end, so dnsReaper's results are saved
     try:
-        baddns = await run_baddns(c, sorted(c.light_hosts)) if deep else []
+        baddns = await run_baddns(c, sorted({*c.light_hosts, *c.moved_hosts})) if deep else []
     except StageFailed as exc:
         baddns_failed = exc
         c.runner.event("takeover", str(exc), "error")

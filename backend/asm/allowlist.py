@@ -136,6 +136,11 @@ def _regex(rx: str, what: str) -> Check:
     return check
 
 
+# the app's own filtering proxy and nothing else: another host would see everything ZAP sends (#356)
+PROXY_CONFIG_VALUES = {"network.connection.httpProxy.enabled": r"true", "network.connection.httpProxy.host": r"127\.0\.0\.1",
+                       "network.connection.httpProxy.port": r"[1-9][0-9]{0,4}"}
+
+
 def _config(keys: set[str]) -> Check:
     def check(v: str, ctx: Ctx) -> None:
         k, sep, val = v.partition("=")
@@ -143,6 +148,8 @@ def _config(keys: set[str]) -> Check:
             raise CommandRejected(f"config key not allowed: {k}")
         if any(c in val for c in "\r\n\x00"):
             raise CommandRejected("control characters in config value")
+        if k in PROXY_CONFIG_VALUES and not re.fullmatch(PROXY_CONFIG_VALUES[k], val):
+            raise CommandRejected(f"value not allowed for {k}")
     return check
 
 

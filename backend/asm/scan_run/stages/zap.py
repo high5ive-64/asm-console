@@ -274,22 +274,30 @@ def clean_reports(folder: Path) -> list[str]:
     return deleted
 
 
-async def _through_proxy(c: Ctx, targets: list[str], port: int) -> list[str]:
-    """The targets ZAP can reach through the proxy that refuses private addresses (asm/browser_proxy.py, #356). The rest are left out,
-    or ZAP would report on the proxy's refusal page as if it were theirs."""
+def _reachable(url: str) -> bool:
+    try:
+        return public_ip(urllib.parse.urlsplit(url).hostname or "") is not None
+    except UnicodeError:                # a name DNS can't encode
+        return False
+
+
+async def _through_proxy(c: Ctx, targets: list[str], port: int) -> tuple[list[str], list[str]]:
+    """The targets ZAP can reach through the proxy that refuses private addresses (asm/browser_proxy.py, #356), and the
+    hosts of the rest. Those are left out, or ZAP would report on the proxy's refusal page as if it were theirs."""
     try:
         _, writer = await asyncio.open_connection("127.0.0.1", port)
         writer.close()
     except OSError as exc:              # ZAP would reach nothing and report that all is well
         raise StageFailed("The app's filtering proxy, which keeps ZAP away from private addresses, isn't running. Restart the app.") from exc
-    ips = await asyncio.gather(*(asyncio.to_thread(public_ip, urllib.parse.urlsplit(t).hostname or "") for t in targets))
-    left = [urllib.parse.urlsplit(t).hostname or "" for t, ip in zip(targets, ips, strict=True) if not ip]
+    ok = await asyncio.gather(*(asyncio.to_thread(_reachable, t) for t in targets))
+    left = [urllib.parse.urlsplit(t).hostname or "" for t, reached in zip(targets, ok, strict=True) if not reached]
     if left:
         c.runner.event("zap", f"Not crawled, because the name has a private address or couldn't be looked up: {', '.join(left[:50])}"
                        + (f" and {len(left) - 50} more" if len(left) > 50 else ""), "warn")
+        c.over_limit.setdefault("zap", {})[f"{len(left)} of {len(targets)} hosts in the ZAP crawl (private address, or the name couldn't be looked up)"] = None
     if len(left) == len(targets):
         raise StageSkip("every host has a private address or couldn't be looked up")
-    return [t for t, ip in zip(targets, ips, strict=True) if ip]
+    return [t for t, reached in zip(targets, ok, strict=True) if reached], left
 
 
 async def st_zap(c: Ctx) -> dict:
@@ -310,8 +318,9 @@ async def st_zap(c: Ctx) -> dict:
     if c.results.get("zap_from_tls"):
         c.runner.event("zap", "BBOT found no live web hosts; using hosts that answered on TLS instead.", "warn")
     port = c.state.cfg.browser_proxy_port
+    not_crawled: list[str] = []
     if port:
-        targets = await _through_proxy(c, targets, port)
+        targets, not_crawled = await _through_proxy(c, targets, port)
     if active:
         c.runner.event("zap", "ACTIVE scanning is ON: ZAP will send attack payloads (injection, XSS and other "
                               "checks) to the selected hosts, and the AJAX spider submits forms. Only run this with "
@@ -375,7 +384,12 @@ async def st_zap(c: Ctx) -> dict:
     db = c.db()
     try:
         with db.tx():
-            _clear(db, c.scan_id, "zap")
+            if not_crawled:                 # nothing looked at those again, so what an earlier run found there stays
+                for r in db.all("SELECT DISTINCT host FROM findings WHERE scan_id = ? AND source_tool = 'zap'", c.scan_id):
+                    if r["host"] not in not_crawled:
+                        _clear(db, c.scan_id, "zap", r["host"])
+            else:
+                _clear(db, c.scan_id, "zap")
             for site in data.get("site", []):
                 host = host_of(site.get("@name", ""))
                 if host not in in_scope_hosts:
@@ -389,4 +403,4 @@ async def st_zap(c: Ctx) -> dict:
                     counts["alerts"] += 1
     finally:
         db.close()
-    return counts
+    return {**counts, **({"not_crawled": not_crawled} if not_crawled else {})}      # so a comparison doesn't call their findings fixed

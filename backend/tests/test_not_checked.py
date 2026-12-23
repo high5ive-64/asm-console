@@ -182,3 +182,33 @@ def test_a_takeover_confirmed_since_it_was_last_seen_is_still_new(db):
         stamp_first_seen(db, sid)
     ch = compute_changes(db, "c", "b")
     assert len(ch["findings"]["new"]) == 1 and ch["findings"]["seen_before"] == []
+
+
+@pytest.mark.parametrize("before,kept", [(False, True), (True, False)])
+def test_a_host_that_moved_to_someone_elses_servers_was_not_checked(db, before, kept):
+    """#395: the stage finished, but it left out a host now hosted by a third party. One that always was is judged as before."""
+    a = scan(db, "a", "01", "done", found=True)
+    with db.tx():
+        _upsert_asset(db, "a", HOST, third_party=before, ports=[8443])
+    scan(db, "b", "02", "done")
+    with db.tx():
+        _upsert_asset(db, "b", HOST, third_party=True)
+    ch = compute_changes(db, "b", "a")
+    assert a and len(ch["findings"]["not_checked"]) == kept and len(ch["findings"]["resolved"]) == (not kept)
+    assert len(ch["ports"]["not_checked"]) == kept and len(ch["ports"]["closed"]) == (not kept)
+    assert scan_history(db, dict(scan_row(db, "b")))[-1]["fixed"] == (not kept)
+
+
+@pytest.mark.parametrize("tool,stage,kept", [("intel-cve", "intel", True), ("attacker-ips", "attacker_ips", True), ("bbot:nuclei", "bbot_light", True),
+                                             ("baddns-live", "takeover", False), ("bbot:baddns", "bbot_light", False), ("dnsreaper", "takeover", False)])
+def test_only_dns_and_takeover_checks_still_cover_a_moved_host(db, tool, stage, kept):
+    """A known-exploited CVE comes from what a visit found, though its own stage sends nothing."""
+    scan(db, "a", "01", None)
+    fmod.record(db, "a", "exposure", "critical", "Known-exploited vulnerability", HOST, tool)
+    scan(db, "b", "02", None)
+    for sid, theirs in (("a", False), ("b", True)):
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, ?, 'done')", sid, stage)
+        with db.tx():
+            _upsert_asset(db, sid, HOST, third_party=theirs)
+    ch = compute_changes(db, "b", "a")["findings"]
+    assert len(ch["not_checked"]) == kept and len(ch["resolved"]) == (not kept)

@@ -7,7 +7,7 @@ from .. import findings as fmod
 from ..db import DB
 from ..surface import MANAGEMENT_PORTS, is_agent_surface
 import json
-from .age import checked, previous_scan, scan_row
+from .age import checked, not_crawled, previous_scan, scan_row
 from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
 
@@ -416,6 +416,8 @@ def _changes(new: ScanView, old: ScanView) -> dict:
     sevkey = lambda r: (SEV_ORDER[r["severity"]], r["title"], r["host"] or "")
     ran, ran_old = ({k: s["status"] for k, s in v.stages.items()} for v in (new, old))
     began = old.scan["created_at"]
+    left: set = {h for h, a in a_new.items() if a["third_party"] and h in a_old and not a_old[h]["third_party"]}     # not visited any more (#395)
+    left |= not_crawled(new.stages["zap"]["summary"] if "zap" in new.stages else None)
     # Dated before the older scan, on every host, and that scan's stage didn't finish: it was there all along (#339).
     # Still new: one that was resolved and is back, and any that is critical or always ranked so, as it may have been less serious when last seen.
     known = {k for k in f_new.keys() - f_old.keys()
@@ -425,17 +427,17 @@ def _changes(new: ScanView, old: ScanView) -> dict:
     seen_before = sorted((row(f_new[k]) for k in known), key=sevkey)
     new_f = sorted((row(f_new[k]) for k in f_new.keys() - f_old.keys() - known), key=sevkey)
     gone = [f_old[k] for k in f_old.keys() - f_new.keys()]
-    resolved = sorted((row(f) for f in gone if checked(f, ran)), key=sevkey)
-    not_checked = sorted((row(f) for f in gone if not checked(f, ran)), key=sevkey)
+    resolved = sorted((row(f) for f in gone if checked(f, ran, left)), key=sevkey)
+    not_checked = sorted((row(f) for f in gone if not checked(f, ran, left)), key=sevkey)
     changed = sorted(({**row(f_new[k]), "was": f_old[k]["severity"]} for k in f_new.keys() & f_old.keys()
                       if f_new[k]["severity"] != f_old[k]["severity"]), key=sevkey)
     o_new, o_old = new.overview, old.overview
     hosts_added, hosts_removed = sorted(a_new.keys() - a_old.keys()), sorted(a_old.keys() - a_new.keys())
     opened = [{"host": h, "port": p} for h, p in sorted(p_new - p_old)]
     closed = [{"host": h, "port": p} for h, p in sorted(p_old - p_new)]
-    ports_unchecked = []
+    closed, ports_unchecked = [p for p in closed if p["host"] not in left], [p for p in closed if p["host"] in left]
     if any(ran_old.get(s) == "done" and ran.get(s) != "done" for s in PORT_STAGES):      # a port doesn't say which stage found it (#339)
-        closed, ports_unchecked = [], closed
+        closed, ports_unchecked = [], [{"host": h, "port": p} for h, p in sorted(p_old - p_new)]
     management = [{**o, "service": MANAGEMENT_PORTS[o["port"]]} for o in opened if o["port"] in MANAGEMENT_PORTS]
     ips, (certs, ct) = _ip_changes(new, old), _cert_changes(new, old)
     deltas = {k: {"before": o_old["values"].get(k), "after": v} for k, v in o_new["values"].items() if o_old["values"].get(k) != v}
@@ -452,11 +454,11 @@ def _changes(new: ScanView, old: ScanView) -> dict:
         headline.append(f"{regressed} of them {'is a regression' if regressed == 1 else 'are regressions'}: resolved before, found again.")
     if not_checked:
         headline.append(f"{len(not_checked)} earlier finding{' wasn' if len(not_checked) == 1 else 's weren'}'t checked, because the stage that reports "
-                        f"{'it' if len(not_checked) == 1 else 'them'} didn't finish in this scan.")
+                        f"{'it' if len(not_checked) == 1 else 'them'} didn't finish in this scan or had to leave a host out.")
     if seen_before:
         headline.append(f"{len(seen_before)} finding{' was' if len(seen_before) == 1 else 's were'} seen before, in a scan older than the one compared with.")
     if ports_unchecked:
-        headline.append(f"{len(ports_unchecked)} earlier port{' wasn' if len(ports_unchecked) == 1 else 's weren'}'t checked, because a stage that finds ports didn't finish in this scan.")
+        headline.append(f"{len(ports_unchecked)} earlier port{' wasn' if len(ports_unchecked) == 1 else 's weren'}'t checked, because a stage that finds ports didn't finish in this scan or the host is now on someone else's servers.")
     if hosts_added or hosts_removed:
         headline.append(f"{len(hosts_added)} host{'s' if len(hosts_added) != 1 else ''} appeared and {len(hosts_removed)} disappeared.")
     dns_old, dns_new = old.dns, new.dns

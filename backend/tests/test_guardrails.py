@@ -114,7 +114,8 @@ def test_zap_plan_rules(ctx):
               "-config", "network.connection.defaultUserAgent=Mozilla/5.0 X"], c)
     validate(["zap.sh", "-cmd", "-config", "network.connection.httpProxy.enabled=true", "-config", "network.connection.httpProxy.host=127.0.0.1",
               "-config", "network.connection.httpProxy.port=8899"], c)
-    for bad in (["-config", "network.connection.httpProxy.exclusions=x"], ["-config", "network.connection.socksProxy.enabled=true"], ["-daemon"], ["-quickurl", "https://x.com"], ["-autorun", "/tmp/evil.yaml"],
+    for bad in (["-config", "network.connection.httpProxy.exclusions=x"], ["-config", "network.connection.httpProxy.host=evil.example"],
+                ["-config", "network.connection.httpProxy.enabled=false"], ["-config", "network.connection.httpProxy.port=0"], ["-config", "network.connection.httpProxy.port=80@x"], ["-config", "network.connection.socksProxy.enabled=true"], ["-daemon"], ["-quickurl", "https://x.com"], ["-autorun", "/tmp/evil.yaml"],
                 ["-autorun", str(run / "plan.txt")], ["-config", "api.disablekey=true"], ["-addoninstall", "x"]):
         with pytest.raises(CommandRejected):
             validate(["zap.sh", "-cmd", *bad], c)
