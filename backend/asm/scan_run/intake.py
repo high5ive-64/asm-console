@@ -103,15 +103,26 @@ REENRICH_EVIDENCE = f"bbot/{REENRICH_PASS}/"
 
 
 def _clear_prefix(db: DB, scan_id: str, tool_prefix: str, *, only_efile: str | None = None,
-                  except_efile: str | None = None) -> None:
+                  except_efile: str | tuple[str, ...] | None = None) -> None:
     """Delete a family of labels one stage owns but cannot enumerate (BBOT bbot:* labels), optionally only the
     rows whose evidence file starts with `only_efile`, or all but those (rows with no evidence file count as "all but")."""
     sql, args = "DELETE FROM findings WHERE scan_id = ? AND source_tool LIKE ?", [scan_id, tool_prefix + "%"]
     if only_efile:
         sql += " AND evidence_file LIKE ?"; args.append(only_efile + "%")
-    if except_efile:
-        sql += " AND (evidence_file IS NULL OR evidence_file NOT LIKE ?)"; args.append(except_efile + "%")
+    for kept in (except_efile,) if isinstance(except_efile, str) else except_efile or ():
+        sql += " AND (evidence_file IS NULL OR evidence_file NOT LIKE ?)"; args.append(kept + "%")
     db.run(sql, *args)
+
+
+def _last_finding(db: DB) -> int:
+    """Read it after any clearing: what's recorded from here on has a higher id, for _drop_repeats."""
+    return db.one("SELECT COALESCE(MAX(id), 0) AS n FROM findings")["n"]
+
+
+def _drop_repeats(db: DB, scan_id: str, upto: int) -> None:
+    """Delete the findings kept from before `upto` that have since been recorded again, where a partial pass meant not clearing them."""
+    db.run("DELETE FROM findings WHERE scan_id = ? AND id <= ? AND fingerprint IN (SELECT fingerprint FROM findings WHERE scan_id = ? AND id > ?)",
+           scan_id, upto, scan_id, upto)
 
 
 def _sev(raw: str | None) -> str:
