@@ -53,7 +53,8 @@ def _setup_failed(log: Path, start: int, modules: list[str]) -> set[str]:
 
 def _is_result(ev: dict) -> bool:
     """Did a BBOT module report this? Before any module runs, BBOT 3.1.1 writes the scan itself, its targets (module SEED) and
-    their DNS records (module NS, SOA, MX and so on, or host), and `speculate` guesses from those: none of that is a check."""
+    their DNS records (module NS, SOA, MX and so on, or host), and `speculate` guesses from those: none of that is a check.
+    The takeover passes write nothing more unless they find a problem, so for them silence is only good news if the pass finished."""
     module = str(ev.get("module") or "")
     return ev.get("type") != "SCAN" and not module.isupper() and module not in ("speculate", "host")
 
@@ -167,7 +168,7 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
         partial = out_root / name / "output.json"
         if not any(_is_result(ev) for ev in parse_bbot_events(partial)):       # (#374)
             partial.unlink(missing_ok=True)                 # so re-reading saved output can't take it for a clean result
-            raise StageFailed(f"BBOT pass {name} ran out of time before it found anything, so nothing was checked") from exc
+            raise StageFailed(f"BBOT pass {name} ran out of time before it found anything, so this is not a clean result") from exc
         c.runner.event(stage, f"BBOT pass {name} stopped early; keeping the results gathered so far.", "warn")
         return partial
     finally:                                  # finished, timed out or cancelled: BBOT writes secrets it finds into its own files
