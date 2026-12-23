@@ -146,7 +146,7 @@ def agent_targets(c: Ctx) -> list[tuple[str, str]]:
         # contact only the name we'll check, and only if it's in scope; the front page only (no path, query or user:pw@)
         if is_agent_surface(r["host"]) and u.scheme in ("http", "https") and name in scope:
             out.append((r["host"], f"{u.scheme}://{name}{f':{u.port}' if u.port else ''}/"))
-    return out[:MAX_HOSTS]
+    return c.first(STAGE, out, MAX_HOSTS, "hosts in the AI-agent check")
 
 
 def _record(c: Ctx, results: list[dict]) -> None:

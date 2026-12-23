@@ -158,8 +158,8 @@ async def st_tech(c: Ctx) -> dict:
     finally:
         db.close()
     # a malformed stored address (seen from an early BBOT 3 parse) falls back to https://host/
-    targets = [(r["host"], r["web_url"] if _valid_web_url(r["web_url"]) else f"https://{r['host']}/")
-               for r in rows if r["host"] in c.light_hosts][:300]
+    targets = c.first("tech", [(r["host"], r["web_url"] if _valid_web_url(r["web_url"]) else f"https://{r['host']}/")
+                               for r in rows if r["host"] in c.light_hosts], 300, "hosts in the technology check")
     if not targets:
         raise StageSkip("no live web hosts")
     c.runner.event("tech", f"Fetching the front page of {len(targets)} live hosts (one ordinary request each) and matching "

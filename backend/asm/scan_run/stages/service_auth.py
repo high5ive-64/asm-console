@@ -99,7 +99,7 @@ def targets(c: Ctx) -> list[tuple[str, int, list[str]]]:
         ip, _, port = str(r["evidence_ref"] or "").rpartition(":")
         if ip in own and port.isdigit() and int(port) in DATA_SERVICE_PORTS:
             seen.add((ip, int(port)))
-    return [(ip, p, own[ip]) for ip, p in sorted(seen)][:MAX_TARGETS]
+    return c.first(STAGE, [(ip, p, own[ip]) for ip, p in sorted(seen)], MAX_TARGETS, "open ports in the data-service check")
 
 
 async def st_service_auth(c: Ctx) -> dict:

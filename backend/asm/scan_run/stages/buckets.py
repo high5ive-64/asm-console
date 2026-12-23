@@ -125,7 +125,7 @@ async def st_buckets(c: Ctx) -> dict:
     for root in roots:
         for n in candidates(root):
             named.setdefault(n, root)
-    names = list(named)[:MAX_CANDIDATES]
+    names = c.first("buckets", list(named), MAX_CANDIDATES, "guessed bucket names")
     if not names:
         raise StageSkip("no usable root domain to derive bucket names from")
     log_path = c.file("buckets/probe-log.jsonl")

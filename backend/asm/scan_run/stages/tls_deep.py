@@ -21,7 +21,7 @@ TESTSSL_SKIP_IDS = re.compile(r"^(scanTime|engine_problem|service|pre_|clientsim
 def testssl_hosts(c: Ctx) -> list[str]:
     chosen = [h for h in c.options.get("testssl_hosts") or [] if h in c.light_hosts]
     if chosen:
-        return chosen[: int(c.options.get("testssl_max_hosts", 5))]
+        return c.first("tls_deep", chosen, int(c.options.get("testssl_max_hosts", 5)), "hosts in the deep TLS check")
     db = c.db()
     try:
         rows = {r["host"]: r for r in db.all("SELECT host, is_live, http_status FROM assets WHERE scan_id = ?", c.scan_id)}
@@ -30,7 +30,7 @@ def testssl_hosts(c: Ctx) -> list[str]:
     live = [h for h in c.light_hosts if rows.get(h) and rows[h]["is_live"]]
     roots_first = sorted(live, key=lambda h: (0 if h in c.roots else 1 if h.startswith("www.") and h[4:] in c.roots else 2,
                                               status_rank(rows[h]["http_status"]), len(h)))
-    return roots_first[: int(c.options.get("testssl_max_hosts", 5))]
+    return c.first("tls_deep", roots_first, int(c.options.get("testssl_max_hosts", 5)), "hosts in the deep TLS check")
 
 
 def parse_testssl(data) -> list[dict]:

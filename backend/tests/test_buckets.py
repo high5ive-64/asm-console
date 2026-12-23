@@ -41,7 +41,8 @@ def run(tmp_path, monkeypatch):
             p = tmp_path / rel
             p.parent.mkdir(parents=True, exist_ok=True)
             return p
-        c = SimpleNamespace(scan_id="s1", runner=rmod.Runner(db_path, "s1", tmp_path, []), db=lambda: DB(db_path), file=file,
+        c = SimpleNamespace(scan_id="s1", first=lambda stage, items, limit, what: items[:limit],
+                            runner=rmod.Runner(db_path, "s1", tmp_path, []), db=lambda: DB(db_path), file=file,
                             roots=list(roots), exclusions=list(exclusions), settings=SimpleNamespace(user_agent="asm-test"))
         summary = asyncio.run(bk.st_buckets(c))
         db = c.db()

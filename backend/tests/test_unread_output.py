@@ -44,7 +44,8 @@ def go(tmp_path):
             path = stdout_file or file(argv[argv.index(flag) + 1])
             (path.with_suffix(".json") if flag == "--out" else path).write_text(reply)
             return 0
-        c = SimpleNamespace(scan_id="s1", db=lambda: DB(tmp_path / "asm.db"), file=file, run_dir=tmp_path, roots=list(roots), exclusions=[], secrets={},
+        c = SimpleNamespace(scan_id="s1", first=lambda stage, items, limit, what: items[:limit],
+                            db=lambda: DB(tmp_path / "asm.db"), file=file, run_dir=tmp_path, roots=list(roots), exclusions=[], secrets={},
                             use_bbot=True, light_hosts=list(hosts), all_hosts=set(hosts), timeout=lambda *a: 60, settings=SimpleNamespace(tlsx_concurrency=5),
                             options={"testssl_hosts": list(hosts), "takeover_deep": False, **options},
                             runner=SimpleNamespace(run=run, event=lambda *a: events.append(a)))

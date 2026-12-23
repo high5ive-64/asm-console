@@ -81,6 +81,10 @@ def zap_targets(c: Ctx) -> list[str]:
         db.close()
     c.results["zap_from_tls"] = info["from_tls"]
     c.results["zap_skipped_dead"] = info["dead_ends"]
+    crawlable = len(info["candidates"]) - info["dead_ends"]
+    c.over_limit.pop("zap", None)                    # asked again once a person has picked, and that answer counts
+    if info["selected"] == info["recommended"] and crawlable > len(info["selected"]):     # a person's own pick isn't a limit
+        c.left_out("zap", f"{crawlable - len(info['selected'])} of {crawlable} hosts in the ZAP crawl")
     url = {i["host"]: i["url"] for i in info["candidates"]}
     return [url[h] for h in info["selected"]]
 
