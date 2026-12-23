@@ -1,6 +1,6 @@
 // Pure display transforms over what the server sends: no fetching, no React. The server owns every derived
 // fact (issues, tags, counts); these only shape it for drawing.
-import type { ScanHistoryPoint, Asset, AttackPath, BriefIssue, Finding, HostWork, Issue, TriageHost, WorkFix, WorkFixHost, WorkRow, WorkStage, WorkSummary } from "./api";
+import type { ScanHistoryPoint, Asset, AttackPath, BriefIssue, ChangeFinding, Finding, FixedBy, HostWork, Issue, TriageHost, WorkFix, WorkFixHost, WorkRow, WorkStage, WorkSummary } from "./api";
 
 export const SEVS = ["critical", "high", "medium", "low", "info"];
 const SEV_BOOST: Record<string, number> = { critical: 100, high: 40, medium: 12, low: 3, info: 1 };
@@ -280,15 +280,24 @@ export function workDashboard(hosts: TriageHost[], nextN = 5): WorkDashboard {
   };
 }
 
+const FIXED_BY: [FixedBy, string][] = [["ticket", "with a ticket"], ["hand", "by hand"], ["none", "with no ticket"]];
+/** "2 with a ticket, 1 with no ticket" (#402), as the server's changes headline says it. */
+export const fixedText = (by: Record<FixedBy, number>): string => FIXED_BY.filter(([k]) => by[k] > 0).map(([k, label]) => `${by[k]} ${label}`).join(", ");
+export function countFixed(fs: ChangeFinding[]): Record<FixedBy, number> {
+  const n = { ticket: 0, hand: 0, none: 0 };
+  for (const f of fs) n[f.fixed_by ?? "none"]++;
+  return n;
+}
+
 /** The "New versus fixed" tile: one pair of bars per scan, scaled to the tallest bar, with the numbers as a sentence for screen readers. */
-export interface TrendBar { id: string; label: string; new: number; fixed: number; newH: number; fixedH: number }
+export interface TrendBar { id: string; label: string; new: number; fixed: number; how: string; newH: number; fixedH: number }
 export function trendModel(history: ScanHistoryPoint[], maxH = 100): { bars: TrendBar[]; summary: string } {
   const top = Math.max(1, ...history.flatMap((p) => [p.new, p.fixed]));
   const bars = history.map((p) => ({
     id: p.scan_id, label: p.date ? new Date(p.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "unknown",
-    new: p.new, fixed: p.fixed, newH: Math.round((p.new / top) * maxH), fixedH: Math.round((p.fixed / top) * maxH),
+    new: p.new, fixed: p.fixed, how: fixedText(p.fixed_by), newH: Math.round((p.new / top) * maxH), fixedH: Math.round((p.fixed / top) * maxH),
   }));
-  return { bars, summary: `New versus fixed findings, last ${bars.length} scans: ${bars.map((b) => `${b.label}, ${b.new} new, ${b.fixed} fixed`).join("; ")}` };
+  return { bars, summary: `New versus fixed findings, last ${bars.length} scans: ${bars.map((b) => `${b.label}, ${b.new} new, ${b.fixed} fixed${b.how ? ` (${b.how})` : ""}`).join("; ")}` };
 }
 
 const OT_SEVS = ["critical", "high", "medium", "low"] as const;

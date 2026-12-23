@@ -60,6 +60,16 @@ test("the top answers at a glance: verdict, the four numbers, trend, observed vs
   expect(top!.y).toBeLessThan(why!.y);
 });
 
+test("the trend's table and the tiles say how findings were fixed (#402)", async ({ page }) => {
+  await page.goto(`/scans/${LATEST}?tab=risk`);
+  const d = page.getByTestId("risk-dashboard");
+  const last = d.locator(".rt-trend-table tbody tr").last().locator("td");
+  await expect(last).toHaveCount(6);
+  await expect(last.nth(3)).toHaveText("2");      // the seeded closed ticket on api.acme.com resolved both nginx findings
+  await expect(d.locator('[data-big="new"]')).toContainText("2 resolved: 2 with a ticket");
+  await expect(d.locator('[data-big="sla"]')).toContainText(/\d+ with an open ticket|none past the SLA/);
+});
+
 test("a number reveals its explainer; severity is never colour alone", async ({ page }) => {
   await page.goto(`/scans/${LATEST}?tab=risk`);
   const d = page.getByTestId("risk-dashboard");

@@ -7,7 +7,8 @@ from .. import findings as fmod
 from ..db import DB
 from ..surface import MANAGEMENT_PORTS, is_agent_surface
 import json
-from .age import checked, not_crawled, previous_scan, scan_row
+from .work import fixed_text
+from .age import checked, fixed_between, gone_since, not_crawled, previous_scan, scan_row, ticketed_hosts, with_tickets
 from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
 
@@ -21,7 +22,7 @@ class ScanView:
     """A scan's rows, read once, and everything derived from them. Build with ScanView.load(db, sid)."""
 
     def __init__(self, scan: dict, stages: dict, findings: list[dict], assets: list[dict], triage: dict,
-                 in_scope: set, dns: set, joined: dict | None = None):
+                 in_scope: set, dns: set, joined: dict | None = None, ticketed: set | None = None):
         self.scan = scan
         self.stages = stages                  # stage_key -> {status, summary}
         self.findings = findings              # every finding, closed ones included, facts decoded
@@ -35,6 +36,7 @@ class ScanView:
         self.in_scope = in_scope
         self.dns = dns                        # {(host, rtype, value)}
         self.joined = joined or {}            # finding id -> when its newest host was first seen with it
+        self.ticketed = ticketed or set()     # hosts with a ticket that is still open
         self._overview: dict | None = None
         self._issues: list[dict] | None = None
 
@@ -52,7 +54,7 @@ class ScanView:
         dns = {(r["host"], r["rtype"], r["value"]) for r in db.all("SELECT host, rtype, value FROM dns_records WHERE scan_id = ?", sid)}
         joined = {r["id"]: r["at"] for r in db.all("SELECT f.id, max(coalesce(fh.first_seen, f.first_seen)) AS at FROM findings f "
                                                    "JOIN finding_hosts fh ON fh.finding_id = f.id WHERE f.scan_id = ? GROUP BY f.id", sid)}
-        return cls(dict(scan), stages, fmod.load(db, sid), assets, triage, in_scope, dns, joined)
+        return cls(dict(scan), stages, with_tickets(db, sid), assets, triage, in_scope, dns, joined, ticketed_hosts(db, sid))
 
     @property
     def issues(self) -> list[dict]:
@@ -95,9 +97,9 @@ class ScanView:
                     out.setdefault(h, set()).add(int(port))
         return out
 
-    def changes(self, other: ScanView) -> dict:
-        """What changed since `other` (an earlier scan)."""
-        return _changes(self, other)
+    def changes(self, other: ScanView, between: dict | None = None) -> dict:
+        """What changed since `other` (an earlier scan). between: fixed_between() them, when there can be scans in between."""
+        return _changes(self, other, between)
 
     def headline(self, prev: ScanView | None) -> dict:
         """The overview plus its metric cards, each with a trend against `prev`, and which scan that was."""
@@ -351,7 +353,7 @@ def compute_changes(db: DB, sid: str, against: str) -> dict:
     new, old = ScanView.load(db, sid), ScanView.load(db, against)
     if new is None or old is None:
         raise LookupError("scan not found")
-    return new.changes(old)
+    return new.changes(old, fixed_between(db, old.scan, new.scan))
 
 
 def _own_ips(v: ScanView) -> dict[str, list[str]]:
@@ -396,7 +398,7 @@ def _cert_changes(new: ScanView, old: ScanView) -> tuple[list[dict], dict]:
     return list(out.values()), summary
 
 
-def _changes(new: ScanView, old: ScanView) -> dict:
+def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     def snap(v: ScanView, against=()):
         assets = {a["host"]: a for a in v.assets}
         fs: dict = {}
@@ -427,9 +429,11 @@ def _changes(new: ScanView, old: ScanView) -> dict:
              and (fmod.p0_floor(f_new[k]) or (0,))[0] < fmod.CRITICAL_FLOOR and not checked(f_new[k], ran_old)}
     seen_before = sorted((row(f_new[k]) for k in known), key=sevkey)
     new_f = sorted((row(f_new[k]) for k in f_new.keys() - f_old.keys() - known), key=sevkey)
-    gone = [f_old[k] for k in f_old.keys() - f_new.keys()]
-    resolved = sorted((row(f) for f in gone if checked(f, ran, left)), key=sevkey)
-    not_checked = sorted((row(f) for f in gone if not checked(f, ran, left)), key=sevkey)
+    fixed, unchecked = gone_since(pairs_old, f_new, [f for f in new.findings if f["status"] in fmod.CLOSED_STATUSES], ran, left, between)
+    # A ticket covers its whole host, and closing it resolves everything open there: only point out one with nothing left to fix (#402)
+    done_with = (new.ticketed | ((old.ticketed - a_new.keys()) & new.in_scope)) - {h for f in [*new.open, *unchecked] for h in f["hosts"]}
+    resolved = sorted(({**row(f), "fixed_by": by, "ticket_open": by == "ticket" and not done_with.isdisjoint(f["hosts"])} for f, by in fixed), key=sevkey)
+    not_checked = sorted((row(f) for f in unchecked), key=sevkey)
     changed = sorted(({**row(f_new[k]), "was": f_old[k]["severity"]} for k in f_new.keys() & f_old.keys()
                       if f_new[k]["severity"] != f_old[k]["severity"]), key=sevkey)
     o_new, o_old = new.overview, old.overview
@@ -449,7 +453,8 @@ def _changes(new: ScanView, old: ScanView) -> dict:
     hi_new = sum(1 for r in new_f if r["severity"] in ("critical", "high"))
     hi_res = sum(1 for r in resolved if r["severity"] in ("critical", "high"))
     if new_f or resolved:
-        headline.append(f"{len(new_f)} new finding{'s' if len(new_f) != 1 else ''} ({hi_new} high) and {len(resolved)} resolved ({hi_res} high).")
+        headline.append(f"{len(new_f)} new finding{'s' if len(new_f) != 1 else ''} ({hi_new} high) and {len(resolved)} resolved ({hi_res} high)"
+                        + (f": {how}." if (how := fixed_text(r["fixed_by"] for r in resolved)) else "."))
     regressed = sum(1 for r in new_f if r["regression"])   # counted within "new": they're back since the last scan
     if regressed:
         headline.append(f"{regressed} of them {'is a regression' if regressed == 1 else 'are regressions'}: resolved before, found again.")
@@ -490,6 +495,9 @@ def _changes(new: ScanView, old: ScanView) -> dict:
     if opened or closed:
         headline.append(f"{len(opened)} port{'s' if len(opened) != 1 else ''} newly open, {len(closed)} closed."
                         + (f" Management ports among them: {', '.join(sorted({m['service'] for m in management}))}." if management else ""))
+    waiting = sum(1 for r in resolved if r["ticket_open"])
+    if waiting:
+        headline.append(f"{waiting} of the resolved findings still {'has' if waiting == 1 else 'have'} an open ticket, and this scan found nothing else open on their host: check the fix, then close it.")
     if not headline:
         headline.append("No material change since the previous scan.")
     return {

@@ -41,7 +41,7 @@ export function RiskDashboard(props: { scanId: string; go: (l: NavLink) => void;
   const newF = changes?.against ? changes.findings?.new ?? [] : null;
   return (
     <div className="stack rd-top" data-testid="risk-dashboard">
-      <Hero o={o} open={openCount} changes={changes} overdue={age.overdue.length} oldest={age.oldest} pathCount={pd?.summary.total ?? 0} go={go} reveal={reveal} />
+      <Hero o={o} open={openCount} changes={changes} overdue={age.overdue.length} overdueTicketed={age.overdue.filter((f) => f.on_ticket).length} oldest={age.oldest} pathCount={pd?.summary.total ?? 0} go={go} reveal={reveal} />
       {pd ? <FeaturedPath paths={likely} total={pd.summary.total} scanId={scanId} onEntity={onEntity} /> : <Card title="Attack path"><Empty>Loading…</Empty></Card>}
       <div className="rd-grid">
         <TrendCard history={o.history ?? []} />
