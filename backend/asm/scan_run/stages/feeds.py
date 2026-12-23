@@ -141,7 +141,7 @@ async def st_feeds(c: Ctx) -> dict:
             else:                       # the last page allowed was a full one
                 more = True
         if more:
-            c.left_out("feeds", "Netlas results past its request limit")
+            c.left_out("feeds", "Netlas results that may be past its request limit")
     c.file("intel/netlas_cves.json").write_text(json.dumps({k: sorted(set(v)) for k, v in netlas_cves.items()}, indent=2))
     c.file("intel/feeds_raw.json").write_text(json.dumps(stored_feeds(raw), indent=1, default=str)[:20_000_000])
     db = c.db()
