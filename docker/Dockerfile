@@ -95,7 +95,7 @@ COPY backend/requirements.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt \
  && pip install "bbot${BBOT_VERSION:+==${BBOT_VERSION}}" "dnstwist${DNSTWIST_VERSION:+==${DNSTWIST_VERSION}}" "uro${URO_VERSION:+==${URO_VERSION}}"
 
-# gitpin URL REF DIR checks out a tag, branch or full commit SHA (git clone --branch can't take a SHA).
+# gitpin URL SHA DIR checks out one full commit. It refuses anything else: git reads an empty ref as "the latest".
 # v0.6 tools. Python ones get their own virtualenvs so their pinned dependencies can't clash with BBOT's.
 #   checkdmarc (SPF/DMARC/MTA-STS/BIMI), openSquat (newly registered lookalikes), dnsReaper (takeover signatures)
 # dnsReaper's venv gets setuptools<80: its google-cloud-dns dependency still imports pkg_resources, which
@@ -105,7 +105,7 @@ RUN set -eux; \
     ln -s /opt/venvs/checkdmarc/bin/checkdmarc /usr/local/bin/checkdmarc; \
     python -m venv /opt/venvs/opensquat && /opt/venvs/opensquat/bin/pip install "opensquat${OPENSQUAT_VERSION:+==${OPENSQUAT_VERSION}}"; \
     ln -s /opt/venvs/opensquat/bin/opensquat /usr/local/bin/opensquat; \
-    gitpin() { git init -q "$3" && git -C "$3" fetch -q --depth 1 "$1" "$2" && git -C "$3" checkout -q FETCH_HEAD; }; \
+    gitpin() { test "${#2}" -eq 40 && git init -q "$3" && git -C "$3" fetch -q --depth 1 "$1" "$2" && git -C "$3" checkout -q FETCH_HEAD; }; \
     gitpin https://github.com/punk-security/dnsReaper "${DNSREAPER_REF}" /opt/dnsreaper; \
     python -m venv /opt/venvs/dnsreaper; \
     /opt/venvs/dnsreaper/bin/pip install "setuptools<80" -r /opt/dnsreaper/requirements.txt; \
