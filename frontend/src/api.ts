@@ -191,6 +191,8 @@ export interface Changes {
   ports?: { opened: { host: string; port: number }[]; closed: { host: string; port: number }[]; not_checked?: { host: string; port: number }[]; management?: { host: string; port: number; service: string }[] };
   /** Your own addresses (not CDN or third-party). moved: a host that only changed address at the same cloud provider (#329). */
   ips?: { added: { ip: string; hosts: string[]; moved: boolean }[]; removed: string[] };
+  /** Not seen by any scan up to the one compared with, from crt.sh. new_issuer: nor was their issuer, for that domain (#390). */
+  certs?: { domain: string; issuer: string; serial: string; logged: string; names: string[]; new_issuer: boolean }[];
   findings?: { new: ChangeFinding[]; resolved: ChangeFinding[]; changed: ChangeFinding[];
     /** gone from this scan, but the stage that reports them didn't finish in it, so not known to be fixed (#327) */
     not_checked?: ChangeFinding[]; seen_before?: ChangeFinding[] };

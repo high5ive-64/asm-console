@@ -16,7 +16,7 @@ from starlette.routing import Route
 from .db import now
 from .scan_run.run import estimate_minutes, estimate_total, run_scan, start_task
 from .scan_run.stages.zap import zap_candidates
-from .stages import ACTIVE_LABELS, STAGE_DEPS, STAGE_KEYS, STAGES, active_now
+from .stages import ACTIVE_LABELS, STAGE_DEPS, STAGE_KEYS, STAGES, UNSHOWN, active_now
 from .runner import DECLINED, GATES, ZAP_PROGRESS, ACTIVE, TASKS, waiting_stages
 from .scope import is_public_ip, snapshot_scope
 from .settings_model import Settings
@@ -790,7 +790,7 @@ def routes(state) -> list[Route]:
                         "active_now": active_now(s.key, run_opts),
                         "status": r["status"] if r else miss, "started_at": r["started_at"] if r else None,
                         "finished_at": r["finished_at"] if r else None,
-                        "summary": json.loads(r["summary"]) if r else
+                        "summary": {k: v for k, v in json.loads(r["summary"]).items() if k not in UNSHOWN} if r else
                         ({"reason": "added after this scan ran"} if miss == "not_run" else
                          {"reason": "turned off in options"} if miss == "skipped" else {}), "activity": activity.get(s.key),
                         "depends_on": sorted(STAGE_DEPS.get(s.key, set()) - {"consolidate"}) if s.key != "consolidate" else []})

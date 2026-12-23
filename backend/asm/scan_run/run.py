@@ -21,7 +21,7 @@ from ..leaked_secrets import scrub_tree
 from ..runner import ACTIVE, TASKS, Runner, StageCancelled
 from ..secrets_store import SecretStore
 from ..settings_model import Settings
-from ..stages import STAGE_DEPS, STAGE_KEYS, STAGES
+from ..stages import STAGE_DEPS, STAGE_KEYS, STAGES, UNSHOWN
 from .context import Ctx, StageSkip
 from .stages import STAGE_FUNCS
 from .stages._common import settle_late_hosts
@@ -175,7 +175,7 @@ async def run_scan(state, scan_id: str, only: list[str] | None = None, providers
                 await settle_late_hosts(c)
             summary = await STAGE_FUNCS[key](c)
             runner.set_stage(key, "done", summary=stored(key, summary))
-            runner.event(key, "Stage complete: " + ", ".join(f"{k.replace('_', ' ')} {', '.join(v) if isinstance(v, list) else v}" for k, v in summary.items()))
+            runner.event(key, "Stage complete: " + ", ".join(f"{k.replace('_', ' ')} {', '.join(v) if isinstance(v, list) else v}" for k, v in summary.items() if k not in UNSHOWN))
         except StageSkip as exc:
             runner.set_stage(key, "skipped", summary=stored(key, {"reason": str(exc)}))
             runner.event(key, f"Skipped: {exc}", "warn")
@@ -276,7 +276,7 @@ def estimate_minutes(options: dict, snap: dict) -> dict[str, float]:
         "zap": zap_hosts * (int(options.get("zap_spider_minutes", 3)) + int(options.get("zap_ajax_minutes", 3)) + 0.5) + 2,
         "tls": 1 + n_light / 150, "ports": 1 + n_light / 300, "email": 0.2 * n_roots, "gau": 3 * n_roots,
         "lookalikes": 2 * n_roots, "hibp": 0.2 * n_roots, "cloud": 1, "consolidate": 0.2,
-        "cdn": 0.3, "attacker_ips": 0.1, "registration": 0.1 * n_roots, "cloudlist": 1, "feeds": 0.5 * n_roots + 0.5,
+        "cdn": 0.3, "attacker_ips": 0.1, "registration": 0.1 * n_roots, "new_certs": 0.5 * n_roots, "cloudlist": 1, "feeds": 0.5 * n_roots + 0.5,
         "takeover": 1 + (n_light + n_dns) / 400 + (n_light / 60 if options.get("takeover_deep", True) else 0),
         "intel": 1 + n_light / 200, "squat": 2, "urlscan": 1 + 0.3 * n_roots, "spiderfoot": 45 * n_roots,
         "tech": 1 + n_light / 60, "port_check": 2 + n_light / 40, "agent_probe": 1, "service_auth": 1, "buckets": 1 + 0.4 * n_roots, "admin_pages": 1 + min(n_light, 150) / 40, "js_keys": 1 + min(n_light, 150) / 25, "api_docs": 1 + min(n_light, 150) / 45, "code_secrets": 15,
