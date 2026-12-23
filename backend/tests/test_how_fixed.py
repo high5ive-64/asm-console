@@ -139,3 +139,47 @@ def test_open_findings_say_whether_a_ticket_covers_them(db):
     assert last(db, "b") == (0, by(), 1)
     ticket(db, "b", state="closed")
     assert not any(f["on_ticket"] for f in build_findings_view(db, "b")["findings"])
+
+
+def test_a_ticket_is_not_offered_for_closing_while_its_host_has_something_open(db):
+    """Closing it would resolve that too: apply_ticket_state covers the whole host."""
+    scan(db, "a", "01", ["A", "B"])
+    ticket(db, "a", state="open")
+    scan(db, "b", "02", ["B"])
+    assert resolved(db, "b", "a") == {"A": ("ticket", False)}
+    assert not any("open ticket" in x for x in compute_changes(db, "b", "a")["headline"])
+
+
+def test_a_ticket_linked_after_the_finding_went_gets_no_credit(db):
+    scan(db, "a", "01", ["A"])
+    scan(db, "b", "02")
+    ticket(db, "b", state="open")
+    assert resolved(db, "b", "a") == {"A": ("none", False)}
+
+
+def test_a_host_that_disappeared_still_has_its_ticket_pointed_out(db):
+    scan(db, "a", "01", ["A"])
+    ticket(db, "a", state="open")
+    scan(db, "b", "02")
+    db.run("DELETE FROM assets WHERE scan_id = 'b' AND host = ?", HOST)
+    db.run("DELETE FROM triage WHERE scan_id = 'b'")
+    assert resolved(db, "b", "a") == {"A": ("ticket", True)}
+
+
+def test_a_cancelled_scan_in_between_does_not_lose_the_ticket(db):
+    scan(db, "a", "01", ["A"])
+    ticket(db, "a", state="open")
+    scan(db, "b", "02", ["A"])
+    db.run("UPDATE scans SET status = 'cancelled' WHERE id = 'b'")      # one that was cancelled is never stamped
+    db.run("DELETE FROM triage WHERE scan_id = 'b'")
+    assert last(db, "b") == (0, by(), 1)
+    scan(db, "c", "03")
+    assert last(db, "c") == (1, by(ticket=1), 0)
+
+
+def test_a_ticket_is_not_offered_for_closing_while_something_there_was_not_checked(db):
+    scan(db, "a", "01", ["A"])
+    fmod.record(db, "a", "email", "medium", "No DMARC record", HOST, "checkdmarc")      # no scan here has the email stage
+    ticket(db, "a", state="open")
+    scan(db, "b", "02")
+    assert resolved(db, "b", "a") == {"A": ("ticket", False)}

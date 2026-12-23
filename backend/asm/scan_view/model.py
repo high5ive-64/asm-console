@@ -430,7 +430,9 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     seen_before = sorted((row(f_new[k]) for k in known), key=sevkey)
     new_f = sorted((row(f_new[k]) for k in f_new.keys() - f_old.keys() - known), key=sevkey)
     fixed, unchecked = gone_since(pairs_old, f_new, [f for f in new.findings if f["status"] in fmod.CLOSED_STATUSES], ran, left, between)
-    resolved = sorted(({**row(f), "fixed_by": by, "ticket_open": not new.ticketed.isdisjoint(f["hosts"])} for f, by in fixed), key=sevkey)
+    # A ticket covers its whole host, and closing it resolves everything open there: only point out one with nothing left to fix (#402)
+    done_with = (new.ticketed | (old.ticketed - a_new.keys())) - {h for f in [*new.open, *unchecked] for h in f["hosts"]}
+    resolved = sorted(({**row(f), "fixed_by": by, "ticket_open": by == "ticket" and not done_with.isdisjoint(f["hosts"])} for f, by in fixed), key=sevkey)
     not_checked = sorted((row(f) for f in unchecked), key=sevkey)
     changed = sorted(({**row(f_new[k]), "was": f_old[k]["severity"]} for k in f_new.keys() & f_old.keys()
                       if f_new[k]["severity"] != f_old[k]["severity"]), key=sevkey)
@@ -453,9 +455,6 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     if new_f or resolved:
         headline.append(f"{len(new_f)} new finding{'s' if len(new_f) != 1 else ''} ({hi_new} high) and {len(resolved)} resolved ({hi_res} high)"
                         + (f": {how}." if (how := fixed_text(r["fixed_by"] for r in resolved)) else "."))
-    waiting = sum(1 for r in resolved if r["ticket_open"])
-    if waiting:
-        headline.append(f"{waiting} of the resolved findings still {'has' if waiting == 1 else 'have'} an open ticket: check the fix, then close it.")
     regressed = sum(1 for r in new_f if r["regression"])   # counted within "new": they're back since the last scan
     if regressed:
         headline.append(f"{regressed} of them {'is a regression' if regressed == 1 else 'are regressions'}: resolved before, found again.")
@@ -496,6 +495,9 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     if opened or closed:
         headline.append(f"{len(opened)} port{'s' if len(opened) != 1 else ''} newly open, {len(closed)} closed."
                         + (f" Management ports among them: {', '.join(sorted({m['service'] for m in management}))}." if management else ""))
+    waiting = sum(1 for r in resolved if r["ticket_open"])
+    if waiting:
+        headline.append(f"{waiting} of the resolved findings still {'has' if waiting == 1 else 'have'} an open ticket, and nothing else is open on their host: check the fix, then close it.")
     if not headline:
         headline.append("No material change since the previous scan.")
     return {

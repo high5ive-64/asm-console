@@ -63,9 +63,12 @@ def checked(f, statuses: dict[str, str], moved: Collection[str | tuple[str, str]
 
 
 def ticketed_hosts(db: DB, sid: str) -> set[str]:
-    """The hosts with a ticket that isn't closed, as far as was last known."""
-    return {r["host"] for r in db.all("SELECT host FROM triage WHERE scan_id = ? AND COALESCE(ticket, '') != '' "
-                                      "AND COALESCE(ticket_state, '') != 'closed'", sid)}
+    """The hosts with a ticket that isn't closed, as far as was last known: one whose state nobody can read counts as open."""
+    scan = db.one("SELECT id, root_domain, status FROM scans WHERE id = ?", sid)
+    back = previous_scan(db, scan, completed=True) if scan and scan["status"] not in ("completed", "completed_with_errors") else None
+    # a scan that didn't finish was never given the earlier one's tickets (see stamp_first_seen): read them from there
+    rows = {r["host"]: r for s in (back, sid) if s for r in db.all("SELECT host, ticket, ticket_state FROM triage WHERE scan_id = ?", s)}
+    return {h for h, r in rows.items() if r["ticket"] and r["ticket_state"] != "closed"}
 
 
 def with_tickets(db: DB, sid: str) -> list[dict]:

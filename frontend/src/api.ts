@@ -177,7 +177,7 @@ export interface ChangeFinding {
   host: string | null;
   tool: string;
   was?: string;
-  /** resolved ones only (#402). ticket_open: gone, but its host's ticket is still open. */
+  /** resolved ones only (#402). ticket_open: gone, but its host's ticket is still open and nothing else is open there. */
   fixed_by?: FixedBy;
   ticket_open?: boolean;
   /** resolved in an earlier scan and found again (#88) */
