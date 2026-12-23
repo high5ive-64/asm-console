@@ -29,6 +29,7 @@ async def st_new_hosts(c: Ctx) -> dict:
         db.close()
     if looked and looked["finished_at"] and datetime.fromisoformat(looked["finished_at"]) > datetime.now(UTC) - timedelta(days=1):
         raise StageSkip("discovery looked less than a day ago")
+    paused = c.runner.paused_seconds()          # time spent paused doesn't count
     deadline = time.monotonic() + c.timeout(STAGE, 90)
     third = c.settings.third_party_providers
     found: dict[str, tuple[str, list[str]]] = {}
@@ -43,10 +44,8 @@ async def st_new_hosts(c: Ctx) -> dict:
             raise StageCancelled()
 
     for n, root in enumerate(roots):
-        paused = time.monotonic()
         await go_on()
-        deadline += time.monotonic() - paused
-        left = deadline - time.monotonic()
+        left = deadline + c.runner.paused_seconds() - paused - time.monotonic()
         if left < 60:
             c.left_out(STAGE, f"{len(roots) - n} of {len(roots)} root domains in the search for new hosts (out of time)")
             break

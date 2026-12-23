@@ -9,7 +9,7 @@ import json
 from .db import DB, now
 from .scope import in_scope
 
-SOURCE = "new_hosts"          # in scope_items.sources: this row came from a decision here
+SOURCE = "new_hosts"          # in scope_items.sources: a decision here added or changed this row
 
 
 def record(db: DB, root: str, scan_id: str, found: dict[str, tuple[str, list[str]]]) -> int:
@@ -36,36 +36,52 @@ def decide(db: DB, root: str, host: str, decision: str) -> bool:
 
 
 def carry(db: DB, root: str, scan_id: str, source_created: str) -> dict[str, list[str]]:
-    """Apply the decisions to a scan being prepared from an earlier one. Returns the hosts that changed: {"included": […], "excluded": […]}.
+    """Apply the decisions to a scan being prepared from an earlier one. Returns the hosts per outcome: added, left out, not added.
 
-    Leaving a host out always holds, for every name under it too. An added host joins only if the source scan was set up before the
-    decision (a later full scan had its own scope confirmed without it), its roots cover the host and nothing excludes it."""
+    Leaving a host out always holds, for every name under it too. An added host joins only if the scope it joins was set up before the
+    decision and no scope set up since leaves it out, its roots cover the host and nothing excludes it. Rows changed here carry SOURCE,
+    so a later decision can change them back; an exclusion a person made in the scope never does, and always wins."""
     items = {r["value"]: r for r in db.all("SELECT value, kind, decision, third_party, sources FROM scope_items WHERE scan_id = ?", scan_id)}
-    roots = [root, *(r["value"] for r in items.values() if r["kind"] == "related" and r["decision"] == "included" and not r["third_party"])]
-    rows = [r for r in db.all("SELECT * FROM new_hosts WHERE root_domain = ? AND decision IS NOT NULL ORDER BY host", root) if in_scope([r["host"]], roots)]
-    out = [r["host"] for r in rows if r["decision"] == "excluded"]
-    ours = {v for v, r in items.items() if json.loads(r["sources"]) == [SOURCE]}         # put there by an earlier decision, so a new one may change it
+    ours = {v for v, r in items.items() if SOURCE in json.loads(r["sources"])}
+    roots = [root, *(v for v, r in items.items() if r["kind"] == "related" and r["decision"] == "included" and not r["third_party"])]
+    rows = {r["host"]: r for r in db.all("SELECT * FROM new_hosts WHERE root_domain = ? AND decision IS NOT NULL ORDER BY host", root)}
+    out = [h for h, r in rows.items() if r["decision"] == "excluded"]
     stop = [*out, *(v for v, r in items.items() if v not in ours and (r["kind"] == "exclusion" or r["decision"] == "excluded"))]
-    changed: dict[str, list[str]] = {"included": [], "excluded": []}
+    done: dict[str, list[str]] = {"Added to this scan": [], "Left out of this scan": [], "Not added to this scan": []}
 
-    def put(r, decision: str) -> None:
-        if r["host"] not in items or items[r["host"]]["decision"] != decision:
-            changed[decision].append(r["host"])
-        db.run("INSERT INTO scope_items (scan_id, value, kind, grp, sources, reasons, confidence, decision, decided_at) "
-               "VALUES (?, ?, 'subdomain', ?, ?, ?, 'high', ?, ?) ON CONFLICT(scan_id, value) DO UPDATE SET decision = excluded.decision, decided_at = excluded.decided_at",
-               scan_id, r["host"], r["grp"], json.dumps([SOURCE]), r["reasons"], decision, r["decided_at"])
+    def put(host: str, decision: str) -> None:
+        old = items.get(host)
+        if old and old["decision"] == decision:
+            return
+        r = rows.get(host)
+        if old:
+            db.run("UPDATE scope_items SET decision = ?, sources = ?, grp = COALESCE(?, grp), kind = CASE WHEN ? THEN 'subdomain' ELSE kind END WHERE scan_id = ? AND value = ?",
+                   decision, json.dumps(sorted({*json.loads(old["sources"]), SOURCE})), r["grp"] if r else None, r is not None, scan_id, host)
+        elif r:
+            db.run("INSERT INTO scope_items (scan_id, value, kind, grp, sources, reasons, confidence, decision, decided_at) VALUES (?, ?, 'subdomain', ?, ?, ?, 'high', ?, ?)",
+                   scan_id, host, r["grp"], json.dumps([SOURCE]), r["reasons"], decision, r["decided_at"])
+        done["Added to this scan" if decision == "included" else "Left out of this scan"].append(host)
 
-    for r in rows:
-        if r["decision"] == "excluded":
-            put(r, "excluded")
-        elif r["decided_at"] >= source_created and in_scope([r["host"]], roots, stop) and (r["host"] not in items or r["host"] in ours):
-            put(r, "included")
-    # snapshot_scope takes out only exact names, so the ones under a host left out go too
+    for host in out:
+        put(host, "excluded")
+    for host, r in rows.items():
+        if r["decision"] == "excluded" or (host in items and items[host]["decision"] == "included"):
+            continue
+        refused = db.one("SELECT 1 FROM scope_items i JOIN scans s ON s.id = i.scan_id WHERE s.root_domain = ? AND s.created_at > ? AND i.value = ? "
+                         "AND i.decision != 'included' AND i.sources NOT LIKE ?", root, r["decided_at"], host, f'%"{SOURCE}"%')
+        if r["decided_at"] >= source_created and not refused and in_scope([host], roots, stop) and (host not in items or host in ours):
+            put(host, "included")
+        else:
+            done["Not added to this scan"].append(host)
+    # snapshot_scope takes out only exact names, so the ones under a host left out go too, and come back when it does
     for v, r in items.items():
-        if r["kind"] == "subdomain" and r["decision"] == "included" and v not in out and in_scope([v], out):
-            db.run("UPDATE scope_items SET decision = 'excluded' WHERE scan_id = ? AND value = ?", scan_id, v)
-            changed["excluded"].append(v)
-    return changed
+        if v in rows or r["kind"] == "exclusion":
+            continue
+        if r["decision"] == "included" and in_scope([v], out):
+            put(v, "excluded")
+        elif r["decision"] == "excluded" and v in ours and in_scope([v], [*roots, *([v] if r["kind"] == "related" else [])], stop):
+            put(v, "included")
+    return done
 
 
 def forget_if_unused(db: DB, root: str) -> None:

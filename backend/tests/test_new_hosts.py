@@ -1,4 +1,5 @@
 """Scheduled scans look for new hosts (#297). A name found that way is never contacted because of it until a person adds it."""
+import asyncio
 import json
 from pathlib import Path
 
@@ -6,6 +7,7 @@ import pytest
 
 from asm import new_hosts, notifier, scheduler
 from asm.app import state
+from asm.discovery import Collector, bbot_names
 from asm.scope import snapshot_scope
 from asm.stages import STAGES
 from test_discovery import FakeProviders
@@ -180,6 +182,80 @@ def test_a_draft_does_not_bring_back_hosts_already_decided(target):
     _run("INSERT INTO scope_items (scan_id, value, kind, decision) VALUES (?, ?, 'subdomain', 'excluded')", sid, NEW)
     target.client.post("/api/scans", json={"root_domain": "acme.com"}, headers=target.h)
     assert target.listed() == {}
+
+
+def scope_row(sid, value, kind="subdomain", decision="included"):
+    _run("INSERT INTO scope_items (scan_id, value, kind, grp, sources, decision) VALUES (?, ?, ?, 'resolves', '[\"crt\"]', ?)", sid, value, kind, decision)
+
+
+def test_adding_again_brings_back_what_leaving_out_took_away(target):
+    target.run()                                                                    # the host goes on the list
+    scope_row(target.sid, NEW)                                                      # and discovery's own rows hold it and a name under it
+    scope_row(target.sid, f"api.{NEW}")
+    target.decide(NEW, "excluded")
+    without = target.run()
+    assert not {NEW, f"api.{NEW}"} & set(snapshot(without)["light_hosts"])
+    target.decide(NEW, "included")
+    assert {NEW, f"api.{NEW}"} <= set(snapshot(rerun(target, without))["light_hosts"])
+
+
+def test_adding_never_undoes_an_exclusion_a_person_made_in_the_scope(target):
+    target.run()
+    scope_row(target.sid, NEW, decision="excluded")
+    scope_row(target.sid, f"api.{NEW}", decision="excluded")
+    target.decide(NEW, "excluded")
+    without = target.run()
+    target.decide(NEW, "included")
+    again = rerun(target, without)
+    assert not {NEW, f"api.{NEW}"} & set(snapshot(again)["light_hosts"])
+    assert any("Not added" in r["message"] and NEW in r["message"] for r in target.client.get(f"/api/scans/{again}/events").json()["events"])
+
+
+def test_a_newer_scan_set_up_without_the_host_beats_an_older_add(target):
+    newer = target.run()
+    target.decide(NEW, "included")
+    _run("UPDATE scans SET created_at = '2099-01-01T00:00:00+00:00' WHERE id = ?", newer)
+    scope_row(newer, NEW, decision="excluded")
+    assert NEW not in snapshot(target.run())["light_hosts"]
+
+
+def test_leaving_out_reaches_hosts_of_an_unticked_related_domain_and_related_names(target):
+    target.run()
+    scope_row(target.sid, "brand.com", "related", "excluded")
+    scope_row(target.sid, "x.brand.com")
+    scope_row(target.sid, f"shop.{NEW}", "related")
+    _run("INSERT INTO new_hosts (root_domain, host, grp, scan_id, first_seen, decision, decided_at) VALUES ('acme.com', 'x.brand.com', 'resolves', 'x', 'x', 'excluded', '2026-01-01')")
+    target.decide(NEW, "excluded")
+    snap = snapshot(target.run())
+    assert not {"x.brand.com", f"shop.{NEW}"} & set(snap["light_hosts"] + snap["roots"])
+
+
+def test_a_host_that_moved_to_someone_elses_servers_is_added_as_dns_only(target):
+    target.run()
+    target.decide(NEW, "excluded")
+    without = target.run()
+    _run("UPDATE new_hosts SET grp = 'third_party'")
+    target.decide(NEW, "included")
+    snap = snapshot(rerun(target, without))
+    assert NEW in snap["dns_hosts"] and NEW not in snap["light_hosts"]
+
+
+def test_bbots_exclusion_list_passes_the_allowlist(tmp_path):
+    from asm.allowlist import Ctx, validate
+    seen = []
+
+    class Runner:
+        async def run(self, stage, argv, timeout, line_filter=None):
+            seen.append(argv)
+            validate(argv, Ctx([tmp_path]))
+            return 0
+
+        def scrub(self, *a): pass
+    (tmp_path / "scope").mkdir()
+    (tmp_path / "scope" / "blacklist.txt").write_text("pay.acme.com\n")
+    (tmp_path / "bbot").mkdir()
+    asyncio.run(bbot_names(Runner(), "new_hosts", tmp_path, Collector("acme.com", ["acme.com"], []), "acme.com", 60, exclusions=tmp_path / "scope" / "blacklist.txt"))
+    assert "-b" in seen[0]
 
 
 def test_an_added_host_on_someone_elses_servers_is_only_looked_up_in_dns(target):

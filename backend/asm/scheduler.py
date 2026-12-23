@@ -132,10 +132,10 @@ def clone_scan(state, db: DB, template_id: str, origin: str | None = None) -> st
                    "third_party, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                    new_sid, r["value"], r["kind"], r["grp"], r["sources"], r["reasons"], r["confidence"],
                    r["decision"], r["third_party"], r["decided_at"])
-        for decision, hosts in new_hosts.carry(db, tmpl["root_domain"], new_sid, tmpl["created_at"]).items():
+        for outcome, hosts in new_hosts.carry(db, tmpl["root_domain"], new_sid, tmpl["created_at"]).items():
             if hosts:
                 db.run("INSERT INTO events (scan_id, stage_key, ts, level, message) VALUES (?, NULL, ?, 'info', ?)", new_sid, now(),
-                       f"{'Added to' if decision == 'included' else 'Left out of'} this scan by a decision on the New hosts list: {', '.join(hosts)}")
+                       f"{outcome}, going by the New hosts list and the confirmed scope: {', '.join(hosts[:50])}{f' and {len(hosts) - 50} more' if len(hosts) > 50 else ''}")
         a = db.one("SELECT * FROM authorisations WHERE scan_id = ?", template_id)
         if a:
             db.run("INSERT INTO authorisations (scan_id, approved_by, role, approved_on, scope_reference, "
