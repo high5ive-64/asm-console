@@ -2,8 +2,9 @@
 
 A scanned page can send gowitness's Chrome anywhere by script or a meta refresh, including to loopback, private and
 cloud metadata addresses, and what it lands on would be saved as a screenshot. The image's Chrome wrapper sends its
-requests to this proxy (and turns off WebRTC's UDP, which would go around it), which resolves each name once, refuses anything that isn't public and connects to the address it
-checked, so a second DNS answer can't change it. If the proxy isn't running the browser loads nothing.
+requests to this proxy, and turns off WebRTC's UDP, which would go around it. The proxy resolves each name once, refuses
+anything that isn't public and connects to the address it checked, so a second DNS answer can't change it. If it isn't
+running, the browser loads nothing.
 """
 from __future__ import annotations
 
@@ -14,7 +15,8 @@ from concurrent.futures import ThreadPoolExecutor
 from .safe_http import public_ip
 
 HEAD_LIMIT = 64 * 1024
-_lookups = ThreadPoolExecutor(max_workers=8, thread_name_prefix="browser-proxy")     # its own: a page full of slow names must not hold up the app's threads
+# its own threads: a page full of slow names must not hold up the app's
+_lookups = ThreadPoolExecutor(max_workers=32, thread_name_prefix="browser-proxy")
 _connect = asyncio.open_connection      # replaced in tests
 
 
