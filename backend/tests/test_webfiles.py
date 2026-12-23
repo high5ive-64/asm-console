@@ -225,7 +225,7 @@ def test_worked_scores(sev, title, criticality, score):
 
 
 @pytest.mark.parametrize("body", ["\n" * 65536, "<?php" + "\n" * 65536, " " * 65536, "//a:\n" * 13000, "<?php\n" + "define(\n" * 8000,
-                                  "//" + ":_" * 32000, "<?php\ndefine('DB_PASSWORD','" + "\\a" * 32000, "_auth=" + "$" * 65000])
+                                  "//" + ":_" * 32000, "<?php\ndefine('DB_PASSWORD','" + "\\a" * 32000, " _auth=" + "$" * 65000])
 def test_a_hostile_page_cannot_hold_up_the_app(body):
     from time import perf_counter
     start = perf_counter()
