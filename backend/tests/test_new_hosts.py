@@ -169,6 +169,20 @@ def test_bbots_names_count_and_it_is_told_what_is_excluded(target, monkeypatch):
     assert target.status(r) == "done" and target.listed() == {NEW: None} and "pay.acme.com" in seen[0]
 
 
+@pytest.mark.parametrize("names, status, listed", [([NEW], "done", {NEW: None}), ([], "failed", {})])
+def test_what_a_search_found_before_it_broke_off_is_kept(target, monkeypatch, names, status, listed):       # #377
+    async def broke_off(runner, stage, run_dir, col, root, timeout, affiliates=False, exclusions=None):
+        for n in names:
+            col.add(n, "subdomain-enum", "found by certspotter")
+        return False
+    monkeypatch.setattr("asm.scan_run.stages.new_hosts.bbot_names", broke_off)
+    r = target.run(fail_crt=True)
+    state.use_bbot = True
+    target.client.post(f"/api/scans/{r}/stages/new_hosts/retry", headers=target.h)
+    wait_done(target.client, r)
+    assert target.status(r) == status and target.listed() == listed
+
+
 def test_cancelling_during_a_lookup_records_nothing(target, monkeypatch):
     async def stop(runner, *a, **kw):
         runner.cancelled = True
@@ -305,11 +319,34 @@ def test_bbots_exclusion_list_passes_the_allowlist(tmp_path):
             return 0
 
         def scrub(self, *a): pass
+
+        def event(self, *a): said.append(a[1])
+    said = []
     (tmp_path / "scope").mkdir()
     (tmp_path / "scope" / "blacklist.txt").write_text("pay.acme.com\n")
     (tmp_path / "bbot").mkdir()
     asyncio.run(bbot_names(Runner(), "new_hosts", tmp_path, Collector("acme.com", ["acme.com"], []), "acme.com", 60, exclusions=tmp_path / "scope" / "blacklist.txt"))
     assert "-b" in seen[0]
+
+
+@pytest.mark.parametrize("ends, finished", [("FINISHED", True), ("FAILED", False), ("RUNNING", False)])
+def test_a_search_that_bbot_gave_up_on_is_not_a_finished_one(tmp_path, ends, finished):
+    """#377: an error inside BBOT still exits 0."""
+    said = []
+
+    class Runner:
+        async def run(self, stage, argv, timeout, line_filter=None):
+            d = tmp_path / "bbot" / argv[argv.index("-n") + 1]
+            d.mkdir(parents=True)
+            (d / "output.json").write_text('["odd"]\n' + json.dumps({"type": "SCAN", "data_json": {"status": "RUNNING"}}) + "\n" + json.dumps({"type": "SCAN", "data_json": {"status": ends}}))
+            return 0
+
+        def scrub(self, *a): pass
+
+        def event(self, *a): said.append(a[1])
+    (tmp_path / "scope").mkdir()
+    got = asyncio.run(bbot_names(Runner(), "new_hosts", tmp_path, Collector("acme.com", ["acme.com"], []), "acme.com", 60))
+    assert got is finished and any("did not finish" in s for s in said) is not finished
 
 
 def test_an_added_host_on_someone_elses_servers_is_only_looked_up_in_dns(target):

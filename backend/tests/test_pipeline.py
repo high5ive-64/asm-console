@@ -44,7 +44,12 @@ FAKE_TOOLS = {
             with open(os.path.join(d, "output.json"), "w") as f:
                 for t, m in (("SCAN", "SEED"), ("DNS_NAME", "SEED"), ("ORG_STUB", "speculate"), ("DNS_NAME", "NS"), ("DNS_NAME", "SOA")):
                     f.write(json.dumps({"type": t, "module": m, "data": hosts[0], "host": hosts[0], "resolved_hosts": ["93.184.216.34"]}) + "\n")
+                if os.path.exists(os.path.join(home, "BBOT_LINGERS")):        # it finished, then hangs while it shuts down
+                    f.write(json.dumps({"type": "SCAN", "module": "SEED", "data_json": {"status": "FINISHED"}}) + "\n")
+                if os.path.exists(os.path.join(home, "BBOT_FAILS")):          # an error inside BBOT: it says FAILED and still exits 0
+                    f.write(json.dumps({"type": "SCAN", "module": "SEED", "data_json": {"status": "FAILED"}}) + "\n"); sys.exit(0)
             _t.sleep(60)
+        end = "FAILED" if os.path.exists(os.path.join(home, "BBOT_FAILS")) else "FINISHED"
         with open(os.path.join(d, "output.json"), "w") as f:
             for h in hosts:
                 f.write(json.dumps({"type": "DNS_NAME", "data": h, "host": h, "resolved_hosts": ["93.184.216.34"] if "cdn" not in h else ["104.16.0.1"], "tags": ["cdn-cloudflare"] if "cdn" in h else []}) + "\n")
@@ -70,6 +75,8 @@ FAKE_TOOLS = {
                 print(f"[INFO] light: Modules running (incoming:processing:outgoing) http({secs - i}:2:0), gowitness({i}:1:0)", flush=True)
                 print(f"[INFO] light: Events produced so far: DNS_NAME: {10 + i}, URL: {4 * i}, TECHNOLOGY: {i}", flush=True)
                 time.sleep(1)
+        with open(os.path.join(d, "output.json"), "a") as f:              # last, so a killed pass never gets here
+            f.write(json.dumps({"type": "SCAN", "module": "SEED", "data_json": {"status": end}}) + "\n")
         os.makedirs(os.path.join(d, "gowitness", "screenshots"), exist_ok=True)
         open(os.path.join(d, "gowitness", "screenshots", "http---a-443-.jpeg"), "wb").write(b"jpg")
         print("[SUCC] done")
@@ -521,6 +528,45 @@ def test_a_stuck_later_pass_keeps_its_own_earlier_findings(authed, tools, monkey
     bb = next(s for s in st["stages"] if s["key"] == "bbot_light")
     assert bb["status"] == "failed" and "no saved output" in bb["summary"]["error"] and titles() == before
     assert (tools / "home" / "bbot_calls.log").read_text() == calls
+
+
+@pytest.mark.parametrize("name", ["light", "dnsonly"])
+def test_a_bbot_pass_that_fails_with_nothing_is_not_a_clean_result_though_bbot_exits_0(authed, tools, monkeypatch, name):      # #377
+    (tools / "home" / "BBOT_FAILS").write_text("")
+    by, *_ = _stuck(authed, tools, monkeypatch, name)
+    assert by["bbot_light"]["status"] == "failed" and f"{name} stopped with an error before it found anything" in by["bbot_light"]["summary"]["error"]
+
+
+def test_a_bbot_pass_that_finishes_and_then_hangs_is_a_clean_result(authed, tools, monkeypatch):
+    (tools / "home" / "BBOT_LINGERS").write_text("")
+    by, *_ = _stuck(authed, tools, monkeypatch, "dnsonly")
+    assert by["bbot_light"]["status"] == "done"
+
+
+def test_a_bbot_pass_that_fails_part_way_keeps_its_results_and_says_so(authed, tools):
+    (tools / "home" / "BBOT_FAILS").write_text("")
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light"]}, headers=h)
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    bb = next(s for s in wait_done(client, sid)["stages"] if s["key"] == "bbot_light")
+    assert bb["summary"]["live_hosts"] > 0
+    assert any("BBOT pass light stopped early" in e["message"] for e in client.get(f"/api/scans/{sid}/events").json()["events"])
+
+
+@pytest.mark.parametrize("ends, status", [((), "failed"), (("FINISHED",), "done"), (("FAILED",), "failed")], ids=["cancelled", "finished", "failed"])
+def test_rereading_the_output_of_a_pass_that_was_cancelled_is_not_a_clean_result(authed, tools, ends, status):
+    """It holds BBOT's targets only. The same from a pass that finished means it found nothing."""
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light"]}, headers=h)
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    wait_done(client, sid)
+    out = next((tools).rglob("bbot/dnsonly/output.json"), None) or next(tools.parent.rglob("bbot/dnsonly/output.json"))
+    out.write_text("\n".join([json.dumps({"type": "SCAN", "module": "SEED", "data_json": {"status": s}}) for s in ("RUNNING", *ends)]
+                             + [json.dumps({"type": "DNS_NAME", "module": "SEED", "data": "acme.com", "host": "acme.com"})]))
+    client.post(f"/api/scans/{sid}/stages/bbot_light/retry?reuse=1", headers=h)
+    assert next(s for s in wait_done(client, sid)["stages"] if s["key"] == "bbot_light")["status"] == status
 
 
 def test_only_a_check_counts_as_a_bbot_result():
