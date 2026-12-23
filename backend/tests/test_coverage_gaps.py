@@ -45,9 +45,10 @@ def test_nothing_is_listed_for_a_source_turned_off_or_with_its_key():
     assert coverage_gaps(rows(feeds=("done", {"no_key": ["Netlas"]}))) == ["Netlas (skipped: no key)"]
 
 
-def test_what_a_limit_left_out_is_listed_whatever_the_stage_did_next():
+def test_what_a_limit_left_out_is_listed_unless_the_stage_was_skipped():
     assert coverage_gaps(rows(port_check=("done", {"over_limit": ["44 of 300 public IPs in the port scan"]}),
-                              tls_deep=("failed", {"over_limit": ["3 of 8 hosts in the deep TLS check"]}), intel=("done", {}))) == \
+                              tls_deep=("failed", {"over_limit": ["3 of 8 hosts in the deep TLS check"]}), intel=("done", {}),
+                              agent_probe=("skipped", {"reason": "skipped by the operator", "over_limit": ["5 of 30 hosts in the AI-agent check"]}))) == \
         ["what this scan's limits left out: 44 of 300 public IPs in the port scan, 3 of 8 hosts in the deep TLS check"]
 
 

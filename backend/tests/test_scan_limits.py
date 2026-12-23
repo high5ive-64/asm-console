@@ -3,7 +3,7 @@ import asyncio
 from types import SimpleNamespace
 
 from asm.scan_run.context import Ctx
-from asm.scan_run.stages import buckets, feeds, tls_deep
+from asm.scan_run.stages import buckets, feeds, tls_deep, urlscan, zap
 from asm.settings_model import Settings
 
 
@@ -53,11 +53,11 @@ def _feeds(tmp_path, monkeypatch, sizes, budget, roots=("acme.com",)):
 
 
 def test_netlas_says_when_its_request_limit_stopped_it(tmp_path, monkeypatch):
-    assert _feeds(tmp_path, monkeypatch, [20, 20], 2) == ["Netlas results past its request limit"]
+    assert _feeds(tmp_path, monkeypatch, [20, 20], 2) == ["Netlas results that may be past its request limit"]
 
 
 def test_netlas_says_so_when_a_later_domain_got_no_request(tmp_path, monkeypatch):
-    assert _feeds(tmp_path, monkeypatch, [3], 1, ("acme.com", "acme.org")) == ["Netlas results past its request limit"]
+    assert _feeds(tmp_path, monkeypatch, [3], 1, ("acme.com", "acme.org")) == ["Netlas results that may be past its request limit"]
 
 
 def test_netlas_is_quiet_when_it_read_everything(tmp_path, monkeypatch):
@@ -74,3 +74,38 @@ def test_bucket_names_past_the_limit_are_counted(tmp_path, monkeypatch):
     c, _ = ctx(tmp_path)
     assert asyncio.run(buckets.st_buckets(c))["names"] == buckets.MAX_CANDIDATES
     assert list(c.over_limit["buckets"]) == [f"4 of {buckets.MAX_CANDIDATES + 4} guessed bucket names"]
+
+
+def _zap(monkeypatch, c, selected):
+    hosts = ["a", "b", "c"]
+    chosen = hosts[:2] if selected is None else selected
+    monkeypatch.setattr(zap, "zap_candidates", lambda *a: {"candidates": [{"host": h, "url": f"https://{h}/"} for h in hosts], "selected": chosen,
+                                                           "recommended": hosts[:2], "from_tls": False, "dead_ends": 0})
+    zap.zap_targets(c)
+    return list(c.over_limit.get("zap", ()))
+
+
+def test_zap_counts_what_was_finally_picked(tmp_path, monkeypatch):
+    c, _ = ctx(tmp_path, state=SimpleNamespace(db=lambda: SimpleNamespace(close=lambda: None)))
+    cut = ["1 of 3 hosts in the ZAP crawl"]
+    assert _zap(monkeypatch, c, None) == cut
+    assert _zap(monkeypatch, c, ["a", "b", "c"]) == []              # the person then picked them all
+    assert _zap(monkeypatch, c, ["a", "b"]) == cut                  # the suggested pick, accepted as it was
+    assert _zap(monkeypatch, c, ["c"]) == []                        # their own choice isn't a limit
+
+
+def test_urlscan_says_when_its_shared_search_limit_stopped_it(tmp_path, monkeypatch):
+    from asm.db import DB, migrate
+    path = tmp_path / "asm.db"
+    migrate(path)
+
+    async def no_wait(_):
+        return None
+    monkeypatch.setattr(urlscan.asyncio, "sleep", no_wait)
+
+    class Providers:
+        async def http_json(self, url, **kw):
+            return {"results": []}
+    c, _ = ctx(tmp_path, state=SimpleNamespace(db=lambda: DB(path)), providers=Providers(), roots=[f"r{i}.com" for i in range(61)])
+    asyncio.run(urlscan.st_urlscan(c))
+    assert list(c.over_limit["urlscan"]) == ["searches past the urlscan.io request limit"]

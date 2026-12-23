@@ -30,7 +30,8 @@ def stage(tmp_path):
         return p
 
     def ctx(http_page):
-        return SimpleNamespace(scan_id="s1", db=lambda: DB(db_path), file=file, providers=SimpleNamespace(http_page=http_page),
+        return SimpleNamespace(scan_id="s1", first=lambda stage, items, limit, what: items[:limit],
+                               db=lambda: DB(db_path), file=file, providers=SimpleNamespace(http_page=http_page),
                                roots=["acme.com"], exclusions=["private.acme.com"], dns_hosts=["shop.acme.com"], late_hosts={})
 
     def go(pages, default=MISSING):

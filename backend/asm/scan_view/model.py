@@ -165,7 +165,7 @@ def coverage_gaps(stages: dict) -> list[str]:
     if summaries.get("hibp", {}).get("sources") == ["XposedOrNot"]:
         no_key.add("XposedOrNot domain key or HIBP")
     dropped = {m for s in summaries.values() for m in s.get("modules_dropped", [])}
-    limited = [w for s in summaries.values() for w in s.get("over_limit", [])]
+    limited = [w for k, s in summaries.items() if stages[k]["status"] != "skipped" for w in s.get("over_limit", [])]     # a declined stage checked nothing
     return [*([f"{', '.join(sorted(no_key))} (skipped: no key)"] if no_key else []),
             *(["cloud inventory (skipped: no cloud keys or export)"] if not_set_up("cloudlist") else []),
             *(["SpiderFoot (skipped: its container wasn't reachable)"] if not_set_up("spiderfoot") else []),
