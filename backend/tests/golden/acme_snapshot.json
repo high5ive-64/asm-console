@@ -10075,6 +10075,18 @@
      "text": null
     },
     {
+     "count": 0,
+     "label": "Sites with a key or identity pool in public code",
+     "level": "amber",
+     "link": {
+      "filter": {
+       "tag": "js_key"
+      },
+      "tab": "findings"
+     },
+     "text": null
+    },
+    {
      "count": 1,
      "label": "Domains with SPF over the 10-lookup limit",
      "level": "amber",
@@ -17635,6 +17647,27 @@
    },
    {
     "active_switch": "",
+    "coverage": null,
+    "default": false,
+    "deps": [
+     "bbot_light",
+     "reenrich",
+     "dns"
+    ],
+    "description": "Reads each live site's front page and up to 10 scripts it loads from the same address (scheme, host and port), and looks for keys anyone could copy: cloud, code hosting, payment, messaging and AI provider keys, storage tokens and private keys. It also notes Cognito pool and Entra tenant IDs. Up to 11 ordinary GETs to each of up to 150 live in-scope web hosts, plus redirects on the same host. No key is tested, and no value or page is kept. OFF BY DEFAULT because it sends more than about one request per host.",
+    "folder": "js_keys",
+    "key": "js_keys",
+    "service": "Free, built in",
+    "switches": [],
+    "title": "Keys in your sites' JavaScript",
+    "tool_folders": {},
+    "tools": {
+     "js-keys": "Keys in JavaScript"
+    },
+    "traffic": "light"
+   },
+   {
+    "active_switch": "",
     "coverage": [
      "Public cloud storage",
      "Buckets",
@@ -18116,6 +18149,11 @@
     "folder": "services",
     "label": "Shodan InternetDB (extra IPs)",
     "stage": "cloud"
+   },
+   "js-keys": {
+    "folder": "js_keys",
+    "label": "Keys in JavaScript",
+    "stage": "js_keys"
    },
    "leakix": {
     "folder": "intel",

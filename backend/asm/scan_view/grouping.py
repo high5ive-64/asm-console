@@ -131,6 +131,7 @@ TAGS: dict[str, Callable[[dict], bool]] = {
     "leak": lambda f: f["source_tool"] in ("leakix", "spiderfoot") and f["severity"] in ("critical", "high"),
     "attacker_list": lambda f: f["source_tool"] == "attacker-ips",
     "admin_page": lambda f: f["source_tool"] == "admin-pages" and f["severity"] != "info",
+    "js_key": lambda f: f["source_tool"] == "js-keys" and f["severity"] != "info",
     "cert_expired": lambda f: f["area"] == "tls" and f["title"].startswith("Expired"),
     "cert_expiring": lambda f: f["area"] == "tls" and "expires within 30 days" in f["title"],
     "spf_broken": lambda f: f["area"] == "email" and f["title"].startswith("SPF needs"),
