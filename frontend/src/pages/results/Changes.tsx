@@ -145,6 +145,8 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
         {hostList("New public IP addresses", (c.ips?.added ?? []).map((x) =>
           x.ip + (x.hosts.some((h) => h !== x.ip) ? ` (${x.hosts.join(", ")})` : "") + (x.moved ? ", moved within the same cloud" : "")))}
         {hostList("Public IP addresses no longer seen", c.ips?.removed ?? [])}
+        {(c.certs?.length ?? 0) > 0 && hostList("New certificates", c.certs!.map((x) =>
+          `${x.names.join(", ")} (${x.issuer}, ${x.logged.slice(0, 10)})` + (x.new_issuer ? ", issuer not seen before" : "")))}
         {hostList("Management ports newly open", (c.ports?.management ?? []).map((p) => `${p.host}:${p.port} (${p.service})`))}
         {hostList("Ports newly open", (c.ports?.opened ?? []).map((p) => `${p.host}:${p.port}`))}
         {hostList("Ports closed", (c.ports?.closed ?? []).map((p) => `${p.host}:${p.port}`))}

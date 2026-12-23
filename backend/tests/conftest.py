@@ -21,10 +21,10 @@ settings.load_profile("ci" if os.environ.get("CI") else "dev")
 
 @pytest.fixture(autouse=True)
 def fake_registry(monkeypatch):
-    """The registration stage is on by default, so any scan a test runs would ask IANA and a real registry."""
+    """The registration stage is on by default, so any scan a test runs would ask IANA and a real registry. So is new_certs, which asks crt.sh."""
     from datetime import UTC, datetime, timedelta
 
-    from asm.scan_run.stages import registration
+    from asm.scan_run.stages import new_certs, registration
 
     def fetch(url, ua):
         if url == registration.IANA:
@@ -33,6 +33,8 @@ def fake_registry(monkeypatch):
         return 200, json.dumps({"ldhName": url.rsplit("/", 1)[1], "status": ["client transfer prohibited"], "events": [{"eventAction": "expiration", "eventDate": expires}]})
     monkeypatch.setattr(registration, "_fetch", fetch)
     monkeypatch.setattr(registration, "_pause", 0)
+    monkeypatch.setattr(new_certs, "_fetch", lambda url, ua: (200, "[]"))
+    monkeypatch.setattr(new_certs, "_pause", 0)
 
 
 @pytest.fixture

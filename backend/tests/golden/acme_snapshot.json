@@ -2057,6 +2057,7 @@
     "id": "acme000000000003",
     "rag": "red"
    },
+   "certs": [],
    "dns": [],
    "findings": {
     "changed": [],
@@ -18118,6 +18119,21 @@
     "tools": {
      "rdap": "Domain registry (RDAP)"
     },
+    "traffic": "none"
+   },
+   {
+    "active_switch": "",
+    "coverage": null,
+    "default": true,
+    "deps": [],
+    "description": "Which certificates were issued for your domains in the last 90 days, and by whom, from the public certificate logs: two requests to crt.sh per root domain (up to 50), each tried twice. Nothing is sent to your servers. The Changes tab lists those issued since an earlier scan. crt.sh often doesn't answer, and then the scan says so.",
+    "folder": "",
+    "key": "new_certs",
+    "service": "Free, no key",
+    "switches": [],
+    "title": "New certificates (crt.sh)",
+    "tool_folders": {},
+    "tools": {},
     "traffic": "none"
    },
    {

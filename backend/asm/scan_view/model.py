@@ -7,6 +7,7 @@ from .. import findings as fmod
 from ..db import DB
 from ..surface import MANAGEMENT_PORTS, is_agent_surface
 import json
+from datetime import datetime, timedelta
 from .age import checked, previous_scan, scan_row
 from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
@@ -164,6 +165,7 @@ def coverage_gaps(stages: dict) -> list[str]:
         no_key |= {"LeakIX", "Netlas"}
     if summaries.get("hibp", {}).get("sources") == ["XposedOrNot"]:
         no_key.add("XposedOrNot domain key or HIBP")
+    no_certs = summaries.get("new_certs", {}).get("not_checked", 0)
     unread = summaries.get("registration", {}).get("not_checked", 0)
     dropped = {m for s in summaries.values() for m in s.get("modules_dropped", [])}
     limited = [w for k, s in summaries.items() if stages[k]["status"] != "skipped" for w in s.get("over_limit", [])]     # a declined stage checked nothing
@@ -172,6 +174,8 @@ def coverage_gaps(stages: dict) -> list[str]:
             *(["SpiderFoot (skipped: its container wasn't reachable)"] if not_set_up("spiderfoot") else []),
             *(["published attacker addresses (the lists shipped with this version have expired)"]
               if "expired" in summaries.get("attacker_ips", {}).get("reason", "") else []),
+            *(["new certificates (crt.sh didn't answer)"] if summaries.get("new_certs", {}).get("reason", "").startswith("crt.sh") else []),
+            *([f"new certificates for {no_certs} root domain{'s' if no_certs != 1 else ''} (crt.sh didn't answer)"] if no_certs else []),
             *(["the expiry dates of domain registrations (no registry gave one)"] if summaries.get("registration", {}).get("reason", "").startswith("no registry gave") else []),
             *([f"the expiry date{'s' if unread != 1 else ''} of {unread} domain registration{'s' if unread != 1 else ''} ({'their registries' if unread != 1 else 'its registry'} gave none)"] if unread else []),
             *([f"checks by BBOT modules that didn't load: {', '.join(sorted(dropped))}"] if dropped else []),
@@ -378,6 +382,21 @@ def _ip_changes(new: ScanView, old: ScanView) -> dict:
 PORT_STAGES = ("ports", "cloud", "bbot_light", "reenrich")      # the stages that record an asset's ports
 
 
+def _cert_changes(new: ScanView, old: ScanView) -> list[dict]:
+    """Certificates logged since the older scan. `new_issuer`: nobody by that name had issued one for that domain before."""
+    def recent(v: ScanView) -> list[dict] | None:
+        st = v.stages.get("new_certs")
+        return json.loads(st["summary"] or "{}").get("recent", []) if st and st["status"] == "done" else None
+    now_, before = recent(new), recent(old)
+    began = datetime.fromisoformat(old.scan["created_at"])
+    # crt.sh can take a day or more to show a certificate, so one logged just before the older scan counts if that scan looked and didn't see it
+    floor = (began if before is None else began - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%S")
+    seen = {(c["domain"], c["issuer"], c["serial"]) for c in before or []}
+    known = {(c["domain"], c["issuer"]) for c in before or []}
+    return [{**c, "new_issuer": c["issuer_since"] >= floor[:10] and (c["domain"], c["issuer"]) not in known}
+            for c in now_ or [] if c["logged"] >= floor and (c["domain"], c["issuer"], c["serial"]) not in seen]
+
+
 def _changes(new: ScanView, old: ScanView) -> dict:
     def snap(v: ScanView, against=()):
         assets = {a["host"]: a for a in v.assets}
@@ -420,7 +439,7 @@ def _changes(new: ScanView, old: ScanView) -> dict:
     if any(ran_old.get(s) == "done" and ran.get(s) != "done" for s in PORT_STAGES):      # a port doesn't say which stage found it (#339)
         closed, ports_unchecked = [], closed
     management = [{**o, "service": MANAGEMENT_PORTS[o["port"]]} for o in opened if o["port"] in MANAGEMENT_PORTS]
-    ips = _ip_changes(new, old)
+    ips, certs = _ip_changes(new, old), _cert_changes(new, old)
     deltas = {k: {"before": o_old["values"].get(k), "after": v} for k, v in o_new["values"].items() if o_old["values"].get(k) != v}
 
     headline = []
@@ -459,6 +478,10 @@ def _changes(new: ScanView, old: ScanView) -> dict:
             headline.append(f"{len(dns_changes)} DNS record change{'s' if len(dns_changes) != 1 else ''} on existing hosts.")
     if ips["added"] or ips["removed"]:
         headline.append(f"{len(ips['added'])} new public IP address{'es' if len(ips['added']) != 1 else ''}, {len(ips['removed'])} no longer seen.")
+    if certs:
+        strange = sum(1 for x in certs if x["new_issuer"])
+        headline.append(f"{len(certs)} new certificate{'s' if len(certs) != 1 else ''} issued"
+                        + (f", {strange} by an issuer not seen before for that domain." if strange else "."))
     if opened or closed:
         headline.append(f"{len(opened)} port{'s' if len(opened) != 1 else ''} newly open, {len(closed)} closed."
                         + (f" Management ports among them: {', '.join(sorted({m['service'] for m in management}))}." if management else ""))
@@ -470,7 +493,7 @@ def _changes(new: ScanView, old: ScanView) -> dict:
         "hosts": {"added": hosts_added, "removed": hosts_removed},
         "live": {"added": sorted(live_new - live_old), "removed": sorted(live_old - live_new)},
         "ports": {"opened": opened, "closed": closed, "not_checked": ports_unchecked, "management": management},
-        "ips": ips,
+        "ips": ips, "certs": certs,
         "findings": {"new": new_f, "resolved": resolved, "not_checked": not_checked, "seen_before": seen_before, "changed": changed},
         "dns": dns_changes,
         "metrics": deltas,
