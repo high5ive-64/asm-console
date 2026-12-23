@@ -22,6 +22,9 @@ class Config:
     # How often linked tickets are re-checked in the background (#87); 0 turns the poller off.
     ticket_poll_minutes: float = field(default_factory=lambda: float(os.environ.get("ASM_TICKET_POLL_MINUTES", "15")))
 
+    # The screenshot browser's filtering proxy (#337). The image sets it, along with the Chrome wrapper that uses it; 0 = not started.
+    browser_proxy_port: int = field(default_factory=lambda: int(os.environ.get("ASM_BROWSER_PROXY_PORT", "0")))
+
     @property
     def db_path(self) -> Path:
         return self.data_dir / "asm.db"
