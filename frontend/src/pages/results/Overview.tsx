@@ -217,7 +217,7 @@ function SignInCard({ scanId, onEntity }: { scanId: string; onEntity: OpenEntity
   return (
     <Card title={`Sign-in pages (${data.pages.length})`}>
       <p className="muted small mt-0">
-        Hosts whose front page asks people to sign in. Attackers try stolen passwords here first, so check that each one still needs to be public, has an owner and requires multi-factor sign-in. A scan can't tell whether it does.
+        Hosts whose front page asks people to sign in. Attackers try stolen passwords here first, so check that each one still needs to be public, has an owner and requires multi-factor sign-in. A scan can't tell whether it does, and lists only the hosts whose front page it fetched.
       </p>
       <div className="table-wrap">
         <table className="table">

@@ -15,6 +15,7 @@ import urllib.parse
 from pathlib import Path
 
 FILE = "tech/sign_in.json"
+KINDS = ("remote", "form", "prompt", "provider")
 _SCAN = 300_000
 
 VPNS = (                                      # (product, where to look, lower-cased marker)
@@ -23,7 +24,7 @@ VPNS = (                                      # (product, where to look, lower-c
     ("Ivanti Connect Secure", "body", "/dana-na/css/ds"),
     ("Citrix Gateway", "body", "<title>citrix gateway</title>"),
     ("Citrix Gateway", "body", "<title>netscaler gateway</title>"),
-    ("Citrix Gateway", "body", "netscaler aaa</title>"),
+    ("Citrix Gateway", "body", "<title>netscaler aaa</title>"),
     ("Fortinet SSL VPN", "body", 'top.location="/remote/login"'),
     ("Cisco SSL VPN", "body", "/+cscou+/portal.css"),
     ("Check Point SSL Network Extender", "body", "<title>ssl network extender login</title>"),
@@ -32,7 +33,7 @@ VPNS = (                                      # (product, where to look, lower-c
     ("Pritunl", "body", "<title>pritunl</title>"),
     ("Microsoft Remote Desktop", "body", "<rdp-client-top-view>"),
 )
-PROVIDERS = (                                 # (identity provider, its host or parent domain)
+PROVIDERS = (                                 # (identity provider, its sign-in host, or the domain its customers' sign-in hosts are under)
     ("Microsoft Entra ID", "login.microsoftonline.com"), ("Okta", "okta.com"), ("Okta", "oktapreview.com"), ("Google", "accounts.google.com"),
     ("OneLogin", "onelogin.com"), ("Auth0", "auth0.com"), ("Duo", "duosecurity.com"), ("Ping Identity", "pingone.com"), ("Ping Identity", "pingone.eu"),
     ("Amazon Cognito", "amazoncognito.com"),
@@ -50,14 +51,15 @@ def _host(url: str) -> str:
 
 
 def _provider(host: str) -> str | None:
-    return next((name for name, domain in PROVIDERS if host == domain or host.endswith("." + domain)), None)
+    exact = ("login.microsoftonline.com", "accounts.google.com")           # the others' own site is at the domain itself and www
+    return next((name for name, domain in PROVIDERS if (host == domain if domain in exact else host.endswith("." + domain) and host != "www." + domain)), None)
 
 
 def sign_in_page(host: str, page: dict) -> dict | None:
     """How this answer to the host's front page asks for a sign-in: kind (remote, form, prompt or provider), the product's or
     provider's name, and whether it mentions a one-time code or passkey. Nothing the page says is repeated."""
     headers, status = page.get("headers") or {}, page.get("status") or 0
-    if _host(page.get("url") or "") not in ("", host.lower()):      # it moved to another host in the scope, which has its own row
+    if _host(page.get("url") or "") not in ("", host.lower()):      # it moved to another host in the scope: that one is listed if this stage visits it
         return None
     if 300 <= status < 400:
         provider = _provider(_host(headers.get("location", "")))
@@ -77,7 +79,8 @@ def saved_pages(run_dir: Path) -> list[dict]:
     """The scan's list, remote access first; empty when the stage hasn't run or the file can't be read."""
     try:
         saved = json.loads((run_dir / FILE).read_text(encoding="utf-8"))
-        return sorted(({"host": h, "kind": p["kind"], "name": p["name"], "second_step": p["second_step"]} for h, p in saved.items()),
-                      key=lambda p: (p["kind"] != "remote", p["host"]))
-    except (OSError, ValueError, AttributeError, KeyError, TypeError):
+    except (OSError, ValueError, RecursionError):
         return []
+    out = [{"host": h, "kind": p["kind"], "name": p.get("name"), "second_step": p["second_step"]} for h, p in (saved.items() if isinstance(saved, dict) else ())
+           if isinstance(p, dict) and p.get("kind") in KINDS and isinstance(p.get("name"), str | None) and isinstance(p.get("second_step"), bool)]
+    return sorted(out, key=lambda p: (p["kind"] != "remote", p["host"]))

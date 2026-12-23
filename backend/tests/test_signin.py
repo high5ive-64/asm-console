@@ -44,6 +44,8 @@ def test_other_sign_in_pages(p, kind, name):
     page("<p>How we moved to Citrix Gateway and GlobalProtect. Server: SonicWALL SSL-VPN Web Server</p>"),
     page('<a href="https://vpn.acme.com/dana-na/auth/welcome.cgi">VPN</a>'),     # a link to one is not one
     page("", 200, location="https://acme.okta.com/"),
+    page("", 301, location="https://auth0.com/blog"), page("", 301, location="https://www.okta.com/"),        # a provider's own site, not a sign-in
+    page("<title>How to configure NetScaler AAA</title>"),
 ])
 def test_other_pages_are_not_sign_in_pages(p):
     assert sign_in_page(HOST, p) is None
@@ -100,7 +102,18 @@ def test_the_tech_stage_saves_the_list_with_no_extra_request_and_no_finding(tmp_
     db.close()
 
 
-@pytest.mark.parametrize("text", ["", "not json", "[]", "null", '{"a": 1}'])
+OK = '{"b.acme.com": {"kind": "form", "name": null, "second_step": true}, "a.acme.com": %s}'
+
+
+@pytest.mark.parametrize("entry", ['1', '{}', '{"kind": "form", "name": {"a": 1}, "second_step": true}', '{"kind": "__proto__", "name": null, "second_step": true}',
+                                   '{"kind": [], "name": null, "second_step": true}', '{"kind": "form", "name": null, "second_step": "false"}', '{"kind": "form", "name": null, "second_step": NaN}'])
+def test_a_damaged_entry_is_left_out(tmp_path, entry):
+    (tmp_path / "tech").mkdir()
+    (tmp_path / "tech" / "sign_in.json").write_text(OK % entry)
+    assert [p["host"] for p in saved_pages(tmp_path)] == ["b.acme.com"]
+
+
+@pytest.mark.parametrize("text", ["", "not json", "[]", "null", '{"a": 1}', "[" * 200_000])
 def test_a_damaged_list_is_an_empty_one(tmp_path, text):
     assert saved_pages(tmp_path) == []
     (tmp_path / "tech").mkdir()
