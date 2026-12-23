@@ -13,6 +13,8 @@ export interface GateInput {
   kev: boolean;
   epss: number | null;
   exploit: FindingDetail["exploit"];
+  /** What exploitRefs() found: a count, null when NVD was not asked, undefined for a finding with no CVE. */
+  exploitRefs?: number | null;
   /** The strongest likelihood across the finding's attack paths; "" for none. */
   likelihood: string;
   /** The finding's risk band: critical, high, medium, low. */
@@ -23,6 +25,15 @@ export interface GateInput {
   /** The crown jewels the lead host shares a server or an attack path with. */
   crown: string[];
 }
+
+/** How many exploit references NVD lists for a finding's CVEs. A zero needs every CVE looked up. */
+export function exploitRefs(d: Pick<FindingDetail, "cves" | "cve_facts">): number | null | undefined {
+  if (!d.cves.length) return undefined;
+  const known = (d.cve_facts ?? []).filter((f) => f.exploits != null);
+  const n = known.reduce((s, f) => s + (f.exploits ?? 0), 0);
+  return n || (known.length === d.cves.length ? 0 : null);
+}
+export const exploitRefsText = (n: number): string => `NVD lists ${n} exploit reference${n === 1 ? "" : "s"}`;
 
 function realLight(status: string, confidence: GateInput["confidence"]): Light {
   if (status === "false_positive") return { tone: "muted", label: "Not affected", detail: "marked as a false positive" };
@@ -48,11 +59,13 @@ export function urgencyGate(i: GateInput): UrgencyGate {
     : a.cdn ? { tone: "warn", label: "Internet-facing", detail: "behind a CDN or WAF" }
     : { tone: "bad", label: "Internet-facing", detail: `live${a.http_status ? ` (${a.http_status})` : ""}, no CDN or WAF seen` };
   const proof = [i.kev ? "on the KEV list" : "", i.exploit === "act_now" ? "act-now exploitability" : "",
-    i.likelihood === "observed" ? "observed attack path" : "", i.epss != null && i.epss >= 0.1 ? `EPSS ${Math.round(i.epss * 100)}%` : ""].filter(Boolean);
+    i.likelihood === "observed" ? "observed attack path" : "", i.epss != null && i.epss >= 0.1 ? `EPSS ${Math.round(i.epss * 100)}%` : "",
+    i.exploitRefs ? exploitRefsText(i.exploitRefs) : ""].filter(Boolean);
   const exploited: Light = i.kev ? { tone: "bad", label: "Known exploited", detail: proof.join(", ") }
     : i.exploit === "act_now" || i.likelihood === "observed" ? { tone: "bad", label: "Likely exploited", detail: proof.join(", ") }
     : i.epss != null && i.epss >= 0.1 ? { tone: "warn", label: "Possible", detail: proof.join(", ") }
-    : { tone: "good", label: "None known", detail: "not on KEV, low EPSS" };
+    : i.exploitRefs ? { tone: "warn", label: "Exploit published", detail: proof.join(", ") }
+    : { tone: "good", label: "None known", detail: `not on KEV, low EPSS${i.exploitRefs === null ? "; exploit code not checked" : i.exploitRefs === 0 ? ", no exploit code listed by NVD" : ""}` };
   const valuable: Light = i.criticality === "crown_jewel" || i.crown.length ? { tone: "bad", label: "Crown jewel", detail: i.crown.length ? `next to ${i.crown[0]}${i.crown.length > 1 ? ` +${i.crown.length - 1}` : ""}` : "marked crown jewel" }
     : i.criticality === "low" ? { tone: "good", label: "Low impact", detail: "marked low" }
     : { tone: "muted", label: "Standard", detail: "an ordinary system" };

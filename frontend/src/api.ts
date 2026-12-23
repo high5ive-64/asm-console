@@ -424,6 +424,8 @@ export interface CveFact {
   summary: string | null;
   affected: { product: string; range: string }[];
   fixed_in: string[];
+  /** How many references NVD tags as an exploit; null when it was not looked up. */
+  exploits?: number | null;
   kev: { name: string | null; vendor: string | null; product: string | null; added: string | null; due: string | null; action: string | null; ransomware: boolean } | null;
 }
 
