@@ -135,7 +135,7 @@ class XProviders(PipelineProviders):
     calls: list
 
     async def http_page(self, url, timeout=15, max_bytes=0, follow=None):
-        return {"status": 200, "url": url, "headers": {"server": "nginx/1.18.0"}, "cookies": ["PHPSESSID"],
+        return {"status": 200, "url": url, "headers": {"server": "nginx/1.18.0"}, "cookies": {"PHPSESSID": "x"},
                 "body": '<meta name="generator" content="WordPress 6.1"><script src="/js/jquery-3.4.1.min.js"></script>'}
 
     async def http_json(self, url, headers=None, data=None, timeout=60):

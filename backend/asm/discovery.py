@@ -163,7 +163,7 @@ class Providers:
 
     async def http_page(self, url: str, timeout: int = 15, max_bytes: int = 512 * 1024,
                         follow: Callable[[str], bool] | None = None) -> dict | None:
-        """One ordinary GET (redirects followed): status, lower-cased headers, Set-Cookie names, body text, final URL.
+        """One ordinary GET (redirects followed): status, lower-cased headers, cookies set (name: value), body text, final URL.
         With `follow`, a redirect to a hostname it refuses is returned as it came and that host is never contacted.
         `bad_cert`: a TLS certificate on the way didn't verify, so the answer may not be from the host that was asked.
         `cut`: the body broke off before its Content-Length. Report from either, but never close a finding on it."""
@@ -214,7 +214,8 @@ class Providers:
                     for k, v in r.headers.items():
                         k = k.lower()
                         hdrs[k] = f"{hdrs[k]}, {v}" if k in hdrs and k != "set-cookie" else v
-                    cookies = [c.split("=", 1)[0].strip() for c in r.headers.get_all("Set-Cookie") or []]
+                    sent = [c.split(";", 1)[0].partition("=") for c in r.headers.get_all("Set-Cookie") or []]
+                    cookies = {k.strip(): v.strip() for k, _, v in sent}
                     return {"status": status, "headers": hdrs, "cookies": cookies, "body": raw.decode("utf-8", "replace"), "url": current, "bad_cert": bad_cert, "cut": cut}
             return None                 # too many redirects
         return await asyncio.to_thread(go)
