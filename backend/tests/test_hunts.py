@@ -11,13 +11,13 @@ def test_every_hunt_says_what_to_look_for_where_and_who_said_so():
     assert all(m["step"] and m["source"] in hunts.SOURCES for m in hunts.HARDENING)
 
 
-def test_queries_never_group_by_an_address_that_carries_a_port():
+def test_the_storage_query_never_joins_on_an_address_that_carries_a_port():
     q = next(h["query"] for h in hunts.HUNTS if "StorageBlobLogs" in h.get("query", ""))
-    assert "CallerIpAddress" not in q.split(" by ", 1)[1]
+    assert ") on AccountName, ObjectKey\n" in q
 
 
 def test_the_appendix_says_it_ran_nothing_and_keeps_the_queries_whole():
     src = reports._sec_hunts()
     assert "Appendix G" in src and "Nothing in this appendix was run" in src
     assert all(h["title"] in src for h in hunts.HUNTS) and "api.deepseek.com" in src
-    assert r"\nDeviceNetworkEvents" in src or r'"DeviceNetworkEvents\n' in src       # line breaks survive into the code block
+    assert r'"DeviceNetworkEvents\n' in src       # line breaks survive into the code block

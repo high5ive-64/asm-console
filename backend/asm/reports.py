@@ -149,7 +149,7 @@ def preview(db: DB, sid: str, kind: str, against: str | None = None, data_dir=No
         f"CVE register: {len(d['cves'])} CVEs ({kev_n} on CISA KEV) with NVD / KEV / EPSS links",
         f"Attack paths: {d['paths']['summary']['total']} full kill-chains ({d['paths']['summary']['agent_related']} agent-related)",
         f"AI-agent / MCP surface: {len(d['agent_hosts'])} hosts",
-        "Appendices: asset inventory, email & brand, evidence index, framework coverage (NIST/OWASP/MITRE)",
+        "Appendices: asset inventory, email & brand, evidence index, framework coverage (NIST/OWASP/MITRE), hunting in your own logs",
     ]
     return {
         "kind": kind, "title": KIND_TITLES[kind], "root_domain": scan["root_domain"],

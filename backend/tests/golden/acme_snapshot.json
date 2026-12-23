@@ -10536,7 +10536,7 @@
     "CVE register: 5 CVEs (4 on CISA KEV) with NVD / KEV / EPSS links",
     "Attack paths: 8 full kill-chains (4 agent-related)",
     "AI-agent / MCP surface: 1 hosts",
-    "Appendices: asset inventory, email & brand, evidence index, framework coverage (NIST/OWASP/MITRE)"
+    "Appendices: asset inventory, email & brand, evidence index, framework coverage (NIST/OWASP/MITRE), hunting in your own logs"
    ],
    "title": "Comprehensive report"
   },
@@ -10567,7 +10567,7 @@
     "CVE register: 5 CVEs (4 on CISA KEV) with NVD / KEV / EPSS links",
     "Attack paths: 8 full kill-chains (4 agent-related)",
     "AI-agent / MCP surface: 1 hosts",
-    "Appendices: asset inventory, email & brand, evidence index, framework coverage (NIST/OWASP/MITRE)"
+    "Appendices: asset inventory, email & brand, evidence index, framework coverage (NIST/OWASP/MITRE), hunting in your own logs"
    ],
    "title": "Redacted share pack"
   },
