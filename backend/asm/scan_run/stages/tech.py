@@ -116,7 +116,7 @@ def fingerprint(page: dict, techs: dict[str, dict]) -> dict[str, str]:
                 hit(name, pats or [(re.compile(""), None)], headers[h])
         for ck, pats in t["cookies"].items():
             if ck in cookies:
-                hit(name, pats or [(re.compile(""), None)], cookies[ck])
+                hit(name, pats or [(re.compile(""), None)], cookies[ck][:4096])     # a cookie's usual limit
         for mk, pats in t["meta"].items():
             if mk in metas:
                 hit(name, pats, metas[mk])
