@@ -10720,6 +10720,68 @@
     }
    ]
   },
+  "/third-parties": {
+   "parties": [
+    {
+     "domain": "tag-manager.example",
+     "hosts": [
+      "acme.com",
+      "api.acme.com",
+      "billing.acme.com",
+      "portal.acme.com",
+      "staging.acme.com"
+     ],
+     "hosts_total": 6,
+     "uses": [
+      {
+       "hosts": 6,
+       "kind": "script"
+      }
+     ]
+    },
+    {
+     "domain": "survey-tool.example",
+     "hosts": [
+      "www.acme.com"
+     ],
+     "hosts_total": 1,
+     "uses": [
+      {
+       "hosts": 1,
+       "kind": "form"
+      }
+     ]
+    },
+    {
+     "domain": "herokuapp.com",
+     "hosts": [
+      "legacy.acme.com"
+     ],
+     "hosts_total": 1,
+     "uses": [
+      {
+       "hosts": 1,
+       "kind": "hosting"
+      }
+     ]
+    },
+    {
+     "domain": "webtype.example",
+     "hosts": [
+      "billing.acme.com",
+      "staging.acme.com",
+      "www.acme.com"
+     ],
+     "hosts_total": 3,
+     "uses": [
+      {
+       "hosts": 3,
+       "kind": "style"
+      }
+     ]
+    }
+   ]
+  },
   "/triage": {
    "decisions": {
     "investigating": "Investigating",
@@ -12286,6 +12348,12 @@
      {
       "kind": "fact",
       "label": "Certificate issued by R11 (Let's Encrypt)"
+     },
+     {
+      "kind": "web",
+      "label": "Loads scripts from js.tag-manager.example",
+      "target": "js.tag-manager.example",
+      "third_party": true
      }
     ],
     "web_checked": true
@@ -13661,6 +13729,12 @@
      {
       "kind": "fact",
       "label": "Certificate issued by R11 (Let's Encrypt)"
+     },
+     {
+      "kind": "web",
+      "label": "Loads scripts from js.tag-manager.example",
+      "target": "js.tag-manager.example",
+      "third_party": true
      }
     ],
     "web_checked": true
@@ -13905,6 +13979,18 @@
      {
       "kind": "fact",
       "label": "Certificate issued by R11 (Let's Encrypt)"
+     },
+     {
+      "kind": "web",
+      "label": "Loads scripts from js.tag-manager.example",
+      "target": "js.tag-manager.example",
+      "third_party": true
+     },
+     {
+      "kind": "web",
+      "label": "Loads styles from fonts.webtype.example",
+      "target": "fonts.webtype.example",
+      "third_party": true
      }
     ],
     "web_checked": true
@@ -15117,6 +15203,12 @@
      {
       "kind": "fact",
       "label": "Certificate issued by R11 (Let's Encrypt)"
+     },
+     {
+      "kind": "web",
+      "label": "Loads scripts from js.tag-manager.example",
+      "target": "js.tag-manager.example",
+      "third_party": true
      }
     ],
     "web_checked": true
@@ -15937,6 +16029,18 @@
      {
       "kind": "fact",
       "label": "DNS: A 203.0.113.70, no CNAME"
+     },
+     {
+      "kind": "web",
+      "label": "Loads scripts from js.tag-manager.example",
+      "target": "js.tag-manager.example",
+      "third_party": true
+     },
+     {
+      "kind": "web",
+      "label": "Loads styles from fonts.webtype.example",
+      "target": "fonts.webtype.example",
+      "third_party": true
      }
     ],
     "web_checked": true
@@ -17115,6 +17219,24 @@
      {
       "kind": "fact",
       "label": "Certificate issued by R11 (Let's Encrypt)"
+     },
+     {
+      "kind": "web",
+      "label": "Loads scripts from js.tag-manager.example",
+      "target": "js.tag-manager.example",
+      "third_party": true
+     },
+     {
+      "kind": "web",
+      "label": "Loads styles from fonts.webtype.example",
+      "target": "fonts.webtype.example",
+      "third_party": true
+     },
+     {
+      "kind": "web",
+      "label": "Posts a form to forms.survey-tool.example",
+      "target": "forms.survey-tool.example",
+      "third_party": true
      }
     ],
     "web_checked": true
