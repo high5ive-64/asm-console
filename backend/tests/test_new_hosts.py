@@ -243,12 +243,12 @@ def test_an_exclusion_outlives_the_scan_it_was_made_in_and_can_be_changed(target
     target.run()
     target.decide(NEW, "included")
     other = target.client.post("/api/scans", json={"root_domain": "acme.com"}, headers=target.h).json()["id"]
-    _run("INSERT INTO scope_items (scan_id, value, kind, sources, decision, decided_at) VALUES (?, ?, 'subdomain', '[]', 'excluded', '2027-01-01T00:00:00+00:00')", other, NEW)   # unticked
+    _run("INSERT INTO scope_items (scan_id, value, kind, sources, decision, decided_at) VALUES (?, ?, 'subdomain', '[]', 'excluded', '2099-01-01T00:00:00+00:00')", other, NEW)   # unticked
     assert target.client.delete(f"/api/scans/{other}", headers=target.h).status_code == 200
     assert target.listed() == {NEW: "excluded"}
     assert NEW not in snapshot(target.run())["light_hosts"]
     target.decide(NEW, "included")
-    _run("UPDATE new_hosts SET decided_at = '2027-01-02T00:00:00+00:00'")            # a day after the exclusion
+    _run("UPDATE new_hosts SET decided_at = '2099-01-02T00:00:00+00:00'")            # a day after the exclusion
     assert NEW in snapshot(target.run())["light_hosts"]
 
 
