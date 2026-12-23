@@ -244,14 +244,18 @@ Every tool is pinned, and `docker/versions.env` and the `ARG` defaults in `docke
 same values (compose passes the names only, so `make build` uses `versions.env` and a bare
 `docker build` uses the Dockerfile). Base images are pinned by digest. This covers ZAP, geckodriver, Typst,
 BBOT, dnstwist, checkdmarc and the Go tools (tlsx, gau, smap, cdncheck, cloudlist, dnsx, naabu).
-`ZAP_SHA256` is required: the build fails if it is empty or does not match the download.
+`ZAP_SHA256` is required, and geckodriver and Typst have one checksum per architecture: the build fails if the one for the
+architecture being built is empty or does not match the download.
 
 To bump a tool, change its value in both files, and for ZAP also `ZAP_SHA256` (copy it from the
-release notes on GitHub, not from your own download). Go versions need the `v` prefix. Refresh a base
+release notes on GitHub, not from your own download). geckodriver and Typst publish no checksums for the pinned releases, so theirs came from a download
+whose binaries matched an image built earlier; for a newer release, copy the `digest` GitHub shows for each asset, both architectures. `tests/test_docker_pins.py` fails if the two
+files disagree or a value is not a version, commit or digest. Go versions need the `v` prefix. Refresh a base
 image digest with `docker buildx imagetools inspect <tag>`. `make versions` shows what the image has.
 
-Also pinned: uro, openSquat, dnsReaper and Wappalyzer (`DNSREAPER_REF` and `WAPPALYZER_REF` are full commit
-SHAs, fetched with `git fetch`, so bump them by copying a new SHA). `TESTSSL_REF=3.2` is a branch name, so it can still move.
+Also pinned: uro, openSquat, dnsReaper, Wappalyzer, testssl.sh and the SpiderFoot sidecar (each `_REF` is a full commit
+SHA, so bump it by copying a new one). `TESTSSL_REF` is the 3.2 branch as of 15 December 2026 (3.2.5 plus later fixes) and `SPIDERFOOT_REF`
+is the v4.0 tag. Take testssl.sh updates on purpose now: they no longer arrive with a rebuild.
 
 The tools BBOT installs with `--install-all-deps` (nuclei, gowitness, trufflehog and the rest) take the versions
 set in the BBOT release, so pinning `BBOT_VERSION` pins them. When that moves trufflehog off 3.100.1, re-read the source of each detector in
