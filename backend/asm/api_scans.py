@@ -109,6 +109,7 @@ def routes(state) -> list[Route]:
                 return err(404, "scan not found")
             if row["status"] in ("running", "discovering"):
                 return err(409, "cancel the scan before deleting it")
+            new_hosts.settle(db, row["root_domain"])
             db.run("DELETE FROM scans WHERE id = ?", sid)
             new_hosts.forget_if_unused(db, row["root_domain"])
         finally:

@@ -252,7 +252,7 @@ function NewHostsCard({ scanId }: { scanId: string }) {
   return (
     <Card title={`New hosts to decide on (${waiting.length})`}>
       <p className="muted small mt-0">
-        Found under your approved domains since the scope was confirmed. Add a host only if it&apos;s yours and your authorisation covers it: it then joins the next scheduled scan or re-run, unless that run copies a scope set up after this decision, or you exclude it in a scope. The run log then says it was not added. Leaving one out works from then too, and covers every name under it; adding it again brings back only the host itself. A scan already set up keeps its own scope, even if you resume it or run a stage again.
+        Found under your approved domains since the scope was confirmed. Add a host only if it&apos;s yours and your authorisation covers it: it then joins the next scheduled scan or re-run, unless that run copies a scope that was set up after this decision or already excludes the host. The run log then says it was not added. Excluding the host in another scan later counts as leaving it out here. Leaving one out works from then too, and covers every name under it. If you add it again, names under it that a run already left out stay out. A scan already set up keeps its own scope, even if you resume it or run a stage again.
       </p>
       {waiting.length > 0 && rows(waiting)}
       {decided.length > 0 && <details className="gap-top"><summary>Already decided ({decided.length})</summary>{rows(decided)}</details>}

@@ -239,6 +239,28 @@ def test_an_exclusion_made_in_any_scope_after_an_add_beats_it(target, left_out, 
         assert CHILD not in snapshot(sid)["light_hosts"]
 
 
+def test_an_exclusion_outlives_the_scan_it_was_made_in_and_can_be_changed(target):
+    target.run()
+    target.decide(NEW, "included")
+    other = target.client.post("/api/scans", json={"root_domain": "acme.com"}, headers=target.h).json()["id"]
+    _run("INSERT INTO scope_items (scan_id, value, kind, sources, decision, decided_at) VALUES (?, ?, 'subdomain', '[]', 'excluded', '2027-01-01T00:00:00+00:00')", other, NEW)   # unticked
+    assert target.client.delete(f"/api/scans/{other}", headers=target.h).status_code == 200
+    assert target.listed() == {NEW: "excluded"}
+    assert NEW not in snapshot(target.run())["light_hosts"]
+    target.decide(NEW, "included")
+    _run("UPDATE new_hosts SET decided_at = '2027-01-02T00:00:00+00:00'")            # a day after the exclusion
+    assert NEW in snapshot(target.run())["light_hosts"]
+
+
+def test_an_exclusion_in_the_same_second_as_an_add_wins(target):
+    target.run()
+    target.decide(NEW, "included")
+    at = _one("SELECT decided_at FROM new_hosts WHERE host = ?", NEW)["decided_at"]
+    other = target.client.post("/api/scans", json={"root_domain": "acme.com"}, headers=target.h).json()["id"]
+    _run("INSERT INTO scope_items (scan_id, value, kind, sources, decision, decided_at) VALUES (?, ?, 'subdomain', '[]', 'excluded', ?)", other, NEW, at)
+    assert NEW not in snapshot(target.run())["light_hosts"]
+
+
 def test_a_refused_add_does_not_bring_back_names_under_the_host(target):
     target.run()
     scope_row(target.sid, NEW)
