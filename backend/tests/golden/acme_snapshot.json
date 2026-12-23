@@ -10672,6 +10672,28 @@
     }
    ]
   },
+  "/sign-in-pages": {
+   "pages": [
+    {
+     "host": "vpn.acme.com",
+     "kind": "remote",
+     "name": "OpenVPN",
+     "second_step": false
+    },
+    {
+     "host": "billing.acme.com",
+     "kind": "form",
+     "name": null,
+     "second_step": false
+    },
+    {
+     "host": "portal.acme.com",
+     "kind": "form",
+     "name": null,
+     "second_step": true
+    }
+   ]
+  },
   "/tenants": {
    "tenants": [
     {
@@ -17593,15 +17615,13 @@
      "bbot_light"
     ],
     "description": "Fetches the front page of each live host once and matches it against the open-source Wappalyzer fingerprints (community fork): frameworks, CMSs, servers and their versions. Versions feed the known-exploited vulnerability check. The same page also shows which hosts ask people to sign in, VPN and remote access pages included.",
-    "folder": "tech",
+    "folder": "",
     "key": "tech",
     "service": "Free, open source",
     "switches": [],
     "title": "Technology fingerprints (Wappalyzer rules)",
     "tool_folders": {},
-    "tools": {
-     "sign-in-pages": "Sign-in and VPN pages"
-    },
+    "tools": {},
     "traffic": "light"
    },
    {
@@ -18355,11 +18375,6 @@
     "folder": "services",
     "label": "Data-service auth check",
     "stage": "service_auth"
-   },
-   "sign-in-pages": {
-    "folder": "tech",
-    "label": "Sign-in and VPN pages",
-    "stage": "tech"
    },
    "spiderfoot": {
     "folder": "spiderfoot",

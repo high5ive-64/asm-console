@@ -117,18 +117,6 @@ _g(r"^apache status page",
    fix="Limit /server-status to the server itself or your monitoring addresses (Require local, or Require ip), or remove the handler.",
    cwe=["CWE-497"], owasp="A05", nist=["AC-3", "CM-7"], refs=[("Apache: mod_status, access control", "https://httpd.apache.org/docs/2.4/mod/mod_status.html")])
 
-_g(r"^remote access sign-in page",
-   what="A VPN or remote desktop sign-in page answers from the internet. The product is recognised from its page, not confirmed. It is often meant to be there; this lists it so you can check it.",
-   why="These pages lead straight into the network. Attackers try stolen passwords on them and exploit flaws in the product itself, often within days of a fix.",
-   fix="Require multi-factor sign-in for every account, keep the product patched, and turn off accounts and old profiles nobody uses. Limit where it can be reached from if you can, and alert on repeated failures.",
-   cwe=[], owasp=None, nist=["AC-17", "IA-2", "SI-2"], refs=[_FBI_ARTEX])
-
-_g(r"^sign-in page",
-   what="This host's front page asks people to sign in. That is normal for many sites; this lists it so every sign-in page is known and protected.",
-   why="Attackers replay stolen passwords on sign-in pages, and start with the ones nobody watches.",
-   fix="Check that it still needs to be public and has an owner. Require multi-factor sign-in, limit repeated attempts, and send its sign-in logs to your monitoring.",
-   cwe=[], owasp=None, nist=["IA-2", "AC-7", "CM-8"], refs=[_FBI_ARTEX])
-
 _g(r"^api description is public",
    what="The site hands anyone a machine-readable description of an API: its addresses, inputs and data types. Whether the API itself lets anyone in was not tested.",
    why="It is a map for an attacker: automated tools read it and try every operation. Harmless for an API meant for the public, and a leak for an internal one.",
@@ -576,7 +564,6 @@ _ATTACK_RULES: list[tuple[re.Pattern, list[str]]] = [
     (re.compile(r"^secret in the site's public code|^credential in a public file|^exposed environment file", re.I), ["T1552.001"]),
     (re.compile(r"^apache status page|^api description is public|^graphql (query console|endpoint)|^saml sign-in metadata", re.I), ["T1592"]),
     (re.compile(r"^saml service does not ask for signed", re.I), ["T1606.002"]),
-    (re.compile(r"^sign-in page", re.I), ["T1078"]),
     (re.compile(r"^(application error disclosure|information disclosure - debug error messages|x-debug-token|x-chromelogger)|^(server leaks|x-aspnet-version|x-backend-server|in page banner)|^information disclosure - suspicious comments", re.I), ["T1592"]),
     (re.compile(r"^(big|multiple hrefs) redirect detected", re.I), ["T1190"]),
     (re.compile(r"^public .* bucket is listable", re.I), ["T1530"]),

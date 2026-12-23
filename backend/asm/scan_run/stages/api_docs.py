@@ -19,7 +19,7 @@ from datetime import datetime, UTC
 from ...runner import StageCancelled
 from ..context import Ctx, StageSkip
 from ..intake import BAD_CERT, _finding
-from ._common import own_web_hosts, whole_answer
+from ._common import own_web_hosts
 
 TOOL = "api-docs"
 MAX_HOSTS = 150
@@ -105,7 +105,10 @@ def read(path: str, page: dict) -> dict[str, tuple[str, str]]:
 def _settles(path: str, base: str, page: dict) -> bool:
     """Is this a whole answer from the host itself about this path? Only then may a finding that isn't seen again be closed."""
     known = page["status"] in (200, 401, 404, 410) or (path == GRAPHQL_PATH and page["status"] in (400, 405))      # a 403 or a redirect may be a filter's
-    return known and whole_answer(page, base, MAX_BYTES)
+    whole = (not page.get("cut") and page["headers"].get("content-encoding", "identity") == "identity"
+             and len(page["body"].encode("utf-8", "replace")) < MAX_BYTES)
+    downgraded = base.startswith("https:") and not page["url"].startswith("https:")
+    return known and whole and not downgraded and not page.get("bad_cert")
 
 
 async def _check(c: Ctx, log, host: str, base: str) -> tuple[dict[str, tuple[str, str]], bool, bool]:

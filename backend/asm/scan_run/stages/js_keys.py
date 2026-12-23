@@ -25,7 +25,7 @@ from ...findings import JS_IDENTITY_POOL as IDENTITY_POOL, JS_KEY
 from ...runner import StageCancelled
 from ..context import Ctx, StageSkip
 from ..intake import BAD_CERT, _finding
-from ._common import own_web_hosts, whole_answer
+from ._common import own_web_hosts
 from .code_secrets import mask
 
 TOOL = "js-keys"
@@ -188,7 +188,9 @@ async def _read(c: Ctx, log, host: str, base: str) -> tuple[Found, bool, bool]:
                 break
             continue
         bad_cert = bad_cert or bool(page.get("bad_cert"))
-        if not whole_answer(page, base, MAX_BYTES) or (page["status"] != 200 and (n == 0 or page["status"] not in (404, 410))):
+        whole = not page.get("cut") and page["headers"].get("content-encoding", "identity") == "identity" and len(page["body"].encode("utf-8", "replace")) < MAX_BYTES
+        downgraded = base.startswith("https:") and not page["url"].startswith("https:")      # no certificate to say whose page it is
+        if not whole or downgraded or (page["status"] != 200 and (n == 0 or page["status"] not in (404, 410))):
             complete = False
         for title, severity, hint in await asyncio.to_thread(find_keys, page["body"]):
             alike = [t for t, (s, *_) in found.items() if (s == "high") == (severity == "high")]        # keys and identifiers each have their own share

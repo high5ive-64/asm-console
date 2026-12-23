@@ -50,7 +50,7 @@ STAGES: list[StageDef] = [
              "fingerprints (community fork): frameworks, CMSs, servers and their versions. Versions feed the "
              "known-exploited vulnerability check. The same page also shows which hosts ask people to sign in, VPN and remote access "
              "pages included.", service="Free, open source",
-             deps=("bbot_light",), tools={"sign-in-pages": "Sign-in and VPN pages"}, folder="tech", coverage=("HTTP fingerprint", "HTTP", "Web technology fingerprints from HTTP responses — server, frameworks and libraries in use.")),
+             deps=("bbot_light",), coverage=("HTTP fingerprint", "HTTP", "Web technology fingerprints from HTTP responses — server, frameworks and libraries in use.")),
     StageDef("dns", "DNS record snapshot (dnsx)", "dns",
              "Every A, AAAA, CNAME, MX, NS, TXT and CAA record for every host, saved each scan so DNS changes show up "
              "in Changes. Flags public names that resolve to private addresses.", service="Free, open source",
