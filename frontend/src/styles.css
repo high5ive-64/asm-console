@@ -1510,7 +1510,7 @@ button.pc-node { cursor: pointer; } button.pc-node:hover { border-color: var(--a
 
 .rt-trend { width: 100%; height: auto; display: block; }
 .rt-trend-n { fill: var(--text); font-size: 11px; font-weight: 600; } .rt-trend-l { fill: var(--muted); font-size: 11px; } .rt-trend-fix { fill: var(--good); font-size: 11px; font-weight: 700; }
-.table.compact.rt-trend-table th, .table.compact.rt-trend-table td { text-align: right; padding: 4px 6px; } .rt-trend-table th { font-size: 11px; } .rt-trend-table th[scope="row"] { white-space: nowrap; } .rt-trend-table th[rowspan]:first-child, .rt-trend-table th[scope="row"] { text-align: left; }
+.rt-trend-table th, .rt-trend-table td { text-align: right; } .table.compact.rt-trend-table th, .table.compact.rt-trend-table td { padding: 4px 6px; } .rt-trend-table th { font-size: 11px; } .rt-trend-table th[scope="row"] { white-space: nowrap; } .rt-trend-table th[rowspan]:first-child, .rt-trend-table th[scope="row"] { text-align: left; }
 .rt-trend-table th[colspan] { text-align: center; }
 @media (max-width: 480px) { .table.compact.rt-trend-table th, .table.compact.rt-trend-table td { padding: 4px 3px; } }
 .rt-up { color: var(--bad); } .rt-down { color: var(--good); }
