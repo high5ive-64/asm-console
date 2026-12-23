@@ -54,10 +54,11 @@ async def st_new_hosts(c: Ctx) -> dict:
         by_ct = await _cert_transparency(c.runner, c.providers, col, root, related=False, stage=STAGE)
         await go_on()
         if not (by_bbot or by_ct):
-            silent.append(root)
-            continue
+            silent.append(root)                    # though a search that broke off may still have found some
         allowed = set(in_scope([v for v, x in col.c.items() if x.kind == "subdomain"], c.roots, c.exclusions)) - known
         col.c = {v: x for v, x in col.c.items() if v in allowed}
+        if root in silent and not col.c:
+            continue
         await _group_subdomains(c.runner, c.providers, col, root, third, stage=STAGE)
         await go_on()
         for host, x in col.c.items():
@@ -67,10 +68,10 @@ async def st_new_hosts(c: Ctx) -> dict:
                 totals[x.grp] += 1
             else:
                 found[host] = (x.grp or "resolves", x.reasons)
-    if silent and len(silent) == len(roots):
+    if silent and len(silent) == len(roots) and not found:
         raise StageFailed("neither BBOT nor crt.sh answered, so nobody looked for new hosts")
     if silent:
-        c.runner.event(STAGE, f"No source answered for {', '.join(silent)}, so new hosts there weren't looked for.", "warn")
+        c.runner.event(STAGE, f"No source gave a full answer for {', '.join(silent)}, so new hosts there may be missing.", "warn")
     db = c.db()
     try:
         have = {r["host"] for r in db.all("SELECT host FROM new_hosts WHERE root_domain = ?", target)}

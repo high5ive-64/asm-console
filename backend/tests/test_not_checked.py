@@ -184,6 +184,16 @@ def test_a_takeover_confirmed_since_it_was_last_seen_is_still_new(db):
     assert len(ch["findings"]["new"]) == 1 and ch["findings"]["seen_before"] == []
 
 
+def test_the_netblock_count_survives_a_first_stage_that_fails_after_saving(db):
+    """#376: its summary then holds only the error."""
+    scan(db, "a", "01", None)
+    db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES ('a', 'bbot_light', 'failed', ?)", '{"error": "BBOT pass dnsonly stopped"}')
+    fmod.record(db, "a", "surface", "low", "Netblock worth checking as org-owned: 198.51.100.0/24 (AS64500 ACME)", "198.51.100.0/24", "asn")
+    fmod.record(db, "a", "surface", "info", "Netblock on a shared platform: 93.184.216.0/24 (AS16509 AMAZON-02)", "93.184.216.0/24", "asn")
+    values = ScanView.load(db, "a").overview["values"]
+    assert (values["netblocks_own"], values["netblocks_all"]) == (1, 2)
+
+
 @pytest.mark.parametrize("before,kept", [(False, True), (True, False)])
 def test_a_host_that_moved_to_someone_elses_servers_was_not_checked(db, before, kept):
     """#395: the stage finished, but it left out a host now hosted by a third party. One that always was is judged as before."""

@@ -245,6 +245,7 @@ def test_bbot_runs_through_allowlist_and_is_parsed(authed, tmp_path, monkeypatch
             for host, tags in [("api.acme.com", []), ("vpn.acme.com", []), ("acmepartners.io", ["affiliate"])]:
                 f.write(json.dumps({"type": "DNS_NAME", "data": host, "tags": tags, "module": "fakemod"}) + "\\n")
             f.write("not json\\n")
+            f.write(json.dumps({"type": "SCAN", "data_json": {"status": "FINISHED"}}) + "\\n")
         print("\\x1b[1;38;5;69m[INFO]\\x1b[0m fake bbot finished")
     """))
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
