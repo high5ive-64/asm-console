@@ -23,7 +23,7 @@ from ..findings import CLOSED_STATUSES, exploit_tag, p0_floor
 from ..findings import STATUSES as FINDING_STATUSES
 from ..stages import stage_of_finding
 from ..surface import classify_host, peripheral_role
-from .age import _priority_sla, checked, last_checked, scan_row, stage_statuses
+from .age import _priority_sla, checked, last_checked, moved_hosts, scan_row, stage_statuses
 from .grouping import aligned_keys
 from . import work as wk
 from .model import ScanView
@@ -680,7 +680,7 @@ def _outcomes(db: DB, view: ScanView, tri: dict, hosts: list[str]) -> dict[str, 
         return {}
     want = {st.key for r in db.all("SELECT DISTINCT f.source_tool, f.evidence_file FROM findings f JOIN scans s ON s.id = f.scan_id WHERE s.root_domain = ? "
                                    "AND s.rowid < (SELECT rowid FROM scans WHERE id = ?)", view.scan["root_domain"], view.scan["id"]) if (st := stage_of_finding(r))}
-    past = [f for _, rows in last_checked(db, view.scan, want) for f in rows]
+    past = [{**f, "moved": moved} for back, rows in last_checked(db, view.scan, want) for moved in [moved_hosts(db, back, view.scan["id"])] for f in rows]
     covered = [f for f in past if f["status"] not in CLOSED_STATUSES or (f["status"] == "resolved" and f.get("resolved_by") == "ticket")]
     # this scan's open findings in the covered ones' keys: a host joining a finding doesn't make it a different one
     ck = aligned_keys(covered)
@@ -688,7 +688,7 @@ def _outcomes(db: DB, view: ScanView, tri: dict, hosts: list[str]) -> dict[str, 
     ran = {k: s["status"] for k, s in view.stages.items()}
     return {h: wk.outcome_of("closed", {k for f, k in zip(covered, ck, strict=True) if h in (f["hosts"] or [f["host"]])},
                              {k for f, k in zip(view.open, ok, strict=True) if h in (f["hosts"] or [f["host"]])},
-                             any(h in (f["hosts"] or [f["host"]]) and not checked(f, ran) for f in covered)) for h in closed}
+                             any(h in (f["hosts"] or [f["host"]]) and not checked(f, ran, f["moved"]) for f in covered)) for h in closed}
 
 
 def scan_history(db: DB, scan: dict) -> list[dict]:
@@ -697,14 +697,15 @@ def scan_history(db: DB, scan: dict) -> list[dict]:
                   "WHERE s.root_domain = ? AND s.rowid <= (SELECT rowid FROM scans WHERE id = ?) "
                   "ORDER BY s.rowid DESC LIMIT 5", scan["root_domain"], scan["id"])[::-1]   # one extra: the first shown needs the scan before it
     snaps: list = []
+    prev = ""
     before: list = []   # each scan's open findings keyed as the scan before keys the ones they match (see aligned_keys)
     for r in rows:
         cur = [f for f in fmod.load(db, r["id"]) if f["status"] not in CLOSED_STATUSES]
         ks = aligned_keys(cur, before)
-        ran = stage_statuses(db, r["id"])
+        ran, moved = stage_statuses(db, r["id"]), moved_hosts(db, prev, r["id"])
         snaps.append((r["id"], r["finished_at"] or r["created_at"], set(ks),
-                      {k for f, k in before if not checked(f, ran)}))
-        before = list(zip(cur, ks, strict=True))
+                      {k for f, k in before if not checked(f, ran, moved)}))
+        before, prev = list(zip(cur, ks, strict=True)), r["id"]
     return wk.history_of(snaps)
 
 def hosts_work_rows(db: DB, sid: str, view: ScanView, hosts: set[str]) -> dict[str, dict]:

@@ -4,7 +4,7 @@ from __future__ import annotations
 from ..context import Ctx, StageSkip
 from ...runner import StageFailed
 from ..intake import _clear, _finding, _rotate
-from ._common import _under, _load_json_any
+from ._common import _under, _load_json_any, settle_late_hosts
 from ..bbot import run_baddns
 
 
@@ -73,6 +73,8 @@ async def st_takeover(c: Ctx) -> dict:
     deep = c.options.get("takeover_deep", True) and c.use_bbot
     baddns: list[dict] = []
     baddns_failed: StageFailed | None = None         # likewise raised at the end, so dnsReaper's results are saved
+    if deep:
+        await settle_late_hosts(c)       # this part sends requests, though the stage as a whole counts as DNS
     try:
         baddns = await run_baddns(c, sorted(c.light_hosts)) if deep else []
     except StageFailed as exc:

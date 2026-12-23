@@ -115,6 +115,9 @@ def test_the_second_takeover_check_still_counts_when_dnsreaper_fails(go, monkeyp
     async def baddns(c, hosts):
         return [{"host": "www.acme.com", "severity": "high", "title": "Dangling CNAME", "confidence": "confirmed"}] if again else []
     monkeypatch.setattr(takeover, "run_baddns", baddns)
+    async def settled(_c):
+        pass
+    monkeypatch.setattr(takeover, "settle_late_hosts", settled)
     again = False
     first = go("dnsreaper", [GOOD["dnsreaper"]], takeover_deep=True)
     again = True

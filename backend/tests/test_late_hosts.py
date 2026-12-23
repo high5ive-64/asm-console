@@ -8,6 +8,7 @@ from asm import runner as rmod
 from asm.db import DB, migrate
 from asm.scan_run.context import Ctx
 from asm.scan_run.intake import _upsert_asset
+from asm.scan_run.stages import _common, takeover, tls_deep
 from asm.scan_run.stages import bbot_light as bl
 from asm.scan_run.stages._common import _own_ips, redirects_from, settle_late_hosts
 from asm.scan_run.stages.agent_probe import agent_targets
@@ -263,3 +264,40 @@ def test_a_confirmed_host_whose_lookup_fails_keeps_its_place(make, answer):
     asyncio.run(settle_late_hosts(c))
     assert c.light_hosts == ["www.acme.com"] and c.dns_hosts == ["shop.acme.com"] and flagged(c) == set()
     assert redirects_from(c, "https://shop.acme.com/")("www.acme.com")
+    assert any("1 host in the scope couldn't be looked up" in m for m in events(c)) == (answer is not None)
+
+
+def test_a_failure_before_the_move_is_saved_leaves_the_next_stage_to_look_again(make, monkeypatch):
+    c = make({"www.acme.com": SAAS})
+    with monkeypatch.context() as m:
+        m.setattr(_common, "_upsert_asset", lambda *a, **k: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            asyncio.run(settle_late_hosts(c))
+    asyncio.run(settle_late_hosts(c))
+    assert c.light_hosts == [] and flagged(c) == {"www.acme.com"}
+
+
+def test_the_takeover_stage_run_on_its_own_leaves_a_moved_host_out_of_its_live_pass(make, monkeypatch):
+    c = make({"www.acme.com": SAAS})
+    c.light_hosts[:] = ["acme.com", "www.acme.com"]
+    asked = []
+
+    async def run(*a, **k):
+        return 0
+
+    async def baddns(_c, hosts):
+        asked.extend(hosts)
+        return []
+    monkeypatch.setattr(c.runner, "run", run)
+    monkeypatch.setattr(takeover, "run_baddns", baddns)
+    monkeypatch.setattr(takeover, "_load_json_any", lambda *a, **k: [])
+    asyncio.run(takeover.st_takeover(c))
+    assert asked == ["acme.com"]
+
+
+def test_deep_tls_hosts_you_chose_that_moved_arent_swapped_for_others(make):
+    c = make({"www.acme.com": SAAS}, assets=["www.acme.com", "mail.acme.com"])
+    c.light_hosts[:] = ["mail.acme.com", "www.acme.com"]
+    c.options["testssl_hosts"] = ["www.acme.com"]
+    asyncio.run(settle_late_hosts(c))
+    assert tls_deep.testssl_hosts(c) == []

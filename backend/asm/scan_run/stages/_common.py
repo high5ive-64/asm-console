@@ -74,7 +74,6 @@ async def settle_late_hosts(c: Ctx, found: Iterable[str] = ()) -> None:
             answers[host] = got
 
         await asyncio.gather(*(look_up(h) for h in sorted(late | confirmed)))
-        c.scope_rechecked = True
         moved: list[str] = []
         db = c.db()
         try:
@@ -95,8 +94,13 @@ async def settle_late_hosts(c: Ctx, found: Iterable[str] = ()) -> None:
             db.close()
         if moved:
             c.light_hosts[:] = [h for h in c.light_hosts if h not in moved]
-            c.runner.event(None, f"Now on someone else's servers, so this run only looks them up in DNS: {', '.join(moved[:50])}"
+            c.runner.event(None, f"On someone else's servers, so this run gives them only DNS and takeover checks: {', '.join(moved[:50])}"
                            + (f" and {len(moved) - 50} more" if len(moved) > 50 else ""), "warn")
+        c.scope_rechecked = True            # only now: a stage that fails before this leaves the next one to look again
+        kept = sum(1 for h, got in answers.items() if h in confirmed and got.get("error"))
+        if kept:
+            c.runner.event(None, f"{kept} host{'s' if kept != 1 else ''} in the scope couldn't be looked up in DNS, so this run can't tell "
+                           "whether they moved to someone else's servers. It treats them as before", "warn")
         failed = sum(1 for h, got in answers.items() if h in late and got.get("error"))
         if failed:
             c.runner.event(None, f"{failed} host{'s' if failed != 1 else ''} found during the scan couldn't be looked up in DNS, "

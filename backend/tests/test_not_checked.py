@@ -182,3 +182,18 @@ def test_a_takeover_confirmed_since_it_was_last_seen_is_still_new(db):
         stamp_first_seen(db, sid)
     ch = compute_changes(db, "c", "b")
     assert len(ch["findings"]["new"]) == 1 and ch["findings"]["seen_before"] == []
+
+
+@pytest.mark.parametrize("before,kept", [(False, True), (True, False)])
+def test_a_host_that_moved_to_someone_elses_servers_was_not_checked(db, before, kept):
+    """#395: the stage finished, but it left out a host now hosted by a third party. One that always was is judged as before."""
+    a = scan(db, "a", "01", "done", found=True)
+    with db.tx():
+        _upsert_asset(db, "a", HOST, third_party=before, ports=[8443])
+    scan(db, "b", "02", "done")
+    with db.tx():
+        _upsert_asset(db, "b", HOST, third_party=True)
+    ch = compute_changes(db, "b", "a")
+    assert a and len(ch["findings"]["not_checked"]) == kept and len(ch["findings"]["resolved"]) == (not kept)
+    assert len(ch["ports"]["not_checked"]) == kept and len(ch["ports"]["closed"]) == (not kept)
+    assert scan_history(db, dict(scan_row(db, "b")))[-1]["fixed"] == (not kept)
