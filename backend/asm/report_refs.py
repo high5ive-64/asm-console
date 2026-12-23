@@ -117,6 +117,30 @@ _g(r"^apache status page",
    fix="Limit /server-status to the server itself or your monitoring addresses (Require local, or Require ip), or remove the handler.",
    cwe=["CWE-497"], owasp="A05", nist=["AC-3", "CM-7"], refs=[("Apache: mod_status, access control", "https://httpd.apache.org/docs/2.4/mod/mod_status.html")])
 
+_g(r"^api description is public",
+   what="The site hands anyone a machine-readable description of an API: its addresses, inputs and data types. Whether the API itself lets anyone in was not tested.",
+   why="It is a map for an attacker: automated tools read it and try every operation. Harmless for an API meant for the public, and a leak for an internal one.",
+   fix="If the API isn't meant for the public, stop serving the description or put it behind sign-in. Either way, check that every operation in it enforces sign-in and permission on the server.",
+   cwe=["CWE-200"], owasp="A05", nist=["AC-3", "CM-7"], refs=[("OWASP API9: Improper Inventory Management", "https://owasp.org/API-Security/editions/2023/en/0xa9-improper-inventory-management/")])
+
+_g(r"^graphql (query console|endpoint)",
+   what="A GraphQL API answers on this host. If a query console is open, it is a page where anyone can write and send queries. No query was sent.",
+   why="One GraphQL address can reach all of an application's data. A console, or a schema anyone can read, shows an attacker what to ask for.",
+   fix="Turn off the console and schema introspection in production unless the API is public. Check permission on each field on the server, and limit query depth and cost.",
+   cwe=["CWE-200"], owasp="A05", nist=["AC-3", "CM-7"], refs=[("OWASP: GraphQL cheat sheet", "https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html")])
+
+_g(r"^saml sign-in metadata",
+   what="The host publishes SAML metadata, which partners' systems read to set up single sign-on. It is meant to be shared; this is recorded so you know the host takes part in sign-in.",
+   why="On its own it gives no access. It names the sign-in service and its certificates, which helps an attacker choose a target.",
+   fix="Nothing to fix. Make sure the host is in your inventory, patched and monitored as a sign-in system.",
+   cwe=["CWE-200"], owasp="A05", nist=["CM-8"], refs=[])
+
+_g(r"^saml service does not ask for signed",
+   what="The application's SAML metadata doesn't say it needs signed assertions, the statements that say who is signing in. It may still insist on a signed response, which its metadata has no way to say. No sign-in was tried.",
+   why="If neither the assertion nor the response has to be signed, anyone can write their own and sign in as any user.",
+   fix="Set the service to require signed assertions (WantAssertionsSigned=\"true\") and to reject anything unsigned. Then test with an unsigned assertion in a test environment.",
+   cwe=["CWE-347"], owasp="A07", nist=["IA-2", "IA-8", "SC-23"], refs=[("OWASP: SAML security cheat sheet", "https://cheatsheetseries.owasp.org/cheatsheets/SAML_Security_Cheat_Sheet.html")])
+
 _g(r"^secret in the site's public code",
    what="A key was found in the web page or JavaScript that the site sends to every visitor. It has the format its issuer uses; it was not tested, so it may be revoked or a sample. An AWS access key ID only works with its secret key, which is often close by in the same file.",
    why="Anyone who opens the site can copy the key and use whatever access it has. Automated attack tools such as ARTEX look for keys in public web code.",
@@ -516,6 +540,7 @@ ATTACK: dict[str, tuple[str, str, str]] = {
     "T1559":     ("Inter-Process Communication", "TA0002", "Execution"),
     "T1656":     ("Impersonation", "TA0005", "Defense Evasion"),
     "T1552.001": ("Unsecured Credentials: Credentials In Files", "TA0006", "Credential Access"),
+    "T1606.002": ("Forge Web Credentials: SAML Tokens", "TA0006", "Credential Access"),
     "T1552.004": ("Unsecured Credentials: Private Keys", "TA0006", "Credential Access"),
     "T1552.005": ("Unsecured Credentials: Cloud Instance Metadata API", "TA0006", "Credential Access"),
     "T1021":     ("Remote Services", "TA0008", "Lateral Movement"),
@@ -537,7 +562,8 @@ _ATTACK_RULES: list[tuple[re.Pattern, list[str]]] = [
     (re.compile(r"known-exploited|CISA KEV|EPSS|likely-exploited|\bCVE\b|suggested by service banners", re.I), ["T1190"]),
     (re.compile(r"published attacker list", re.I), ["T1584.004"]),
     (re.compile(r"^secret in the site's public code|^credential in a public file|^exposed environment file", re.I), ["T1552.001"]),
-    (re.compile(r"^apache status page", re.I), ["T1592"]),
+    (re.compile(r"^apache status page|^api description is public|^graphql (query console|endpoint)|^saml sign-in metadata", re.I), ["T1592"]),
+    (re.compile(r"^saml service does not ask for signed", re.I), ["T1606.002"]),
     (re.compile(r"^(application error disclosure|information disclosure - debug error messages|x-debug-token|x-chromelogger)|^(server leaks|x-aspnet-version|x-backend-server|in page banner)|^information disclosure - suspicious comments", re.I), ["T1592"]),
     (re.compile(r"^(big|multiple hrefs) redirect detected", re.I), ["T1190"]),
     (re.compile(r"^public .* bucket is listable", re.I), ["T1530"]),
