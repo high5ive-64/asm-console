@@ -18048,14 +18048,15 @@
      "bbot_light",
      "cdn"
     ],
-    "description": "Open ports from Shodan's InternetDB for in-scope IPs. No packets are sent to your hosts.",
+    "description": "Open ports from Shodan's InternetDB for in-scope IPs, and from Censys for up to 5 of them if you save an access token. No packets are sent to your hosts.",
     "folder": "services",
     "key": "ports",
-    "service": "Free, no key",
+    "service": "Free, no key (Censys token optional)",
     "switches": [],
     "title": "Exposed services",
     "tool_folders": {},
     "tools": {
+     "censys": "Censys",
      "internetdb": "Shodan InternetDB"
     },
     "traffic": "none"
@@ -18476,6 +18477,11 @@
     "folder": "buckets",
     "label": "Public cloud storage",
     "stage": "buckets"
+   },
+   "censys": {
+    "folder": "services",
+    "label": "Censys",
+    "stage": "ports"
    },
    "checkdmarc": {
     "folder": "email",

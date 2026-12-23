@@ -21,9 +21,8 @@ from ..db import now
 from ..evidence import build_evidence
 from ..findings import CLOSED_STATUSES, exploit_tag, p0_floor
 from ..findings import STATUSES as FINDING_STATUSES
-from ..stages import stage_of_finding
 from ..surface import classify_host, peripheral_role
-from .age import _priority_sla, checked, last_checked, moved_hosts, scan_row, stage_statuses
+from .age import _priority_sla, checked, last_checked, moved_hosts, scan_row, sources_of, stage_statuses
 from .grouping import aligned_keys
 from . import work as wk
 from .model import ScanView
@@ -678,8 +677,8 @@ def _outcomes(db: DB, view: ScanView, tri: dict, hosts: list[str]) -> dict[str, 
     closed = [h for h in hosts if tri.get(h) and tri[h]["ticket_state"] == "closed"]
     if not closed:
         return {}
-    want = {st.key for r in db.all("SELECT DISTINCT f.source_tool, f.evidence_file FROM findings f JOIN scans s ON s.id = f.scan_id WHERE s.root_domain = ? "
-                                   "AND s.rowid < (SELECT rowid FROM scans WHERE id = ?)", view.scan["root_domain"], view.scan["id"]) if (st := stage_of_finding(r))}
+    want = sources_of(db.all("SELECT DISTINCT f.source_tool, f.evidence_file, f.evidence_ref FROM findings f JOIN scans s ON s.id = f.scan_id WHERE s.root_domain = ? "
+                                   "AND s.rowid < (SELECT rowid FROM scans WHERE id = ?)", view.scan["root_domain"], view.scan["id"]))
     past = [{**f, "moved": moved} for back, rows in last_checked(db, view.scan, want) for moved in [moved_hosts(db, back, view.scan["id"])] for f in rows]
     covered = [f for f in past if f["status"] not in CLOSED_STATUSES or (f["status"] == "resolved" and f.get("resolved_by") == "ticket")]
     # this scan's open findings in the covered ones' keys: a host joining a finding doesn't make it a different one

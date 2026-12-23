@@ -40,11 +40,29 @@ def not_crawled(summary: str | None) -> set[tuple[str, str]]:
     return {("zap", h) for h in json.loads(summary or "{}").get("not_crawled") or []}
 
 
+def not_asked(summary: str | None) -> set[tuple[str, str]]:
+    """("censys", ip) for each of your IPs Censys gave no answer about, from the ports stage's summary (#406)."""
+    return {("censys", ip) for ip in json.loads(summary or "{}").get("censys_unasked") or []}
+
+
+def _source(f) -> str | tuple[str, str] | None:
+    """What must have looked for the finding to say it's gone: its stage, or Censys's lookup of that one IP."""
+    if f["source_tool"] == "censys":
+        return "censys", str(f["evidence_ref"] or "").rpartition(":")[0]
+    st = stage_of_finding(f)
+    return st.key if st else None
+
+
+def sources_of(rows) -> set[str | tuple[str, str]]:
+    """The sources that must be asked about `rows` (see last_checked)."""
+    return {s for f in rows if (s := _source(f))}
+
+
 def moved_hosts(db: DB, old: str, new: str) -> set[str | tuple[str, str]]:
     """The hosts that went to someone else's servers between two scans: the later one left them out of its checks (#395).
-    And (stage, host) for one that only that stage left out."""
-    zap = db.one("SELECT summary FROM stages WHERE scan_id = ? AND stage_key = 'zap'", new)
-    return not_crawled(zap["summary"] if zap else None) | {
+    And (stage, host) for one that only that stage left out, or ("censys", ip)."""
+    summary = {r["stage_key"]: r["summary"] for r in db.all("SELECT stage_key, summary FROM stages WHERE scan_id = ? AND stage_key IN ('zap', 'ports')", new)}
+    return not_crawled(summary.get("zap")) | not_asked(summary.get("ports")) | {
         r["host"] for r in db.all("SELECT n.host FROM assets n JOIN assets o ON o.host = n.host AND o.scan_id = ? "
                                   "WHERE n.scan_id = ? AND n.third_party = 1 AND o.third_party = 0", old, new)}
 
@@ -58,21 +76,23 @@ def checked(f, statuses: dict[str, str], moved: Collection[str | tuple[str, str]
     if st is None:
         return True
     hosts = f["hosts"] or [f["host"]]
-    covered = st.key in ("dns", "takeover") or f["source_tool"] == "bbot:baddns" or not set(moved).intersection([*hosts, *((st.key, h) for h in hosts)])
+    covered = st.key in ("dns", "takeover") or f["source_tool"] == "bbot:baddns" or not set(moved).intersection([*hosts, _source(f), *((st.key, h) for h in hosts)])
     return covered and statuses.get(st.key) == "done"
 
 
-def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Iterator[tuple[str, list[dict]]]:
-    """(scan id, findings) for the scan before `scan`, then for older ones as long as a stage in `want` hasn't finished in a
-    later one: from those, only that stage's findings, and none that a later scan also holds, so the latest verdict wins."""
+def last_checked(db: DB, scan, want: set[str | tuple[str, str]], completed: bool = False) -> Iterator[tuple[str, list[dict]]]:
+    """(scan id, findings) for the scan before `scan`, then for older ones as long as a source in `want` (see sources_of)
+    wasn't asked in a later one: from those, only that source's findings, and none that a later scan also holds, so the latest verdict wins."""
     seen: set = set()
     back, first = previous_scan(db, scan, completed), True
     while back:
-        rows = [f for f in fmod.load(db, back) if first or ((st := stage_of_finding(f)) and st.key in want and seen.isdisjoint(finding_keys(f)))]
+        rows = [f for f in fmod.load(db, back) if first or (_source(f) in want and seen.isdisjoint(finding_keys(f)))]
         yield back, rows
         seen.update(k for f in rows for k in finding_keys(f))
         statuses = stage_statuses(db, back)
-        want = {k for k in want if statuses.get(k) != "done"}
+        ports = db.one("SELECT summary FROM stages WHERE scan_id = ? AND stage_key = 'ports'", back)
+        unasked = not_asked(ports["summary"] if ports else None)
+        want = {k for k in want if k in unasked or statuses.get("ports" if isinstance(k, tuple) else k) != "done"}
         back, first = previous_scan(db, {"id": back, "root_domain": scan["root_domain"]}, completed) if want else None, False
 
 
@@ -103,7 +123,7 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
     prev_a: dict = {}
     # A stage that didn't finish in the previous scan says nothing about its findings: take them from the last scan where it
     # did, so a skipped or failed stage can't reset first-seen dates (the SLA clock) or drop verdicts.
-    want = {st.key for r in db.all("SELECT source_tool, evidence_file FROM findings WHERE scan_id = ?", scan_id) if (st := stage_of_finding(r))}
+    want = sources_of(db.all("SELECT source_tool, evidence_file, evidence_ref FROM findings WHERE scan_id = ?", scan_id))
     for back, rows in last_checked(db, scan, want, completed=True):
         date = _scan_date(db, back)
         key_of: dict = {}

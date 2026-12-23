@@ -290,6 +290,6 @@ def test_bbot_key_modules_reads_installed_modules(tmp_path, monkeypatch):
     (M / "crt.py").write_text("class crt(subdomain_enum):\n    pass")
     spec = types.SimpleNamespace(origin=str(pkg / "__init__.py"))
     monkeypatch.setattr(importlib.util, "find_spec", lambda name: spec if name == "bbot" else None)
-    m = d.bbot_key_modules()
-    assert m == {"censys": ["censys_dns", "censys_ip"], "github": ["github_codesearch"],
+    m = d.bbot_key_modules()     # no Censys: BBOT's modules need the API ID and secret Censys no longer issues (#406)
+    assert m == {"github": ["github_codesearch"],
                  "shodan": ["shodan_dns"], "virustotal": ["virustotal"]}

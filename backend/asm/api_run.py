@@ -182,6 +182,7 @@ def readiness(state) -> dict[str, dict]:
          or "Upload a cloudlist export or save read-only cloud keys (Settings › Sources)")
     note("hibp", "hibp" in have, "HIBP key saved" if "hibp" in have else "Needs a paid HIBP key")
     note("intel", True, "Shodan host lookups on (free key)" if "shodan" in have else "InternetDB only (add a free Shodan key for more)")
+    note("ports", True, "Also asking Censys (up to 5 lookups a scan)" if "censys" in have else "Shodan InternetDB only (add a free Censys token for a second source)")
     note("urlscan", True, "Using your free key" if "urlscan" in have else "No key: works at a lower rate limit")
     note("takeover", True, "Also checking your Cloudflare zones" if "cloud_cloudflare" in have else "Names from discovery")
     from .scan_run.stages.tech import _find_tech_dir
@@ -225,7 +226,7 @@ def live_counts(db, sid: str, scan) -> dict:
     sev = {r["severity"]: r["n"] for r in db.all(
         "SELECT severity, COUNT(*) AS n FROM findings WHERE scan_id = ? GROUP BY severity", sid)}
     exposed = db.one("SELECT COUNT(*) AS n FROM findings WHERE scan_id = ? AND area = 'exposure' "
-                     "AND source_tool IN ('internetdb', 'internetdb-extra', 'smap')", sid)["n"]
+                     "AND source_tool IN ('internetdb', 'internetdb-extra', 'censys', 'smap')", sid)["n"]
     takeovers = db.one("SELECT COUNT(DISTINCT host) AS n FROM findings WHERE scan_id = ? AND source_tool IN ('bbot:baddns', 'dnsreaper') "
                        "AND severity != 'low'", sid)["n"]
     summ = {r["stage_key"]: json.loads(r["summary"] or "{}") for r in

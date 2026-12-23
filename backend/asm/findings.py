@@ -214,7 +214,7 @@ def p0_floor(f: dict) -> tuple[int, str] | None:
     if tool == "attacker-ips":
         return HIGH_FLOOR, "IP address on a published attacker list; it may have been reassigned since"
     port = str(f.get("evidence_ref") or "").rpartition(":")[2]
-    if tool in ("internetdb", "internetdb-extra", "naabu") and port.isdigit() and int(port) in DATA_SERVICE_PORTS:
+    if tool in ("internetdb", "internetdb-extra", "censys", "naabu") and port.isdigit() and int(port) in DATA_SERVICE_PORTS:
         return HIGH_FLOOR, "data service reachable from the internet; authentication not checked"
     return None
 

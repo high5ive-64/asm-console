@@ -95,8 +95,9 @@ async def st_port_check(c: Ctx) -> dict:
                     _finding(db, c.scan_id, "exposure", "info", f"{len(new)} open port{'s' if len(new) != 1 else ''} not in Shodan's data",
                              where, "naabu", f"{ip}: " + ", ".join(map(str, sorted(new))), efile="services/port_check.json")
                 if stale:
+                    source = "Shodan or Censys lists" if c.secrets.get("censys") else "Shodan lists"
                     _finding(db, c.scan_id, "exposure", "info",
-                             f"{len(stale)} port{'s' if len(stale) != 1 else ''} Shodan lists as open are closed now",
+                             f"{len(stale)} port{'s' if len(stale) != 1 else ''} {source} as open are closed now",
                              where, "naabu", f"{ip}: " + ", ".join(map(str, sorted(stale))), efile="services/port_check.json")
     finally:
         db.close()

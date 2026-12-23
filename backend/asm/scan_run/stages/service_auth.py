@@ -90,7 +90,7 @@ def targets(c: Ctx) -> list[tuple[str, int, list[str]]]:
     own = _own_ips(c)
     db = c.db()
     try:
-        rows = db.all("SELECT evidence_ref FROM findings WHERE scan_id = ? AND source_tool IN ('internetdb', 'internetdb-extra', 'naabu')",
+        rows = db.all("SELECT evidence_ref FROM findings WHERE scan_id = ? AND source_tool IN ('internetdb', 'internetdb-extra', 'censys', 'naabu')",
                       c.scan_id)
     finally:
         db.close()
