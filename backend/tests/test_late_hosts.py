@@ -207,3 +207,30 @@ def test_the_scan_checks_before_a_stage_that_sends_requests(authed, tools, monke
     assert client.post(f"/api/scans/{sid}/start", headers=h).status_code == 202
     assert wait_done(client, sid)
     assert seen.count("check") == 1 and seen.index("check") == seen.index("webfiles") - 1
+
+
+# --- #345: only plain names, and one bad line never hides the rest ---------------------------------------------
+ODD = ["\uff41dmin.pay.acme.com", "\uff50ay.acme.com", "p\u00aday.acme.com", "p%61y.acme.com", "a.acme.com @evil.example", "a.acme.com:443"]
+
+
+def test_re_enrichment_takes_plain_names_only(make):
+    c = make({})
+    c.file("urls/historical.txt").write_text("".join(f"http://{h}/x\n" for h in ODD[:4]) + "http://own.acme.com/x\n", encoding="utf-8")
+    c.file("tls/tlsx.json").write_text(json.dumps({"subject_an": [*ODD, "san.acme.com", "*.wild.acme.com"]}) + "\n")
+    c.file("zap/zap-estate.json").write_text(json.dumps({"site": [{"@name": "", "@host": h} for h in [*ODD, "zap.acme.com"]]}))
+    assert bl._new_inscope_hosts(c) == ["own.acme.com", "san.acme.com", "wild.acme.com", "zap.acme.com"]
+
+
+def test_a_name_ending_in_a_dot_is_the_host_already_known(make):
+    c = make({}, ["known.acme.com"])
+    c.file("urls/historical.txt").write_text("http://known.acme.com./x\nhttp://own.acme.com./x\nhttp://own.acme.com/x\n")
+    assert bl._new_inscope_hosts(c) == ["own.acme.com"]
+
+
+def test_a_line_that_does_not_parse_does_not_hide_the_rest(make):
+    c = make({})
+    c.file("urls/historical.txt").write_text("http://[acme.com]/\nhttp://[::1/\nhttp://own.acme.com/x\n")
+    c.file("tls/tlsx.json").write_text('[1]\n{"subject_an": 5}\n{"subject_an": ["san.acme.com"]}\n')
+    c.file("zap/zap-estate.json").write_text(json.dumps({"site": ["x", {"@name": "http://[acme.com]/"}, {"@name": 5, "@host": 5},
+                                                                  {"@name": "https://zap.acme.com"}]}))
+    assert bl._new_inscope_hosts(c) == ["own.acme.com", "san.acme.com", "zap.acme.com"]

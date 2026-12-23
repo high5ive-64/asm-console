@@ -25,6 +25,12 @@ def _under(host: str, roots: list[str]) -> bool:
     return any(host == r or host.endswith("." + r) for r in roots)
 
 
+def plain_name(host: str) -> bool:
+    """Only the characters a DNS name uses. Resolvers drop or convert others, such as a soft hyphen, so another spelling of an
+    excluded host would pass in_scope() and still reach it."""
+    return bool(re.fullmatch(r"[a-z0-9_.-]+", host))
+
+
 def redirects_from(c: Ctx, url: str) -> Callable[[str], bool]:
     """The hosts a fetch of `url` may be redirected to, for http_page(follow=…): its own, and any in-scope host that isn't
     excluded or DNS-only."""
@@ -32,8 +38,7 @@ def redirects_from(c: Ctx, url: str) -> Callable[[str], bool]:
 
     def follow(h: str) -> bool:
         h = h.rstrip(".")
-        # plain names only: DNS drops characters such as a soft hyphen, so another spelling could reach a refused host
-        return h == own or (bool(re.fullmatch(r"[a-z0-9_.-]+", h)) and bool(in_scope([h], c.roots, c.exclusions))
+        return h == own or (plain_name(h) and bool(in_scope([h], c.roots, c.exclusions))
                             and h not in c.dns_hosts and c.late_hosts.get(h, {}) is not None)    # None: its lookup failed
     return follow
 

@@ -13,7 +13,7 @@ from ...scope import in_scope, is_public_ip
 from ..bbot import DNS_ONLY_MODULES, _bbot_pass
 from ..events import ev_data, ev_url
 from ..intake import REENRICH_EVIDENCE, REENRICH_PASS, _clear, _clear_prefix, _finding, _sev, _upsert_asset, bbot_confidence
-from ._common import redirects_from, settle_late_hosts
+from ._common import plain_name, redirects_from, settle_late_hosts
 
 
 # baddns (takeover checks) runs only in the DNS-only pass: those are the CNAME-to-third-party and
@@ -250,10 +250,18 @@ async def st_screenshots(c: Ctx) -> dict:
     return {"screenshots": len(shots), "hosts": len(hosts)}
 
 
+def _url_host(url: object) -> str:
+    try:
+        return urllib.parse.urlsplit(str(url).strip()).hostname or ""
+    except ValueError:      # such as http://[acme.com]/
+        return ""
+
+
 def _new_inscope_hosts(c: Ctx, cap: int = 300) -> list[str]:
     """In-scope hostnames some source has seen that are not yet assets — the late discovery the single
     pass missed: gau historical URLs, certificate SANs, resolved DNS and the ZAP crawl. Strictly in
-    scope (a root or a subdomain of one, and not excluded); third-party names a crawl links to are never included."""
+    scope (a root or a subdomain of one, and not excluded); third-party names a crawl links to are never included.
+    Every source holds text other people wrote, so only plain names count."""
     db = c.db()
     try:
         assets = {r["host"].lower() for r in db.all("SELECT host FROM assets WHERE scan_id = ?", c.scan_id)}
@@ -265,9 +273,7 @@ def _new_inscope_hosts(c: Ctx, cap: int = 300) -> list[str]:
         if p.exists():
             try:
                 for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
-                    h = (urllib.parse.urlsplit(line.strip()).hostname or "").lower()
-                    if h:
-                        cand.add(h)
+                    cand.add(_url_host(line))
             except Exception as exc:
                 c.runner.event("reenrich", "couldn't read historical URLs for re-enrichment: " + str(exc)[:160], "warn")
     tlsx = c.run_dir / "tls" / "tlsx.json"
@@ -278,10 +284,9 @@ def _new_inscope_hosts(c: Ctx, cap: int = 300) -> list[str]:
                     rec = json.loads(line)
                 except Exception:
                     continue
-                for s in (rec.get("subject_an") or []):
-                    s = str(s).lstrip("*.").strip().lower()
-                    if s:
-                        cand.add(s)
+                names = rec.get("subject_an") if isinstance(rec, dict) else None
+                for s in names if isinstance(names, list) else []:
+                    cand.add(str(s).lstrip("*.").strip().lower())
         except Exception as exc:
             c.runner.event("reenrich", "couldn't read TLS certificate SANs for re-enrichment: " + str(exc)[:160], "warn")
     zp = c.run_dir / "zap" / "zap-estate.json"
@@ -289,12 +294,12 @@ def _new_inscope_hosts(c: Ctx, cap: int = 300) -> list[str]:
         try:
             z = json.loads(zp.read_text(encoding="utf-8", errors="replace"))
             for site in (z.get("site") or []):
-                h = (urllib.parse.urlsplit(site.get("@name", "")).hostname or site.get("@host", "")).lower()
-                if h:
-                    cand.add(h)
+                if isinstance(site, dict):
+                    cand.add(_url_host(site.get("@name", "")) or str(site.get("@host", "")).lower())
         except Exception as exc:
             c.runner.event("reenrich", "couldn't read the ZAP estate for re-enrichment: " + str(exc)[:160], "warn")
-    return sorted(h for h in in_scope(cand, c.roots, c.exclusions) if h not in assets)[:cap]
+    names = {h.rstrip(".") for h in cand if plain_name(h)}
+    return sorted(h for h in in_scope(names, c.roots, c.exclusions) if h not in assets)[:cap]
 
 
 async def st_reenrich(c: Ctx) -> dict:
