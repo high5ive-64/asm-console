@@ -89,7 +89,7 @@ def stage(tmp_path, monkeypatch):
             return late[host]
         c = SimpleNamespace(scan_id="s1", first=lambda stage, items, limit, what: items[:limit],
                             db=lambda: DB(db_path), file=file, providers=SimpleNamespace(http_page=http_page, resolve=resolve),
-                            light_hosts=[h for h in hosts if late is None], late_hosts={}, late_lock=asyncio.Lock(), scope_rechecked=True,
+                            light_hosts=[h for h in hosts if late is None], late_hosts={}, late_lock=asyncio.Lock(), scope_rechecked=True, moved_hosts=[],
                             runner=runner or rmod.Runner(db_path, "s1", tmp_path, []), roots=["acme.com"], exclusions=["private.acme.com"],
                             dns_hosts=["shop.acme.com"], settings=Settings())
 
