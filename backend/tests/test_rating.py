@@ -68,3 +68,31 @@ def test_a_high_finding_with_a_lower_floor_doesnt_turn_it_red(db):
 def test_domain_registration(db, title, severity, want):
     record(db, title, "rdap", severity, "dns")
     assert rating(db) == want
+
+
+def test_an_upgrade_rates_saved_scans_again(tmp_path, monkeypatch):
+    """Home and the trend chart keep a copy of each scan's rating: one made by the old rules must not survive them."""
+    import json
+    import shutil
+
+    from asm import db as dbmod
+    from asm.scan_view.serialise import overview_summary
+    old = tmp_path / "m"
+    old.mkdir()
+    for p in dbmod.MIGRATIONS_DIR.iterdir():
+        if p.name[:3].isdigit() and int(p.name[:3]) <= 33:
+            shutil.copy(p, old / p.name)
+    path, real = tmp_path / "asm.db", dbmod.MIGRATIONS_DIR
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", old)
+    dbmod.migrate(path)
+    d = dbmod.DB(path)
+    try:
+        d.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) VALUES ('a', 'acme.com', 'completed', '2026-01-01T00:00:00+00:00', '/tmp')")
+        record(d, "Exposed environment file (.env)", "webfiles")
+        d.run("INSERT INTO overview_cache (scan_id, summary) VALUES ('a', ?)", json.dumps({"rag": "green", "values": {}, "severity": {}}))
+        assert overview_summary(d, "a")["rag"] == "green"
+        monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", real)
+        dbmod.migrate(path)
+        assert overview_summary(d, "a")["rag"] == ScanView.load(d, "a").overview["rag"] == "red"
+    finally:
+        d.close()

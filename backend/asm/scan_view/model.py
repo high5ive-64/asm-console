@@ -245,6 +245,7 @@ def _overview(v: ScanView) -> dict:
 
     F = lambda **kw: {"tab": "findings", "filter": kw}
     reasons = []
+    # changing a rule? Home keeps a copy of each rating, so add a migration that clears overview_cache (see 034)
     rules = []          # every rule, fired or clear: the "why this rating" view shows what was checked, not just what tripped
     def reason(level, n, text, link, label):
         rules.append({"level": level, "count": n, "label": label, "text": text if n else None, "link": link})
