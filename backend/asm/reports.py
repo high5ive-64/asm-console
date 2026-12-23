@@ -25,6 +25,7 @@ from pathlib import Path
 
 from .cvefacts import load_kev as _load_kev_cache, load_nvd as _load_nvd
 from .db import DB
+from .hunts import HARDENING, HUNTS, SOURCES
 from .redaction import Redactor, SHARE_PACK, for_scan
 from .scan_view import SEV_ORDER, group_title, load_with_previous
 from .stages import tool_folder, tool_label
@@ -148,7 +149,7 @@ def preview(db: DB, sid: str, kind: str, against: str | None = None, data_dir=No
         f"CVE register: {len(d['cves'])} CVEs ({kev_n} on CISA KEV) with NVD / KEV / EPSS links",
         f"Attack paths: {d['paths']['summary']['total']} full kill-chains ({d['paths']['summary']['agent_related']} agent-related)",
         f"AI-agent / MCP surface: {len(d['agent_hosts'])} hosts",
-        "Appendices: asset inventory, email & brand, evidence index, framework coverage (NIST/OWASP/MITRE)",
+        "Appendices: asset inventory, email & brand, evidence index, framework coverage (NIST/OWASP/MITRE), hunting in your own logs",
     ]
     return {
         "kind": kind, "title": KIND_TITLES[kind], "root_domain": scan["root_domain"],
@@ -652,6 +653,21 @@ def _sec_appendices(d: dict, R: Redactor) -> str:
     return "".join(out)
 
 
+def _sec_hunts() -> str:
+    """Fixed text, the same in every report: it names nothing from the scan, so there is nothing to redact."""
+    out = ["\n= Appendix G — hunting in your own logs\n",
+           "An outside scan can't see an intruder who is already in. These hunts cover behaviour the FBI and Cisco Talos report for ARTEX and "
+           "similar AI-driven attack tools. *Nothing in this appendix was run*: the queries are for you to run in your own Microsoft Sentinel or "
+           "Defender XDR. A match is a lead to investigate, not proof of a compromise.\n\n"]
+    for h in HUNTS:
+        out.append(f'== {_em(h["title"])}\n*Logs:* {_t(h["logs"])}\n\n{_t(h["look_for"])}\n\n{_code(h.get("query", ""))}')
+        out.append(f'#text(size: 8pt)[Source: {_lnk(SOURCES[h["source"]][1], SOURCES[h["source"]][0])}'
+                   + "".join("  ·  " + _lnk(kb.mitre_url(t), t) for t in h["attack"]) + "]\n\n")
+    out.append("== Hardening an outside scan can't fully check\n")
+    out += [f'- {_t(m["step"])} #text(size: 8pt)[({_lnk(SOURCES[m["source"]][1], m["source"])})]\n' for m in HARDENING]
+    return "".join(out)
+
+
 def _incomplete_banner(d: dict) -> str:
     """A loud banner when the scan did not finish cleanly, so a (shared) report never implies a clean
     bill it didn't earn. Driven by the recorded stage failures, not a guess."""
@@ -689,6 +705,7 @@ def master_typ(d: dict, R: Redactor) -> str:
         _sec_findings(d, R),
         _sec_attack_paths(d, R),
         _sec_appendices(d, R),
+        _sec_hunts(),
     ]
     return "".join(parts)
 
