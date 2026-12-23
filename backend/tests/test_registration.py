@@ -85,7 +85,8 @@ def test_a_healthy_domain_reports_nothing_and_asks_only_iana_and_the_registry(ru
 @pytest.mark.parametrize("days, status, title, severity", [
     (12, LOCKED, "Domain registration expires within 30 days", "medium"), (30, LOCKED, "Domain registration expires within 30 days", "medium"),
     (-1, LOCKED, "Domain registration has expired", "high"), (300, ["redemption period", *LOCKED], "Domain registration has expired", "high"),
-    (300, ["pending delete", *LOCKED], "Domain registration has expired", "high"),
+    (300, ["pending delete", *LOCKED], "Domain registration has expired", "high"), (300, ["redemptionPeriod", *LOCKED], "Domain registration has expired", "high"),
+    (None, ["pendingDelete", *LOCKED], "Domain registration has expired", "high"),
 ])
 def test_an_expiring_or_lapsed_registration_is_one_finding(run, days, status, title, severity):
     [f] = run({"acme.com": record(days=days, status=status)}).rows
@@ -125,9 +126,10 @@ def test_the_overview_says_how_many_were_not_checked():
     def row(status, **summary):
         return {"registration": {"status": status, "summary": json.dumps(summary)}}
     assert coverage_gaps(row("done", not_checked=0)) == [] == coverage_gaps(row("skipped", reason="turned off in options"))
-    assert coverage_gaps(row("done", not_checked=2)) == ["the registration of 2 root domains (their registry doesn't publish it)"]
-    assert coverage_gaps(row("done", not_checked=1)) == ["the registration of 1 root domain (its registry doesn't publish it)"]
-    assert coverage_gaps(row("skipped", reason="no registry publishes it")) == ["domain registrations (no registry publishes them for these domains)"]
+    assert coverage_gaps(row("done", not_checked=2)) == ["the expiry dates of 2 domain registrations (their registries gave none)"]
+    assert coverage_gaps(row("done", not_checked=1)) == ["the expiry date of 1 domain registration (its registry gave none)"]
+    assert coverage_gaps(row("skipped", reason=reg.NONE_GIVEN)) == ["the expiry dates of domain registrations (no registry gave one)"]
+    assert coverage_gaps(row("skipped", reason="no root domain to look up")) == []
 
 
 def test_no_expiry_date_or_no_record_is_said_not_called_fine(run):
@@ -141,7 +143,13 @@ def test_a_plain_name_the_registry_does_not_know_may_have_been_released(run):
     [f] = r.rows
     assert (f["title"], f["severity"], f["confidence"]) == ("Domain registration has expired", "high", "probable") and "no record" in f["evidence_ref"]
     assert r.summary["expired"] == 1
-    assert run({"acme.co.uk": (404, "")}, roots=("acme.co.uk",)).error                             # some names under .uk are run by others
+    assert sorted((f["host"] for f in run({"acme.co.uk": (404, "")}, roots=("acme.co.uk",)).rows), key=len) == ["acme.com", "acme.co.uk"]
+
+
+@pytest.mark.parametrize("root", ["shop.acme.com", "trust.nhs.uk", "acme.gov.uk", "co.uk"])
+def test_a_name_that_registry_would_not_hold_is_not_called_expired(run, root):
+    r = run({root: (404, "")}, roots=(root,))
+    assert r.rows == [] and isinstance(r.error, StageSkip)
 
 
 def test_one_unclear_answer_fails_the_stage_but_keeps_the_rest(run):
@@ -209,8 +217,38 @@ def test_the_real_fetch_refuses_private_addresses_and_redirects_and_never_raises
     assert REAL_FETCH("https://rdap.example/domain/acme.com", "ua") == (302, "") and len(opened) == 1
     monkeypatch.setattr(reg, "pinned_opener", lambda ip: Opener(OSError("reset")))
     assert REAL_FETCH("https://rdap.example/domain/acme.com", "ua") == (None, "")
-    monkeypatch.setattr(reg, "public_ip", lambda host: "".join(UnicodeDecodeError("idna", b"", 0, 1, "x")))
+
+    def bad_name(host):
+        raise UnicodeError("label empty")
+    monkeypatch.setattr(reg, "public_ip", bad_name)
     assert REAL_FETCH("https://a..b/domain/acme.com", "ua") == (None, "")
+
+
+def test_the_real_fetch_stops_reading_at_its_deadline_and_its_size_limit(monkeypatch):
+    class Drip:
+        def __init__(self, chunk, wait):
+            self.chunk, self.wait, self.reads = chunk, wait, 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return None
+
+        def getcode(self):
+            return 200
+
+        def read1(self, n):
+            self.reads += 1
+            time.sleep(self.wait)
+            return self.chunk
+    monkeypatch.setattr(reg, "public_ip", lambda host: "93.184.216.34")
+    monkeypatch.setattr(reg, "DEADLINE_S", 0.1)
+    slow, big = Drip(b"x", 0.03), Drip(b"x" * 65536, 0)
+    for r in (slow, big):
+        monkeypatch.setattr(reg, "pinned_opener", lambda ip, r=r: SimpleNamespace(open=lambda req, timeout: r))
+        assert REAL_FETCH("https://rdap.example/domain/acme.com", "ua") == (None, "")
+    assert 2 <= slow.reads < 10 and big.reads == reg.MAX_BYTES // 65536 + 1
 
 
 _json = st.recursive(st.none() | st.booleans() | st.integers() | st.text(max_size=12), lambda x: st.lists(x, max_size=4) | st.dictionaries(

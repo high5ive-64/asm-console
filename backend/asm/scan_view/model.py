@@ -172,8 +172,8 @@ def coverage_gaps(stages: dict) -> list[str]:
             *(["SpiderFoot (skipped: its container wasn't reachable)"] if not_set_up("spiderfoot") else []),
             *(["published attacker addresses (the lists shipped with this version have expired)"]
               if "expired" in summaries.get("attacker_ips", {}).get("reason", "") else []),
-            *(["domain registrations (no registry publishes them for these domains)"] if not_set_up("registration") else []),
-            *([f"the registration of {unread} root domain{'s' if unread != 1 else ''} ({'their' if unread != 1 else 'its'} registry doesn't publish it)"] if unread else []),
+            *(["the expiry dates of domain registrations (no registry gave one)"] if summaries.get("registration", {}).get("reason", "").startswith("no registry gave") else []),
+            *([f"the expiry date{'s' if unread != 1 else ''} of {unread} domain registration{'s' if unread != 1 else ''} ({'their registries' if unread != 1 else 'its registry'} gave none)"] if unread else []),
             *([f"checks by BBOT modules that didn't load: {', '.join(sorted(dropped))}"] if dropped else []),
             *([f"what this scan's limits left out: {', '.join(limited)}"] if limited else [])]
 

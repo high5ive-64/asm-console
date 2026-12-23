@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime, timedelta
 
+from ...domains import MULTI_LABEL_SUFFIXES, registrable_domain
 from ...runner import StageCancelled, StageFailed
 from ...safe_http import pinned_opener, public_ip
 from ...scope import in_scope
@@ -27,9 +29,12 @@ MAX_DOMAINS = 50
 MAX_BYTES = 1024 * 1024
 TIMEOUT_S = 15                    # for each read
 DEADLINE_S = 40                   # for the whole answer: a server that drips bytes never hits TIMEOUT_S
-LAPSED = {"redemption period", "pending delete"}         # past expiry: only the last owner can still get it back, then nobody
-LOCKS = {"clienttransferprohibited", "servertransferprohibited", "transferprohibited"}     # some registries leave the spaces out
+# some registries leave the spaces out of a status, so both sets are compared without them
+LAPSED = {"redemptionperiod": "redemption period", "pendingdelete": "pending delete"}         # past expiry: only the last owner can still get it back, then nobody
+LOCKS = {"clienttransferprohibited", "servertransferprohibited", "transferprohibited"}
 NO_LOCK = "Domain has no transfer lock"
+NOT_THIS_REGISTRY = (".ac.uk", ".gov.uk", ".nhs.uk")     # listed under .uk but run by others, so a 404 there means nothing
+NONE_GIVEN = "no registry gave an expiry date for these domains"
 
 _pause = 1.0                      # seconds between requests: registries limit how fast you may ask
 
@@ -40,13 +45,19 @@ def _now() -> datetime:
 
 def _fetch(url: str, ua: str) -> tuple[int | None, str]:
     """One GET at a pinned public address, no redirects: (status, body); (None, "") if there was no answer."""
+    end = time.monotonic() + DEADLINE_S
     try:
         ip = public_ip(urllib.parse.urlsplit(url).hostname or "")
         if ip is None:
             return None, ""
         req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept": "application/rdap+json, application/json"})
         with pinned_opener(ip).open(req, timeout=TIMEOUT_S) as r:
-            return r.getcode(), r.read(MAX_BYTES).decode("utf-8", "replace")
+            body = b""
+            while chunk := r.read1(65536):
+                body += chunk
+                if len(body) > MAX_BYTES or time.monotonic() > end:
+                    return None, ""
+            return r.getcode(), body.decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         e.close()
         return e.code, ""
@@ -116,17 +127,19 @@ RELEASED = ("expired", "high", "Domain registration has expired", "The registry 
 def _problems(domain: str, r: dict) -> list[tuple[str, str, str, str]]:
     """(summary key, severity, title, evidence) for each thing wrong with one record."""
     out = []
-    day = f"{r['expires']:%Y-%m-%d}"
+    status = {s.replace(" ", "") for s in r["status"]}
+    lapsed = ", ".join(name for key, name in LAPSED.items() if key in status)
+    day = f"{r['expires']:%Y-%m-%d}" if r["expires"] else ""
     by = f" Registrar: {r['registrar']}." if r["registrar"] else ""
-    if r["expires"] < _now() or LAPSED & set(r["status"]):
-        state = ", ".join(sorted(LAPSED & set(r["status"])))
-        out.append(("expired", "high", "Domain registration has expired", f"The registry gives an expiry date of {day}" + (f" and the status {state}" if state else "") + f".{by}"))
+    if lapsed or r["expires"] < _now():
+        said = " and ".join(filter(None, [f"an expiry date of {day}" if day else "", f"the status {lapsed}" if lapsed else ""]))
+        out.append(("expired", "high", "Domain registration has expired", f"The registry gives {said}.{by}"))
     elif r["expires"] <= _now() + timedelta(days=30):
         out.append(("expiring_30d", "medium", "Domain registration expires within 30 days",
                     f"The registry gives an expiry date of {day}.{by} It can't be seen from outside whether it will renew by itself."))
     # generic domains only: country registries have their own transfer rules and often no such status
     suffix = domain.rsplit(".", 1)[-1]
-    if r["status"] and not LOCKS & {s.replace(" ", "") for s in r["status"]} and len(suffix) > 2 and not suffix.startswith("xn--"):
+    if r["status"] and not LOCKS & status and len(suffix) > 2 and not suffix.startswith("xn--"):
         out.append(("no_transfer_lock", "low", NO_LOCK, f"The registry lists its status as: {', '.join(r['status'])}.{by}"))
     return out
 
@@ -142,7 +155,7 @@ async def st_registration(c: Ctx) -> dict:
             raise StageCancelled()
         try:
             return await asyncio.wait_for(asyncio.to_thread(_fetch, url, c.settings.user_agent), DEADLINE_S)
-        except TimeoutError:                                 # its thread is left to finish by itself
+        except TimeoutError:                                 # slow headers: its thread is left to finish by itself
             return None, ""
 
     status, body = await ask(IANA)
@@ -162,12 +175,13 @@ async def st_registration(c: Ctx) -> dict:
         await asyncio.sleep(_pause)
         status, body = await ask(f"{base}domain/{root}")
         rec = read(root, body) if status == 200 else None
-        if rec and rec["expires"]:
+        if rec and (rec["expires"] or LAPSED.keys() & {s.replace(" ", "") for s in rec["status"]}):
             records[root] = rec
         elif rec:
             unpublished.append(root)
-        elif status == 404:                                  # a longer name may be a subdomain, or run by someone else (nhs.uk)
-            (released if root.count(".") == 1 else unknown).append(root)
+        elif status == 404:
+            own = registrable_domain(root) == root and root not in MULTI_LABEL_SUFFIXES and not root.endswith(NOT_THIS_REGISTRY)
+            (released if own else unknown).append(root)
         else:
             unclear.append(root)
     for names, why in ((unpublished, "the registry isn't on IANA's list or gives no expiry date"), (unknown, "the registry has no record of the name, so it is probably a subdomain"),
@@ -175,7 +189,7 @@ async def st_registration(c: Ctx) -> dict:
         if names:
             c.runner.event("registration", f"Not checked, because {why}: {', '.join(names)}.", "warn")
     c.file("registration/domains.json").write_text(json.dumps(
-        {"domains": {d: {**r, "expires": r["expires"].isoformat()} for d, r in records.items()}, "no_record": released + unknown,
+        {"domains": {d: {**r, "expires": r["expires"].isoformat() if r["expires"] else None} for d, r in records.items()}, "no_record": released + unknown,
          "not_published": unpublished, "no_clear_answer": unclear}, indent=2))
     counts = {"domains": len(roots), "checked": len(records) + len(released), "expired": 0, "expiring_30d": 0, "no_transfer_lock": 0,
               "not_checked": len(unpublished) + len(unknown)}
@@ -196,5 +210,5 @@ async def st_registration(c: Ctx) -> dict:
     if unclear:
         raise StageFailed(f"no clear answer from the registry for {len(unclear)} of {len(roots)} domains; what the others said is kept")
     if not counts["checked"]:
-        raise StageSkip("no registry publishes an expiry date for these domains")
+        raise StageSkip(NONE_GIVEN)
     return counts
