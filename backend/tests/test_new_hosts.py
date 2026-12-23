@@ -1,0 +1,184 @@
+"""Scheduled scans look for new hosts (#297). A name found that way is never contacted because of it until a person adds it."""
+import json
+from pathlib import Path
+
+import pytest
+
+from asm import new_hosts, notifier, scheduler
+from asm.app import state
+from asm.scope import snapshot_scope
+from asm.stages import STAGES
+from test_discovery import FakeProviders
+from test_pipeline import tools, wait_done  # noqa: F401
+from test_schedule_auth import _one, _run, finished_scan, launched, make_schedule, tick  # noqa: F401
+
+NEW = "brand-new.acme.com"
+ANSWER = {"cname": [], "ips": ["203.0.113.44"]}
+
+
+def crt(*names):
+    return [{"name_value": n} for n in names]
+
+
+class Target:
+    """A finished scan of acme.com with a schedule that runs only the new stage."""
+    def __init__(self, authed, tools):  # noqa: F811
+        self.client, self.h, self.sid = finished_scan(authed, tools)
+        self.stages("new_hosts")
+        self.schedule = make_schedule(self.client, self.h, self.sid)
+
+    def stages(self, *keys):
+        _run("UPDATE scans SET options = ? WHERE id = ?", json.dumps({"stages": list(keys)}), self.sid)
+
+    def run(self, names=(NEW,), dns=None, **kw):
+        """Run the schedule now, with the network faked. Returns the new scan's id."""
+        state.providers = FakeProviders(crt=crt(*names), dns={NEW: ANSWER, "acme.com": ANSWER, **(dns or {})}, **kw)
+        state.use_bbot = False
+        r = self.client.post(f"/api/schedules/{self.schedule}/run", headers=self.h)
+        assert r.status_code == 202, r.text
+        wait_done(self.client, r.json()["started"])
+        return r.json()["started"]
+
+    def listed(self):
+        return {x["host"]: x["decision"] for x in self.client.get(f"/api/scans/{self.sid}/new-hosts").json()["hosts"]}
+
+    def decide(self, host, decision, sid=None):
+        return self.client.post(f"/api/scans/{sid or self.sid}/new-hosts", json={"host": host, "decision": decision}, headers=self.h)
+
+    def summary(self, sid):
+        return json.loads(_one("SELECT summary FROM stages WHERE scan_id = ? AND stage_key = 'new_hosts'", sid)["summary"])
+
+    def status(self, sid):
+        return _one("SELECT status FROM stages WHERE scan_id = ? AND stage_key = 'new_hosts'", sid)["status"]
+
+
+def snapshot(sid):
+    return json.loads((Path(_one("SELECT run_dir FROM scans WHERE id = ?", sid)["run_dir"]) / "scope" / "snapshot.json").read_text())
+
+
+@pytest.fixture
+def target(authed, tools, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("asm.discovery.CRT_BACKOFF_S", 0)
+    return Target(authed, tools)
+
+
+def test_a_new_host_waits_and_no_scan_targets_it(target):
+    first = target.run()
+    assert target.listed() == {NEW: None} and target.summary(first)["new"] == 1
+    second = target.run()
+    for sid in (first, second):
+        assert NEW not in json.dumps(snapshot(sid))
+        assert _one("SELECT 1 FROM assets WHERE scan_id = ? AND host = ?", sid, NEW) is None
+        assert _one("SELECT 1 FROM scope_items WHERE scan_id = ? AND value = ?", sid, NEW) is None
+    assert target.summary(second)["new"] == 0 and target.summary(second)["waiting"] == 1
+
+
+def test_an_added_host_is_scanned_from_the_next_run_and_finished_scans_do_not_change(target):
+    first = target.run()
+    before = [_one("SELECT COUNT(*) AS n FROM scope_items WHERE scan_id = ?", s)["n"] for s in (target.sid, first)]
+    assert target.decide(NEW, "included").status_code == 200
+    second = target.run()
+    assert NEW in snapshot(second)["light_hosts"] and NEW not in snapshot(first)["light_hosts"]
+    assert [_one("SELECT COUNT(*) AS n FROM scope_items WHERE scan_id = ?", s)["n"] for s in (target.sid, first)] == before
+
+
+def test_a_host_left_out_is_excluded_and_not_offered_again_and_the_choice_can_be_changed(target):
+    target.run()
+    target.decide(NEW, "excluded")
+    sid = target.run()
+    assert NEW in snapshot(sid)["exclusions"] and target.listed() == {NEW: "excluded"} and target.summary(sid)["waiting"] == 0
+    target.decide(NEW, "included")
+    assert NEW in snapshot(target.run())["light_hosts"]
+
+
+def test_an_added_host_on_someone_elses_servers_is_only_looked_up_in_dns(target):
+    target.run(dns={NEW: {"cname": ["acme.myshopify.com"], "ips": ["23.227.38.1"]}})
+    target.decide(NEW, "included")
+    snap = snapshot(target.run())
+    assert NEW in snap["dns_hosts"] and NEW not in snap["light_hosts"]
+
+
+def test_only_names_under_approved_roots_that_exist_and_are_not_excluded_are_listed(target):
+    sid = target.run(["www.acme.com", "gone.acme.com", "x.pay.acme.com", "acme.org", "notacme.com", "*.wild.acme.com", NEW],
+                     dns={"x.pay.acme.com": ANSWER, "acme.org": ANSWER, "notacme.com": ANSWER, "wild.acme.com": ANSWER})
+    assert set(target.listed()) == {NEW, "wild.acme.com"}                 # pay.acme.com is excluded, www is known, gone doesn't exist
+    assert target.summary(sid)["not_in_dns"] == 1
+
+
+def test_wildcard_answers_are_counted_not_listed(target, monkeypatch):
+    monkeypatch.setattr("asm.discovery._has_ct_evidence", lambda c: False)
+    sid = target.run(["a1.acme.com", "a2.acme.com"], wildcard=True)
+    assert target.listed() == {} and target.summary(sid)["wildcard"] == 2
+
+
+def test_no_answer_from_any_source_is_a_failure_not_nothing_new(target):
+    assert target.status(target.run(fail_crt=True)) == "failed"
+
+
+def test_it_is_skipped_right_after_discovery_and_runs_on_an_older_scan(target):
+    _run("INSERT INTO stages (scan_id, stage_key, status, finished_at) VALUES (?, 'discovery', 'done', ?) "
+         "ON CONFLICT(scan_id, stage_key) DO UPDATE SET status = 'done', finished_at = excluded.finished_at", target.sid, new_hosts.now())
+    db = state.db()
+    snapshot_scope(db, target.sid, Path(db.one("SELECT run_dir FROM scans WHERE id = ?", target.sid)["run_dir"]))       # as a start would
+    db.close()
+    state.providers, state.use_bbot = FakeProviders(crt=crt(NEW), dns={NEW: ANSWER}), False
+    rerun = lambda: (target.client.post(f"/api/scans/{target.sid}/stages/new_hosts/retry", headers=target.h), wait_done(target.client, target.sid))  # noqa: E731
+    rerun()
+    assert target.status(target.sid) == "skipped" and target.listed() == {}
+    _run("UPDATE stages SET finished_at = '2026-01-01T00:00:00+00:00' WHERE scan_id = ? AND stage_key = 'discovery'", target.sid)
+    rerun()
+    assert target.status(target.sid) == "done" and target.listed() == {NEW: None}
+
+
+def test_a_schedule_without_the_stage_does_not_look(target):
+    target.stages("dns")
+    assert target.status(target.run()) == "skipped" and target.listed() == {}
+
+
+def test_a_bad_decision_is_refused(target):
+    target.run()
+    assert target.decide("other.acme.com", "included").status_code == 404
+    assert target.decide(NEW, "maybe").status_code == 422
+    assert target.decide(NEW, "included", sid="nope").status_code == 404
+    assert target.client.get("/api/scans/nope/new-hosts").status_code == 404
+    assert target.client.post(f"/api/scans/{target.sid}/new-hosts", json={"host": NEW, "decision": "included"}).status_code == 403       # no CSRF token
+    assert target.listed() == {NEW: None}
+
+
+def test_a_decision_never_reaches_a_scan_whose_scope_does_not_cover_it(target):
+    target.run()
+    target.decide(NEW, "included")
+    _run("INSERT INTO scope_items (scan_id, value, kind, decision) VALUES (?, ?, 'exclusion', 'excluded')", target.sid, NEW)
+    snap = snapshot(target.run())
+    assert NEW in snap["exclusions"] and NEW not in snap["light_hosts"]
+
+
+def test_a_host_decided_in_a_newer_full_scan_leaves_the_list(target):
+    sid = target.run()
+    _run("INSERT INTO scope_items (scan_id, value, kind, decision) VALUES (?, ?, 'subdomain', 'included')", sid, NEW)
+    assert target.listed() == {}
+
+
+def test_the_webhook_says_hosts_are_waiting_once(target):
+    db = state.db()
+    try:
+        s = notifier._summary(db, target.run())
+        assert s["new_hosts"] == 1 and "1 new host waiting for your decision" in notifier._text(s) and NEW not in notifier._text(s)
+        assert notifier._summary(db, target.run()) is None
+    finally:
+        db.close()
+
+
+def test_deleting_the_last_scan_of_a_target_deletes_its_list(target):
+    ids = [target.run(), target.sid]
+    target.client.request("DELETE", f"/api/schedules/{target.schedule}", headers=target.h)
+    for sid in ids:
+        assert _one("SELECT COUNT(*) AS n FROM new_hosts")["n"] == 1
+        assert target.client.request("DELETE", f"/api/scans/{sid}", headers=target.h).status_code == 200
+    assert _one("SELECT COUNT(*) AS n FROM new_hosts")["n"] == 0
+
+
+def test_the_stage_sends_no_active_traffic_so_a_schedule_keeps_it():
+    s = next(x for x in STAGES if x.key == "new_hosts")
+    assert s.traffic == "dns" and s.default and not s.active_switch
+    assert scheduler.without_active({"stages": ["new_hosts", "port_check"]})["stages"] == ["new_hosts"]

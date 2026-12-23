@@ -3,7 +3,7 @@ import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap, Gauge, Ring, SegBar, Sparkline } from "../../components/Charts";
 import { navigate } from "../../router";
-import { api, ApiError, AttackPathsResponse, Asset, WorkSummary, Changes, EmailsResponse, EmailCheckResult, SignInPage, Tenant, ThirdParty, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
+import { api, ApiError, AttackPathsResponse, Asset, WorkSummary, Changes, EmailsResponse, EmailCheckResult, NewHost, SignInPage, Tenant, ThirdParty, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
 import { useScan } from "../../scanData";
 import { AssetClass, CLASS_LABEL, inClass, rankIssues, tilesOf } from "../../transforms";
 import { Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
@@ -202,6 +202,61 @@ export function ScheduleControl({ scanId, root }: { scanId: string; root: string
         </div>
       )}
     </div>
+  );
+}
+
+const NEW_HOST_ROWS = 50;
+
+/** Hosts this target's re-scans found, for a person to decide on (#297). Shown only when there are some. */
+function NewHostsCard({ scanId }: { scanId: string }) {
+  const { data, err, retry } = useCardData<{ hosts: NewHost[] }>(`/api/scans/${scanId}/new-hosts`);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  if (err) return <CardLoadError title="New hosts" what="the new hosts" err={err} retry={retry} />;
+  if (!data?.hosts.length) return null;
+  const decide = async (host: string, decision: "included" | "excluded") => {
+    setBusy(true);
+    try {
+      await api(`/api/scans/${scanId}/new-hosts`, { method: "POST", json: { host, decision } });
+      toast(decision === "included" ? `${host} joins the next scheduled scan or re-run` : `${host} will be left out of scans`, "good");
+      retry();
+    } catch (e) { toast(e instanceof ApiError ? e.message : "Couldn't save the decision", "bad"); }
+    setBusy(false);
+  };
+  const waiting = data.hosts.filter((h) => !h.decision), decided = data.hosts.filter((h) => h.decision);
+  const rows = (hosts: NewHost[]) => (
+    <>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>Host</th><th>Found by</th><th>First seen</th><th>Decision</th></tr></thead>
+          <tbody>
+            {hosts.slice(0, NEW_HOST_ROWS).map((h) => (
+              <tr key={h.host}>
+                <td className="mono">{h.host}</td>
+                <td className="small">{h.reasons.join(", ")}{h.grp === "third_party" && " (on someone else's servers, so only looked up in DNS)"}</td>
+                <td className="small">{fmtDate(h.first_seen)}</td>
+                <td>
+                  <div className="inline">
+                    {h.decision !== "included" && <Button small disabled={busy} onClick={() => decide(h.host, "included")}>Add to scans</Button>}
+                    {h.decision !== "excluded" && <Button small disabled={busy} onClick={() => decide(h.host, "excluded")}>Leave out</Button>}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {hosts.length > NEW_HOST_ROWS && <p className="muted small">And {hosts.length - NEW_HOST_ROWS} more.</p>}
+    </>
+  );
+  return (
+    <Card title={`New hosts to decide on (${waiting.length})`}>
+      <p className="muted small mt-0">
+        Found under your approved domains since the scope was confirmed. Add a host only if it&apos;s yours and your authorisation covers it: it then joins the next scheduled scan or re-run. Leaving one out also leaves out every name under it.
+      </p>
+      {waiting.length > 0 && rows(waiting)}
+      {decided.length > 0 && <details className="gap-top"><summary>Already decided ({decided.length})</summary>{rows(decided)}</details>}
+    </Card>
   );
 }
 
@@ -771,6 +826,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
             <CoverageCard o={o} assets={assets} />
             <ScanCoverageCard o={o} />
           </div>
+          <NewHostsCard key={props.scanId} scanId={props.scanId} />
           <EmailPostureCard scanId={props.scanId} go={props.go} />
           <SignInCard scanId={props.scanId} onEntity={props.onEntity} />
           <ThirdPartyCard scanId={props.scanId} onEntity={props.onEntity} />
@@ -830,6 +886,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
         {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} onEntity={props.onEntity} />}
         <ScanCoverageCard o={o} />
       </div>
+      <NewHostsCard key={props.scanId} scanId={props.scanId} />
       <EmailPostureCard scanId={props.scanId} go={props.go} />
       <SignInCard scanId={props.scanId} onEntity={props.onEntity} />
       <ThirdPartyCard scanId={props.scanId} onEntity={props.onEntity} />

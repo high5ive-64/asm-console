@@ -9,6 +9,7 @@ import logging
 import secrets as pysecrets
 from datetime import datetime, timedelta, UTC
 
+from . import new_hosts
 from .db import DB, now
 from .runner import TASKS
 from .scan_run.run import run_scan, start_task
@@ -131,6 +132,7 @@ def clone_scan(state, db: DB, template_id: str, origin: str | None = None) -> st
                    "third_party, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                    new_sid, r["value"], r["kind"], r["grp"], r["sources"], r["reasons"], r["confidence"],
                    r["decision"], r["third_party"], r["decided_at"])
+        new_hosts.carry(db, tmpl["root_domain"], new_sid)
         a = db.one("SELECT * FROM authorisations WHERE scan_id = ?", template_id)
         if a:
             db.run("INSERT INTO authorisations (scan_id, approved_by, role, approved_on, scope_reference, "

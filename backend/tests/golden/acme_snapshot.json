@@ -9652,6 +9652,30 @@
    "total": 26,
    "unmapped": 0
   },
+  "/new-hosts": {
+   "hosts": [
+    {
+     "decision": null,
+     "first_seen": "2026-12-04T15:03:47+00:00",
+     "grp": "resolves",
+     "host": "old-intranet.acme.com",
+     "reasons": [
+      "found by certspotter"
+     ],
+     "scan_id": "acme000000000004"
+    },
+    {
+     "decision": null,
+     "first_seen": "2026-12-04T15:03:47+00:00",
+     "grp": "resolves",
+     "host": "partner-beta.acme.com",
+     "reasons": [
+      "certificate transparency"
+     ],
+     "scan_id": "acme000000000004"
+    }
+   ]
+  },
   "/overview": {
    "agent_hosts": [
     "agent.acme.com"
@@ -18257,6 +18281,21 @@
     "tool_folders": {},
     "tools": {},
     "traffic": "none"
+   },
+   {
+    "active_switch": "",
+    "coverage": null,
+    "default": true,
+    "deps": [],
+    "description": "In a scheduled scan or re-run, looks again for hosts under your approved root domains (up to 20), in the same public sources as discovery and with DNS lookups. This stage sends nothing to the hosts. A new one waits on the Overview until you add it or leave it out. Skipped when discovery ran less than a day ago.",
+    "folder": "",
+    "key": "new_hosts",
+    "service": "Free, no key (more with BBOT source keys)",
+    "switches": [],
+    "title": "New hosts under your domains",
+    "tool_folders": {},
+    "tools": {},
+    "traffic": "dns"
    },
    {
     "active_switch": "",

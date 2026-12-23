@@ -7,13 +7,15 @@ import secrets as pysecrets
 import shutil
 from datetime import datetime, UTC
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from . import host_links
+from . import host_links, new_hosts
 from .db import now
 from .scope import ScopeError, is_ip, normalise_domain
 
@@ -29,6 +31,11 @@ class ScanIn(BaseModel):
 class DiscoverIn(BaseModel):
     sources: list[str] = Field(default_factory=lambda: ["certificates", "dns_infra"], max_length=4)
     expand: str | None = Field(None, max_length=253)
+
+
+class HostDecision(BaseModel):
+    host: str = Field(max_length=253)
+    decision: Literal["included", "excluded"]
 
 
 class ScopePatch(BaseModel):
@@ -97,12 +104,13 @@ def routes(state) -> list[Route]:
         sid = request.path_params["id"]
         db = state.db()
         try:
-            row = db.one("SELECT run_dir, status FROM scans WHERE id = ?", sid)
+            row = db.one("SELECT run_dir, status, root_domain FROM scans WHERE id = ?", sid)
             if not row:
                 return err(404, "scan not found")
             if row["status"] in ("running", "discovering"):
                 return err(409, "cancel the scan before deleting it")
             db.run("DELETE FROM scans WHERE id = ?", sid)
+            new_hosts.forget_if_unused(db, row["root_domain"])
         finally:
             db.close()
         run_dir = state.cfg.runs_dir.resolve()
@@ -396,6 +404,32 @@ def routes(state) -> list[Route]:
             db.close()
         return JSONResponse({"ok": not problems, "problems": problems})
 
+    async def new_hosts_list(request: Request) -> Response:
+        """Hosts found by this target's re-scans, for a person to decide on (#297)."""
+        db = state.db()
+        try:
+            scan = _scan_or_404(db, request.path_params["id"])
+            return JSONResponse({"hosts": new_hosts.listed(db, scan["root_domain"])}) if scan else err(404, "scan not found")
+        finally:
+            db.close()
+
+    async def new_hosts_decide(request: Request) -> Response:
+        """Takes effect in the target's next scheduled scan or re-run; no finished scan changes."""
+        try:
+            data = await body(request, HostDecision)
+        except ValidationError as exc:
+            return validation_response(exc)
+        db = state.db()
+        try:
+            scan = _scan_or_404(db, request.path_params["id"])
+            if not scan:
+                return err(404, "scan not found")
+            if not new_hosts.decide(db, scan["root_domain"], data.host, data.decision):
+                return err(404, "that host isn't on this target's list")
+        finally:
+            db.close()
+        return JSONResponse({"ok": True})
+
     async def confirm_scope(request: Request) -> Response:
         sid = request.path_params["id"]
         db = state.db()
@@ -451,6 +485,8 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/discover", discover, methods=["POST"]),
         Route("/api/scans/{id:str}/candidates", candidates, methods=["GET"]),
         Route("/api/scans/{id:str}/scope", patch_scope, methods=["PATCH"]),
+        Route("/api/scans/{id:str}/new-hosts", new_hosts_list, methods=["GET"]),
+        Route("/api/scans/{id:str}/new-hosts", new_hosts_decide, methods=["POST"]),
         Route("/api/scans/{id:str}/scope/confirm", confirm_scope, methods=["POST"]),
         Route("/api/scans/{id:str}/events", events, methods=["GET"]),
         Route("/api/scans/{id:str}/cancel", cancel, methods=["POST"]),
