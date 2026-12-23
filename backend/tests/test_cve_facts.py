@@ -50,6 +50,8 @@ def test_exploit_references_are_counted_and_never_kept():
     p = _parse_nvd({"references": refs_})
     assert p["exploits"] == 2 and "example" not in json.dumps(p)            # the same address listed twice is one reference
     assert _parse_nvd({})["exploits"] == 0
+    for odd in (5, "x", {"a": 1}, [{"url": "https://d.example/", "tags": "NotExploit"}, {"url": {}, "tags": 5}]):
+        assert _parse_nvd({"references": odd})["exploits"] == 0             # must not stop the stage, KEV findings and all
 
 
 def test_cve_facts_tell_no_exploit_reference_from_not_looked_up(tmp_path):

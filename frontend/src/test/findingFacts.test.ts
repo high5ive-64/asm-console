@@ -36,7 +36,7 @@ describe("urgencyGate", () => {
   });
   it("warns when NVD lists exploit code, and says so when nobody looked", () => {
     const quiet = { kev: false, epss: 0.02, exploit: null, likelihood: "" } as const;
-    expect(urgencyGate(gate({ ...quiet, exploitRefs: 2 })).exploited).toEqual({ tone: "warn", label: "Exploit published", detail: "NVD lists 2 exploit references" });
+    expect(urgencyGate(gate({ ...quiet, exploitRefs: 2 })).exploited).toEqual({ tone: "warn", label: "Exploit referenced", detail: "NVD lists 2 exploit references" });
     expect(urgencyGate(gate({ ...quiet, exploitRefs: 0 })).exploited.detail).toBe("not on KEV, low EPSS, no exploit code listed by NVD");
     expect(urgencyGate(gate({ ...quiet, exploitRefs: null })).exploited).toMatchObject({ tone: "good", detail: "not on KEV, low EPSS; exploit code not checked" });
     expect(urgencyGate(gate(quiet)).exploited.detail).toBe("not on KEV, low EPSS");

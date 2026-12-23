@@ -185,7 +185,9 @@ def _parse_nvd(cve_obj: dict) -> dict:
                                "startInc": m.get("versionStartIncluding"), "startExc": m.get("versionStartExcluding"),
                                "endInc": m.get("versionEndIncluding"), "endExc": m.get("versionEndExcluding")})
     # NVD tags each reference. Only the count is kept: the pages behind them are other people's exploit code.
-    exploits = {r.get("url") for r in cve_obj.get("references") or [] if isinstance(r, dict) and "Exploit" in (r.get("tags") or [])}
+    refs = cve_obj.get("references")
+    exploits = {str(r.get("url")) for r in (refs if isinstance(refs, list) else [])
+                if isinstance(r, dict) and isinstance(r.get("tags"), list) and "Exploit" in r["tags"]}
     summary = next((d.get("value", "") for d in cve_obj.get("descriptions", []) or [] if d.get("lang") == "en"), "")
     return {"cvss": cvss, "severity": severity, "vector": vector, "cwes": cwes[:4],
             "published": (cve_obj.get("published") or "")[:10], "ranges": ranges[:40], "summary": summary[:700],

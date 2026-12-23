@@ -64,7 +64,7 @@ export function urgencyGate(i: GateInput): UrgencyGate {
   const exploited: Light = i.kev ? { tone: "bad", label: "Known exploited", detail: proof.join(", ") }
     : i.exploit === "act_now" || i.likelihood === "observed" ? { tone: "bad", label: "Likely exploited", detail: proof.join(", ") }
     : i.epss != null && i.epss >= 0.1 ? { tone: "warn", label: "Possible", detail: proof.join(", ") }
-    : i.exploitRefs ? { tone: "warn", label: "Exploit published", detail: proof.join(", ") }
+    : i.exploitRefs ? { tone: "warn", label: "Exploit referenced", detail: proof.join(", ") }
     : { tone: "good", label: "None known", detail: `not on KEV, low EPSS${i.exploitRefs === null ? "; exploit code not checked" : i.exploitRefs === 0 ? ", no exploit code listed by NVD" : ""}` };
   const valuable: Light = i.criticality === "crown_jewel" || i.crown.length ? { tone: "bad", label: "Crown jewel", detail: i.crown.length ? `next to ${i.crown[0]}${i.crown.length > 1 ? ` +${i.crown.length - 1}` : ""}` : "marked crown jewel" }
     : i.criticality === "low" ? { tone: "good", label: "Low impact", detail: "marked low" }
