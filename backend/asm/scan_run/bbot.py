@@ -155,8 +155,12 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
             raise
         # BBOT writes output.json as it goes: keep what it found rather than losing the whole pass
         # (the runner already logged why it stopped — idle watchdog or the outer time budget).
+        # Its first line only says that the scan started, so on its own that is no result (#374).
+        partial = out_root / name / "output.json"
+        if all(ev.get("type") == "SCAN" for ev in parse_bbot_events(partial)):
+            raise StageFailed(f"BBOT pass {name} ran out of time before it found anything, so nothing was checked") from exc
         c.runner.event(stage, f"BBOT pass {name} stopped early; keeping the results gathered so far.", "warn")
-        return out_root / name / "output.json"
+        return partial
     finally:                                  # finished, timed out or cancelled: BBOT writes secrets it finds into its own files
         c.runner.scrub(stage, out_root / name)
         failed = _setup_failed(log, start, modules)

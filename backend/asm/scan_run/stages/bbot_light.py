@@ -119,17 +119,23 @@ async def st_bbot_light(c: Ctx) -> dict:
     if c.options.get("asn_lookup", True):
         light_mods.append("asn")        # passive: maps resolved IPs to their ASN and netblock from public data
     a = await _bbot_pass(c, "light", c.light_hosts, light_mods)
-    b = await _bbot_pass(c, "dnsonly", c.dns_hosts, DNS_ONLY_MODULES)
-    passes = [a, b]
+    passes = [a]
+    failed: StageFailed | None = None       # a later pass's failure: raised once what the others found is saved
+    try:
+        passes.append(await _bbot_pass(c, "dnsonly", c.dns_hosts, DNS_ONLY_MODULES))
+    except StageFailed as exc:
+        failed = exc
     await _tenant_lookup(c)
     if c.options.get("bbot_active") and c.light_hosts:
         c.runner.event("bbot_light", "ACTIVE scanning is ON: BBOT will send fuzzing, vulnerability-probe and "
                        "exposure-check traffic (nuclei, lightfuzz, telerik, SSRF/host-header probes, and secret / "
                        ".git / NTLM exposure checks) to your hosts. Credential brute-force and data-download modules "
                        "stay disabled. Only with authorisation for active testing.", "warn")
-        e = await _bbot_pass(c, "active", c.first("bbot_light", c.light_hosts, int(c.options.get("bbot_active_max_hosts", 150)), "hosts in BBOT's active pass"),
-                             ACTIVE_PASS_MODULES, active=True)
-        passes.append(e)
+        try:
+            passes.append(await _bbot_pass(c, "active", c.first("bbot_light", c.light_hosts, int(c.options.get("bbot_active_max_hosts", 150)),
+                                                                "hosts in BBOT's active pass"), ACTIVE_PASS_MODULES, active=True))
+        except StageFailed as exc:
+            failed = failed or exc
     hosts = c.all_hosts
     live: dict[str, str] = {}
     counts = {"live_hosts": 0, "findings": 0, "technologies": 0, "netblocks": 0, "own_netblocks": 0}
@@ -138,7 +144,12 @@ async def st_bbot_light(c: Ctx) -> dict:
     db = c.db()
     try:
         with db.tx():
-            _clear_prefix(db, c.scan_id, "bbot:", except_efile=REENRICH_EVIDENCE)
+            if failed:                       # nothing looked again for what the failed pass found earlier, so it stays
+                for out in passes:
+                    if out:
+                        _clear_prefix(db, c.scan_id, "bbot:", only_efile=f"bbot/{out.parent.name}/")
+            else:
+                _clear_prefix(db, c.scan_id, "bbot:", except_efile=REENRICH_EVIDENCE)
             _clear(db, c.scan_id, "asn")
             for out in passes:
                 rel = str(out.relative_to(c.run_dir)) if out else None   # the exact artifact this pass's findings came from
@@ -222,6 +233,8 @@ async def st_bbot_light(c: Ctx) -> dict:
     shots = [f for f in (c.run_dir / "bbot" / "light").rglob("*") if f.suffix.lower() in SCREENSHOT_EXT] if a else []
     c.results["web_bases"] = live
     counts.update(live_hosts=len(live), web_endpoints=len(urls), screenshots=len(shots))
+    if failed:
+        raise failed
     return counts
 
 

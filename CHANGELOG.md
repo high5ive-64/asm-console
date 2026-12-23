@@ -427,6 +427,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **BBOT running out of time before it finds anything is a failure, not a clean result** (#374). The stage said "done" with no live hosts, though nothing had been checked. If only a later BBOT pass gets stuck, the stage still fails, but what the other passes found is saved and that pass's earlier findings stay open. The same goes for the takeover checks.
 - **ZAP's error and version findings no longer tell you to rotate a secret nobody saw** (#361). Error pages, version headers, suspicious comments and oversized redirects now have their own advice and ATT&CK technique, and so do listable storage buckets. Scores don't change. If you had switched off one of these fixes on a host's Triage tab, it comes back once, because its text is new.
 - **Technologies are no longer reported from a cookie's name alone when its value should match too** (#157). A version that only a cookie shows is now picked up as well.
 - **A scanned page can no longer send the screenshot browser to a private address** (#337). A script or meta refresh could lead it to loopback, private or cloud metadata addresses, and save what it found there as a screenshot. Its requests now go through a small proxy inside the container that refuses any address that isn't public, and WebRTC can no longer send packets around it. Needs the rebuilt image.
