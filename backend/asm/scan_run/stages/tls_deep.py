@@ -58,7 +58,9 @@ async def st_tls_deep(c: Ctx) -> dict:
     per_host = max(300, c.timeout("tls_deep", 60) // max(1, len(hosts)))
     db = c.db()
     try:
-        _clear(db, c.scan_id, "testssl")
+        for r in db.all("SELECT DISTINCT host FROM findings WHERE scan_id = ? AND source_tool = 'testssl'", c.scan_id):
+            if r["host"] not in hosts:           # the others are cleared once there is something to replace them with
+                _clear(db, c.scan_id, "testssl", r["host"])
     finally:
         db.close()
     for h in hosts:
@@ -70,13 +72,18 @@ async def st_tls_deep(c: Ctx) -> dict:
             await c.runner.run("tls_deep", argv, per_host, line_filter=lambda l: False)
         except StageFailed as exc:
             c.runner.event("tls_deep", f"{h}: {exc}; moving on.", "warn")
-        rows = parse_testssl(_load_json_any(out))
+        try:
+            rows = parse_testssl(_load_json_any(out))
+        except StageFailed:
+            rows = []
         if not rows:
+            c.runner.event("tls_deep", f"{h}: testssl.sh wrote no results that can be read; earlier findings kept.", "warn")
             continue
         counts["hosts"] += 1
         db = c.db()
         try:
             with db.tx():
+                _clear(db, c.scan_id, "testssl", h)
                 for r in rows:
                     rid = str(r.get("id", ""))
                     if rid == "overall_grade":
@@ -90,6 +97,8 @@ async def st_tls_deep(c: Ctx) -> dict:
                              " ".join(x for x in (str(r.get("cve") or ""), str(r.get("cwe") or "")) if x).strip() or None, efile=f"tls/testssl/{h}.json")
         finally:
             db.close()
+    if not counts["hosts"]:
+        raise StageFailed("testssl.sh wrote no results that can be read")
     grades = counts.pop("grades")
     return counts | {"vulnerability_probes": vuln, "tested": ", ".join(hosts),
                      "grades": ", ".join(f"{h} {g}" for h, g in grades.items()) or "n/a"}

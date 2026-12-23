@@ -3,7 +3,7 @@ import pytest
 
 from asm import findings as fmod
 from asm.db import DB, migrate
-from asm.scan_run.intake import REENRICH_EVIDENCE
+from asm.scan_run.intake import REENRICH_EVIDENCE, _upsert_asset
 from asm.scan_view import compute_changes, scan_history, scan_row, stamp_first_seen
 from asm.scan_view.model import ScanView
 from asm.scan_view.serialise import _outcomes
@@ -122,3 +122,38 @@ def test_the_latest_verdict_wins_over_an_older_scans(db):
     scan(db, "c", "03", "done", found=True)
     row = db.one("SELECT first_seen, regression FROM findings WHERE scan_id = 'c'")
     assert row["first_seen"].startswith("2026-01-01") and row["regression"] == 1
+
+
+@NOT_RUN
+def test_a_finding_the_older_scan_did_not_look_for_is_not_new(db, status):
+    """#339: the scan before that had it, so nobody should be told it just appeared."""
+    scan(db, "a", "01", "done", found=True)
+    scan(db, "b", "02", status)
+    scan(db, "c", "03", "done", found=True)
+    ch = compute_changes(db, "c", "b")
+    assert ch["findings"]["new"] == [] and [f["title"] for f in ch["findings"]["seen_before"]] == [TITLE]
+    assert any("1 finding was seen before" in line for line in ch["headline"])
+
+
+def test_what_stays_new(db):
+    scan(db, "a", "01", "skipped")
+    scan(db, "b", "02", "done", found=True)                                   # never seen before, though the older scan skipped the stage
+    assert len(compute_changes(db, "b", "a")["findings"]["new"]) == 1
+    db.run("UPDATE findings SET status = 'resolved' WHERE scan_id = 'b'")
+    scan(db, "c", "03", "skipped")
+    scan(db, "d", "04", "done", found=True)                                   # back after someone resolved it
+    ch = compute_changes(db, "d", "c")
+    assert [f["regression"] for f in ch["findings"]["new"]] == [True] and ch["findings"]["seen_before"] == []
+
+
+@pytest.mark.parametrize("before,after,closed", [("done", "done", 1), ("done", "skipped", 0), ("done", "failed", 0), ("done", None, 0), ("skipped", "skipped", 1)])
+@pytest.mark.parametrize("stage", ["ports", "cloud", "bbot_light"])
+def test_a_port_is_closed_only_if_its_sources_ran_again(db, stage, before, after, closed):
+    for sid, month, status, ports in (("a", "01", before, [22, 443]), ("b", "02", after, [443])):
+        scan(db, sid, month, "done")
+        _upsert_asset(db, sid, HOST, ports=ports)
+        if status:
+            db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, ?, ?)", sid, stage, status)
+    ch = compute_changes(db, "b", "a")
+    assert len(ch["ports"]["closed"]) == closed and len(ch["ports"]["not_checked"]) == 1 - closed
+    assert any("1 earlier port wasn't checked" in line for line in ch["headline"]) == (not closed)

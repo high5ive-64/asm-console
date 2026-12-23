@@ -92,9 +92,9 @@ def _finding(db: DB, scan_id: str, area: str, severity: str, title: str, host, t
 BAD_CERT = " The site's TLS certificate didn't verify, so check that this server is yours."
 
 
-def _clear(db: DB, scan_id: str, tool: str) -> None:
-    """Delete the earlier findings of this stage for the exact label it records under (never a prefix)."""
-    db.run("DELETE FROM findings WHERE scan_id = ? AND source_tool = ?", scan_id, tool)
+def _clear(db: DB, scan_id: str, tool: str, host: str | None = None) -> None:
+    """Delete the earlier findings of this stage for the exact label it records under (never a prefix), or only one host's."""
+    db.run("DELETE FROM findings WHERE scan_id = ? AND source_tool = ? AND (? IS NULL OR host = ?)", scan_id, tool, host, host)
 
 # st_reenrich and st_bbot_light both record under bbot:{mod}; only the evidence file (relative to the run folder)
 # tells them apart. shortcut: POSIX separators, upgrade if the run folder ever lives on Windows.

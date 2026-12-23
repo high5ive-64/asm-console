@@ -205,15 +205,17 @@ class Providers:
                         continue
                 with r:
                     try:
-                        body = r.read(max_bytes).decode("utf-8", "replace")
+                        raw = r.read(max_bytes)
                     except (OSError, http.client.HTTPException):      # cut off or stalled part-way
+                        return None
+                    if len(raw) < max_bytes and getattr(r, "length", None):      # fewer bytes than Content-Length said (#351)
                         return None
                     hdrs: dict[str, str] = {}
                     for k, v in r.headers.items():
                         k = k.lower()
                         hdrs[k] = f"{hdrs[k]}, {v}" if k in hdrs and k != "set-cookie" else v
                     cookies = [c.split("=", 1)[0].strip() for c in r.headers.get_all("Set-Cookie") or []]
-                    return {"status": status, "headers": hdrs, "cookies": cookies, "body": body, "url": current, "bad_cert": bad_cert}
+                    return {"status": status, "headers": hdrs, "cookies": cookies, "body": raw.decode("utf-8", "replace"), "url": current, "bad_cert": bad_cert}
             return None                 # too many redirects
         return await asyncio.to_thread(go)
 

@@ -109,6 +109,7 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
       {list("New findings", (c.findings?.new ?? []).filter((f) => !f.regression), "new")}
       {list("Resolved findings", c.findings?.resolved ?? [], "gone")}
       {(c.findings?.not_checked?.length ?? 0) > 0 && list("Not checked: their stage didn't finish in this scan", c.findings!.not_checked!, "gone")}
+      {(c.findings?.seen_before?.length ?? 0) > 0 && list("Seen before: the earlier scan didn't finish their stage", c.findings!.seen_before!, "moved")}
       {(c.findings?.changed.length ?? 0) > 0 && list("Severity changed", c.findings!.changed, "moved")}
       {c.dns && c.dns.length > 0 && (
         <Card title={`DNS changes on existing hosts (${c.dns.length})`}>
@@ -147,6 +148,7 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
         {hostList("Management ports newly open", (c.ports?.management ?? []).map((p) => `${p.host}:${p.port} (${p.service})`))}
         {hostList("Ports newly open", (c.ports?.opened ?? []).map((p) => `${p.host}:${p.port}`))}
         {hostList("Ports closed", (c.ports?.closed ?? []).map((p) => `${p.host}:${p.port}`))}
+        {(c.ports?.not_checked?.length ?? 0) > 0 && hostList("Ports not checked in this scan", c.ports!.not_checked!.map((p) => `${p.host}:${p.port}`))}
       </div>
     </div>
   );
