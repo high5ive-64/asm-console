@@ -28,7 +28,7 @@ def _under(host: str, roots: list[str]) -> bool:
 def plain_name(host: str) -> bool:
     """Only the characters a DNS name uses. Resolvers drop or convert others, such as a soft hyphen, so another spelling of an
     excluded host would pass in_scope() and still reach it."""
-    return bool(re.fullmatch(r"[a-z0-9_.-]+", host))
+    return bool(re.fullmatch(r"[a-z0-9_.-]+", host)) and ".." not in host
 
 
 def redirects_from(c: Ctx, url: str) -> Callable[[str], bool]:

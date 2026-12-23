@@ -210,7 +210,8 @@ def test_the_scan_checks_before_a_stage_that_sends_requests(authed, tools, monke
 
 
 # --- #345: only plain names, and one bad line never hides the rest ---------------------------------------------
-ODD = ["\uff41dmin.pay.acme.com", "\uff50ay.acme.com", "p\u00aday.acme.com", "p%61y.acme.com", "a.acme.com @evil.example", "a.acme.com:443"]
+ODD = ["\uff41dmin.pay.acme.com", "\uff50ay.acme.com", "p\u00aday.acme.com", "p%61y.acme.com", "a.acme.com @evil.example", "a.acme.com:443",
+       "a.acme.com\nevil.example", "pay..acme.com"]
 
 
 def test_re_enrichment_takes_plain_names_only(make):
