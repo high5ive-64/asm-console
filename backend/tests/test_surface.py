@@ -1,4 +1,6 @@
-from asm.surface import classify_host, dedup_tech, is_agent_surface, normalise_tech
+import pytest
+
+from asm.surface import classify_host, dedup_tech, is_agent_surface, normalise_tech, peripheral_role
 
 
 def test_agent_classification():
@@ -21,3 +23,18 @@ def test_tech_dedup():
     assert "AWS" in out and out.count("AWS") == 1
     assert "HTTP/3" in out and sum(1 for t in out if t.startswith("HTTP/3")) == 1
     assert "Nginx 1.18.0" in out and "Nginx" not in [t for t in out if t == "Nginx"]   # version kept
+
+
+@pytest.mark.parametrize("host, role", [
+    ("partners.acme.com", "partner"), ("supplier-portal.acme.com", "partner"), ("b2b.eu.acme.co.uk", "partner"), ("vendorhub.acme.com", "partner"),
+    ("hr.acme.com", "staff"), ("payroll.acme.com", "staff"), ("crm-emea.acme.com", "staff"), ("mobile-api.acme.com", "mobile"), ("ios.acme.com", "mobile"),
+    ("legacy.acme.com", "legacy"), ("shop-old.acme.com", "legacy"), ("old.shop.acme.com", "legacy"),
+])
+def test_peripheral_roles_come_from_the_name(host, role):            # #383
+    assert peripheral_role(host) == role and role in classify_host(host)
+
+
+@pytest.mark.parametrize("host", ["www.acme.com", "partners.com", "www.partners.com", "legacy.co.uk", "threads.acme.com", "chrome.acme.com", "gold.acme.com", "automobile.acme.com",
+                                  "folders.acme.com", "portal.acme.com", "", "acme.com"])
+def test_other_names_have_no_role(host):                             # the company's own domain name says nothing about a host
+    assert peripheral_role(host) is None

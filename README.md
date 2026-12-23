@@ -152,6 +152,7 @@ Work turns a host's risk into something a person can act on:
 
 1. **Priority** is the host's risk band: critical = **P1**, high = **P2**, medium = **P3**, low = **P4**. Then it is adjusted by what we know:
    - a host connected to a crown jewel (it shares its server, or sits on an attack path with it) moves **up one band**; a crown jewel itself keeps its band and says so;
+   - a host **nobody owns** whose name suggests a partner portal, staff app, mobile backend or legacy service moves **up one band** when its open issues already make it medium or high. Attackers favour these because nobody is watching them. It counts as unowned with no owner, no team and no CMDB record; setting any of them ends the lift. A host moves up one band at most, and its score doesn't change;
    - a host nobody has identified yet is never below **P3**, so an unknown host isn't buried;
    - a host with no open issues is **P4**; a host marked *not ours* leaves the queue; *shouldn't exist* becomes a decommission, not a patch.
 2. **The SLA clock** gives each priority a target: P1 7 days, P2 14, P3 30, P4 90 (change them under Settings → Defaults → Work priority SLA). It starts on the **earliest date any of the host's open findings was first seen on that host**, not when someone opened the ticket, and shows "3 d left of 7" or "overdue 47 d" with a due date. It is the only SLA ([#264](https://github.com/high5ive-64/asm-console/issues/264)): a finding is overdue when a host it is still open on is. The clock is kept per host, so:

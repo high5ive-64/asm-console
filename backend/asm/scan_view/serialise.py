@@ -22,7 +22,7 @@ from ..evidence import build_evidence
 from ..findings import CLOSED_STATUSES, exploit_tag, p0_floor
 from ..findings import STATUSES as FINDING_STATUSES
 from ..stages import stage_of_finding
-from ..surface import classify_host
+from ..surface import classify_host, peripheral_role
 from .age import _priority_sla, checked, last_checked, scan_row, stage_statuses
 from .grouping import aligned_keys
 from . import work as wk
@@ -645,7 +645,8 @@ def host_work(db: DB, sid: str, view: ScanView, hosts: list[str]) -> dict[str, d
         band = risk.score_asset(exposure_pts=ep, exposure_reasons=er, criticality=crit.get(h),
                                 worst_finding_score=worst.get(h, 0), w=weights)["band"]
         pri, why = wk.priority_of(band=band, decision=dec, open_issues=opens.get(h, 0),
-                                  crown_linked=bool(links.get(h)), is_crown=h in crowns, in_cmdb=in_cmdb)
+                                  crown_linked=bool(links.get(h)), is_crown=h in crowns, in_cmdb=in_cmdb,
+                                  unowned_role=None if owner or team or in_cmdb else peripheral_role(h))
         since = wk.clock_since(clocks.get(h), pri, first.get(h) if opens.get(h) else None, sla, moment)
         if since is None and h in clocks:      # nothing open: the clock stops, and a new finding starts a new one
             db.run("DELETE FROM host_clock WHERE scan_id = ? AND host = ?", sid, h)

@@ -494,7 +494,9 @@
        "dangling DNS record (possible takeover) \u2014 confirm before keeping or removing"
       ]
      },
-     "tags": [],
+     "tags": [
+      "legacy"
+     ],
      "tech": [],
      "tech_detail": [],
      "third_party": true,

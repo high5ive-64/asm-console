@@ -7,6 +7,8 @@ Order of work for a host: identify (is it ours?) -> find the owner -> escalate (
 Priority is the asset's risk band (P1 = critical .. P4 = low), then moved by what we know about the host:
   - not yet identified (no decision, or "investigating"): never below P3, so an unknown host is not buried
   - connected to a crown jewel (shares its server, or sits on an attack path with it): one band up
+  - nobody owns it and its name suggests a partner, staff, mobile or legacy system: one band up from medium or high, as long as
+    the crown jewel rule hasn't moved it already
   - "not ours": out of the queue; "shouldn't exist": a decommission, not a patch
 """
 from __future__ import annotations
@@ -38,7 +40,8 @@ def stage_of(decision: str | None, owner: str | None, team: str | None, ticket: 
     return "waiting" if ticket else "escalate"
 
 
-def priority_of(*, band: str, decision: str | None, open_issues: int, crown_linked: bool, is_crown: bool, in_cmdb: bool = False) -> tuple[str | None, list[str]]:
+def priority_of(*, band: str, decision: str | None, open_issues: int, crown_linked: bool, is_crown: bool, in_cmdb: bool = False,
+                unowned_role: str | None = None) -> tuple[str | None, list[str]]:
     """(P1..P4 or None, the reasons). None only for a host that is not ours."""
     if decision == "not_ours":
         return None, ["not ours, so it is out of the queue"]
@@ -52,6 +55,9 @@ def priority_of(*, band: str, decision: str | None, open_issues: int, crown_link
     elif crown_linked and i > 0:
         i -= 1
         why.append("connected to a crown jewel")
+    elif unowned_role and i in (1, 2):
+        i -= 1
+        why.append(f"nobody owns it, and its name suggests a {unowned_role} system")
     if _unidentified(decision, in_cmdb) and i > 2:
         i = 2
         why.append("not identified yet, so it is not left at the bottom")
