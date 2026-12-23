@@ -75,6 +75,8 @@ async def settle_late_hosts(c: Ctx, found: Iterable[str] = ()) -> None:
 
         await asyncio.gather(*(look_up(h) for h in sorted(late | confirmed)))
         moved: list[str] = []
+        dns_only: list[str] = []
+        settled: dict[str, dict | None] = {}
         db = c.db()
         try:
             with db.tx():
@@ -85,18 +87,21 @@ async def settle_late_hosts(c: Ctx, found: Iterable[str] = ()) -> None:
                     if hosted:
                         _upsert_asset(db, c.scan_id, h, third_party=True, ips=[ip for ip in got["ips"] if is_public_ip(ip)])
                     if hosted or (h in assets and not got["ips"]):
-                        c.dns_hosts.append(h)
+                        dns_only.append(h)
                     if h in confirmed:
                         moved.append(h)
                         continue
-                    c.late_hosts[h] = None if got.get("error") else got
+                    settled[h] = None if got.get("error") else got
         finally:
             db.close()
+        c.dns_hosts += dns_only             # only once the assets are saved: a stage that fails before this leaves the next one to look again
+        c.late_hosts.update(settled)
+        c.moved_hosts += moved
         if moved:
             c.light_hosts[:] = [h for h in c.light_hosts if h not in moved]
             c.runner.event(None, f"On someone else's servers, so this run gives them only DNS and takeover checks: {', '.join(moved[:50])}"
                            + (f" and {len(moved) - 50} more" if len(moved) > 50 else ""), "warn")
-        c.scope_rechecked = True            # only now: a stage that fails before this leaves the next one to look again
+        c.scope_rechecked = True
         kept = sum(1 for h, got in answers.items() if h in confirmed and got.get("error"))
         if kept:
             c.runner.event(None, f"{kept} host{'s' if kept != 1 else ''} in the scope couldn't be looked up in DNS, so this run can't tell "

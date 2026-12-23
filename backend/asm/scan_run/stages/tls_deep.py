@@ -52,7 +52,8 @@ def parse_testssl(data) -> list[dict]:
 async def st_tls_deep(c: Ctx) -> dict:
     hosts = testssl_hosts(c)
     if not hosts:
-        raise StageSkip("no live hosts to test")
+        raise StageSkip("the hosts chosen for it are on someone else's servers now" if any(h in c.dns_hosts for h in c.options.get("testssl_hosts") or [])
+                        else "no live hosts to test")
     vuln = bool(c.options.get("testssl_vuln_checks"))
     if vuln:
         c.runner.event("tls_deep", "Vulnerability probes are ON: testssl.sh will send deliberately malformed TLS handshakes "

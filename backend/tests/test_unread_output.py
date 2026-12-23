@@ -46,7 +46,7 @@ def go(tmp_path):
             return 0
         c = SimpleNamespace(scan_id="s1", first=lambda stage, items, limit, what: items[:limit],
                             db=lambda: DB(tmp_path / "asm.db"), file=file, run_dir=tmp_path, roots=list(roots), exclusions=[], secrets={},
-                            use_bbot=True, light_hosts=list(hosts), all_hosts=set(hosts), timeout=lambda *a: 60, settings=SimpleNamespace(tlsx_concurrency=5),
+                            use_bbot=True, light_hosts=list(hosts), moved_hosts=[], all_hosts=set(hosts), timeout=lambda *a: 60, settings=SimpleNamespace(tlsx_concurrency=5),
                             options={"testssl_hosts": list(hosts), "takeover_deep": False, **options},
                             runner=SimpleNamespace(run=run, event=lambda *a: events.append(a)))
         error = None
@@ -115,9 +115,6 @@ def test_the_second_takeover_check_still_counts_when_dnsreaper_fails(go, monkeyp
     async def baddns(c, hosts):
         return [{"host": "www.acme.com", "severity": "high", "title": "Dangling CNAME", "confidence": "confirmed"}] if again else []
     monkeypatch.setattr(takeover, "run_baddns", baddns)
-    async def settled(_c):
-        pass
-    monkeypatch.setattr(takeover, "settle_late_hosts", settled)
     again = False
     first = go("dnsreaper", [GOOD["dnsreaper"]], takeover_deep=True)
     again = True

@@ -41,12 +41,14 @@ def moved_hosts(db: DB, old: str, new: str) -> set[str]:
 
 def checked(f, statuses: dict[str, str], moved: Collection[str] = ()) -> bool:
     """Whether a scan with these stage statuses looked for finding `f`. If not, its absence from that scan isn't a fix (#327).
-    `moved` are the hosts it no longer visited (see moved_hosts): only a stage that sends hosts nothing still covered them.
+    `moved` are the hosts it no longer visited (see moved_hosts): only the DNS and takeover checks still covered them. CVEs, for one,
+    come from what a visit found.
     shortcut: judged per stage, so a source or switch turned off inside a stage that ran still counts as checked."""
     st = stage_of_finding(f)
     if st is None:
         return True
-    return statuses.get(st.key) == "done" and (st.traffic not in ("light", "active") or not set(moved).intersection(f["hosts"] or [f["host"]]))
+    covered = st.key in ("dns", "takeover") or f["source_tool"] == "bbot:baddns" or not set(moved).intersection(f["hosts"] or [f["host"]])
+    return covered and statuses.get(st.key) == "done"
 
 
 def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Iterator[tuple[str, list[dict]]]:

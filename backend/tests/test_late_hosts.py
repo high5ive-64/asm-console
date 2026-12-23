@@ -273,11 +273,12 @@ def test_a_failure_before_the_move_is_saved_leaves_the_next_stage_to_look_again(
         m.setattr(_common, "_upsert_asset", lambda *a, **k: 1 / 0)
         with pytest.raises(ZeroDivisionError):
             asyncio.run(settle_late_hosts(c))
+    assert c.dns_hosts == ["shop.acme.com"]
     asyncio.run(settle_late_hosts(c))
-    assert c.light_hosts == [] and flagged(c) == {"www.acme.com"}
+    assert c.light_hosts == [] and c.dns_hosts == ["shop.acme.com", "www.acme.com"] and flagged(c) == {"www.acme.com"}
 
 
-def test_the_takeover_stage_run_on_its_own_leaves_a_moved_host_out_of_its_live_pass(make, monkeypatch):
+def test_a_moved_host_still_gets_the_takeover_check(make, monkeypatch):
     c = make({"www.acme.com": SAAS})
     c.light_hosts[:] = ["acme.com", "www.acme.com"]
     asked = []
@@ -291,8 +292,11 @@ def test_the_takeover_stage_run_on_its_own_leaves_a_moved_host_out_of_its_live_p
     monkeypatch.setattr(c.runner, "run", run)
     monkeypatch.setattr(takeover, "run_baddns", baddns)
     monkeypatch.setattr(takeover, "_load_json_any", lambda *a, **k: [])
+    asyncio.run(takeover.st_takeover(c))                      # on its own, before anything looked the hosts up again
+    asyncio.run(settle_late_hosts(c))
+    assert c.light_hosts == ["acme.com"] and asked == ["acme.com", "www.acme.com"]
     asyncio.run(takeover.st_takeover(c))
-    assert asked == ["acme.com"]
+    assert asked == ["acme.com", "www.acme.com"] * 2
 
 
 def test_deep_tls_hosts_you_chose_that_moved_arent_swapped_for_others(make):
