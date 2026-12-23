@@ -105,6 +105,18 @@ _g(r"published attacker list",
 
 _FBI_ARTEX = ("FBI FLASH-20261113-001 (ARTEX)", "https://www.ic3.gov/CSA/2026/261113.pdf")
 
+_g(r"^exposed (git repository|environment file|subversion metadata)|^credential in a public file",
+   what="The web server hands a file to anyone that should never be public: a credential, a settings file, or part of a code repository. Any credential in it was not tested.",
+   why="Whoever finds the file can read the passwords and keys in it, or rebuild the source code and look there. Attackers ask for these file names routinely.",
+   fix="Take the file off the web server and block its name there. Then replace every credential it held, or that the repository's history holds, and check the logs for earlier downloads: removing the file does not undo a copy.",
+   cwe=["CWE-538"], owasp="A05", nist=["AC-3", "CM-7"], refs=[_FBI_ARTEX])
+
+_g(r"^apache status page",
+   what="Apache's live status page is open to anyone. It shows visitors' addresses and the addresses they ask for, along with the server's version.",
+   why="Requested addresses can contain session or password-reset tokens, and the page reveals internal names and paths.",
+   fix="Limit /server-status to the server itself or your monitoring addresses (Require local, or Require ip), or remove the handler.",
+   cwe=["CWE-497"], owasp="A05", nist=["AC-3", "CM-7"], refs=[("Apache: mod_status, access control", "https://httpd.apache.org/docs/2.4/mod/mod_status.html")])
+
 _g(r"^secret in the site's public code",
    what="A key was found in the web page or JavaScript that the site sends to every visitor. It has the format its issuer uses; it was not tested, so it may be revoked or a sample. An AWS access key ID only works with its secret key, which is often close by in the same file.",
    why="Anyone who opens the site can copy the key and use whatever access it has. Automated attack tools such as ARTEX look for keys in public web code.",
@@ -524,7 +536,8 @@ _TACTIC_ORDER = ["TA0043", "TA0042", "TA0001", "TA0002", "TA0005", "TA0006", "TA
 _ATTACK_RULES: list[tuple[re.Pattern, list[str]]] = [
     (re.compile(r"known-exploited|CISA KEV|EPSS|likely-exploited|\bCVE\b|suggested by service banners", re.I), ["T1190"]),
     (re.compile(r"published attacker list", re.I), ["T1584.004"]),
-    (re.compile(r"^secret in the site's public code", re.I), ["T1552.001"]),
+    (re.compile(r"^secret in the site's public code|^credential in a public file|^exposed environment file", re.I), ["T1552.001"]),
+    (re.compile(r"^apache status page", re.I), ["T1592"]),
     (re.compile(r"^(application error disclosure|information disclosure - debug error messages|x-debug-token|x-chromelogger)|^(server leaks|x-aspnet-version|x-backend-server|in page banner)|^information disclosure - suspicious comments", re.I), ["T1592"]),
     (re.compile(r"^(big|multiple hrefs) redirect detected", re.I), ["T1190"]),
     (re.compile(r"^public .* bucket is listable", re.I), ["T1530"]),
