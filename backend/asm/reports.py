@@ -27,7 +27,7 @@ from .cvefacts import load_kev as _load_kev_cache, load_nvd as _load_nvd
 from .db import DB
 from .hunts import HARDENING, HUNTS, SOURCES
 from .redaction import Redactor, SHARE_PACK, for_scan
-from .scan_view import SEV_ORDER, group_title, load_with_previous
+from .scan_view import SEV_ORDER, fixed_between, group_title, load_with_previous
 from .stages import tool_folder, tool_label
 from .graph import build_graph, graph_summary
 from .attackpaths import simulate, CATEGORIES
@@ -100,7 +100,7 @@ def collect(db: DB, sid: str, against: str | None = None, data_dir=None) -> dict
         raise KeyError(sid)
     scan = view.scan
     overview = view.headline(prev)               # includes "previous": the scan it is compared with
-    changes = view.changes(prev) if prev else None
+    changes = view.changes(prev, fixed_between(db, prev.scan, view.scan)) if prev else None
     try:
         paths = simulate(db, sid)
     except Exception:

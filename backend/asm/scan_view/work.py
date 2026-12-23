@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
 from .age import _age_days
@@ -235,14 +237,24 @@ def outcome_of(ticket_state: str | None, covered: set, still_open: set, unchecke
     return "reopened" if covered & still_open else None if unchecked else "verified"
 
 
-def history_of(scans: list[tuple], keep: int = 4) -> list[dict]:
-    """New versus fixed per scan, from (scan_id, date, open finding keys, keys it didn't check) oldest first; the last `keep` rows.
+FIXED_BY = {"ticket": "with a ticket", "hand": "by hand", "none": "with no ticket"}      # how a finding was fixed (#402)
 
-    new: open here and not open in the scan before; fixed: open in the scan before, checked and gone here. The first scan
-    has nothing before it, so all of its findings count as new."""
+
+def fixed_text(how: Iterable[str]) -> str:
+    """'2 with a ticket, 1 with no ticket'."""
+    n = Counter(how)
+    return ", ".join(f"{n[k]} {label}" for k, label in FIXED_BY.items() if n[k])
+
+
+def history_of(scans: list[tuple], keep: int = 4) -> list[dict]:
+    """New versus fixed per scan, from (scan_id, date, open finding keys, how each fixed one was fixed, how many open ones a ticket
+    covers) oldest first; the last `keep` rows.
+
+    new: open here and not open in the scan before. The first scan has nothing before it, so all of its findings count as new."""
     out = []
     prev: set = set()
-    for sid, date, keys, *unchecked in scans:
-        out.append({"scan_id": sid, "date": date, "new": len(keys - prev), "fixed": len(prev.difference(keys, *unchecked)), "open": len(keys)})
+    for sid, date, keys, how, on_ticket in scans:
+        out.append({"scan_id": sid, "date": date, "new": len(keys - prev), "fixed": len(how), "fixed_by": {k: how.count(k) for k in FIXED_BY},
+                    "open": len(keys), "on_ticket": on_ticket})
         prev = keys
     return out[-keep:]

@@ -5,7 +5,7 @@ import { Fragment } from "react";
 import type { ReactNode } from "react";
 import { Asset, AttackPath, Changes, Finding, NavLink, Overview, ScanHistoryPoint } from "../../api";
 import { Card, Empty } from "../../components/ui";
-import { observedVsTheoretical, openLine, servicesSummary } from "../../transforms";
+import { countFixed, fixedText, observedVsTheoretical, openLine, servicesSummary } from "../../transforms";
 import { LikelihoodChip, PathChain, SevChip, useCrowns } from "./AttackPathCards";
 import { RATING_WORD } from "./OverviewDrawers";
 import { CAT_LABEL, OpenEntity, pushView } from "./shared";
@@ -17,14 +17,15 @@ const day = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateStrin
 export type Reveal = (id: "why" | "new" | "sla") => void;
 
 export function Hero(props: {
-  o: Overview; open: Record<string, number>; changes: Changes | null; overdue: number; oldest: number | null; pathCount: number;
+  o: Overview; open: Record<string, number>; changes: Changes | null; overdue: number; overdueTicketed: number; oldest: number | null; pathCount: number;
   go: (l: NavLink) => void; reveal: Reveal;
 }) {
   const { o, open, changes } = props;
   const fired = o.reasons ?? [], redRules = fired.filter((r) => r.level === "red").length;
   const lead = fired[0];
   const against = changes?.against ?? null;
-  const newN = against ? changes?.findings?.new.length ?? 0 : null, fixedN = against ? changes?.findings?.resolved.length ?? 0 : null;
+  const newN = against ? changes?.findings?.new.length ?? 0 : null;
+  const gone = changes?.findings?.resolved ?? [];
   const big = (id: string, n: number | string, label: ReactNode, sub: string, onClick: () => void, tone = "") => (
     <button type="button" className={`rt-big ${tone}`} data-big={id} onClick={onClick}>
       <span className="rt-big-n">{n}</span><span className="rt-big-l">{label}</span><span className="rt-big-s muted small">{sub}</span>
@@ -49,8 +50,8 @@ export function Hero(props: {
       <div className="rt-hero-r">
         {big("critical", open.critical ?? 0, <SevChip severity="critical" />, "open now", sevLink("critical"), open.critical ? "rt-bad" : "")}
         {big("high", open.high ?? 0, <SevChip severity="high" />, "open now", sevLink("high"), open.high ? "rt-warn" : "")}
-        {big("new", newN ?? "–", "New threats", against ? `since ${day(against.finished_at)} · ${fixedN} resolved` : "no earlier scan to compare", () => props.reveal("new"))}
-        {big("sla", props.overdue, "Breaching SLA", props.overdue ? `oldest ${props.oldest} days` : "none past the SLA", () => props.reveal("sla"), props.overdue ? "rt-bad" : "")}
+        {big("new", newN ?? "–", "New threats", against ? `since ${day(against.finished_at)} · ${gone.length} resolved${gone.length ? `: ${fixedText(countFixed(gone))}` : ""}` : "no earlier scan to compare", () => props.reveal("new"))}
+        {big("sla", props.overdue, "Breaching SLA", props.overdue ? `oldest ${props.oldest} days · ${props.overdueTicketed} with an open ticket` : "none past the SLA", () => props.reveal("sla"), props.overdue ? "rt-bad" : "")}
       </div>
     </section>
   );
@@ -81,7 +82,7 @@ export function TrendCard(props: { history: ScanHistoryPoint[] }) {
   const W = 640, H = 170, { pts, path } = openLine(props.history, W, H, 36);
   if (pts.length < 2) return <Card title="Open findings over time"><Empty>A trend needs at least two scans of this target.</Empty></Card>;
   const last = pts[pts.length - 1].p, first = pts[0].p;
-  const label = `Open findings per scan, from ${first.open} on ${day(first.date)} to ${last.open} on ${day(last.date)}. ${props.history.map((p) => `${day(p.date)}: ${p.open} open, ${p.new} new, ${p.fixed} fixed`).join("; ")}`;
+  const label = `Open findings per scan, from ${first.open} on ${day(first.date)} to ${last.open} on ${day(last.date)}. ${props.history.map((p) => `${day(p.date)}: ${p.open} open, ${p.new} new, ${p.fixed} fixed${p.fixed ? ` (${fixedText(p.fixed_by)})` : ""}`).join("; ")}`;
   return (
     <Card title="Open findings over time" actions={<span className="small muted">last {pts.length} scans · ✔ findings fixed</span>}>
       <svg className="rt-trend" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
@@ -96,9 +97,24 @@ export function TrendCard(props: { history: ScanHistoryPoint[] }) {
           </Fragment>
         ))}
       </svg>
-      <ul className="rt-trend-list small muted">
-        {props.history.map((p) => <li key={p.scan_id}><b>{day(p.date)}</b> · {p.open} open · <span className="rt-up">+{p.new} new</span> · <span className="rt-down">−{p.fixed} fixed</span></li>)}
-      </ul>
+      <div className="table-wrap">
+        <table className="table compact rt-trend-table small">
+          <caption className="sr-only">Each scan's findings: open, new and how the fixed ones were fixed</caption>
+          <thead>
+            <tr><th rowSpan={2} scope="col">Scan</th><th colSpan={2} scope="colgroup">Open</th><th rowSpan={2} scope="col">New</th><th colSpan={3} scope="colgroup">Fixed</th></tr>
+            <tr><th scope="col">ticket</th><th scope="col">no ticket</th><th scope="col">ticket</th><th scope="col">by hand</th><th scope="col">no ticket</th></tr>
+          </thead>
+          <tbody>
+            {props.history.map((p) => (
+              <tr key={p.scan_id}>
+                <th scope="row">{day(p.date)}</th><td>{p.on_ticket}</td><td>{p.open - p.on_ticket}</td><td className={p.new ? "rt-up" : "muted"}>{p.new}</td>
+                {(["ticket", "hand", "none"] as const).map((k) => <td key={k} className={p.fixed_by[k] ? "rt-down" : "muted"}>{p.fixed_by[k]}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="small muted">“No ticket” means the finding is gone and nothing here says who fixed it. Findings a scan didn't check, and false positives, aren't counted as fixed.</p>
     </Card>
   );
 }

@@ -98,13 +98,14 @@ def test_outcome_needs_a_closed_ticket_and_something_to_confirm():
 
 
 def test_history_is_new_and_fixed_against_the_scan_before_keeping_the_last_four():
-    scans = [("s0", "d0", {K1}), ("s1", "d1", {K1, K2}), ("s2", "d2", {K2}), ("s3", "d3", set()), ("s4", "d4", {K1})]
+    scans = [("s0", "d0", {K1}, [], 0), ("s1", "d1", {K1, K2}, [], 2), ("s2", "d2", {K2}, ["ticket"], 1), ("s3", "d3", set(), ["none"], 0), ("s4", "d4", {K1}, [], 0)]
+    none = {"ticket": 0, "hand": 0, "none": 0}
     assert wk.history_of(scans) == [
-        {"scan_id": "s1", "date": "d1", "new": 1, "fixed": 0, "open": 2},
-        {"scan_id": "s2", "date": "d2", "new": 0, "fixed": 1, "open": 1},
-        {"scan_id": "s3", "date": "d3", "new": 0, "fixed": 1, "open": 0},
-        {"scan_id": "s4", "date": "d4", "new": 1, "fixed": 0, "open": 1}]
-    assert wk.history_of(scans[:1]) == [{"scan_id": "s0", "date": "d0", "new": 1, "fixed": 0, "open": 1}]
+        {"scan_id": "s1", "date": "d1", "new": 1, "fixed": 0, "fixed_by": none, "open": 2, "on_ticket": 2},
+        {"scan_id": "s2", "date": "d2", "new": 0, "fixed": 1, "fixed_by": none | {"ticket": 1}, "open": 1, "on_ticket": 1},
+        {"scan_id": "s3", "date": "d3", "new": 0, "fixed": 1, "fixed_by": none | {"none": 1}, "open": 0, "on_ticket": 0},
+        {"scan_id": "s4", "date": "d4", "new": 1, "fixed": 0, "fixed_by": none, "open": 1, "on_ticket": 0}]
+    assert [(r["scan_id"], r["new"]) for r in wk.history_of(scans[:1])] == [("s0", 1)]
 
 
 def _scan(db, sid, n, finds, ticket_state="closed", resolved_by_ticket=()):

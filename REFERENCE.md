@@ -91,9 +91,9 @@ Numbers and charts come first, the explainers next, the detail cards last. Sever
 | Top section | Shows | Opens |
 |---|---|---|
 | Verdict | the rating, its lead reason, how many other rules fired, what closing the red rules would change | Why this verdict |
-| Four numbers | open critical and open high (counted as open, not total), new threats and resolved since the last scan (`/changes`; blank with no earlier scan), findings past SLA and the oldest | Findings by severity, New threats, Breaching SLA |
+| Four numbers | open critical and open high (counted as open, not total), new threats and resolved since the last scan, with how those were fixed (`/changes`; blank with no earlier scan), findings past SLA, the oldest, and how many have an open ticket | Findings by severity, New threats, Breaching SLA |
 | Attack path | the most likely path as a chain (the internet, then each step; solid line when the weakness was observed, dashed when inferred; ◈ marks a crown jewel) | the path drawer; *See all N attack paths* opens Overview → Exposure → Surface map → Attack paths |
-| Open findings over time | open findings per scan over the last four scans, with the fixed count marked | |
+| Open findings over time | open findings per scan over the last four scans, with the fixed count marked; a table splits each scan's open findings by whether a ticket covers them, and its fixed ones into *with a ticket* (one closed it, or was open when it went), *by hand* and *no ticket* (`with_tickets` and `gone_since` in `scan_view/age.py`, #402) | |
 | Observed vs theoretical | open findings by severity. **Theoretical** is a version-based CVE not yet confirmed (probable or unconfirmed); everything else is **observed** | Findings by severity |
 | What the internet can see | services (every open port of a live host) by kind, how many sit on a host with an open finding, and those hosts worst first. Findings belong to hosts, so a service has an issue when its host does | the host drawer, Assets |
 
