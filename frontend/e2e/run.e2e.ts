@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { card, LATEST, OLDEST } from "./helpers";
 
+// a test can end while a mock is still reading the server's reply (#346)
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
+
 /** A finished scan opens on its results; the setup stepper (with the Run step) sits behind "Scan setup". */
 async function openRunStep(page: Page) {
   await page.getByRole("button", { name: /Scan setup/ }).click();

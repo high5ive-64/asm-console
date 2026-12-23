@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { LATEST } from "./helpers";
 
+// a test can end while a mock is still reading the server's reply (#346)
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
+
 /**
  * #139: each host of a shared finding resolves on its own. In the seed, api.acme.com's ticket is closed, so the
  * four-host HSTS finding is resolved on that host only. The per-host PATCH is answered here, never sent on, so the

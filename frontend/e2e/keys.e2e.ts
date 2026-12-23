@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { card } from "./helpers";
 
+// a test can end while a mock is still reading the server's reply (#346)
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
+
 /**
  * #140: source keys, cloud keys and webhooks get typed fields, and Test only where a read-only check exists.
  * GET /api/secrets is the real response with a few keys marked as saved; every PUT is answered here, so the
