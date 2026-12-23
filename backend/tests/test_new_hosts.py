@@ -188,7 +188,7 @@ def scope_row(sid, value, kind="subdomain", decision="included"):
     _run("INSERT INTO scope_items (scan_id, value, kind, grp, sources, decision) VALUES (?, ?, ?, 'resolves', '[\"crt\"]', ?)", sid, value, kind, decision)
 
 
-def test_adding_again_brings_back_what_leaving_out_took_away(target):
+def test_adding_again_brings_the_host_back_and_not_the_names_under_it(target):
     target.run()                                                                    # the host goes on the list
     scope_row(target.sid, NEW)                                                      # and discovery's own rows hold it and a name under it
     scope_row(target.sid, f"api.{NEW}")
@@ -196,7 +196,8 @@ def test_adding_again_brings_back_what_leaving_out_took_away(target):
     without = target.run()
     assert not {NEW, f"api.{NEW}"} & set(snapshot(without)["light_hosts"])
     target.decide(NEW, "included")
-    assert {NEW, f"api.{NEW}"} <= set(snapshot(rerun(target, without))["light_hosts"])
+    light = snapshot(rerun(target, without))["light_hosts"]
+    assert NEW in light and f"api.{NEW}" not in light
 
 
 def test_adding_never_undoes_an_exclusion_a_person_made_in_the_scope(target):
@@ -211,12 +212,43 @@ def test_adding_never_undoes_an_exclusion_a_person_made_in_the_scope(target):
     assert any("Not added" in r["message"] and NEW in r["message"] for r in target.client.get(f"/api/scans/{again}/events").json()["events"])
 
 
-def test_a_newer_scan_set_up_without_the_host_beats_an_older_add(target):
-    newer = target.run()
+CHILD = f"api.{NEW}"
+
+
+def test_leaving_out_a_parent_beats_an_earlier_add_of_a_name_under_it(target):
+    names = {"names": [NEW, CHILD], "dns": {CHILD: ANSWER}}
+    target.run(**names)
+    target.decide(CHILD, "included")
+    has_it = target.run(**names)
+    assert CHILD in snapshot(has_it)["light_hosts"]
+    target.decide(NEW, "excluded")
+    for sid in (rerun(target, has_it), target.run(**names)):
+        assert CHILD not in json.dumps([snapshot(sid)[k] for k in ("light_hosts", "dns_hosts", "roots")])
+
+
+@pytest.mark.parametrize("left_out", [NEW, CHILD])
+@pytest.mark.parametrize("status", ["draft", "done"])
+def test_an_exclusion_made_in_any_scope_after_an_add_beats_it(target, left_out, status):
+    names = {"names": [CHILD], "dns": {CHILD: ANSWER}}
+    target.run(**names)
+    target.decide(CHILD, "included")
+    has_it = target.run(**names)
+    _run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) VALUES ('other', 'acme.com', ?, '2020-01-01', 'x')", status)      # set up before the decision
+    _run("INSERT INTO scope_items (scan_id, value, kind, decision, decided_at) VALUES ('other', ?, 'exclusion', 'excluded', '2099-01-01T00:00:00+00:00')", left_out)
+    for sid in (target.run(**names), rerun(target, has_it)):
+        assert CHILD not in snapshot(sid)["light_hosts"]
+
+
+def test_a_refused_add_does_not_bring_back_names_under_the_host(target):
+    target.run()
+    scope_row(target.sid, NEW)
+    scope_row(target.sid, CHILD)
+    target.decide(NEW, "excluded")
+    without = target.run()
     target.decide(NEW, "included")
-    _run("UPDATE scans SET created_at = '2099-01-01T00:00:00+00:00' WHERE id = ?", newer)
-    scope_row(newer, NEW, decision="excluded")
-    assert NEW not in snapshot(target.run())["light_hosts"]
+    _run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) VALUES ('other', 'acme.com', 'done', '2020-01-01', 'x')")
+    _run("INSERT INTO scope_items (scan_id, value, kind, decision, decided_at) VALUES ('other', ?, 'exclusion', 'excluded', '2099-01-01T00:00:00+00:00')", NEW)
+    assert not {NEW, CHILD} & set(snapshot(rerun(target, without))["light_hosts"])
 
 
 def test_leaving_out_reaches_hosts_of_an_unticked_related_domain_and_related_names(target):
