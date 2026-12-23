@@ -230,6 +230,20 @@ _g(r"lookalike|look-alike|typosquat|homograph",
    cwe=["CWE-290"], owasp="A07", nist=["SI-8", "SI-4"],
    refs=[("APWG eCrime resources", "https://apwg.org/")])
 
+_g(r"^domain registration (has expired|expires within)",
+   what="The registration of one of your root domains, meaning the right to use the name itself, has run out or will within 30 days.",
+   why="When a registration lapses, the website and email on it stop. Once it is released anyone can register it, serve their own site under your name and receive your mail, including password resets.",
+   fix="Sign in to the registrar and renew it. Turn on automatic renewal, check that the payment card and contact address are current, and register important domains for several years.",
+   cwe=[], owasp=None, nist=["CM-8", "SC-20"],
+   refs=[("ICANN: renewing and restoring domains", "https://www.icann.org/resources/pages/domain-name-renewal-expiration-faqs-2018-12-07-en")])
+
+_g(r"^domain has no transfer lock",
+   what="The registry shows no lock against moving this domain to another registrar.",
+   why="Someone who gets into the registrar account or obtains the transfer code can move the domain away, and with it your website and email.",
+   fix="Turn on the transfer lock (also called registrar lock) at the registrar. For your most important domains, ask about a registry lock, which needs a person to confirm each change. Protect the registrar account with MFA.",
+   cwe=[], owasp=None, nist=["CM-6", "SC-20"],
+   refs=[("ICANN: EPP status codes", "https://www.icann.org/resources/pages/epp-status-codes-2014-06-16-en")])
+
 _g(r"expired certificate|expired tls",
    what="A TLS certificate in use has passed its notAfter date.",
    why="Browsers and clients reject expired certificates, breaking service and training users to click through security warnings.",
@@ -561,6 +575,7 @@ _TACTIC_ORDER = ["TA0043", "TA0042", "TA0001", "TA0002", "TA0005", "TA0006", "TA
 _ATTACK_RULES: list[tuple[re.Pattern, list[str]]] = [
     (re.compile(r"known-exploited|CISA KEV|EPSS|likely-exploited|\bCVE\b|suggested by service banners", re.I), ["T1190"]),
     (re.compile(r"published attacker list", re.I), ["T1584.004"]),
+    (re.compile(r"^domain (registration|has no transfer lock)", re.I), ["T1584.001"]),
     (re.compile(r"^secret in the site's public code|^credential in a public file|^exposed environment file", re.I), ["T1552.001"]),
     (re.compile(r"^apache status page|^api description is public|^graphql (query console|endpoint)|^saml sign-in metadata", re.I), ["T1592"]),
     (re.compile(r"^saml service does not ask for signed", re.I), ["T1606.002"]),
