@@ -77,7 +77,7 @@ def asn_kind(name: str, desc: str) -> str:
 
 # registrable_domain() takes these for registered domains, but they are public suffixes, so BBOT would ask their parent (mta-sts.gov.au).
 # Every such name in BBOT 3.1.1's suffix list as of December 2026; check again if MULTI_LABEL_SUFFIXES grows.
-SUFFIX_NOT_DOMAIN = re.compile(r".+\.sch\.uk|(act|nsw|nt|qld|sa|tas|vic|wa)\.(edu|gov)\.au|catholic\.edu\.au")
+SUFFIX_NOT_DOMAIN = re.compile(r".+\.sch\.uk|(act|catholic|nsw|nt|qld|sa|tas|vic|wa)\.edu\.au|(qld|sa|tas|vic|wa)\.gov\.au")
 
 
 async def _tenant_lookup(c: Ctx) -> None:

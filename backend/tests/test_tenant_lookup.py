@@ -23,10 +23,10 @@ def run_stage(c, monkeypatch, tenant=None):
 
 
 def test_the_scan_looks_up_each_root_domain_in_its_own_pass(make, monkeypatch):  # noqa: F811
-    c = make({"mta-sts.acme.com": OWN, "mta-sts.acme.co.uk": None})
-    c.roots = ["acme.com", "acme.co.uk"]
+    c = make({"mta-sts.acme.com": OWN, "mta-sts.acme.co.uk": None, "mta-sts.nsw.gov.au": OWN})
+    c.roots = ["acme.com", "acme.co.uk", "nsw.gov.au"]
     passes = run_stage(c, monkeypatch)
-    assert passes["tenant"] == (["acme.com", "acme.co.uk"], ["azure_tenant"])
+    assert passes["tenant"] == (["acme.com", "acme.co.uk", "nsw.gov.au"], ["azure_tenant"])
     assert all("azure_tenant" not in mods for name, (_, mods) in passes.items() if name != "tenant")
 
 
