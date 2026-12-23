@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import urllib.request
+from html import escape
 
 from .db import DB, now
 from .findings import exploit_tag
@@ -71,7 +72,7 @@ def _text(s: dict) -> str:
     if s["new_ips"]:
         parts.append("New public IP address(es): " + ", ".join(s["new_ips"][:10]) + (" …" if len(s["new_ips"]) > 10 else ""))
     if s["new_issuers"]:
-        parts.append("Certificate from an issuer not seen before: " + ", ".join(f"{x['names'][0]} ({x['issuer']})" for x in s["new_issuers"][:10])
+        parts.append("Certificate from an issuer not seen before: " + ", ".join(f"{x['names'][0]} ({escape(x['issuer'], quote=False)})" for x in s["new_issuers"][:10])
                      + (" …" if len(s["new_issuers"]) > 10 else ""))
     if s["management_ports"]:
         parts.append("Management port(s) newly open: " + ", ".join(f"{m['host']}:{m['port']} ({m['service']})" for m in s["management_ports"][:10])

@@ -1,6 +1,7 @@
 """Certificates issued since an earlier scan (#390): what is read from crt.sh, what Changes lists and what the webhook says."""
 import asyncio
 import json
+import time
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -14,8 +15,8 @@ from asm.scan_run.context import StageSkip
 from asm.scan_run.stages import new_certs as nc
 from asm.scan_view import ScanView
 from asm.scan_view.model import coverage_gaps
+from test_pipeline import AUTH, ready_scan, run_scan_now, tools  # noqa: F401
 
-NOW = datetime(2026, 12, 23, tzinfo=UTC)
 LE, DIGI = "C=US, O=Let's Encrypt, CN=R11", 'C=US, O="DigiCert, Inc.", CN=DigiCert G2'
 
 
@@ -24,38 +25,75 @@ def cert(serial, day, issuer=LE, names="www.acme.com", logged=None):
             "not_before": f"{day}T00:00:00", "not_after": "2027-12-31T00:00:00", "entry_timestamp": logged or f"{day}T01:00:00.123"}
 
 
-@pytest.fixture
-def run(tmp_path, monkeypatch):
-    migrate(tmp_path / "asm.db")
-    db = DB(tmp_path / "asm.db")
-    db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) VALUES ('s1', 'acme.com', 'running', '2026-12-01', '/tmp')")
-    db.close()
-    monkeypatch.setattr(nc, "_pause", 0)
-    monkeypatch.setattr(nc, "_now", lambda: NOW)
+class Scans:
+    """Scans of acme.com, one after another, each running the real stage against made-up crt.sh answers."""
 
-    def go(answers, roots=("acme.com",), exclusions=()):
+    def __init__(self, tmp_path, monkeypatch):
+        migrate(tmp_path / "asm.db")
+        self.tmp, self.patch, self.db = tmp_path, monkeypatch, DB(tmp_path / "asm.db")
+        monkeypatch.setattr(nc, "_pause", 0)
+
+    def scan(self, day, answers, roots=("acme.com",), exclusions=(), sid=None, fetch=None, minutes=20):
+        """answers: query -> rows or (status, body); "*" for any other. None: a scan from before this stage."""
+        sid = sid or f"s-{day}"
+        self.db.run("INSERT INTO scans (id, root_domain, status, created_at, finished_at, run_dir) VALUES (?, 'acme.com', 'completed', ?, ?, '/tmp')",
+                    sid, f"{day}T10:00:00+00:00", f"{day}T11:00:00+00:00")
+        self.db.run("INSERT INTO metrics (scan_id, metrics) VALUES (?, '{}')", sid)
         asked = []
 
-        def fetch(url, ua):
+        def answer(url, ua):
             q = url.split("q=")[1].split("&")[0]
             asked.append(q)
             a = answers.get(q, answers.get("*", (200, "[]")))
             return a if isinstance(a, tuple) else (200, json.dumps(a))
-        monkeypatch.setattr(nc, "_fetch", fetch)
-        c = SimpleNamespace(scan_id="s1", runner=rmod.Runner(tmp_path / "asm.db", "s1", tmp_path, []), roots=list(roots), exclusions=list(exclusions),
-                            settings=SimpleNamespace(user_agent="test"), first=lambda stage, items, limit, what: items[:limit])
+        self.patch.setattr(nc, "_fetch", fetch or answer)
+        self.patch.setattr(nc, "_now", lambda: datetime.fromisoformat(f"{day}T10:05:00+00:00"))
+        runner = self.runner = rmod.Runner(self.tmp / "asm.db", sid, self.tmp, [])
+        c = SimpleNamespace(scan_id=sid, runner=runner, roots=list(roots), exclusions=list(exclusions), settings=SimpleNamespace(user_agent="test"),
+                            first=lambda stage, items, limit, what: items[:limit], db=lambda: DB(self.tmp / "asm.db"), timeout=lambda stage, default: minutes * 60)
+        summary = error = None
+        if answers is not None:
+            try:
+                summary = asyncio.run(self.stage(c))
+            except StageSkip as exc:
+                error = exc
+            self.db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'new_certs', ?, ?)", sid, "done" if summary else "skipped",
+                        json.dumps(summary or {"reason": str(error)}))
+        return SimpleNamespace(id=sid, summary=summary, error=error, asked=asked)
+
+    async def stage(self, c):
         try:
-            return SimpleNamespace(summary=asyncio.run(nc.st_new_certs(c)), error=None, asked=asked)
-        except StageSkip as exc:
-            return SimpleNamespace(summary=None, error=exc, asked=asked)
-    return go
+            return await nc.st_new_certs(c)
+        finally:
+            self.ended = time.monotonic()        # asyncio.run then waits for the fetch's thread
+
+    def changes(self, new, old):
+        return ScanView.load(self.db, new.id).changes(ScanView.load(self.db, old.id))
+
+    def message(self, scan):
+        return notifier._summary(self.db, scan.id)
+
+
+@pytest.fixture
+def scans(tmp_path, monkeypatch):
+    s = Scans(tmp_path, monkeypatch)
+    yield s
+    s.db.close()
+
+
+@pytest.fixture
+def run(scans):
+    n = iter(range(100))
+    return lambda answers, **kw: scans.scan("2026-12-23", answers, sid=f"r{next(n)}", **kw)
 
 
 def test_the_name_and_everything_under_it_are_asked_about_and_recent_ones_kept(run):
     r = run({"acme.com": [cert("01", "2020-01-01")], "%25.acme.com": [cert("02", "2026-12-20", names="*.acme.com\nvpn.acme.com"), cert("01", "2020-01-01")]})
     assert r.asked == ["acme.com", "%25.acme.com"]
-    assert r.summary == {"domains": 1, "checked": 1, "certificates": 2, "last_90_days": 1, "not_checked": 0, "recent": [
-        {"domain": "acme.com", "serial": "02", "issuer": "Let's Encrypt", "issuer_since": "2020-01-01", "logged": "2026-12-20T01:00:00", "names": ["*.acme.com", "vpn.acme.com"]}]}
+    [c] = r.summary["recent"]
+    assert (c["domain"], c["serial"], c["issuer"], c["logged"], c["names"]) == ("acme.com", "02", "Let's Encrypt", "2026-12-20T01:00:00", ["*.acme.com", "vpn.acme.com"])
+    assert {k: r.summary[k] for k in ("domains", "checked", "certificates", "last_90_days", "not_checked", "not_listed")} == {
+        "domains": 1, "checked": 1, "certificates": 2, "last_90_days": 1, "not_checked": 0, "not_listed": 0}
 
 
 def test_a_precertificate_and_its_certificate_count_once(run):
@@ -78,8 +116,7 @@ def test_no_clear_answer_is_never_called_nothing_new(run, bad):
 
 
 def test_it_stops_asking_when_crt_sh_is_down(run):
-    roots = [f"a{i}.com" for i in range(10)]
-    r = run({"*": (None, "")}, roots=roots)
+    r = run({"*": (None, "")}, roots=[f"a{i}.com" for i in range(10)])
     assert isinstance(r.error, StageSkip) and len(r.asked) == nc.GIVE_UP_AFTER * nc.TRIES
 
 
@@ -98,57 +135,108 @@ def test_reading_never_raises_and_keeps_only_your_names(data):
         assert c["names"] and all(n.removeprefix("*.") == "acme.com" or n.endswith(".acme.com") for n in c["names"])
 
 
-# ---- between two scans ----
+# ---- between scans ----
 
-def entry(serial, logged, issuer="Let's Encrypt", since="2020-01-01", name="www.acme.com"):
-    return {"domain": "acme.com", "serial": serial, "issuer": issuer, "issuer_since": since, "logged": f"{logged}T00:00:00", "names": [name]}
-
-
-@pytest.fixture
-def compare(tmp_path):
-    migrate(tmp_path / "asm.db")
-    db = DB(tmp_path / "asm.db")
-
-    def go(old, new):
-        """old, new: the stage's `recent` list, or None when it didn't finish. The scans ran on 1 and 20 December."""
-        for sid, day, recent in (("a", "01", old), ("b", "20", new)):
-            db.run("INSERT INTO scans (id, root_domain, status, created_at, finished_at, run_dir) VALUES (?, 'acme.com', 'completed', ?, ?, '/tmp')",
-                   sid, f"2026-12-{day}T00:00:00+00:00", f"2026-12-{day}T01:00:00+00:00")
-            db.run("INSERT INTO metrics (scan_id, metrics) VALUES (?, '{}')", sid)
-            db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'new_certs', ?, ?)", sid, "skipped" if recent is None else "done",
-                   json.dumps({} if recent is None else {"recent": recent}))
-        return ScanView.load(db, "b").changes(ScanView.load(db, "a")), notifier._summary(db, "b")
-    yield go
-    db.close()
+OLD = [cert("01", "2020-01-01")]
+RENEWED, STRANGE = cert("02", "2026-12-10"), cert("03", "2026-12-03", DIGI, "login.acme.com")
 
 
-def test_a_renewal_is_listed_but_sends_nothing(compare):
-    ch, message = compare([entry("01", "2026-11-20")], [entry("02", "2026-12-10"), entry("01", "2026-11-20")])
-    assert [(c["serial"], c["new_issuer"]) for c in ch["certs"]] == [("02", False)] and message is None
+def test_a_renewal_is_listed_but_sends_nothing(scans):
+    a, b = scans.scan("2026-12-01", {"acme.com": OLD}), scans.scan("2026-12-20", {"acme.com": [*OLD, RENEWED]})
+    ch = scans.changes(b, a)
+    assert [(c["serial"], c["new_issuer"]) for c in ch["certs"]] == [("02", False)] and scans.message(b) is None
     assert "1 new certificate issued." in ch["headline"]
 
 
-def test_an_issuer_not_used_before_sends_the_webhook(compare):
-    ch, message = compare([], [entry("02", "2026-12-10", "DigiCert, Inc.", since="2026-12-10", name="login.acme.com")])
+def test_an_issuer_not_used_before_sends_the_webhook_once(scans):
+    a, b = scans.scan("2026-12-01", {"acme.com": OLD}), scans.scan("2026-12-08", {"acme.com": [*OLD, STRANGE]})
+    c = scans.scan("2026-12-20", {"acme.com": [*OLD, STRANGE, cert("04", "2026-12-15", DIGI)]})        # the same issuer again
+    ch = scans.changes(b, a)
     assert ch["certs"][0]["new_issuer"] and "1 new certificate issued, 1 by an issuer not seen before for that domain." in ch["headline"]
-    assert message["new_issuers"] == [{"issuer": "DigiCert, Inc.", "domain": "acme.com", "names": ["login.acme.com"]}]
-    assert "Certificate from an issuer not seen before: login.acme.com (DigiCert, Inc.)" in notifier._text(message)
+    m = scans.message(b)
+    assert m["new_issuers"] == [{"issuer": "DigiCert, Inc.", "domain": "acme.com", "names": ["login.acme.com"]}]
+    assert "Certificate from an issuer not seen before: login.acme.com (DigiCert, Inc.)" in notifier._text(m)
+    assert scans.message(c) is None and [x["serial"] for x in scans.changes(c, b)["certs"]] == ["04"]
+    assert [x["new_issuer"] for x in scans.changes(c, a)["certs"]] == [True, True]                     # against the first scan it is new
 
 
-def test_a_scan_from_before_this_stage_can_be_compared_with(compare):
-    ch, _ = compare(None, [entry("02", "2026-12-10"), entry("01", "2026-11-20")])
-    assert [c["serial"] for c in ch["certs"]] == ["02"]
+@pytest.mark.parametrize("down", [{"*": (429, "")}, {"acme.net": OLD}])
+def test_a_scan_crt_sh_did_not_answer_hides_nothing_from_the_next_one(scans, down):
+    """It often doesn't. The second case answers for another domain only."""
+    roots = ("acme.com", "acme.net")
+    scans.scan("2026-12-01", {"acme.com": OLD}, roots=roots)
+    b = scans.scan("2026-12-08", {"acme.com": (None, ""), **down}, roots=roots)
+    c = scans.scan("2026-12-15", {"acme.com": [*OLD, STRANGE]}, roots=roots)                           # logged on 3 December
+    assert [x["serial"] for x in scans.changes(c, b)["certs"]] == ["03"] and scans.message(c)["new_issuers"]
+    assert any("weren't checked" in h for h in scans.changes(b, scans.scan("2026-11-01", None))["headline"])
 
 
-def test_one_the_log_was_slow_to_show_is_not_missed_and_not_repeated(compare):
-    late = entry("02", "2026-11-30")                        # logged just before the older scan, which didn't see it yet
-    assert [c["serial"] for c in compare([], [late])[0]["certs"]] == ["02"]
+def test_one_the_log_was_slow_to_show_is_not_missed_or_repeated(scans):
+    slow = cert("05", "2026-11-20", DIGI)
+    a, b = scans.scan("2026-12-01", {"acme.com": OLD}), scans.scan("2026-12-20", {"acme.com": [*OLD, slow]})
+    c = scans.scan("2026-12-22", {"acme.com": [*OLD, slow]})
+    assert [x["serial"] for x in scans.changes(b, a)["certs"]] == ["05"] and scans.changes(c, b)["certs"] == []
 
 
-def test_one_the_older_scan_already_had_is_not_repeated(compare):
-    assert compare([entry("02", "2026-12-01")], [entry("02", "2026-12-01")])[0]["certs"] == []
+def test_the_first_scan_with_this_stage_goes_by_the_log_dates(scans):
+    a = scans.scan("2026-12-01", None)
+    b = scans.scan("2026-12-20", {"acme.com": [*OLD, cert("06", "2026-11-20"), RENEWED]})
+    assert [x["serial"] for x in scans.changes(b, a)["certs"]] == ["02"]
 
 
-def test_nothing_is_claimed_when_the_stage_did_not_run(compare):
-    ch, message = compare([entry("01", "2026-11-20")], None)
-    assert ch["certs"] == [] and message is None and not any("certificate" in h for h in ch["headline"])
+def test_a_busy_domain_does_not_push_out_a_new_issuer_or_another_domain(scans):
+    busy = [cert(f"{n:x}", "2026-12-12") for n in range(100, 100 + nc.MAX_PER_DOMAIN + 5)]
+    a = scans.scan("2026-12-01", {"acme.com": OLD, "acme.net": []}, roots=("acme.com", "acme.net"))
+    answers = {"acme.com": [*OLD, *busy, STRANGE], "acme.net": [cert("07", "2026-12-02", names="www.acme.net")]}
+    b = scans.scan("2026-12-20", answers, roots=("acme.com", "acme.net"))
+    ch = scans.changes(b, a)
+    assert {"03", "07"} <= {x["serial"] for x in ch["certs"]} and b.summary["not_listed"] == 6
+    assert any("6 more in the last 90 days aren't listed" in h for h in ch["headline"])
+    c = scans.scan("2026-12-22", {**answers, "acme.com": [*OLD, *busy[6:], STRANGE]}, roots=("acme.com", "acme.net"))
+    assert scans.changes(c, b)["certs"] == []                                                          # the ones left out before aren't new now
+
+
+def test_one_certificate_for_two_of_your_domains_is_listed_once(scans):
+    both = cert("08", "2026-12-12", names="www.acme.com\nwww.acme.net")
+    a = scans.scan("2026-12-01", {}, roots=("acme.com", "acme.net"))
+    b = scans.scan("2026-12-20", {"acme.com": [both], "acme.net": [both]}, roots=("acme.com", "acme.net"))
+    [c] = scans.changes(b, a)["certs"]
+    assert c["names"] == ["www.acme.com", "www.acme.net"]
+
+
+def test_an_issuers_name_cannot_add_a_mention_or_a_link_to_the_message(scans):
+    scans.scan("2026-12-01", {"acme.com": OLD})
+    b = scans.scan("2026-12-20", {"acme.com": [*OLD, cert("09", "2026-12-12", "O=<!channel> & co")]})
+    assert "&lt;!channel&gt; &amp; co" in notifier._text(scans.message(b))
+
+
+def test_cancelling_does_not_wait_for_a_slow_answer(scans):
+    def slow(url, ua):
+        scans.runner.cancelled = True
+        time.sleep(3)
+        return 200, "[]"
+    began = time.monotonic()
+    with pytest.raises(rmod.StageCancelled):
+        scans.scan("2026-12-20", {}, fetch=slow)
+    assert scans.ended - began < 2
+
+
+def test_the_stage_stops_at_its_time_limit(run):
+    r = run({}, roots=("acme.com", "acme.net"), minutes=0)
+    assert isinstance(r.error, StageSkip) and r.asked == []
+
+
+def test_a_whole_scan_keeps_what_it_found(authed, tools, monkeypatch):
+    """Through run_scan, where the list has to survive the log line, and out to the page that polls, which doesn't need it."""
+    from asm.app import state
+    monkeypatch.setattr(nc, "_fetch", lambda url, ua: (200, json.dumps([cert("02", datetime.now(UTC).date().isoformat())])))
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["new_certs"]}, headers=h)
+    run_scan_now(client, sid)
+    st = next(s for s in client.get(f"/api/scans/{sid}/stages").json()["stages"] if s["key"] == "new_certs")
+    assert (st["status"], st["summary"].get("last_90_days")) == ("done", 1) and "recent" not in st["summary"]
+    db = state.db()
+    kept = json.loads(db.one("SELECT summary FROM stages WHERE scan_id = ? AND stage_key = 'new_certs'", sid)["summary"])
+    db.close()
+    assert [c["serial"] for c in kept["recent"]] == ["02"]

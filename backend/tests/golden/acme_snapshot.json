@@ -18126,7 +18126,7 @@
     "coverage": null,
     "default": true,
     "deps": [],
-    "description": "Which certificates were issued for your domains in the last 90 days, and by whom, from the public certificate logs: two requests to crt.sh per root domain (up to 50), each tried twice. Nothing is sent to your servers. The Changes tab lists those issued since an earlier scan. crt.sh often doesn't answer, and then the scan says so.",
+    "description": "Which certificates were issued for your domains in the last 90 days, and by whom, from the public certificate logs: two requests to crt.sh per root domain (up to 50), each tried up to twice. Nothing is sent to your servers. The Changes tab lists those the earlier scan hadn't seen. crt.sh often doesn't answer, and then the scan says so.",
     "folder": "",
     "key": "new_certs",
     "service": "Free, no key",

@@ -7,7 +7,6 @@ from .. import findings as fmod
 from ..db import DB
 from ..surface import MANAGEMENT_PORTS, is_agent_surface
 import json
-from datetime import datetime, timedelta
 from .age import checked, previous_scan, scan_row
 from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
@@ -382,19 +381,18 @@ def _ip_changes(new: ScanView, old: ScanView) -> dict:
 PORT_STAGES = ("ports", "cloud", "bbot_light", "reenrich")      # the stages that record an asset's ports
 
 
-def _cert_changes(new: ScanView, old: ScanView) -> list[dict]:
-    """Certificates logged since the older scan. `new_issuer`: nobody by that name had issued one for that domain before."""
-    def recent(v: ScanView) -> list[dict] | None:
-        st = v.stages.get("new_certs")
-        return json.loads(st["summary"] or "{}").get("recent", []) if st and st["status"] == "done" else None
-    now_, before = recent(new), recent(old)
-    began = datetime.fromisoformat(old.scan["created_at"])
-    # crt.sh can take a day or more to show a certificate, so one logged just before the older scan counts if that scan looked and didn't see it
-    floor = (began if before is None else began - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%S")
-    seen = {(c["domain"], c["issuer"], c["serial"]) for c in before or []}
-    known = {(c["domain"], c["issuer"]) for c in before or []}
-    return [{**c, "new_issuer": c["issuer_since"] >= floor[:10] and (c["domain"], c["issuer"]) not in known}
-            for c in now_ or [] if c["logged"] >= floor and (c["domain"], c["issuer"], c["serial"]) not in seen]
+def _cert_changes(new: ScanView, old: ScanView) -> tuple[list[dict], dict]:
+    """(certificates first seen after the older scan began, the stage's summary). `new_issuer`: so was their issuer, for that domain."""
+    st = new.stages.get("new_certs")
+    summary = json.loads(st["summary"] or "{}") if st and st["status"] in ("done", "skipped") else {}
+    began = old.scan["created_at"][:19]
+    out: dict[tuple[str, str], dict] = {}
+    for c in summary.get("recent", []):
+        if c["seen"] > began:
+            x = out.setdefault((c["issuer"], c["serial"]), {**{k: c[k] for k in ("domain", "issuer", "serial", "logged")}, "names": [], "new_issuer": False})
+            x["names"] = sorted({*x["names"], *c["names"]})             # one certificate can cover two of your domains
+            x["new_issuer"] |= c["issuer_seen"] > began
+    return list(out.values()), summary
 
 
 def _changes(new: ScanView, old: ScanView) -> dict:
@@ -439,7 +437,7 @@ def _changes(new: ScanView, old: ScanView) -> dict:
     if any(ran_old.get(s) == "done" and ran.get(s) != "done" for s in PORT_STAGES):      # a port doesn't say which stage found it (#339)
         closed, ports_unchecked = [], closed
     management = [{**o, "service": MANAGEMENT_PORTS[o["port"]]} for o in opened if o["port"] in MANAGEMENT_PORTS]
-    ips, certs = _ip_changes(new, old), _cert_changes(new, old)
+    ips, (certs, ct) = _ip_changes(new, old), _cert_changes(new, old)
     deltas = {k: {"before": o_old["values"].get(k), "after": v} for k, v in o_new["values"].items() if o_old["values"].get(k) != v}
 
     headline = []
@@ -482,6 +480,10 @@ def _changes(new: ScanView, old: ScanView) -> dict:
         strange = sum(1 for x in certs if x["new_issuer"])
         headline.append(f"{len(certs)} new certificate{'s' if len(certs) != 1 else ''} issued"
                         + (f", {strange} by an issuer not seen before for that domain." if strange else "."))
+        if ct["not_listed"]:
+            headline.append(f"{ct['not_listed']} more in the last 90 days aren't listed, because a domain had too many.")
+    if ct.get("not_checked") or ct.get("reason", "").startswith("crt.sh"):
+        headline.append("New certificates weren't checked for " + (f"{ct['not_checked']} of {ct['domains']} root domains" if ct.get("not_checked") else "this scan") + ", because crt.sh didn't answer.")
     if opened or closed:
         headline.append(f"{len(opened)} port{'s' if len(opened) != 1 else ''} newly open, {len(closed)} closed."
                         + (f" Management ports among them: {', '.join(sorted({m['service'] for m in management}))}." if management else ""))

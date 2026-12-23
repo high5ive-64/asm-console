@@ -21,7 +21,7 @@ from ..leaked_secrets import scrub_tree
 from ..runner import ACTIVE, TASKS, Runner, StageCancelled
 from ..secrets_store import SecretStore
 from ..settings_model import Settings
-from ..stages import STAGE_DEPS, STAGE_KEYS, STAGES
+from ..stages import STAGE_DEPS, STAGE_KEYS, STAGES, UNSHOWN
 from .context import Ctx, StageSkip
 from .stages import STAGE_FUNCS
 from .stages._common import settle_late_hosts
@@ -175,7 +175,7 @@ async def run_scan(state, scan_id: str, only: list[str] | None = None, providers
                 await settle_late_hosts(c)
             summary = await STAGE_FUNCS[key](c)
             runner.set_stage(key, "done", summary=stored(key, summary))
-            runner.event(key, "Stage complete: " + ", ".join(f"{k.replace('_', ' ')} {', '.join(v) if isinstance(v, list) else v}" for k, v in summary.items()))
+            runner.event(key, "Stage complete: " + ", ".join(f"{k.replace('_', ' ')} {', '.join(v) if isinstance(v, list) else v}" for k, v in summary.items() if k not in UNSHOWN))
         except StageSkip as exc:
             runner.set_stage(key, "skipped", summary=stored(key, {"reason": str(exc)}))
             runner.event(key, f"Skipped: {exc}", "warn")

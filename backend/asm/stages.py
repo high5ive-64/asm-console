@@ -179,8 +179,8 @@ STAGES: list[StageDef] = [
              tools={"rdap": "Domain registry (RDAP)"}, folder="registration"),
     StageDef("new_certs", "New certificates (crt.sh)", "none",
              "Which certificates were issued for your domains in the last 90 days, and by whom, from the public certificate logs: two "
-             "requests to crt.sh per root domain (up to 50), each tried twice. Nothing is sent to your servers. The Changes tab lists those "
-             "issued since an earlier scan. crt.sh often doesn't answer, and then the scan says so.", default=True, service="Free, no key"),
+             "requests to crt.sh per root domain (up to 50), each tried up to twice. Nothing is sent to your servers. The Changes tab lists "
+             "those the earlier scan hadn't seen. crt.sh often doesn't answer, and then the scan says so.", default=True, service="Free, no key"),
     StageDef("gau", "Historical URLs", "none",
              "Archived URLs from the Wayback Machine, Common Crawl, OTX and URLScan, filtered to scope.",
              service="Free, no key",
@@ -221,6 +221,8 @@ ACTIVE_WHEN: dict[str, str] = {s.key: s.active_switch for s in STAGES if s.activ
 ACTIVE_LABELS = {"bbot_active": "BBOT active modules", "zap_active": "ZAP active scan", "dns_bruteforce": "DNS brute-force",
                  "testssl_vuln_checks": "testssl.sh vulnerability probes", "spiderfoot_usecase": "modules that contact your hosts",
                  "opensquat_portcheck": "port checks of suspect domains", "lookalike_probe": "probes of lookalike domains"}
+# in a stage's summary for later comparisons: too long for the log line and for the page that polls
+UNSHOWN = {"recent", "left_out"}
 SWITCH_KEYS: set[str] = {k for s in STAGES for k in s.switches}
 
 
