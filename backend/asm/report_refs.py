@@ -61,7 +61,7 @@ _NIST = {
     "SC-13": "Cryptographic Protection", "SC-17": "Public Key Infrastructure Certificates",
     "SC-18": "Mobile Code", "SC-20": "Secure Name/Address Resolution Service (Authoritative Source)",
     "SC-23": "Session Authenticity", "SI-2": "Flaw Remediation", "SI-4": "System Monitoring",
-    "SI-8": "Spam Protection", "SI-10": "Information Input Validation",
+    "SI-8": "Spam Protection", "SI-10": "Information Input Validation", "SI-11": "Error Handling",
 }
 
 def nist_control(cid: str) -> tuple[str, str, str]:
@@ -214,6 +214,40 @@ _g(r"legacy protocol|tls1|sslv|self-signed|mismatched|weak cipher",
    fix="Disable TLS 1.0/1.1 and weak ciphers, prefer TLS 1.2+ with modern suites, and present a correctly-chained certificate from a trusted CA.",
    cwe=["CWE-326", "CWE-327"], owasp="A02", nist=["SC-8", "SC-13"],
    refs=[("Mozilla SSL Config Generator", "https://ssl-config.mozilla.org/")])
+
+# These come before the secret and leak rules, whose words ("disclosure", "leak") ZAP uses in its titles too (#361).
+_g(r"^(application error disclosure|information disclosure - debug error messages|x-debug-token|x-chromelogger)",
+   what="A page answers with a server error, or a response carries an error message, a debug header or other output meant for developers.",
+   why="Error and debug output can name the framework, its version, file paths, queries and internal hosts. A debug header can lead to a profiler or server logs that hold far more.",
+   fix="Turn off debug mode in production, show visitors a generic error page with no stack trace, and keep the detail in server-side logs.",
+   cwe=["CWE-209"], owasp="A05", nist=["SI-11", "CM-6"],
+   refs=[("OWASP Error Handling Cheat Sheet", "https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html")])
+
+_g(r"^(server leaks|x-aspnet-version|x-backend-server|in page banner)",
+   what="A response names the server's software, its version or an internal detail.",
+   why="It isn't a flaw on its own, but it lets an attacker match the host to known vulnerabilities without probing it.",
+   fix="Remove or shorten the header or banner in the web server or framework settings. Patching the software matters more than hiding its version.",
+   cwe=["CWE-200"], owasp="A05", nist=["CM-6", "CM-7"],
+   refs=[("OWASP Secure Headers Project", "https://owasp.org/www-project-secure-headers/")])
+
+_g(r"^information disclosure - suspicious comments",
+   what="A page or script contains words such as TODO, bug, admin or password that can mark a developer's note.",
+   why="Most are harmless. Some point to unfinished features, internal systems or test accounts.",
+   fix="Read the flagged comments and strip comments from production builds. If one holds a real credential, replace that credential.",
+   cwe=["CWE-615"], owasp="A05", nist=["CM-6"], refs=[("CWE-615", cwe_url(615))])
+
+_g(r"^(big|multiple hrefs) redirect detected",
+   what="A redirect was sent with an unusually large body or several links in it.",
+   why="Some applications build the protected page and then redirect visitors who aren't signed in, so the content is sent anyway.",
+   fix="Open the response without following the redirect. If it holds protected content, stop processing the request once the redirect is sent.",
+   cwe=["CWE-201"], owasp="A01", nist=["AC-3"], refs=[("CWE-201", cwe_url(201))])
+
+_g(r"^public .* bucket is listable",
+   what="A cloud storage bucket named after the organisation lists its contents to anyone.",
+   why="Anyone can see what is stored, and often download it. Backups, exports and configuration files with credentials are common finds.",
+   fix="Confirm the bucket is yours, then block public access on it (and across the account if nothing there is meant to be public), and check its access logs and contents for exposed data.",
+   cwe=["CWE-732"], owasp="A01", nist=["AC-3", "AC-6"],
+   refs=[("Amazon S3: block public access", "https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html")])
 
 _g(r"api key in url|information disclosure|sensitive.*query string|secret",
    what="A secret (API key, token or credential) was observed in a URL / query string or otherwise disclosed.",
@@ -474,6 +508,7 @@ ATTACK: dict[str, tuple[str, str, str]] = {
     "T1552.005": ("Unsecured Credentials: Cloud Instance Metadata API", "TA0006", "Credential Access"),
     "T1021":     ("Remote Services", "TA0008", "Lateral Movement"),
     "T1210":     ("Exploitation of Remote Services", "TA0008", "Lateral Movement"),
+    "T1530":     ("Data from Cloud Storage", "TA0009", "Collection"),
     "T1213":     ("Data from Information Repositories", "TA0009", "Collection"),
     "T1071":     ("Application Layer Protocol", "TA0011", "Command and Control"),
     "T1567":     ("Exfiltration Over Web Service", "TA0010", "Exfiltration"),
@@ -490,6 +525,9 @@ _ATTACK_RULES: list[tuple[re.Pattern, list[str]]] = [
     (re.compile(r"known-exploited|CISA KEV|EPSS|likely-exploited|\bCVE\b|suggested by service banners", re.I), ["T1190"]),
     (re.compile(r"published attacker list", re.I), ["T1584.004"]),
     (re.compile(r"^secret in the site's public code", re.I), ["T1552.001"]),
+    (re.compile(r"^(application error disclosure|information disclosure - debug error messages|x-debug-token|x-chromelogger)|^(server leaks|x-aspnet-version|x-backend-server|in page banner)|^information disclosure - suspicious comments", re.I), ["T1592"]),
+    (re.compile(r"^(big|multiple hrefs) redirect detected", re.I), ["T1190"]),
+    (re.compile(r"^public .* bucket is listable", re.I), ["T1530"]),
     (re.compile(r"dangling|takeover|\bCNAME\b", re.I), ["T1584.001"]),
     (re.compile(r"lookalike|look-alike|typosquat|homograph", re.I), ["T1583.001"]),
     (re.compile(r"\bdmarc\b|\bspf\b|\bdkim\b|spoof", re.I), ["T1566"]),
