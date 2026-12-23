@@ -17,6 +17,7 @@ def run_stage(c, monkeypatch, tenant=None):
         passes[name] = (hosts, modules)
         if name == "tenant" and tenant:
             raise tenant
+        return c.run_dir / "bbot" / name / "output.json"
     monkeypatch.setattr(bl, "_bbot_pass", bbot)
     asyncio.run(bl.st_bbot_light(c))
     return passes

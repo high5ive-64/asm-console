@@ -119,17 +119,27 @@ async def st_bbot_light(c: Ctx) -> dict:
     if c.options.get("asn_lookup", True):
         light_mods.append("asn")        # passive: maps resolved IPs to their ASN and netblock from public data
     a = await _bbot_pass(c, "light", c.light_hosts, light_mods)
-    b = await _bbot_pass(c, "dnsonly", c.dns_hosts, DNS_ONLY_MODULES)
-    passes = [a, b]
+    if c.reuse_output and c.light_hosts and a is None:
+        raise StageFailed("there is no saved output to read again; re-run the stage instead")
+    passes = [a]
+    failed: StageFailed | None = None       # a later pass's failure: raised once what the others found is saved
+    try:
+        passes.append(await _bbot_pass(c, "dnsonly", c.dns_hosts, DNS_ONLY_MODULES))
+    except StageFailed as exc:
+        failed = exc
+        c.runner.event("bbot_light", str(exc), "error")
     await _tenant_lookup(c)
     if c.options.get("bbot_active") and c.light_hosts:
         c.runner.event("bbot_light", "ACTIVE scanning is ON: BBOT will send fuzzing, vulnerability-probe and "
                        "exposure-check traffic (nuclei, lightfuzz, telerik, SSRF/host-header probes, and secret / "
                        ".git / NTLM exposure checks) to your hosts. Credential brute-force and data-download modules "
                        "stay disabled. Only with authorisation for active testing.", "warn")
-        e = await _bbot_pass(c, "active", c.first("bbot_light", c.light_hosts, int(c.options.get("bbot_active_max_hosts", 150)), "hosts in BBOT's active pass"),
-                             ACTIVE_PASS_MODULES, active=True)
-        passes.append(e)
+        try:
+            passes.append(await _bbot_pass(c, "active", c.first("bbot_light", c.light_hosts, int(c.options.get("bbot_active_max_hosts", 150)),
+                                                                "hosts in BBOT's active pass"), ACTIVE_PASS_MODULES, active=True))
+        except StageFailed as exc:
+            failed = failed or exc
+            c.runner.event("bbot_light", str(exc), "error")
     hosts = c.all_hosts
     live: dict[str, str] = {}
     counts = {"live_hosts": 0, "findings": 0, "technologies": 0, "netblocks": 0, "own_netblocks": 0}
@@ -138,7 +148,12 @@ async def st_bbot_light(c: Ctx) -> dict:
     db = c.db()
     try:
         with db.tx():
-            _clear_prefix(db, c.scan_id, "bbot:", except_efile=REENRICH_EVIDENCE)
+            if failed:                       # nothing looked again for what the failed pass found earlier, so it stays
+                for out in passes:
+                    if out:
+                        _clear_prefix(db, c.scan_id, "bbot:", only_efile=f"bbot/{out.parent.name}/")
+            else:
+                _clear_prefix(db, c.scan_id, "bbot:", except_efile=REENRICH_EVIDENCE)
             _clear(db, c.scan_id, "asn")
             for out in passes:
                 rel = str(out.relative_to(c.run_dir)) if out else None   # the exact artifact this pass's findings came from
@@ -222,6 +237,8 @@ async def st_bbot_light(c: Ctx) -> dict:
     shots = [f for f in (c.run_dir / "bbot" / "light").rglob("*") if f.suffix.lower() in SCREENSHOT_EXT] if a else []
     c.results["web_bases"] = live
     counts.update(live_hosts=len(live), web_endpoints=len(urls), screenshots=len(shots))
+    if failed:
+        raise failed
     return counts
 
 
@@ -305,7 +322,7 @@ def _new_inscope_hosts(c: Ctx, cap: int = 300) -> list[str]:
 async def st_reenrich(c: Ctx) -> dict:
     """Close the discovery loop: probe and enrich in-scope hosts that later sources surfaced but the
     first pass never added (liveness, technologies, TLS, screenshots), so they flow into the CVE, port,
-    takeover and DNS checks downstream. One hosted by a third party is recorded but, as in discovery, gets no requests. Bounded and strictly in-scope; best-effort — never fails the scan."""
+    takeover and DNS checks downstream. One hosted by a third party is recorded but, as in discovery, gets no requests. Bounded and strictly in-scope."""
     if not c.use_bbot:
         raise StageSkip("BBOT disabled")
     new_hosts = _new_inscope_hosts(c)
@@ -319,11 +336,8 @@ async def st_reenrich(c: Ctx) -> dict:
                                f"checking which are live and enriching them. {len(hosted)} hosted by a third party get no requests.")
     if unknown:
         c.runner.event("reenrich", f"{len(unknown)} host(s) left out because their DNS lookup failed; re-run this stage to try again.", "warn")
-    out = c.run_dir / "bbot" / REENRICH_PASS / "output.json"
-    try:
-        out = await _bbot_pass(c, REENRICH_PASS, probe, LIGHT_MODULES + ["gowitness"], stage="reenrich") or out
-    except StageFailed as exc:
-        c.runner.event("reenrich", f"Re-enrichment probe stopped early; keeping what it found: {exc}", "warn")
+    # A failure fails the stage: carrying on would report every host as gone when none was asked. Partial results are kept.
+    out = await _bbot_pass(c, REENRICH_PASS, probe, LIGHT_MODULES + ["gowitness"], stage="reenrich") or c.run_dir / "bbot" / REENRICH_PASS / "output.json"
     newset = set(probe)
     live = 0
     resolved: set[str] = set()      # hosts that actually resolve / answer — the only ones we persist as assets

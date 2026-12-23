@@ -39,6 +39,12 @@ FAKE_TOOLS = {
         out = a[a.index("-o") + 1]; name = a[a.index("-n") + 1]
         hosts = [h.strip() for h in open(a[a.index("-t") + 1]) if h.strip()]
         d = os.path.join(out, name); os.makedirs(d, exist_ok=True)
+        if os.path.exists(os.path.join(home, "BBOT_STUCK_" + name)):      # what BBOT writes before any module has run (seen in 200 real files)
+            import time as _t
+            with open(os.path.join(d, "output.json"), "w") as f:
+                for t, m in (("SCAN", "SEED"), ("DNS_NAME", "SEED"), ("ORG_STUB", "speculate"), ("DNS_NAME", "NS"), ("DNS_NAME", "SOA")):
+                    f.write(json.dumps({"type": t, "module": m, "data": hosts[0], "host": hosts[0], "resolved_hosts": ["93.184.216.34"]}) + "\n")
+            _t.sleep(60)
         with open(os.path.join(d, "output.json"), "w") as f:
             for h in hosts:
                 f.write(json.dumps({"type": "DNS_NAME", "data": h, "host": h, "resolved_hosts": ["93.184.216.34"] if "cdn" not in h else ["104.16.0.1"], "tags": ["cdn-cloudflare"] if "cdn" in h else []}) + "\n")
@@ -457,6 +463,103 @@ def test_bbot_timeout_keeps_partial_results(authed, tools, monkeypatch):
     calls = (tools / "home" / "bbot_calls.log").read_text()
     light_call = next(l for l in calls.splitlines() if "-n light" in l and "--dry-run" not in l)
     assert "baddns" not in light_call and "-c " not in light_call
+
+
+def _stuck(authed, tools, monkeypatch, name, **options):
+    """Run the first stage (and takeover, if asked) with one BBOT pass stuck before its first result. Returns (stages by key, client, headers, scan id)."""
+    from asm.scan_run.context import Ctx
+    monkeypatch.setattr(Ctx, "timeout", lambda self, stage, default: 2)
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light"], **options}, headers=h)
+    (tools / "home" / f"BBOT_STUCK_{name}").write_text("")
+    client.post(f"/api/scans/{sid}/start?confirm=active", headers=h)
+    st = wait_done(client, sid)
+    return {s["key"]: s for s in st["stages"]}, client, h, sid
+
+
+def test_a_bbot_pass_that_times_out_with_nothing_is_not_a_clean_result(authed, tools, monkeypatch):          # #374
+    by, *_ = _stuck(authed, tools, monkeypatch, "light")
+    assert by["bbot_light"]["status"] == "failed" and "before it found anything" in by["bbot_light"]["summary"]["error"]
+
+
+@pytest.mark.parametrize("name, options", [("dnsonly", {}), ("active", {"bbot_active": True})])
+def test_a_stuck_later_pass_fails_the_stage_but_keeps_what_the_others_found(authed, tools, monkeypatch, name, options):
+    by, client, _h, sid = _stuck(authed, tools, monkeypatch, name, **options)
+    assert by["bbot_light"]["status"] == "failed" and f"BBOT pass {name}" in by["bbot_light"]["summary"]["error"]
+    assert any(a["is_live"] for a in client.get(f"/api/scans/{sid}/assets").json()["assets"])
+
+
+def test_a_stuck_later_pass_keeps_its_own_earlier_findings(authed, tools, monkeypatch):
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light"]}, headers=h)
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    wait_done(client, sid)
+    titles = lambda: [f["title"] for f in client.get(f"/api/scans/{sid}/findings").json()["findings"] if "Dangling" in f["title"]]
+    before = titles()
+    assert before
+    from asm.scan_run.context import Ctx
+    monkeypatch.setattr(Ctx, "timeout", lambda self, stage, default: 2)
+    (tools / "home" / "BBOT_STUCK_dnsonly").write_text("")
+    client.post(f"/api/scans/{sid}/stages/bbot_light/retry", headers=h)
+    st = wait_done(client, sid)
+    assert next(s for s in st["stages"] if s["key"] == "bbot_light")["status"] == "failed" and titles() == before
+    # re-reading the saved output neither turns that into a clean result nor runs BBOT again
+    calls = (tools / "home" / "bbot_calls.log").read_text()
+    client.post(f"/api/scans/{sid}/stages/bbot_light/retry?reuse=1", headers=h)
+    st = wait_done(client, sid)
+    bb = next(s for s in st["stages"] if s["key"] == "bbot_light")
+    assert bb["status"] == "failed" and "no saved output" in bb["summary"]["error"] and titles() == before
+    assert (tools / "home" / "bbot_calls.log").read_text() == calls
+
+
+def test_only_a_check_counts_as_a_bbot_result():
+    from asm.scan_run.bbot import _is_result
+    before_any_check = [("SCAN", "SEED"), ("DNS_NAME", "SEED"), ("DNS_NAME", "NS"), ("DNS_NAME", "host"), ("ORG_STUB", "speculate"), ("ASN", "asn")]
+    assert not any(_is_result({"type": t, "module": m}) for t, m in before_any_check)
+    assert _is_result({"type": "URL", "module": "http"}) and _is_result({"type": "FINDING", "module": "baddns"})
+
+
+def test_rereading_output_leaves_out_a_pass_that_never_ran(authed, tools):
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light"]}, headers=h)
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    wait_done(client, sid)
+    assert client.request("PATCH", f"/api/scans/{sid}/switches", json={"bbot_active": True}, headers=h).status_code == 200    # switched on since
+    calls = (tools / "home" / "bbot_calls.log").read_text()
+    client.post(f"/api/scans/{sid}/stages/bbot_light/retry?reuse=1&confirm=active", headers=h)
+    st = wait_done(client, sid)
+    bb = next(s for s in st["stages"] if s["key"] == "bbot_light")
+    assert bb["status"] == "done" and bb["summary"]["live_hosts"] > 0, bb["summary"]
+    assert (tools / "home" / "bbot_calls.log").read_text() == calls
+    assert any("active hasn't run" in e["message"] for e in client.get(f"/api/scans/{sid}/events").json()["events"])
+
+
+def test_a_stuck_takeover_pass_fails_the_stage_but_keeps_dnsreapers_results(authed, tools, monkeypatch):
+    _add_fake_dnsreaper(tools)
+    by, client, _h, sid = _stuck(authed, tools, monkeypatch, "baddns", stages=["bbot_light", "takeover"])
+    assert by["bbot_light"]["status"] == "done" and by["takeover"]["status"] == "failed"
+    assert any("Possible subdomain takeover" in f["title"] for f in client.get(f"/api/scans/{sid}/findings").json()["findings"])
+
+
+def test_a_stuck_takeover_pass_keeps_its_own_earlier_findings(authed, tools, monkeypatch):
+    from asm.scan_run.context import Ctx
+    _add_fake_dnsreaper(tools)
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light", "takeover"]}, headers=h)
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    wait_done(client, sid)
+    live = lambda: [f["title"] for f in client.get(f"/api/scans/{sid}/findings").json()["findings"] if f["source_tool"] == "baddns-live"]
+    before = live()
+    assert before
+    monkeypatch.setattr(Ctx, "timeout", lambda self, stage, default: 2)
+    (tools / "home" / "BBOT_STUCK_baddns").write_text("")
+    client.post(f"/api/scans/{sid}/stages/takeover/retry", headers=h)
+    st = wait_done(client, sid)
+    assert next(s for s in st["stages"] if s["key"] == "takeover")["status"] == "failed" and live() == before
 
 
 def test_bbot_error_fails_stage_and_zap_falls_back_to_tls(authed, tools):

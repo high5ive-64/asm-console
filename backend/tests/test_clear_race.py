@@ -123,6 +123,27 @@ def test_reenrich_retry_does_not_duplicate_historical_findings(authed, tools, mo
     assert _count_by_tool(sid, "reenrich") == 1
 
 
+def test_a_reenrich_probe_that_checked_nothing_does_not_call_its_hosts_gone(authed, tools, monkeypatch):      # #374
+    import asm.scan_run.stages.bbot_light as bl
+    from asm.runner import StageFailed
+    real_pass = bl._bbot_pass
+
+    async def stuck(c, name, *a, **kw):
+        if name == "reenrich":
+            raise StageFailed("BBOT pass reenrich ran out of time")
+        return await real_pass(c, name, *a, **kw)
+
+    monkeypatch.setattr(bl, "_new_inscope_hosts", lambda c, cap=300: ["old.acme.com"])
+    monkeypatch.setattr(bl, "_bbot_pass", stuck)
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light", "reenrich", "email"]}, headers=h)
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    st = wait_done(client, sid)
+    by = {s["key"]: s["status"] for s in st["stages"]}
+    assert by["reenrich"] == "failed" and by["email"] == "done" and _count_by_tool(sid, "reenrich") == 0
+
+
 # --- issue 51: st_reenrich's bbot:{mod} findings share a label with st_bbot_light's ---------------------------
 
 def _reenrich_with_finding(monkeypatch):
