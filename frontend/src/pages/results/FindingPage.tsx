@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Brief, FindingDetail, NavLink, TriageHost } from "../../api";
 import { useScan } from "../../scanData";
 import { Empty, LoadError } from "../../components/ui";
-import { briefActions, nextAction, urgencyGate } from "../../findingFacts";
+import { briefActions, exploitRefs, nextAction, urgencyGate } from "../../findingFacts";
 import { AffectedHosts, AiFindingExplainer, FindingEvidenceSec, FindingFix, FindingGuidance, FindingHeader, FindingInstances, FindingKillChains, FindingReferences, KillChainRef, RemediationSteps, strongestLikelihood, useFindingDetail, useFindingPaths } from "./EntityDrawer";
 import { slaText } from "../../transforms";
 import { ActionsRequired } from "./ActionsRequired";
@@ -54,7 +54,7 @@ function DetailTab(props: {
   const host = lead?.host ?? d.hosts[0] ?? "";
   const { data: b } = useCardData<Brief>(`/api/scans/${props.scanId}/triage/brief?host=${encodeURIComponent(host)}`);
   const gate = urgencyGate({
-    status: d.status, confidence: d.version_confidence, kev: d.kev, epss: d.epss_score ?? null, exploit: d.exploit,
+    status: d.status, confidence: d.version_confidence, kev: d.kev, epss: d.epss_score ?? null, exploit: d.exploit, exploitRefs: exploitRefs(d),
     likelihood: strongestLikelihood(props.paths ?? []), band: d.risk_band, asset: b?.asset ?? null,
     criticality: b?.triage.criticality, crown: b?.work?.crown_links ?? [],
   });

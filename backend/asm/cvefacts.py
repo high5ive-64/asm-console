@@ -55,7 +55,8 @@ def _product(r: dict) -> str:
 
 
 def cve_facts(data_dir, cves: list[str]) -> list[dict]:
-    """Per CVE, what the caches know: scores, weaknesses, the affected versions and first fixed version, and its KEV entry."""
+    """Per CVE, what the caches know: scores, weaknesses, the affected versions and first fixed version,
+    how many exploit references NVD lists, and its KEV entry."""
     kev_all = load_kev(data_dir)
     out = []
     for cve in cves:
@@ -75,6 +76,7 @@ def cve_facts(data_dir, cves: list[str]) -> list[dict]:
             "cwes": nvd.get("cwes", []), "published": nvd.get("published") or None,
             "summary": nvd.get("summary") or (k or {}).get("shortDescription") or None,
             "affected": affected[:6], "fixed_in": fixed[:3],
+            "exploits": nvd.get("exploits"),        # None: not looked up, or cached before the count was kept
             "kev": None if not k else {
                 "name": k.get("vulnerabilityName"), "vendor": k.get("vendorProject"), "product": k.get("product"),
                 "added": k.get("dateAdded"), "due": k.get("dueDate"), "action": k.get("requiredAction"),

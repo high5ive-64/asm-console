@@ -4,7 +4,7 @@
 import { ReactNode, useState } from "react";
 import { api, ApiError, Brief, FindingDetail, MitreLink, WorkRow } from "../../api";
 import { Button, Chip, useToast } from "../../components/ui";
-import { HostAction, Light, Tone, UrgencyGate } from "../../findingFacts";
+import { exploitRefsText, HostAction, Light, Tone, UrgencyGate } from "../../findingFacts";
 import { invalidateScan } from "../../scanData";
 import { slaText, WORK_STAGES } from "../../transforms";
 import { KillChainRef } from "./EntityDrawer";
@@ -181,7 +181,7 @@ export function ThreatSummary({ d }: { d: FindingDetail }) {
       </div>
       {facts.map((f) => (
         <div key={f.cve} className="fv-cve">
-          <div className="inline wrap"><b className="mono">{f.cve}</b>{f.severity && <Chip size="sm">{f.severity.toLowerCase()}</Chip>}{f.cwes.map((c) => <Chip key={c} size="sm">{c}</Chip>)}{f.kev?.ransomware && <Chip tone="bad" size="sm">used in ransomware</Chip>}</div>
+          <div className="inline wrap"><b className="mono">{f.cve}</b>{f.severity && <Chip size="sm">{f.severity.toLowerCase()}</Chip>}{f.cwes.map((c) => <Chip key={c} size="sm">{c}</Chip>)}{f.kev?.ransomware && <Chip tone="bad" size="sm">used in ransomware</Chip>}{!!f.exploits && <Chip tone="warn" size="sm">{exploitRefsText(f.exploits)}</Chip>}</div>
           {f.kev?.name && <div className="small">{f.kev.name}</div>}
           {f.summary && <p className="muted small">{f.summary}</p>}
           {f.kev?.action && <div className="small"><span className="lab">CISA requires</span> {f.kev.action}{f.kev.added ? ` (added ${f.kev.added})` : ""}</div>}
