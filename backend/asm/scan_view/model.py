@@ -174,7 +174,7 @@ def coverage_gaps(stages: dict) -> list[str]:
             *(["published attacker addresses (the lists shipped with this version have expired)"]
               if "expired" in summaries.get("attacker_ips", {}).get("reason", "") else []),
             *(["new certificates (crt.sh didn't answer)"] if summaries.get("new_certs", {}).get("reason", "").startswith("crt.sh") else []),
-            *([f"new certificates for {no_certs} root domain{'s' if no_certs != 1 else ''} (crt.sh didn't answer)"] if no_certs else []),
+            *([f"new certificates for {no_certs} root domain{'s' if no_certs != 1 else ''} (crt.sh didn't answer in time)"] if no_certs else []),
             *(["the expiry dates of domain registrations (no registry gave one)"] if summaries.get("registration", {}).get("reason", "").startswith("no registry gave") else []),
             *([f"the expiry date{'s' if unread != 1 else ''} of {unread} domain registration{'s' if unread != 1 else ''} ({'their registries' if unread != 1 else 'its registry'} gave none)"] if unread else []),
             *([f"checks by BBOT modules that didn't load: {', '.join(sorted(dropped))}"] if dropped else []),
@@ -483,7 +483,7 @@ def _changes(new: ScanView, old: ScanView) -> dict:
         if ct["not_listed"]:
             headline.append(f"{ct['not_listed']} more in the last 90 days aren't listed, because a domain had too many.")
     if ct.get("not_checked") or ct.get("reason", "").startswith("crt.sh"):
-        headline.append("New certificates weren't checked for " + (f"{ct['not_checked']} of {ct['domains']} root domains" if ct.get("not_checked") else "this scan") + ", because crt.sh didn't answer.")
+        headline.append("New certificates weren't checked for " + (f"{ct['not_checked']} of {ct['domains']} root domains" if ct.get("not_checked") else "this scan") + ", because crt.sh didn't answer in time.")
     if opened or closed:
         headline.append(f"{len(opened)} port{'s' if len(opened) != 1 else ''} newly open, {len(closed)} closed."
                         + (f" Management ports among them: {', '.join(sorted({m['service'] for m in management}))}." if management else ""))

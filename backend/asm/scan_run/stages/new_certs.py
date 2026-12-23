@@ -102,34 +102,42 @@ async def _wait(runner: Runner, seconds: float, work: asyncio.Future) -> bool:
     return False
 
 
-def _earlier(db: DB, scan_id: str) -> dict[str, tuple[str, dict]]:
-    """domain -> (when the last earlier scan that got an answer for it began, that scan's summary)."""
-    out: dict[str, tuple[str, dict]] = {}
-    for r in db.all("SELECT s.created_at, st.summary FROM scans s JOIN stages st ON st.scan_id = s.id AND st.stage_key = 'new_certs' AND st.status = 'done' "
+def _earlier(db: DB, scan_id: str) -> tuple[dict[str, tuple | None], dict[tuple[str, str, str], str]]:
+    """From earlier scans of this target: domain -> where the last one that checked it had to cut its list (None: it didn't), and
+    (domain, issuer, serial) -> `seen`, from any of them, because one short answer shouldn't make everything new again."""
+    cut: dict[str, tuple | None] = {}
+    seen: dict[tuple[str, str, str], str] = {}
+    for r in db.all("SELECT st.summary FROM scans s JOIN stages st ON st.scan_id = s.id AND st.stage_key = 'new_certs' AND st.status = 'done' "
                     "WHERE s.root_domain = (SELECT root_domain FROM scans WHERE id = ?) AND s.rowid < (SELECT rowid FROM scans WHERE id = ?) "
                     "ORDER BY s.rowid DESC LIMIT 50", scan_id, scan_id):
         summary = json.loads(r["summary"] or "{}")
-        for domain in summary.get("left_out", {}):
-            out.setdefault(domain, (r["created_at"][:19], summary))
-    return out
+        for domain, at in summary.get("left_out", {}).items():
+            cut.setdefault(domain, tuple(at) if at else None)
+        seen.update({(x["domain"], x["issuer"], x["serial"]): x["seen"] for x in summary.get("recent", [])})        # ends with the oldest
+    return cut, seen
 
 
-def _dated(root: str, certs: dict[tuple[str, str], dict], since: str, began: str, earlier: tuple[str, dict] | None) -> list[dict]:
-    """The certificates logged after `since`, each with when it and its issuer were first seen by a scan of this target."""
-    before = {(x["issuer"], x["serial"]): x["seen"] for x in earlier[1]["recent"] if x["domain"] == root} if earlier else {}
-    cut = bool(earlier and earlier[1]["left_out"][root])
-
-    def seen(key: tuple[str, str], logged: str) -> str:
-        if key in before:
-            return before[key]
-        # never looked before, or that scan had more than it could keep: go by the log's own date
-        return logged if earlier is None or (cut and logged < earlier[0]) else began
+def _dated(root: str, certs: dict[tuple[str, str], dict], since: str, began: str, cut: dict[str, tuple | None],
+           before: dict[tuple[str, str, str], str]) -> list[dict]:
+    """The certificates logged after `since`, those from new issuers first, then the newest, each with when it and its issuer were
+    first seen by a scan of this target."""
     first: dict[str, tuple[str, str]] = {}              # issuer -> (logged, serial) of its first certificate for this domain
     for (issuer, serial), x in certs.items():
         first[issuer] = min(first.get(issuer, (x["logged"], serial)), (x["logged"], serial))
-    return [{**x, "names": sorted(x["names"])[:MAX_NAMES], "seen": seen((issuer, serial), x["logged"]), "issuer_since": first[issuer][0],
-             "issuer_seen": first[issuer][0] if first[issuer][0] < since else seen((issuer, first[issuer][1]), first[issuer][0])}
-            for (issuer, serial), x in certs.items() if x["logged"] >= since]
+
+    def rank(issuer: str, logged: str) -> tuple[bool, str]:
+        return first[issuer][0] >= since, logged
+
+    def seen(issuer: str, serial: str, logged: str) -> str:
+        if (root, issuer, serial) in before:
+            return before[root, issuer, serial]
+        # a first look, or one the last scan may have had no room for: go by the log's own date, but never later than this scan
+        by_log = root not in cut or ((at := cut[root]) is not None and rank(issuer, logged) <= at)
+        return min(logged, began) if by_log else began
+    out = [{**x, "names": sorted(x["names"])[:MAX_NAMES], "seen": seen(issuer, serial, x["logged"]), "issuer_since": first[issuer][0],
+            "issuer_seen": first[issuer][0] if first[issuer][0] < since else seen(issuer, first[issuer][1], first[issuer][0])}
+           for (issuer, serial), x in certs.items() if x["logged"] >= since]
+    return sorted(out, key=lambda x: rank(x["issuer"], x["logged"]), reverse=True)
 
 
 async def st_new_certs(c: Ctx) -> dict:
@@ -148,21 +156,21 @@ async def st_new_certs(c: Ctx) -> dict:
                 return None
             work = asyncio.ensure_future(asyncio.to_thread(_lookup, root, query, c.exclusions, c.settings.user_agent))
             if not await _wait(c.runner, DEADLINE_S + 10, work):
-                return None                                  # its thread is still busy, so don't start another
+                return None                                  # its thread is still busy, so don't ask the same again
             if (certs := work.result()) is not None:
                 return certs
         return None
 
     db = c.db()
     try:
-        earlier = _earlier(db, c.scan_id)
+        cut, before = _earlier(db, c.scan_id)
         began = db.one("SELECT created_at FROM scans WHERE id = ?", c.scan_id)["created_at"][:19]      # type: ignore[index]
     finally:
         db.close()
     since = (_now() - timedelta(days=RECENT_DAYS)).strftime("%Y-%m-%dT%H:%M:%S")
     recent: list[dict] = []
-    left_out: dict[str, int] = {}                            # every domain that was checked -> how many of its certificates aren't kept
-    total = silent = 0
+    left_out: dict[str, tuple[bool, str] | None] = {}        # every domain that was checked -> the first certificate there was no room for
+    total = silent = dropped = 0
     for root in roots:
         if silent == GIVE_UP_AFTER:
             break
@@ -175,15 +183,16 @@ async def st_new_certs(c: Ctx) -> dict:
         for key, x in own.items():
             y = under.setdefault(key, x)
             y["names"], y["logged"] = y["names"] | x["names"], min(y["logged"], x["logged"])
-        found = _dated(root, under, since, began, earlier.get(root))
-        found.sort(key=lambda x: (x["issuer_since"] >= since, x["logged"]), reverse=True)
+        found = _dated(root, under, since, began, cut, before)
         total += len(under)
-        left_out[root] = max(0, len(found) - MAX_PER_DOMAIN)
+        rest = found[MAX_PER_DOMAIN:]
+        left_out[root] = (rest[0]["issuer_since"] >= since, rest[0]["logged"]) if rest else None
+        dropped += len(rest)
         recent += found[:MAX_PER_DOMAIN]
     if not left_out:
         raise StageSkip(NO_ANSWER)
     if missed := len(roots) - len(left_out):
-        c.runner.event("new_certs", f"crt.sh didn't answer for {missed} of {len(roots)} domains, so their new certificates aren't known.", "warn")
+        c.runner.event("new_certs", f"crt.sh didn't answer in time for {missed} of {len(roots)} domains, so their new certificates aren't known.", "warn")
     recent.sort(key=lambda x: x["logged"], reverse=True)
-    return {"domains": len(roots), "checked": len(left_out), "certificates": total, "last_90_days": len(recent) + sum(left_out.values()),
-            "not_listed": sum(left_out.values()), "not_checked": len(roots) - len(left_out), "recent": recent, "left_out": left_out}
+    return {"domains": len(roots), "checked": len(left_out), "certificates": total, "last_90_days": len(recent) + dropped,
+            "not_listed": dropped, "not_checked": len(roots) - len(left_out), "recent": recent, "left_out": left_out}

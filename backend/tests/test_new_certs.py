@@ -33,7 +33,7 @@ class Scans:
         self.tmp, self.patch, self.db = tmp_path, monkeypatch, DB(tmp_path / "asm.db")
         monkeypatch.setattr(nc, "_pause", 0)
 
-    def scan(self, day, answers, roots=("acme.com",), exclusions=(), sid=None, fetch=None, minutes=20):
+    def scan(self, day, answers, roots=("acme.com",), exclusions=(), sid=None, fetch=None, minutes=20, ran=None):
         """answers: query -> rows or (status, body); "*" for any other. None: a scan from before this stage."""
         sid = sid or f"s-{day}"
         self.db.run("INSERT INTO scans (id, root_domain, status, created_at, finished_at, run_dir) VALUES (?, 'acme.com', 'completed', ?, ?, '/tmp')",
@@ -47,7 +47,7 @@ class Scans:
             a = answers.get(q, answers.get("*", (200, "[]")))
             return a if isinstance(a, tuple) else (200, json.dumps(a))
         self.patch.setattr(nc, "_fetch", fetch or answer)
-        self.patch.setattr(nc, "_now", lambda: datetime.fromisoformat(f"{day}T10:05:00+00:00"))
+        self.patch.setattr(nc, "_now", lambda: datetime.fromisoformat(f"{ran or day}T10:05:00+00:00"))
         runner = self.runner = rmod.Runner(self.tmp / "asm.db", sid, self.tmp, [])
         c = SimpleNamespace(scan_id=sid, runner=runner, roots=list(roots), exclusions=list(exclusions), settings=SimpleNamespace(user_agent="test"),
                             first=lambda stage, items, limit, what: items[:limit], db=lambda: DB(self.tmp / "asm.db"), timeout=lambda stage, default: minutes * 60)
@@ -124,7 +124,7 @@ def test_the_gap_says_which_part_is_missing():
     def row(status, **summary):
         return {"new_certs": {"status": status, "summary": json.dumps(summary)}}
     assert coverage_gaps(row("done", not_checked=0)) == [] == coverage_gaps(row("skipped", reason="turned off in options"))
-    assert coverage_gaps(row("done", not_checked=2)) == ["new certificates for 2 root domains (crt.sh didn't answer)"]
+    assert coverage_gaps(row("done", not_checked=2)) == ["new certificates for 2 root domains (crt.sh didn't answer in time)"]
     assert coverage_gaps(row("skipped", reason=nc.NO_ANSWER)) == ["new certificates (crt.sh didn't answer)"]
 
 
@@ -182,6 +182,28 @@ def test_the_first_scan_with_this_stage_goes_by_the_log_dates(scans):
     a = scans.scan("2026-12-01", None)
     b = scans.scan("2026-12-20", {"acme.com": [*OLD, cert("06", "2026-11-20"), RENEWED]})
     assert [x["serial"] for x in scans.changes(b, a)["certs"]] == ["02"]
+
+
+def test_running_the_new_stage_on_an_older_scan_does_not_repeat_it_later(scans):
+    a = scans.scan("2026-11-20", None)
+    b = scans.scan("2026-12-01", {"acme.com": [*OLD, STRANGE]}, ran="2026-12-20")                      # logged on 3 December
+    c = scans.scan("2026-12-22", {"acme.com": [*OLD, STRANGE]})
+    assert [x["serial"] for x in scans.changes(b, a)["certs"]] == ["03"]
+    assert scans.changes(c, b)["certs"] == [] and scans.message(c) is None
+
+
+def test_a_slow_new_issuer_is_not_missed_on_a_busy_domain(scans):
+    busy = [cert(f"{n:x}", "2026-11-25") for n in range(100, 100 + nc.MAX_PER_DOMAIN + 5)]
+    scans.scan("2026-12-01", {"acme.com": [*OLD, *busy]})
+    b = scans.scan("2026-12-20", {"acme.com": [*OLD, *busy, cert("0a", "2026-11-20", DIGI)]})
+    assert [x["issuer"] for x in scans.message(b)["new_issuers"]] == ["DigiCert, Inc."]
+
+
+def test_one_short_answer_does_not_make_everything_new_again(scans):
+    scans.scan("2026-12-05", {"acme.com": [*OLD, STRANGE]})
+    b = scans.scan("2026-12-08", {"acme.com": []})
+    c = scans.scan("2026-12-20", {"acme.com": [*OLD, STRANGE]})
+    assert scans.changes(c, b)["certs"] == [] and scans.message(c) is None
 
 
 def test_a_busy_domain_does_not_push_out_a_new_issuer_or_another_domain(scans):
