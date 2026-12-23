@@ -98,7 +98,16 @@ def load(db: DB, scan_id: str, *, include_closed: bool = True) -> list[dict]:
     sql = "SELECT * FROM findings WHERE scan_id = ?" + ("" if include_closed else f" AND {OPEN_SQL}")
     hosts = hosts_by_finding(db, scan_id)
     done = resolved_hosts(db, scan_id)
-    return [{**as_dict(r, hosts), "hosts_resolved": done.get(r["id"], [])} for r in db.all(sql, scan_id)]
+    by: dict[int, dict[str, str]] = {}
+    for r in db.all("SELECT fh.finding_id, fh.host, fh.resolved_by FROM finding_hosts fh JOIN findings f ON f.id = fh.finding_id "
+                    "WHERE f.scan_id = ? AND fh.resolved_by IS NOT NULL", scan_id):
+        by.setdefault(r["finding_id"], {})[r["host"]] = r["resolved_by"]
+    return [{**as_dict(r, hosts), "hosts_resolved": done.get(r["id"], []), "hosts_resolved_by": by.get(r["id"], {})} for r in db.all(sql, scan_id)]
+
+
+def open_hosts(f: dict) -> list[str]:
+    """The hosts an open finding is still open on: the ones it names, less those already resolved within it (#423)."""
+    return [h for h in f["hosts"] if h not in f.get("hosts_resolved", ())]
 
 
 def resolved_hosts(db: DB, scan_id: str) -> dict[int, list[str]]:

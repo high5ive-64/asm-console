@@ -1,0 +1,96 @@
+"""#423: a finding already resolved on a host is no longer that host's work, while it stays open on its other hosts."""
+from pathlib import Path
+
+import pytest
+
+from asm import findings as fmod
+from asm.scan_view import ScanView, build_brief
+from asm.scan_view.serialise import build_assets_view, host_work
+from test_how_fixed import HOST, OTHER, db, scan, ticket  # noqa: F401 (db is a fixture)
+
+ENV = "Exposed environment file (.env)"        # always scores at least 70
+BOTH = (HOST, OTHER)
+
+
+def seen(db, sid="a"):
+    """{host: (open issues' worst score in Assets, the same in the brief, priority, clock running)}"""
+    assets = {a["host"]: a["risk"] for a in build_assets_view(db, sid, lambda _scan: Path("/nonexistent"))["assets"]}
+    work = host_work(db, sid, ScanView.load(db, sid), list(BOTH))
+    return {h: (assets[h], build_brief(db, sid, h)["risk"]["score"], work[h]["priority"], work[h]["sla"] is not None) for h in BOTH}
+
+
+@pytest.mark.parametrize("how", ["hand", "ticket"])
+def test_a_host_it_is_resolved_on_loses_its_score_priority_and_clock(db, how):
+    fid, = scan(db, "a", "01", [ENV], BOTH)
+    for h in BOTH:                                                # one nobody has identified never drops below P3
+        db.run("INSERT INTO triage (scan_id, host, decision) VALUES ('a', ?, 'ours_unrecorded')", h)
+    before = seen(db)
+    assert before[HOST] == before[OTHER] and before[HOST][0] == before[HOST][1] >= 70 and before[HOST][3]
+    if how == "hand":
+        fmod.set_host_resolved(db, "a", fid, HOST, True)
+    else:
+        ticket(db, "a", HOST, "open")
+        ticket(db, "a", HOST, "closed")
+    after = seen(db)
+    assert after[OTHER] == before[OTHER]                          # still open there: nothing changes
+    assert after[HOST][0] == after[HOST][1] < 45 and after[HOST][2] == "P4" and not after[HOST][3]
+    fmod.set_host_resolved(db, "a", fid, HOST, False)             # reopened: all of it comes back
+    assert seen(db)[HOST][:2] == before[HOST][:2] and seen(db)[HOST][3]
+
+
+def test_another_finding_still_open_on_the_host_keeps_counting(db):
+    a, _b = scan(db, "a", "01", [ENV, "Exposed Git repository"], BOTH)
+    before = seen(db)
+    fmod.set_host_resolved(db, "a", a, HOST, True)
+    assert seen(db) == before
+
+
+def test_a_takeover_or_risky_port_resolved_on_a_host_no_longer_adds_to_its_exposure(db):
+    scan(db, "a", "01")
+    take = fmod.record(db, "a", "exposure", "high", "Possible subdomain takeover", list(BOTH), "baddns-live", confidence="confirmed")
+    port = fmod.record(db, "a", "exposure", "high", "Risky service exposed: Redis on port 6379", list(BOTH), "naabu", evidence="203.0.113.5:6379")
+    v = ScanView.load(db, "a")
+    assert v.hosts_tagged("takeover") == set(BOTH) and set(v.risky_ports_by_host()) == set(BOTH)
+    for f in (take, port):
+        fmod.set_host_resolved(db, "a", f, HOST, True)
+    v = ScanView.load(db, "a")
+    assert v.hosts_tagged("takeover") == {OTHER} and v.risky_ports_by_host() == {OTHER: {6379}}
+
+
+def closed_on(db, first, last):
+    """Scan a: a shared finding, resolved on HOST by `first` and then on OTHER by `last`. HOST's ticket is closed either way."""
+    fid, = scan(db, "a", "01", ["A"], BOTH)
+    for h, how in ((HOST, first), (OTHER, last)):
+        if how == "ticket":
+            ticket(db, "a", h, "open")
+            ticket(db, "a", h, "closed")
+        else:
+            fmod.set_host_resolved(db, "a", fid, h, True)
+
+
+def host_outcome(db, sid="b", host=HOST):
+    return host_work(db, sid, ScanView.load(db, sid), [host])[host]["outcome"]
+
+
+@pytest.mark.parametrize("found,want", [((), "verified"), (("A",), "reopened")])
+def test_the_outcome_goes_by_who_resolved_this_host_not_the_last_one(db, found, want):
+    closed_on(db, "ticket", "hand")
+    scan(db, "b", "02", found, BOTH)
+    assert host_outcome(db) == want
+
+
+def test_a_ticket_gets_no_credit_for_a_host_resolved_by_hand(db):
+    closed_on(db, "hand", "ticket")
+    db.run("INSERT INTO triage (scan_id, host, ticket, ticket_state) VALUES ('a', ?, 'https://t/2', 'closed')", HOST)
+    scan(db, "b", "02", (), BOTH)
+    assert host_outcome(db) is None
+
+
+@pytest.mark.parametrize("hosts", [(HOST,), BOTH])
+def test_a_ticket_closed_after_the_scan_found_it_is_not_verified(db, hosts):
+    """The latest scan still found it, and nothing has looked since the ticket closed."""
+    scan(db, "a", "01", ["A"], hosts)
+    ticket(db, "a", HOST, "open")
+    scan(db, "b", "02", ["A"], hosts)
+    ticket(db, "b", HOST, "closed")
+    assert host_outcome(db) is None

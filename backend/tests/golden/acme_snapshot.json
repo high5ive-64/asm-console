@@ -275,11 +275,9 @@
       443
      ],
      "ports_confirmed": null,
-     "risk": 23,
+     "risk": 5,
      "risk_band": "low",
-     "risk_reasons": [
-      "worst finding scores 23"
-     ],
+     "risk_reasons": [],
      "risky_ports": [],
      "screenshot": null,
      "security_txt": null,
@@ -3406,7 +3404,7 @@
      "version_confidence": null
     },
     {
-     "age_days": 26,
+     "age_days": null,
      "area": "web",
      "attack": [
       "T1190"
@@ -3439,7 +3437,7 @@
       "medium severity"
      ],
      "severity": "medium",
-     "sla_days": 30,
+     "sla_days": null,
      "source_tool": "bbot:nuclei",
      "status": "false_positive",
      "status_at": "2026-12-04T15:03:47+00:00",
@@ -4348,13 +4346,14 @@
       "hosts": 4,
       "owners": [
        "Ana Costa",
+       "Marcus Webb",
        "Priya Shah"
       ],
       "priority": "P1",
       "stages": {
        "identify": 1,
-       "owner": 2,
-       "waiting": 1
+       "owner": 1,
+       "waiting": 2
       },
       "tickets": [
        {
@@ -4364,6 +4363,10 @@
        {
         "state": null,
         "ticket": "ACME-482"
+       },
+       {
+        "state": "closed",
+        "ticket": "https://tickets.acme.example/browse/ACME-479"
        }
       ]
      }
@@ -5535,16 +5538,10 @@
     "rows": [
      {
       "host": "api.acme.com",
-      "outcome": "reopened",
+      "outcome": null,
       "owner": "Ana Costa",
       "priority": "P3",
-      "sla": {
-       "age_days": 26,
-       "due": "2026-12-16",
-       "left_days": 4,
-       "overdue": false,
-       "target_days": 30
-      },
+      "sla": null,
       "stage": "identify",
       "team": "API Platform",
       "ticket": "https://tickets.acme.example/browse/ACME-502",
@@ -5662,16 +5659,10 @@
     "rows": [
      {
       "host": "api.acme.com",
-      "outcome": "reopened",
+      "outcome": null,
       "owner": "Ana Costa",
       "priority": "P3",
-      "sla": {
-       "age_days": 26,
-       "due": "2026-12-16",
-       "left_days": 4,
-       "overdue": false,
-       "target_days": 30
-      },
+      "sla": null,
       "stage": "identify",
       "team": "API Platform",
       "ticket": "https://tickets.acme.example/browse/ACME-502",
@@ -6965,16 +6956,10 @@
      },
      {
       "host": "api.acme.com",
-      "outcome": "reopened",
+      "outcome": null,
       "owner": "Ana Costa",
       "priority": "P3",
-      "sla": {
-       "age_days": 26,
-       "due": "2026-12-16",
-       "left_days": 4,
-       "overdue": false,
-       "target_days": 30
-      },
+      "sla": null,
       "stage": "identify",
       "team": "API Platform",
       "ticket": "https://tickets.acme.example/browse/ACME-502",
@@ -7844,22 +7829,17 @@
     "hosts": 4,
     "owners": [
      "Ana Costa",
+     "Marcus Webb",
      "Priya Shah"
     ],
     "priority": "P1",
     "rows": [
      {
       "host": "api.acme.com",
-      "outcome": "reopened",
+      "outcome": null,
       "owner": "Ana Costa",
       "priority": "P3",
-      "sla": {
-       "age_days": 26,
-       "due": "2026-12-16",
-       "left_days": 4,
-       "overdue": false,
-       "target_days": 30
-      },
+      "sla": null,
       "stage": "identify",
       "team": "API Platform",
       "ticket": "https://tickets.acme.example/browse/ACME-502",
@@ -7901,8 +7881,8 @@
      },
      {
       "host": "www.acme.com",
-      "outcome": null,
-      "owner": null,
+      "outcome": "reopened",
+      "owner": "Marcus Webb",
       "priority": "P4",
       "sla": {
        "age_days": 26,
@@ -7911,16 +7891,16 @@
        "overdue": false,
        "target_days": 90
       },
-      "stage": "owner",
-      "team": null,
-      "ticket": null,
-      "ticket_state": null
+      "stage": "waiting",
+      "team": "Web Engineering",
+      "ticket": "https://tickets.acme.example/browse/ACME-479",
+      "ticket_state": "closed"
      }
     ],
     "stages": {
      "identify": 1,
-     "owner": 2,
-     "waiting": 1
+     "owner": 1,
+     "waiting": 2
     },
     "tickets": [
      {
@@ -7930,6 +7910,10 @@
      {
       "state": null,
       "ticket": "ACME-482"
+     },
+     {
+      "state": "closed",
+      "ticket": "https://tickets.acme.example/browse/ACME-479"
      }
     ]
    }
@@ -8402,7 +8386,7 @@
    "paths": []
   },
   "/findings/92": {
-   "age_days": 26,
+   "age_days": null,
    "area": "web",
    "cve_facts": [],
    "cves": [],
@@ -8476,7 +8460,7 @@
     "medium severity"
    ],
    "severity": "medium",
-   "sla_days": 30,
+   "sla_days": null,
    "status": "false_positive",
    "title": "template: [swagger-api], name: [Public Swagger API - Detect]",
    "tool": "bbot:nuclei",
@@ -8490,16 +8474,10 @@
     "rows": [
      {
       "host": "api.acme.com",
-      "outcome": "reopened",
+      "outcome": null,
       "owner": "Ana Costa",
       "priority": "P3",
-      "sla": {
-       "age_days": 26,
-       "due": "2026-12-16",
-       "left_days": 4,
-       "overdue": false,
-       "target_days": 30
-      },
+      "sla": null,
       "stage": "identify",
       "team": "API Platform",
       "ticket": "https://tickets.acme.example/browse/ACME-502",
@@ -11206,7 +11184,7 @@
      "counts": {
       "findings": 3,
       "hosts": 3,
-      "owners": 1
+      "owners": 2
      },
      "fix": "Define and roll out a restrictive CSP (start report-only), eliminating inline script where possible.",
      "hosts": [
@@ -11247,7 +11225,7 @@
       {
        "findings": 1,
        "host": "www.acme.com",
-       "owner": null,
+       "owner": "Marcus Webb",
        "priority": "P4",
        "sla": {
         "age_days": 26,
@@ -11256,10 +11234,10 @@
         "overdue": false,
         "target_days": 90
        },
-       "stage": "owner",
-       "team": null,
-       "ticket": null,
-       "ticket_state": null
+       "stage": "waiting",
+       "team": "Web Engineering",
+       "ticket": "https://tickets.acme.example/browse/ACME-479",
+       "ticket_state": "closed"
       }
      ],
      "key": "fix-5e0a37b0e7",
@@ -11917,19 +11895,13 @@
       "crown_links": [
        "billing.acme.com"
       ],
-      "first_seen": "2026-11-16T09:41:12+00:00",
-      "outcome": "reopened",
+      "first_seen": null,
+      "outcome": null,
       "priority": "P3",
-      "sla": {
-       "age_days": 26,
-       "due": "2026-12-16",
-       "left_days": 4,
-       "overdue": false,
-       "target_days": 30
-      },
+      "sla": null,
       "stage": "identify",
       "why": [
-       "asset risk is low",
+       "no open issues",
        "connected to a crown jewel"
       ]
      }
@@ -12443,7 +12415,7 @@
     {
      "cdn": true,
      "criticality": null,
-     "decided_at": null,
+     "decided_at": "2026-12-04T15:03:47+00:00",
      "decision": null,
      "detail": {
       "asn": [],
@@ -12491,18 +12463,18 @@
      ],
      "is_live": true,
      "issues": 1,
-     "note": null,
-     "owner": null,
+     "note": "Add a Content Security Policy header.",
+     "owner": "Marcus Webb",
      "reasons": [],
      "suggestion": null,
-     "team": null,
+     "team": "Web Engineering",
      "third_party": false,
-     "ticket": null,
-     "ticket_state": null,
+     "ticket": "https://tickets.acme.example/browse/ACME-479",
+     "ticket_state": "closed",
      "work": {
       "crown_links": [],
       "first_seen": "2026-11-16T09:41:12+00:00",
-      "outcome": null,
+      "outcome": "reopened",
       "priority": "P4",
       "sla": {
        "age_days": 26,
@@ -12511,7 +12483,7 @@
        "overdue": false,
        "target_days": 90
       },
-      "stage": "owner",
+      "stage": "waiting",
       "why": [
        "asset risk is low"
       ]
@@ -14051,10 +14023,8 @@
    ],
    "risk": {
     "band": "low",
-    "reasons": [
-     "worst finding scores 23"
-    ],
-    "score": 23
+    "reasons": [],
+    "score": 5
    },
    "scan": {
     "finished_at": "2026-12-04T15:03:47+00:00",
@@ -14088,9 +14058,9 @@
      }
     ],
     "risk_if": {
-     "crown_jewel": 30,
-     "low": 14,
-     "standard": 23
+     "crown_jewel": 6,
+     "low": 3,
+     "standard": 5
     }
    },
    "ticket": {
@@ -14114,22 +14084,16 @@
       "closes": [],
       "custom": false,
       "on": true,
-      "text": "Reply by 2026-12-16 to confirm it is done or give a date"
+      "text": "Reply to confirm it is done or give a date"
      }
     ],
     "crown_links": [
      "billing.acme.com"
     ],
-    "first_seen": "2026-11-16T09:41:12+00:00",
-    "outcome": "reopened",
+    "first_seen": null,
+    "outcome": null,
     "priority": "P3",
-    "sla": {
-     "age_days": 26,
-     "due": "2026-12-16",
-     "left_days": 4,
-     "overdue": false,
-     "target_days": 30
-    },
+    "sla": null,
     "stage": "identify",
     "suggested_owners": [
      {
@@ -14149,7 +14113,7 @@
      }
     ],
     "why": [
-     "asset risk is low",
+     "no open issues",
      "connected to a crown jewel"
     ]
    }
@@ -17618,8 +17582,8 @@
     }
    },
    "ticket": {
-    "state": null,
-    "url": null
+    "state": "closed",
+    "url": "https://tickets.acme.example/browse/ACME-479"
    },
    "triage": {
     "actions": {
@@ -17628,9 +17592,9 @@
     },
     "criticality": null,
     "decision": null,
-    "note": null,
-    "owner": null,
-    "team": null
+    "note": "Add a Content Security Policy header.",
+    "owner": "Marcus Webb",
+    "team": "Web Engineering"
    },
    "work": {
     "actions": [
@@ -17651,7 +17615,7 @@
     ],
     "crown_links": [],
     "first_seen": "2026-11-16T09:41:12+00:00",
-    "outcome": null,
+    "outcome": "reopened",
     "priority": "P4",
     "sla": {
      "age_days": 26,
@@ -17660,7 +17624,7 @@
      "overdue": false,
      "target_days": 90
     },
-    "stage": "owner",
+    "stage": "waiting",
     "suggested_owners": [
      {
       "owner": "Lena Fischer",
@@ -17857,7 +17821,7 @@
    "sections": {
     "description": "## Description\n\n**www\\.acme.com** is on the external attack surface of acme.com (Outsider ASM scan `acme000000000004`, 2026-12-04). It has 1 open issue: 1 medium.\n\n**Exposure:** live, HTTP 200, `https://www.acme.com`, behind a CDN.\n**Addresses:** `198.51.100.50`\n**Open ports:** `80`, `443`\n**Technology:** Cloudflare, HTTP/3\n\n### Findings\n\n**1. Content Security Policy (CSP) Header Not Set**\n- Severity: medium; risk 40 (medium) across every host it's on \u2014 medium severity; risky open port; crown-jewel asset\n- ATT&CK: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) (Initial Access)\n- First seen 2026-11-16\n- Also on: api.acme.com, billing.acme.com, portal.acme.com",
     "remediation": "## Remediation\n\nRecommended next steps, highest risk first.\n\n### 1. Content Security Policy (CSP) Header Not Set (medium, risk 40)\n\nDefine and roll out a restrictive CSP (start report-only), eliminating inline script where possible.\n\nWhy it matters: CSP is the main defence-in-depth control against cross-site scripting and data injection; without it, an XSS flaw has no secondary containment.\n\nReferences:\n\n- [NIST SC-18: Mobile Code](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-18/)\n- [NIST SI-10: Information Input Validation](https://csf.tools/reference/nist-sp-800-53/r5/si/si-10/)\n- [CWE-693](https://cwe.mitre.org/data/definitions/693.html)\n- [A05:2021 Security Misconfiguration](https://owasp.org/Top10/A05_2021-Security_Misconfiguration/)\n- [ATT&CK T1190: Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)\n- [MDN: CSP](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP)\n\n### Verify\n\n- Re-scan after the fix to confirm the exposure has gone.\n- Closing this ticket marks these findings resolved in Outsider ASM; reopening it puts them back.",
-    "triage": "## Triage\n\n- Decision: not decided yet\n- Owner: not assigned\n- Team: not assigned\n- Business criticality: standard\n\n### Kill chain (MITRE ATT&CK)\n\n1. [Initial Access](https://attack.mitre.org/tactics/TA0001/) (TA0001): [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)"
+    "triage": "## Triage\n\n- Decision: not decided yet\n- Owner: Marcus Webb\n- Team: Web Engineering\n- Business criticality: standard\n- Triage note: Add a Content Security Policy header.\n\n### Kill chain (MITRE ATT&CK)\n\n1. [Initial Access](https://attack.mitre.org/tactics/TA0001/) (TA0001): [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)"
    },
    "statuses": [],
    "summary": "1 medium",

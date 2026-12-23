@@ -73,16 +73,14 @@ class ScanView:
         return [f for f in self.open if tag in f["tags"]]
 
     def hosts_tagged(self, tag: str) -> set[str]:
-        return {h for f in self.tagged(tag) for h in f["hosts"]}
+        return {h for f in self.tagged(tag) for h in fmod.open_hosts(f)}
 
     def severity_by_host(self) -> dict[str, dict[str, int]]:
         """host -> {severity: open findings on it}; a finding on several hosts counts on each, except the hosts
         already resolved within it (#139)."""
         out: dict[str, dict[str, int]] = {}
         for f in self.open:
-            for h in f["hosts"]:
-                if h in f.get("hosts_resolved", ()):
-                    continue
+            for h in fmod.open_hosts(f):
                 d = out.setdefault(h, {})
                 d[f["severity"]] = d.get(f["severity"], 0) + 1
         return out
@@ -93,7 +91,7 @@ class ScanView:
         for f in self.tagged("risky_service"):
             port = str(f["evidence_ref"] or "").rsplit(":", 1)[-1]
             if port.isdigit():
-                for h in f["hosts"]:
+                for h in fmod.open_hosts(f):
                     out.setdefault(h, set()).add(int(port))
         return out
 
