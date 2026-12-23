@@ -224,14 +224,22 @@ def test_a_scheduled_scans_options_are_locked_too(authed, tools, monkeypatch):  
     client.loop.call_soon_threadsafe(release.set)
 
 
-def test_a_scan_that_cannot_start_ends_as_failed(authed, tools, caplog):  # noqa: F811
-    """Not stuck on "running", where it could be neither started again nor changed."""
-    client, h, sid, url = prepare(authed, tools, "rerun", "dns", "")
-    assert not (Path(_one("SELECT run_dir FROM scans WHERE id = ?", sid)["run_dir"]) / "scope" / "snapshot.json").exists()
+@pytest.mark.parametrize("snapshot_text", [None, "{}"], ids=["missing", "incomplete"])
+@pytest.mark.parametrize("route,ends", [("rerun", "failed"), ("resume", "interrupted")])
+def test_a_scan_that_cannot_start_is_not_stuck(authed, tools, caplog, route, ends, snapshot_text):  # noqa: F811
+    """Not left on "running", where it could be neither started again nor changed. A resume can be tried again."""
+    from asm.runner import ACTIVE
+    client, h, sid, url = prepare(authed, tools, route, "dns", "")
+    snap = Path(_one("SELECT run_dir FROM scans WHERE id = ?", sid)["run_dir"]) / "scope" / "snapshot.json"
+    assert not snap.exists()
+    if snapshot_text:
+        snap.parent.mkdir(parents=True, exist_ok=True)
+        snap.write_text(snapshot_text)
     assert client.post(url, headers=h).status_code == 202
     for _ in range(50):
         if _one("SELECT status FROM scans WHERE id = ?", sid)["status"] != "running":
             break
         client.get(f"/api/scans/{sid}/options", headers=h)
-    assert _one("SELECT status FROM scans WHERE id = ?", sid)["status"] == "failed"
-    assert "FileNotFoundError" in caplog.text
+    assert _one("SELECT status FROM scans WHERE id = ?", sid)["status"] == ends and sid not in ACTIVE
+    assert "could not start" in _one("SELECT message FROM events WHERE scan_id = ? AND level = 'error'", sid)["message"]
+    assert "Error" in caplog.text and client.post(url, headers=h).status_code == 202
