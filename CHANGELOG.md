@@ -438,6 +438,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **Reopening a ticket now reopens each shared finding it had resolved its host in, whoever resolved the last host** (#417). If a person had resolved the finding on its last host, it stayed resolved and out of the counts although the ticket's host had it open again. The other way round, a ticket no longer reopens a finding whose every host is still resolved. Counts, scores and the rating can rise when a ticket reopens. A finding already stuck this way shows as open after the next scan that finds it.
 - A report could be compared with a scan of another domain by editing its address, which mixed the two in *What changed*. It is refused now, as on the Changes tab (#402).
 - **A web page sent a few bytes at a time can no longer hold up a scan** (#380). A page fetch had a time limit for each read but none for the whole page. It now stops after four times that limit, and a page still arriving counts as cut off, so it can't close a finding. A server that never finishes its headers, or the size line of a chunk, can still hold up a stage (#405).
 - **The leaked-secrets stage can no longer fill the disk** (#307). It copies an organisation's repositories next to the database, with no limit on their size. It now needs 2 GB free to start and stops if less is left. What it had found is kept, and the scan is marked incomplete.
