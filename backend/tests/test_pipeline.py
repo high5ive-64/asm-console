@@ -449,9 +449,19 @@ def test_resume_after_cancel_runs_only_unfinished(authed, tools):
     assert len((tools / "home" / "bbot_calls.log").read_text().splitlines()) == n_before   # BBOT not re-run
 
 
+def _limit(monkeypatch, name, seconds):
+    """Give one BBOT pass a short time limit. The others keep theirs: on a busy machine a healthy pass can take longer to start (#373)."""
+    from asm.runner import Runner
+    real = Runner.run
+
+    async def run(self, stage, argv, timeout_s, *args, **kw):
+        ours = "-n" in argv and argv[argv.index("-n") + 1] == name and "--dry-run" not in argv
+        return await real(self, stage, argv, seconds if ours else timeout_s, *args, **kw)
+    monkeypatch.setattr(Runner, "run", run)
+
+
 def test_bbot_timeout_keeps_partial_results(authed, tools, monkeypatch):
-    from asm.scan_run.context import Ctx
-    monkeypatch.setattr(Ctx, "timeout", lambda self, stage, default: 2 if stage == "bbot_light" else default * 60)
+    _limit(monkeypatch, "light", 8)            # it has to start and write its results first
     (tools / "home" / "BBOT_HANG").write_text("30")
     client, h, sid = ready_scan(authed, tools)
     client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
@@ -467,8 +477,7 @@ def test_bbot_timeout_keeps_partial_results(authed, tools, monkeypatch):
 
 def _stuck(authed, tools, monkeypatch, name, **options):
     """Run the first stage (and takeover, if asked) with one BBOT pass stuck before its first result. Returns (stages by key, client, headers, scan id)."""
-    from asm.scan_run.context import Ctx
-    monkeypatch.setattr(Ctx, "timeout", lambda self, stage, default: 2)
+    _limit(monkeypatch, name, 2)
     client, h, sid = ready_scan(authed, tools)
     client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
     client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light"], **options}, headers=h)
@@ -499,8 +508,7 @@ def test_a_stuck_later_pass_keeps_its_own_earlier_findings(authed, tools, monkey
     titles = lambda: [f["title"] for f in client.get(f"/api/scans/{sid}/findings").json()["findings"] if "Dangling" in f["title"]]
     before = titles()
     assert before
-    from asm.scan_run.context import Ctx
-    monkeypatch.setattr(Ctx, "timeout", lambda self, stage, default: 2)
+    _limit(monkeypatch, "dnsonly", 2)
     (tools / "home" / "BBOT_STUCK_dnsonly").write_text("")
     client.post(f"/api/scans/{sid}/stages/bbot_light/retry", headers=h)
     st = wait_done(client, sid)
@@ -545,7 +553,6 @@ def test_a_stuck_takeover_pass_fails_the_stage_but_keeps_dnsreapers_results(auth
 
 
 def test_a_stuck_takeover_pass_keeps_its_own_earlier_findings(authed, tools, monkeypatch):
-    from asm.scan_run.context import Ctx
     _add_fake_dnsreaper(tools)
     client, h, sid = ready_scan(authed, tools)
     client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
@@ -555,7 +562,7 @@ def test_a_stuck_takeover_pass_keeps_its_own_earlier_findings(authed, tools, mon
     live = lambda: [f["title"] for f in client.get(f"/api/scans/{sid}/findings").json()["findings"] if f["source_tool"] == "baddns-live"]
     before = live()
     assert before
-    monkeypatch.setattr(Ctx, "timeout", lambda self, stage, default: 2)
+    _limit(monkeypatch, "baddns", 2)
     (tools / "home" / "BBOT_STUCK_baddns").write_text("")
     client.post(f"/api/scans/{sid}/stages/takeover/retry", headers=h)
     st = wait_done(client, sid)
