@@ -97,6 +97,8 @@ def test_a_second_description_is_not_asked_for(stage):
 @pytest.mark.parametrize("spec, says", [
     ({"swagger": "2.0", "paths": {"/a": {"get": {}}}}, "names no sign-in"),
     ({"openapi": "3.1.0", "paths": {}, "webhooks": {}}, "0 operations"),
+    ({"openapi": "3.0.0", "security": [{"key": []}], "paths": {"/a": {"get": {"security": None}}}}, "1 operation. The"),       # null is not an empty list
+    ({"openapi": "3.0.0", "paths": {"/a": {"get": {"security": []}}}}, "1 of them need no sign-in"),
     ({"openapi": "3.0.0", "paths": {"/a": "x", "/b": {"get": None, "x-note": {}}}}, "0 operations"),
     ({"openapi": "3.0.0", "paths": {"/a": {"get": {"security": "odd"}}}, "security": 7}, "1 operation"),
 ])
@@ -117,10 +119,10 @@ def test_a_page_that_is_not_a_description_is_ignored(stage, reply):
     assert stage.go({"/openapi.json": reply}).rows == []
 
 
-@pytest.mark.parametrize("body", ["<title>GraphiQL</title>", "<title>GraphQL Playground</title>", "<title>Apollo Server</title> Apollo Sandbox", '<div id="graphiql">'])
+@pytest.mark.parametrize("body", ["<title>GraphiQL</title>", "<title>GraphQL Playground</title>", '<div id="embeddableSandbox"></div>', '<div id="graphiql">'])
 def test_a_graphql_console_is_reported(stage, body):
     r = stage.go({"/graphql": page(body)})
-    assert r.titles == [ad.CONSOLE] and r.rows[0]["severity"] == "low"
+    assert r.titles == [ad.CONSOLE] and r.rows[0]["severity"] == "low" and r.rows[0]["confidence"] == "probable"
 
 
 @pytest.mark.parametrize("message", ["Must provide query string.", "Missing query", "Provide a value for apollo-require-preflight"])
@@ -131,7 +133,7 @@ def test_a_graphql_endpoint_is_noted_from_its_own_error(stage, message):
 
 @pytest.mark.parametrize("reply", [
     page({"errors": [{"message": "no such page"}]}, status=404), page({"errors": "query"}, status=400), page({"errors": [None, 3]}, status=400),
-    page({"errors": [{"message": ["query"]}]}, status=400), page("<h1>GraphQL blog</h1>"), page({"message": "query"}, status=400)])
+    page({"errors": [{"message": ["query"]}]}, status=400), page("<h1>GraphQL blog</h1>"), page("<title>Apollo Server</title> Try Apollo Sandbox"), page({"message": "query"}, status=400)])
 def test_other_answers_at_the_graphql_path_are_ignored(stage, reply):
     assert stage.go({"/graphql": reply}).rows == []
 
@@ -169,18 +171,29 @@ def test_the_host_cap(stage, monkeypatch):
     assert r.out["hosts"] == 1 and r.out["hosts_not_checked"] == 1
 
 
-@pytest.mark.parametrize("reply", [None, page("", status=429), page("", status=503)])
+def test_an_error_on_one_path_does_not_end_the_check(stage):
+    r = stage.go({"/openapi.json": page("", status=502), "/saml/metadata": saml(role="IDPSSODescriptor")})
+    assert r.titles == [ad.SAML] and len(r.calls) == 7
+
+
+def test_a_host_that_says_slow_down_is_asked_nothing_more(stage):
+    r = stage.go({"/graphql": page("", status=429)})
+    assert r.calls[-1].endswith("/graphql") and len(r.calls) == 5
+
+
+@pytest.mark.parametrize("reply", [None, page("", status=429)])
 def test_a_host_that_does_not_answer_is_left_alone_and_closes_nothing(stage, reply):
     stage.go({"/openapi.json": page(SPEC)})
     r = stage.go({}, default=reply)
     assert len(r.calls) == 1 and r.titles == [ad.API] and r.out["hosts_not_checked"] == 1
 
 
-@pytest.mark.parametrize("gap", [None, page("", status=429), page("x", cut=True), page("x", bad_cert=True)])
+@pytest.mark.parametrize("gap", [None, page("", status=429), page("x", cut=True), page("x", bad_cert=True), page("", status=503), page("", status=403), page("", status=302),
+                                 page("x" * ad.MAX_BYTES), page("x", headers={"content-encoding": "gzip"}), page("", url="http://api.acme.com/graphql")])
 def test_a_rerun_closes_only_what_it_could_check(stage, gap):
     stage.go({"/openapi.json": page(SPEC)})
     assert stage.go({"/graphql": gap}).titles == [ad.API]
-    assert stage.go({}).titles == []                                     # gone, and everything answered
+    assert stage.go({"/openapi.json": page("", status=401), "/graphql": page("", status=405)}).titles == []      # now behind sign-in, and the rest answered
 
 
 def test_a_repeat_is_kept_once_and_a_bad_certificate_is_said(stage):
@@ -215,7 +228,7 @@ def test_titles_earn_no_floor_and_have_advice():
     for title in (ad.API, ad.CONSOLE, ad.GRAPHQL, ad.SAML, ad.UNSIGNED):
         f = {"title": title, "severity": "low", "source_tool": ad.TOOL, "area": "web", "confidence": "confirmed", "kev": 0}
         assert fmod.p0_floor(f) is None
-        assert "sign" in guidance_for(title, "web")["fix"] or "console" in guidance_for(title, "web")["fix"]
+        assert guidance_for(title, "web")["what"].split()[0:3] in (["The", "site", "hands"], ["A", "GraphQL", "API"], ["The", "host", "publishes"], ["The", "application's", "SAML"])
     assert attack_for(ad.UNSIGNED, "web") == ["T1606.002"] and attack_for(ad.API, "web") == ["T1592"]
 
 

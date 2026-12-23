@@ -6,7 +6,7 @@ has counts and settings only. Off by default: seven requests per host is more th
 Sources. Paths: the frameworks' own defaults (FastAPI /openapi.json, Swashbuckle /swagger/v1/swagger.json, springdoc
 /v3/api-docs), the detection rules in projectdiscovery/nuclei-templates v10.5.4 (MIT; /swagger.json, /graphql) and AD FS's
 federation metadata address. /saml/metadata is a common convention, not a standard. GraphQL replies: the same rules, plus the
-errors express-graphql, graphql-http and Apollo Server give to a GET with no query. SAML: OASIS saml-metadata-2.0, 2.4.4
+errors express-graphql, graphql-http and Apollo Server give to a GET with no query, and the page Apollo Server's Sandbox is embedded in. SAML: OASIS saml-metadata-2.0, 2.4.4
 (WantAssertionsSigned is false when left out).
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ from ._common import own_web_hosts
 
 TOOL = "api-docs"
 MAX_HOSTS = 150
-MAX_BYTES = 2 * 1024 * 1024       # descriptions run long; one cut short is still recognised, but not counted
+MAX_BYTES = 2 * 1024 * 1024       # descriptions run long; one cut short is recognised if its version comes first, but not counted
 _pause = 0.25                     # seconds between requests to one host; tests set it to 0
 
 SPEC_PATHS = ("/openapi.json", "/swagger.json", "/swagger/v1/swagger.json", "/v3/api-docs")
@@ -39,7 +39,7 @@ UNSIGNED = "SAML service does not ask for signed assertions"
 
 METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
 _SPEC_START = re.compile(r'\s*\{\s*"(?:openapi"\s*:\s*"3|swagger"\s*:\s*"2)\.')
-_CONSOLES = ("<title>graphiql", "<title>graphql playground", 'id="graphiql"', "id='graphiql'", "apollo sandbox")
+_CONSOLES = ("<title>graphiql", "<title>graphql playground", 'id="graphiql"', "id='graphiql'", 'id="embeddablesandbox"')
 _ENTITY = re.compile(r"<(?:[\w-]{1,40}:)?Entit(?:y|ies)Descriptor\s")
 _SERVICE = re.compile(r"<(?:[\w-]{1,40}:)?SPSSODescriptor\s([^<>]{0,2000})")
 _SIGNED = re.compile(r"""\bWantAssertionsSigned\s{0,9}=\s{0,9}["'](?:true|1)["']""")
@@ -61,13 +61,14 @@ def _spec(body: str) -> str | None:
     """What to say about an OpenAPI 3 or Swagger 2 document, or None if this isn't one."""
     doc = _json(body)
     if doc is None:
-        return "It is too long to read whole, so its operations were not counted." if _SPEC_START.match(body[:500]) else None
+        return "It is too long to read whole, so its operations were not counted." if _SPEC_START.match(body.lstrip("\ufeff")[:500]) else None
     if not isinstance(doc, dict) or not re.match(r"[23]\.", str(doc.get("openapi") or doc.get("swagger") or "")) or not isinstance(doc.get("paths"), dict):
         return None
     ops = [op for item in doc["paths"].values() if isinstance(item, dict) for m, op in item.items() if m in METHODS and isinstance(op, dict)]
-    free = sum(_open_to_all(op.get("security", doc.get("security"))) for op in ops)
+    rules = [doc.get("security") if op.get("security") is None else op["security"] for op in ops]        # an operation's own rule wins
+    free = sum(map(_open_to_all, rules))
     text = f"It lists {len(ops)} operation{'' if len(ops) == 1 else 's'}."
-    if ops and free == len(ops):
+    if ops and all(r is None for r in rules):
         return text + " It names no sign-in for any of them, which may only mean the description leaves it out."
     return text + (f" It says {free} of them need no sign-in." if free else "")
 
@@ -101,6 +102,15 @@ def read(path: str, page: dict) -> dict[str, tuple[str, str]]:
     return out
 
 
+def _settles(path: str, base: str, page: dict) -> bool:
+    """Is this a whole answer from the host itself about this path? Only then may a finding that isn't seen again be closed."""
+    known = page["status"] in (200, 401, 404, 410) or (path == GRAPHQL_PATH and page["status"] in (400, 405))      # a 403 or a redirect may be a filter's
+    whole = (not page.get("cut") and page["headers"].get("content-encoding", "identity") == "identity"
+             and len(page["body"].encode("utf-8", "replace")) < MAX_BYTES)
+    downgraded = base.startswith("https:") and not page["url"].startswith("https:")
+    return known and whole and not downgraded and not page.get("bad_cert")
+
+
 async def _check(c: Ctx, log, host: str, base: str) -> tuple[dict[str, tuple[str, str]], bool, bool]:
     """({title: (severity, evidence)}, whether every page asked for got a whole answer that can close a finding, whether it answered at all)."""
     found: dict[str, tuple[str, str]] = {}
@@ -115,14 +125,13 @@ async def _check(c: Ctx, log, host: str, base: str) -> tuple[dict[str, tuple[str
         page = await c.providers.http_page(base + path, timeout=12, max_bytes=MAX_BYTES, follow=lambda h: h == host)
         log({"ts": datetime.now(UTC).isoformat(timespec="seconds"), "target": base + path, "kind": "GET",
              "result": f"HTTP {page['status']}" if page else "no answer"})
-        if not page or page["status"] in (408, 429) or page["status"] >= 500:
+        if not page or page["status"] == 429:
             complete = False
-            if n == 0:
-                answered = False
-            if n == 0 or (page and page["status"] == 429):      # not there, or asking us to slow down
+            if n == 0 or page:                              # not there, or asking us to slow down
+                answered = n > 0
                 break
             continue
-        complete = complete and not page.get("cut") and not page.get("bad_cert")
+        complete = complete and _settles(path, base, page)
         for title, (severity, said) in read(path, page).items():
             found.setdefault(title, (severity, f"GET {base}{path}: {said} The document was not kept." + (BAD_CERT if page.get("bad_cert") else "")))
     return found, complete, answered
@@ -159,7 +168,7 @@ async def st_api_docs(c: Ctx) -> dict:
                         db.run("DELETE FROM findings WHERE id = ?", r["id"])
                 for title, (severity, evidence) in found.items():
                     _finding(db, c.scan_id, "web", severity, title, host, TOOL, evidence, efile="api_docs/probe-log.jsonl",
-                             confidence="probable" if title == GRAPHQL else "confirmed")
+                             confidence="probable" if title in (GRAPHQL, CONSOLE) else "confirmed")
     finally:
         db.close()
     seen = [title for _, found, *_ in results for title in found]
