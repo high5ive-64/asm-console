@@ -431,7 +431,7 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     new_f = sorted((row(f_new[k]) for k in f_new.keys() - f_old.keys() - known), key=sevkey)
     fixed, unchecked = gone_since(pairs_old, f_new, [f for f in new.findings if f["status"] in fmod.CLOSED_STATUSES], ran, left, between)
     # A ticket covers its whole host, and closing it resolves everything open there: only point out one with nothing left to fix (#402)
-    done_with = (new.ticketed | (old.ticketed - a_new.keys())) - {h for f in [*new.open, *unchecked] for h in f["hosts"]}
+    done_with = (new.ticketed | ((old.ticketed - a_new.keys()) & new.in_scope)) - {h for f in [*new.open, *unchecked] for h in f["hosts"]}
     resolved = sorted(({**row(f), "fixed_by": by, "ticket_open": by == "ticket" and not done_with.isdisjoint(f["hosts"])} for f, by in fixed), key=sevkey)
     not_checked = sorted((row(f) for f in unchecked), key=sevkey)
     changed = sorted(({**row(f_new[k]), "was": f_old[k]["severity"]} for k in f_new.keys() & f_old.keys()
@@ -497,7 +497,7 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
                         + (f" Management ports among them: {', '.join(sorted({m['service'] for m in management}))}." if management else ""))
     waiting = sum(1 for r in resolved if r["ticket_open"])
     if waiting:
-        headline.append(f"{waiting} of the resolved findings still {'has' if waiting == 1 else 'have'} an open ticket, and nothing else is open on their host: check the fix, then close it.")
+        headline.append(f"{waiting} of the resolved findings still {'has' if waiting == 1 else 'have'} an open ticket, and this scan found nothing else open on their host: check the fix, then close it.")
     if not headline:
         headline.append("No material change since the previous scan.")
     return {

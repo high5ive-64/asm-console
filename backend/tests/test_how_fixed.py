@@ -157,13 +157,15 @@ def test_a_ticket_linked_after_the_finding_went_gets_no_credit(db):
     assert resolved(db, "b", "a") == {"A": ("none", False)}
 
 
-def test_a_host_that_disappeared_still_has_its_ticket_pointed_out(db):
+@pytest.mark.parametrize("decision,offered", [("included", True), ("excluded", False)])
+def test_a_host_that_disappeared_still_has_its_ticket_pointed_out_unless_it_was_excluded(db, decision, offered):
     scan(db, "a", "01", ["A"])
     ticket(db, "a", state="open")
     scan(db, "b", "02")
     db.run("DELETE FROM assets WHERE scan_id = 'b' AND host = ?", HOST)
     db.run("DELETE FROM triage WHERE scan_id = 'b'")
-    assert resolved(db, "b", "a") == {"A": ("ticket", True)}
+    db.run("INSERT INTO scope_items (scan_id, value, kind, decision) VALUES ('b', ?, 'subdomain', ?)", HOST, decision)
+    assert resolved(db, "b", "a") == {"A": ("ticket", offered)}
 
 
 def test_a_cancelled_scan_in_between_does_not_lose_the_ticket(db):
