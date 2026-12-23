@@ -1,8 +1,8 @@
 // The Work dashboard (#215): where the queue stands, counted in the browser from the Triage list, each tile a way into it.
 import { useEffect, useMemo, useState } from "react";
-import { api, Changes, NavLink, Overview, ScanHistoryPoint, TriageHost } from "../../api";
+import { api, ChangeFinding, Changes, NavLink, Overview, ScanHistoryPoint, TriageHost } from "../../api";
 import { Card, Empty, LoadError } from "../../components/ui";
-import { priorityTone, slaText, trendModel, WORK_STAGES, workDashboard, WorkFilter } from "../../transforms";
+import { countFixed, fixedText, priorityTone, slaText, trendModel, WORK_STAGES, workDashboard, WorkFilter } from "../../transforms";
 import { OpenEntity } from "./shared";
 
 /** The dashboard filters Triage was opened with, as clearable chips: the tile you came from stays visible and undoable. */
@@ -27,13 +27,13 @@ export function WorkFilterBar(props: { stage: string; wf: WfState; onStage: (s: 
 export function WorkDashboard(props: { scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const [hosts, setHosts] = useState<TriageHost[] | null>(null);
   const [err, setErr] = useState<unknown>(null);
-  const [fixed, setFixed] = useState<number | null>(null);   // findings resolved since the previous scan; null when there is none to compare with
+  const [fixed, setFixed] = useState<ChangeFinding[] | null>(null);   // findings resolved since the previous scan; null when there is none to compare with
   const [history, setHistory] = useState<ScanHistoryPoint[]>([]);
   const [tries, setTries] = useState(0);
   useEffect(() => {
     setErr(null);
     api<{ hosts: TriageHost[] }>(`/api/scans/${props.scanId}/triage`).then((r) => setHosts(r.hosts)).catch(setErr);
-    api<Changes>(`/api/scans/${props.scanId}/changes`).then((c) => setFixed(c.against ? c.findings?.resolved.length ?? 0 : null)).catch(() => setFixed(null));
+    api<Changes>(`/api/scans/${props.scanId}/changes`).then((c) => setFixed(c.against ? c.findings?.resolved ?? [] : null)).catch(() => setFixed(null));
     api<Overview>(`/api/scans/${props.scanId}/overview`).then((o) => setHistory(o.history ?? [])).catch(() => setHistory([]));
   }, [props.scanId, tries]);
   const d = useMemo(() => (hosts ? workDashboard(hosts) : null), [hosts]);
@@ -57,7 +57,7 @@ export function WorkDashboard(props: { scanId: string; go: (l: NavLink) => void;
         {kpi("due", d.dueSoon, "Due in 3 days", "not yet overdue", () => triage({ due: true }), d.dueSoon ? "wd-warn" : "")}
         {kpi("noowner", d.noOwner, "No owner", "nobody to escalate to", () => triage({ owner: "none" }), d.noOwner ? "wd-warn" : "")}
         {kpi("waiting", d.waiting, "Waiting on owner", "ticket sent, no fix yet", () => triage({ stage: "waiting" }))}
-        {kpi("fixed", fixed ?? "–", "Fixed since last scan", fixed === null ? "no earlier scan to compare" : "findings resolved", () => props.go({ tab: "changes", filter: {} }), fixed ? "wd-good" : "")}
+        {kpi("fixed", fixed?.length ?? "–", "Fixed since last scan", fixed === null ? "no earlier scan to compare" : fixedText(countFixed(fixed)) || "findings resolved", () => props.go({ tab: "changes", filter: {} }), fixed?.length ? "wd-good" : "")}
       </div>
       <div className="grid-2">
         <Card title="Order of work">

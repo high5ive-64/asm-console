@@ -22,7 +22,7 @@ from ..evidence import build_evidence
 from ..findings import CLOSED_STATUSES, exploit_tag, p0_floor
 from ..findings import STATUSES as FINDING_STATUSES
 from ..surface import classify_host, peripheral_role
-from .age import _priority_sla, checked, last_checked, moved_hosts, scan_row, sources_of, stage_statuses
+from .age import _priority_sla, checked, gone_since, last_checked, moved_hosts, scan_row, sources_of, stage_statuses, with_tickets
 from .grouping import aligned_keys
 from . import work as wk
 from .model import ScanView
@@ -534,7 +534,7 @@ def build_findings_view(db: DB, sid: str) -> dict:
                            | {h for i in view.issues for h in i["hosts"]})
     keep = ("id", "area", "severity", "title", "group", "issue", "tags", "host", "hosts", "source_tool",
             "evidence_ref", "status", "resolved_by", "note", "status_at", "kev", "epss", "cves", "cvss", "first_seen", "regression",
-            "hosts_resolved")
+            "hosts_resolved", "on_ticket")
     abh = {a["host"]: a for a in view.assets}
     risky = view.risky_ports_by_host()
     takeover = view.hosts_tagged("takeover")
@@ -699,11 +699,12 @@ def scan_history(db: DB, scan: dict) -> list[dict]:
     prev = ""
     before: list = []   # each scan's open findings keyed as the scan before keys the ones they match (see aligned_keys)
     for r in rows:
-        cur = [f for f in fmod.load(db, r["id"]) if f["status"] not in CLOSED_STATUSES]
+        every = with_tickets(db, r["id"])
+        cur = [f for f in every if f["status"] not in CLOSED_STATUSES]
         ks = aligned_keys(cur, before)
-        ran, moved = stage_statuses(db, r["id"]), moved_hosts(db, prev, r["id"])
-        snaps.append((r["id"], r["finished_at"] or r["created_at"], set(ks),
-                      {k for f, k in before if not checked(f, ran, moved)}))
+        fixed, _ = gone_since(before, set(ks), [f for f in every if f["status"] in CLOSED_STATUSES], stage_statuses(db, r["id"]), moved_hosts(db, prev, r["id"]))
+        snaps.append((r["id"], r["finished_at"] or r["created_at"], set(ks), [by for _, by in fixed],
+                      len({k for f, k in zip(cur, ks, strict=True) if f["on_ticket"]})))
         before, prev = list(zip(cur, ks, strict=True)), r["id"]
     return wk.history_of(snaps)
 

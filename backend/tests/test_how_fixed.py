@@ -1,0 +1,187 @@
+"""#402: how each finding that is gone was fixed (with a ticket, by hand, or with no ticket), and which open ones a ticket covers."""
+import pytest
+
+from asm import findings as fmod
+from asm.db import DB, migrate
+from asm.scan_view import build_findings_view, compute_changes, scan_history, scan_row, stamp_first_seen
+
+HOST, OTHER = "www.acme.com", "api.acme.com"
+TICKET = "https://tickets.acme.example/browse/ACME-1"
+
+
+@pytest.fixture
+def db(tmp_path):
+    migrate(tmp_path / "asm.db")
+    d = DB(tmp_path / "asm.db")
+    yield d
+    d.close()
+
+
+def scan(db, sid, month, titles=(), hosts=(HOST,), status="done"):
+    db.run("INSERT INTO scans (id, root_domain, status, created_at, finished_at, run_dir) VALUES (?, 'acme.com', 'completed', ?, ?, '/tmp')",
+           sid, f"2026-{month}-01T00:00:00+00:00", f"2026-{month}-01T01:00:00+00:00")
+    db.run("INSERT INTO metrics (scan_id, metrics) VALUES (?, '{}')", sid)
+    db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'webfiles', ?)", sid, status)
+    for h in (HOST, OTHER):
+        db.run("INSERT INTO assets (scan_id, host) VALUES (?, ?)", sid, h)
+    ids = [fmod.record(db, sid, "exposure", "high", t, list(hosts), "webfiles") for t in titles]
+    stamp_first_seen(db, sid)
+    return ids
+
+
+def ticket(db, sid, host=HOST, state=None):
+    db.run("INSERT INTO triage (scan_id, host, ticket) VALUES (?, ?, ?) ON CONFLICT (scan_id, host) DO UPDATE SET ticket = excluded.ticket", sid, host, TICKET)
+    if state:
+        fmod.apply_ticket_state(db, sid, host, state)
+
+
+def by_hand(db, sid, fid, status="resolved"):
+    if status == "resolved":
+        fmod.set_all_hosts_resolved(db, sid, [fid], True)
+    db.run("UPDATE findings SET status = ?, resolved_by = ? WHERE id = ?", status, "manual" if status == "resolved" else None, fid)
+
+
+def resolved(db, new, old):
+    return {f["title"]: (f["fixed_by"], f["ticket_open"]) for f in compute_changes(db, new, old)["findings"]["resolved"]}
+
+
+def last(db, sid):
+    h = scan_history(db, dict(scan_row(db, sid)))[-1]
+    return h["fixed"], h["fixed_by"], h["on_ticket"]
+
+
+def by(ticket=0, hand=0, none=0):
+    return {"ticket": ticket, "hand": hand, "none": none}
+
+
+def test_gone_with_no_ticket(db):
+    scan(db, "a", "01", ["A"])
+    scan(db, "b", "02")
+    assert resolved(db, "b", "a") == {"A": ("none", False)} and last(db, "b") == (1, by(none=1), 0)
+    assert any("1 resolved (1 high): 1 with no ticket." in x for x in compute_changes(db, "b", "a")["headline"])
+
+
+def test_gone_while_its_ticket_is_open_counts_for_the_ticket_and_says_so(db):
+    scan(db, "a", "01", ["A"])
+    ticket(db, "a", state="open")
+    scan(db, "b", "02")
+    assert resolved(db, "b", "a") == {"A": ("ticket", True)} and last(db, "b") == (1, by(ticket=1), 0)
+    assert any("still has an open ticket" in x for x in compute_changes(db, "b", "a")["headline"])
+
+
+def test_closed_by_its_ticket_counts_once_in_the_scan_it_was_closed_in(db):
+    scan(db, "a", "01", ["A"])
+    scan(db, "b", "02", ["A"])
+    ticket(db, "b", state="closed")
+    assert resolved(db, "b", "a") == {"A": ("ticket", False)} and last(db, "b") == (1, by(ticket=1), 0)
+    scan(db, "c", "03")
+    assert resolved(db, "c", "b") == {} and last(db, "c") == (0, by(), 0)
+
+
+def test_found_and_closed_within_one_scan_is_not_missed(db):
+    scan(db, "a", "01")
+    scan(db, "b", "02", ["A"])
+    ticket(db, "b", state="closed")
+    assert resolved(db, "b", "a") == {"A": ("ticket", False)} and last(db, "b") == (1, by(ticket=1), 0)
+
+
+def test_marked_resolved_by_a_person(db):
+    scan(db, "a", "01", ["A"])
+    by_hand(db, "b", *scan(db, "b", "02", ["A"]))
+    assert resolved(db, "b", "a") == {"A": ("hand", False)} and last(db, "b") == (1, by(hand=1), 0)
+
+
+def test_a_false_positive_is_not_a_fix(db):
+    scan(db, "a", "01", ["A"])
+    by_hand(db, "b", *scan(db, "b", "02", ["A"]), status="false_positive")
+    assert resolved(db, "b", "a") == {} and last(db, "b") == (0, by(), 0)
+
+
+def test_not_checked_is_not_a_fix_even_with_a_ticket(db):
+    scan(db, "a", "01", ["A"])
+    ticket(db, "a", state="open")
+    scan(db, "b", "02", status="failed")
+    ch = compute_changes(db, "b", "a")["findings"]
+    assert ch["resolved"] == [] and len(ch["not_checked"]) == 1 and last(db, "b") == (0, by(), 0)
+
+
+def test_a_ticket_that_closed_earlier_gets_no_credit_for_a_later_finding(db):
+    scan(db, "a", "01", ["A"])
+    ticket(db, "a", state="closed")
+    scan(db, "b", "02", ["B"])            # the closed ticket is carried over with the host
+    scan(db, "c", "03")
+    assert resolved(db, "c", "b") == {"B": ("none", False)}
+
+
+def test_one_host_with_a_ticket_is_enough(db):
+    scan(db, "a", "01", ["A"], hosts=(HOST, OTHER))
+    ticket(db, "a", OTHER, state="open")
+    scan(db, "b", "02")
+    assert resolved(db, "b", "a") == {"A": ("ticket", True)}
+
+
+def test_comparing_with_an_older_scan_uses_what_happened_in_between(db):
+    scan(db, "a", "01", ["A", "B", "C"])
+    ids = scan(db, "b", "02", ["A", "B", "C"])
+    by_hand(db, "b", ids[1])
+    by_hand(db, "b", ids[2], status="false_positive")
+    ticket(db, "b", state="closed")
+    scan(db, "c", "03")
+    assert resolved(db, "c", "a") == {"A": ("ticket", False), "B": ("hand", False)}
+
+
+def test_open_findings_say_whether_a_ticket_covers_them(db):
+    scan(db, "a", "01", ["A"])
+    scan(db, "b", "02", ["A"], hosts=(HOST,))
+    ticket(db, "b", state="open")
+    fmod.record(db, "b", "exposure", "high", "B", OTHER, "webfiles")
+    assert {f["title"]: f["on_ticket"] for f in build_findings_view(db, "b")["findings"]} == {"A": True, "B": False}
+    assert last(db, "b") == (0, by(), 1)
+    ticket(db, "b", state="closed")
+    assert not any(f["on_ticket"] for f in build_findings_view(db, "b")["findings"])
+
+
+def test_a_ticket_is_not_offered_for_closing_while_its_host_has_something_open(db):
+    """Closing it would resolve that too: apply_ticket_state covers the whole host."""
+    scan(db, "a", "01", ["A", "B"])
+    ticket(db, "a", state="open")
+    scan(db, "b", "02", ["B"])
+    assert resolved(db, "b", "a") == {"A": ("ticket", False)}
+    assert not any("open ticket" in x for x in compute_changes(db, "b", "a")["headline"])
+
+
+def test_a_ticket_linked_after_the_finding_went_gets_no_credit(db):
+    scan(db, "a", "01", ["A"])
+    scan(db, "b", "02")
+    ticket(db, "b", state="open")
+    assert resolved(db, "b", "a") == {"A": ("none", False)}
+
+
+@pytest.mark.parametrize("decision,offered", [("included", True), ("excluded", False)])
+def test_a_host_that_disappeared_still_has_its_ticket_pointed_out_unless_it_was_excluded(db, decision, offered):
+    scan(db, "a", "01", ["A"])
+    ticket(db, "a", state="open")
+    scan(db, "b", "02")
+    db.run("DELETE FROM assets WHERE scan_id = 'b' AND host = ?", HOST)
+    db.run("DELETE FROM triage WHERE scan_id = 'b'")
+    db.run("INSERT INTO scope_items (scan_id, value, kind, decision) VALUES ('b', ?, 'subdomain', ?)", HOST, decision)
+    assert resolved(db, "b", "a") == {"A": ("ticket", offered)}
+
+
+def test_a_cancelled_scan_in_between_does_not_lose_the_ticket(db):
+    scan(db, "a", "01", ["A"])
+    ticket(db, "a", state="open")
+    scan(db, "b", "02", ["A"])
+    db.run("UPDATE scans SET status = 'cancelled' WHERE id = 'b'")      # one that was cancelled is never stamped
+    db.run("DELETE FROM triage WHERE scan_id = 'b'")
+    assert last(db, "b") == (0, by(), 1)
+    scan(db, "c", "03")
+    assert last(db, "c") == (1, by(ticket=1), 0)
+
+
+def test_a_ticket_is_not_offered_for_closing_while_something_there_was_not_checked(db):
+    scan(db, "a", "01", ["A"])
+    fmod.record(db, "a", "email", "medium", "No DMARC record", HOST, "checkdmarc")      # no scan here has the email stage
+    ticket(db, "a", state="open")
+    scan(db, "b", "02")
+    assert resolved(db, "b", "a") == {"A": ("ticket", False)}
