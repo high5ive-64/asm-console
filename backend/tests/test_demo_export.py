@@ -26,7 +26,15 @@ def test_demo_export_works_with_fresh_data_folder(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["export_demo_snapshot.py", "--out", str(output)])
     assert export_main() == 0
     assert output.is_file()
-    assert "endpoints" in json.loads(output.read_text(encoding="utf-8"))
+    assert json.loads(output.read_text(encoding="utf-8"))["endpoints"]["/third-parties"]["parties"]
+
+    from asm.db import DB
+    db = DB(data_dir / "asm.db")
+    db.run("UPDATE scans SET root_domain = 'client.example'")                   # now it's a real scan, not a demo company
+    db.close()
+    monkeypatch.setattr(sys, "argv", ["export_demo_snapshot.py", "--allow-real", "--out", str(output)])
+    assert export_main() == 0
+    assert json.loads(output.read_text(encoding="utf-8"))["endpoints"]["/third-parties"] == {"parties": []}      # redaction can't map supplier names
 
 
 def test_demo_companies_are_invented_and_export_all(tmp_path, monkeypatch):

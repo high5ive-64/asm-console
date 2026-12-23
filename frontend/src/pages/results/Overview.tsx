@@ -3,7 +3,7 @@ import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap, Gauge, Ring, SegBar, Sparkline } from "../../components/Charts";
 import { navigate } from "../../router";
-import { api, ApiError, AttackPathsResponse, Asset, WorkSummary, Changes, EmailsResponse, EmailCheckResult, SignInPage, Tenant, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
+import { api, ApiError, AttackPathsResponse, Asset, WorkSummary, Changes, EmailsResponse, EmailCheckResult, SignInPage, Tenant, ThirdParty, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
 import { useScan } from "../../scanData";
 import { AssetClass, CLASS_LABEL, inClass, rankIssues, tilesOf } from "../../transforms";
 import { Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
@@ -229,6 +229,45 @@ function SignInCard({ scanId, onEntity }: { scanId: string; onEntity: OpenEntity
                 <td>{SIGN_IN_KIND[p.kind]}</td>
                 <td>{p.name ?? "—"}</td>
                 <td className="small">{p.second_step ? "Mentions a code or passkey" : "Can't tell"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {more > 0 && <p className="muted small">And {more} more.</p>}
+    </Card>
+  );
+}
+
+const THIRD_PARTY_USE: Record<ThirdParty["uses"][number]["kind"], string> = {
+  script: "Runs code on your pages", form: "Receives form entries", dns: "Answers your DNS", mail_in: "Receives your email", mail_out: "Can send email as you",
+  hosting: "Hosts your names", frame: "Embedded in your pages", redirect: "Visitors are sent there", style: "Styles or links on your pages",
+};
+const THIRD_PARTY_ROWS = 50;
+
+/** The outside suppliers your sites and domains rely on (#392). Shown only when the scan saw some. */
+function ThirdPartyCard({ scanId, onEntity }: { scanId: string; onEntity: OpenEntity }) {
+  const { data, err, retry } = useCardData<{ parties: ThirdParty[] }>(`/api/scans/${scanId}/third-parties`);
+  if (err) return <CardLoadError title="Third parties" what="the third parties" err={err} retry={retry} />;
+  if (!data?.parties.length) return null;
+  const more = data.parties.length - THIRD_PARTY_ROWS;
+  return (
+    <Card title={`Third parties (${data.parties.length})`}>
+      <p className="muted small mt-0">
+        Outside suppliers your sites and domains rely on, those that could do the most harm if they were taken over first. Check that you know each one and still use it. Only public DNS and the front pages the scan fetched are read, so suppliers used deeper in a site or by your staff aren't listed.
+      </p>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>Supplier</th><th>Used for</th><th>Hosts</th></tr></thead>
+          <tbody>
+            {data.parties.slice(0, THIRD_PARTY_ROWS).map((p) => (
+              <tr key={p.domain}>
+                <td className="mono">{p.domain}</td>
+                <td className="small">{p.uses.map((u) => THIRD_PARTY_USE[u.kind]).join(", ")}</td>
+                <td>
+                  {p.hosts.map((h) => <button type="button" key={h} className="chip mono chip-btn" onClick={() => onEntity("host", h)}>{h}</button>)}
+                  {p.hosts_total > p.hosts.length && <span className="muted small"> and {p.hosts_total - p.hosts.length} more</span>}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -734,6 +773,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
           </div>
           <EmailPostureCard scanId={props.scanId} go={props.go} />
           <SignInCard scanId={props.scanId} onEntity={props.onEntity} />
+          <ThirdPartyCard scanId={props.scanId} onEntity={props.onEntity} />
           <TenantCard scanId={props.scanId} />
           <DiscoveredEmails scanId={props.scanId} />
           {techBlock}
@@ -792,6 +832,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
       </div>
       <EmailPostureCard scanId={props.scanId} go={props.go} />
       <SignInCard scanId={props.scanId} onEntity={props.onEntity} />
+      <ThirdPartyCard scanId={props.scanId} onEntity={props.onEntity} />
       <TenantCard scanId={props.scanId} />
       <DiscoveredEmails scanId={props.scanId} />
       <AgentSurfaceCard scanId={props.scanId} onEntity={props.onEntity} go={props.go} />

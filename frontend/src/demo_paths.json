@@ -3,7 +3,7 @@
   "scan": [
     "",
     "/overview",
-    "/tenants",
+    "/tenants", "/third-parties",
     "/sign-in-pages",
     "/assets",
     "/ips",

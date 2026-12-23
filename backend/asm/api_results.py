@@ -35,6 +35,7 @@ from . import eol as eolmod
 from .scope import in_scope
 from .signin import saved_pages
 from .tenants import entra_tenants
+from . import third_parties
 
 TEXT_EXT = {".txt", ".log", ".json", ".yaml", ".yml", ".csv", ".tsv", ".md", ".xml", ".nmap", ".gnmap", ".conf", ""}
 MAX_PREVIEW = 2 * 1024 * 1024
@@ -43,6 +44,15 @@ MAX_PREVIEW = 2 * 1024 * 1024
 
 
 log = logging.getLogger("asm.results")
+
+
+def _roots(scan, items) -> list[str]:
+    """The root domains a scan of these scope items would use (scope.snapshot_scope)."""
+    return [scan["root_domain"], *(r["value"] for r in items if r["kind"] == "related" and r["decision"] == "included" and not r["third_party"])]
+
+
+def _excluded(items) -> list[str]:
+    return [r["value"] for r in items if r["kind"] == "exclusion" or r["decision"] == "excluded"]
 
 
 def _harvested_emails(run_dir) -> list[dict]:
@@ -948,14 +958,27 @@ def routes(state) -> list[Route]:
             items = db.all("SELECT value, kind, decision, third_party FROM scope_items WHERE scan_id = ?", sid)
         finally:
             db.close()
-        # the roots a scan would use (scope.snapshot_scope)
-        roots = [scan["root_domain"], *(r["value"] for r in items if r["kind"] == "related" and r["decision"] == "included" and not r["third_party"])]
+        roots = _roots(scan, items)
         out = []
         for t in await run_in_threadpool(entra_tenants, _run_dir(scan)):
-            covered = set(in_scope(t["domains"], roots, [r["value"] for r in items if r["kind"] == "exclusion" or r["decision"] == "excluded"]))
+            covered = set(in_scope(t["domains"], roots, _excluded(items)))
             missing = [d for d in t["domains"] if d not in covered]
             out.append({**t, "domains": len(t["domains"]), "not_in_scope": missing[:30], "not_in_scope_total": len(missing)})
         return JSONResponse({"tenants": out})
+
+    async def third_parties_view(request: Request) -> Response:
+        """The outside suppliers this scan's sites and domains rely on."""
+        sid = request.path_params["id"]
+        db = state.db()
+        try:
+            scan = scan_row(db, sid)
+            if not scan:
+                return err(404, "scan not found")
+            items = db.all("SELECT value, kind, decision, third_party FROM scope_items WHERE scan_id = ?", sid)
+            refs, dns = third_parties.stored(db, sid)
+        finally:
+            db.close()
+        return JSONResponse({"parties": await run_in_threadpool(third_parties.third_parties, _roots(scan, items), refs, dns, _excluded(items))})
 
     async def emails_check(request: Request) -> Response:
         sid = request.path_params["id"]
@@ -1142,6 +1165,7 @@ def routes(state) -> list[Route]:
         Route("/api/scans/{id:str}/emails", emails_view, methods=["GET"]),
         Route("/api/scans/{id:str}/sign-in-pages", sign_in_pages, methods=["GET"]),
         Route("/api/scans/{id:str}/tenants", tenants_view, methods=["GET"]),
+        Route("/api/scans/{id:str}/third-parties", third_parties_view, methods=["GET"]),
         Route("/api/scans/{id:str}/emails/check", emails_check, methods=["POST"]),
         Route("/api/scans/{id:str}/email-posture", email_posture_view, methods=["GET"]),
         Route("/api/scans/{id:str}/agents", agents_view, methods=["GET"]),

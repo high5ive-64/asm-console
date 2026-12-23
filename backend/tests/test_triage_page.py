@@ -53,6 +53,16 @@ def test_no_redirect_when_the_final_address_is_the_same_host_and_a_huge_page_is_
     assert len(extract_refs("a.acme.com", "https://a.acme.com/", {"url": "https://a.acme.com/", "body": body})) == MAX_PER_HOST
 
 
+def test_a_full_page_drops_mentions_first_and_only_a_stylesheet_is_a_style():
+    links = "".join(f"<a href='https://h{i}.news.example/'>x</a>" for i in range(MAX_PER_HOST + 5))
+    page = lambda body: extract_refs("a.acme.com", "https://a.acme.com/", {"url": "https://a.acme.com/", "body": body})  # noqa: E731
+    assert ("script", "js.vendor.example") in page(links + '<script src="https://js.vendor.example/x.js"></script>')
+    assert page("""<link rel="canonical" href="https://other.example/"><link rel=dns-prefetch href="//dns.example">
+                   <link href='https://css.example/a.css' rel='preload stylesheet'><link rel="modulepreload" href="https://mod.example/m.js">
+                   <link rel="preload" as="script" href="https://pre.example/p.js">""") == {
+        ("mention", "other.example"), ("style", "css.example"), ("script", "mod.example"), ("script", "pre.example")}
+
+
 # ---- declared dependencies --------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("args, message", [

@@ -307,6 +307,9 @@ def seed_scan(db, fmod, stamp, out: Path, co: Company, n: int) -> str:
             db.run("INSERT OR IGNORE INTO dns_records (scan_id, host, rtype, value) VALUES (?, ?, 'A', ?)", sid, h["host"], ip)
         for rtype, val in h["dns"]:
             db.run("INSERT OR IGNORE INTO dns_records (scan_id, host, rtype, value) VALUES (?, ?, ?, ?)", sid, h["host"], rtype, val)
+    for i, h in enumerate([h for h in hosts if h["live"] and not h["third"]][:6]):       # what their front pages load
+        for kind, target in (("script", "js.tag-manager.example"), *([("style", "fonts.webtype.example")] if i % 2 else []), *([("form", "forms.survey-tool.example")] if i == 1 else [])):
+            db.run("INSERT OR IGNORE INTO web_refs (scan_id, host, kind, target) VALUES (?, ?, ?, ?)", sid, h["host"], kind, target)
     for f in findings:
         fmod.record(db, sid, f["area"], f["sev"], f["title"], f["hosts"], f["tool"], f["evidence"],
                     kev=f.get("kev", False), epss=f.get("epss"), confidence=f.get("confidence"), cvss=f.get("cvss"),
