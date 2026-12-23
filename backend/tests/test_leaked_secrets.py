@@ -44,7 +44,7 @@ def env(tmp_path):
         p = run_dir / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         return p
-    c = SimpleNamespace(scan_id="s1", first=lambda stage, items, limit, what: items[:limit],
+    c = SimpleNamespace(scan_id="s1", state=SimpleNamespace(cfg=SimpleNamespace(browser_proxy_port=0)), first=lambda stage, items, limit, what: items[:limit],
                         run_dir=run_dir, db=lambda: DB(db_path), runner=rmod.Runner(db_path, "s1", run_dir, []),
                         roots=["acme.com"], all_hosts={"acme.com", "app.acme.com"}, options={}, secrets={"leakix": "k"}, settings=Settings(),
                         providers=SimpleNamespace(http_json=http_json), timeout=lambda k, d: d * 60, file=file, use_bbot=True,

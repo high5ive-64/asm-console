@@ -176,6 +176,8 @@ RUN set -eu; \
 # <-loopback> matters: without it Chrome leaves loopback and link-local addresses out of the proxy. The WebRTC switch stops
 # a page sending UDP around it; Chrome's documented --force-webrtc-... name does nothing in this build, so re-test on an upgrade.
 ENV ASM_BROWSER_PROXY_PORT=8899
+# ZAP's Firefox: WebRTC sends UDP, which no HTTP proxy sees, so it is off.
+RUN echo 'pref("media.peerconnection.enabled", false, locked);' > /etc/firefox-esr/asm.js
 RUN set -eu; d=/home/asm/.bbot/tools/chrome-linux; rm -rf "$d"; mkdir -p "$d"; \
     printf '#!/bin/sh\nexec /usr/bin/chromium --no-sandbox --disable-dev-shm-usage --proxy-server=http://127.0.0.1:8899 "--proxy-bypass-list=<-loopback>" --webrtc-ip-handling-policy=disable_non_proxied_udp "$@"\n' > "$d/chrome"; \
     chmod 755 "$d/chrome"; chown -R asm:asm /home/asm/.bbot; "$d/chrome" --version

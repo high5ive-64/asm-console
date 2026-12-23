@@ -56,7 +56,8 @@ ALLOWED_BBOT_FLAGS = SAFE_BBOT_FLAGS | ACTIVE_BBOT_FLAGS
 BBOT_OUTPUTS = {"json", "csv", "asset_inventory", "txt", "subdomains"}
 BBOT_CONFIG_KEYS = {"web.user_agent", "modules.trufflehog.only_verified", "modules.github_org.include_members",
                    "modules.github_org.include_member_repos"}
-ZAP_CONFIG_KEYS = {"network.connection.defaultUserAgent", "selenium.firefoxDriver", "selenium.firefoxBinary"}
+ZAP_CONFIG_KEYS = {"network.connection.defaultUserAgent", "selenium.firefoxDriver", "selenium.firefoxBinary",
+                   "network.connection.httpProxy.enabled", "network.connection.httpProxy.host", "network.connection.httpProxy.port"}
 DIG_TYPES = {"A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA"}
 GAU_PROVIDERS = {"wayback", "commoncrawl", "otx", "urlscan"}
 # The kinds of key trufflehog may look for and test. An allowlist, because many of its detectors log in to (or post to)
@@ -135,6 +136,11 @@ def _regex(rx: str, what: str) -> Check:
     return check
 
 
+# the app's own filtering proxy and nothing else: another host would see everything ZAP sends (#356)
+PROXY_CONFIG_VALUES = {"network.connection.httpProxy.enabled": r"true", "network.connection.httpProxy.host": r"127\.0\.0\.1",
+                       "network.connection.httpProxy.port": r"[1-9][0-9]{0,4}"}
+
+
 def _config(keys: set[str]) -> Check:
     def check(v: str, ctx: Ctx) -> None:
         k, sep, val = v.partition("=")
@@ -142,6 +148,8 @@ def _config(keys: set[str]) -> Check:
             raise CommandRejected(f"config key not allowed: {k}")
         if any(c in val for c in "\r\n\x00"):
             raise CommandRejected("control characters in config value")
+        if k in PROXY_CONFIG_VALUES and not re.fullmatch(PROXY_CONFIG_VALUES[k], val):
+            raise CommandRejected(f"value not allowed for {k}")
     return check
 
 

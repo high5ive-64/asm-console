@@ -2,6 +2,8 @@
 """
 from __future__ import annotations
 
+import json
+
 from .. import findings as fmod
 from ..db import DB
 from collections.abc import Collection, Iterator
@@ -33,13 +35,21 @@ def stage_statuses(db: DB, sid: str) -> dict[str, str]:
     return {r["stage_key"]: r["status"] for r in db.all("SELECT stage_key, status FROM stages WHERE scan_id = ?", sid)}
 
 
-def moved_hosts(db: DB, old: str, new: str) -> set[str]:
-    """The hosts that went to someone else's servers between two scans: the later one left them out of its checks (#395)."""
-    return {r["host"] for r in db.all("SELECT n.host FROM assets n JOIN assets o ON o.host = n.host AND o.scan_id = ? "
-                                      "WHERE n.scan_id = ? AND n.third_party = 1 AND o.third_party = 0", old, new)}
+def not_crawled(summary: str | None) -> set[tuple[str, str]]:
+    """("zap", host) for each host ZAP left out, from its stage's summary: it can't crawl a private address (#356)."""
+    return {("zap", h) for h in json.loads(summary or "{}").get("not_crawled") or []}
 
 
-def checked(f, statuses: dict[str, str], moved: Collection[str] = ()) -> bool:
+def moved_hosts(db: DB, old: str, new: str) -> set[str | tuple[str, str]]:
+    """The hosts that went to someone else's servers between two scans: the later one left them out of its checks (#395).
+    And (stage, host) for one that only that stage left out."""
+    zap = db.one("SELECT summary FROM stages WHERE scan_id = ? AND stage_key = 'zap'", new)
+    return not_crawled(zap["summary"] if zap else None) | {
+        r["host"] for r in db.all("SELECT n.host FROM assets n JOIN assets o ON o.host = n.host AND o.scan_id = ? "
+                                  "WHERE n.scan_id = ? AND n.third_party = 1 AND o.third_party = 0", old, new)}
+
+
+def checked(f, statuses: dict[str, str], moved: Collection[str | tuple[str, str]] = ()) -> bool:
     """Whether a scan with these stage statuses looked for finding `f`. If not, its absence from that scan isn't a fix (#327).
     `moved` are the hosts it no longer visited (see moved_hosts): only the DNS and takeover checks still covered them. CVEs, for one,
     come from what a visit found.
@@ -47,7 +57,8 @@ def checked(f, statuses: dict[str, str], moved: Collection[str] = ()) -> bool:
     st = stage_of_finding(f)
     if st is None:
         return True
-    covered = st.key in ("dns", "takeover") or f["source_tool"] == "bbot:baddns" or not set(moved).intersection(f["hosts"] or [f["host"]])
+    hosts = f["hosts"] or [f["host"]]
+    covered = st.key in ("dns", "takeover") or f["source_tool"] == "bbot:baddns" or not set(moved).intersection([*hosts, *((st.key, h) for h in hosts)])
     return covered and statuses.get(st.key) == "done"
 
 
