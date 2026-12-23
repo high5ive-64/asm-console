@@ -31,6 +31,7 @@ def _summary(db: DB, sid: str) -> dict | None:
         return None
     root = cur.scan.get("root_domain") or sid
     ov = cur.overview
+    new_hosts = len(db.all("SELECT 1 FROM new_hosts WHERE scan_id = ? AND decision IS NULL", sid))
     prev_id = previous_scan(db, cur.scan)
     if prev_id:
         prev = ScanView.load(db, prev_id)
@@ -45,30 +46,32 @@ def _summary(db: DB, sid: str) -> dict | None:
         new_issuers = [{"issuer": x["issuer"], "domain": x["domain"], "names": x["names"]} for x in ch["certs"] if x["new_issuer"]]
         rag = ch["rag"]
         worse = _RANK.get(rag["after"], 0) > _RANK.get(rag["before"], 0)
-        if not (hi or new_live or new_ips or new_issuers or opened or worse):
+        if not (hi or new_live or new_ips or new_issuers or new_hosts or opened or worse):
             return None
         return {"root": root, "rag": ov["rag"], "first": False, "new_high": len(hi),
                 "new_findings": len(new_f), "new_live": new_live, "opened_ports": opened,
-                "new_ips": new_ips, "new_issuers": new_issuers, "management_ports": ch["ports"]["management"],
+                "new_ips": new_ips, "new_issuers": new_issuers, "new_hosts": new_hosts, "management_ports": ch["ports"]["management"],
                 "lines": ch.get("headline") or []}
     sev = ov.get("severity", {})
     new_high = sev.get("critical", 0) + sev.get("high", 0)
-    if _RANK.get(ov["rag"], 0) == 0 and not new_high:
+    if _RANK.get(ov["rag"], 0) == 0 and not new_high and not new_hosts:
         return None   # a clean first scan is silent
     return {"root": root, "rag": ov["rag"], "first": True,
             "new_high": new_high,
             "new_findings": sum(sev.values()), "new_live": [], "opened_ports": [],
-            "new_ips": [], "new_issuers": [], "management_ports": [], "lines": []}
+            "new_ips": [], "new_issuers": [], "new_hosts": new_hosts, "management_ports": [], "lines": []}
 
 
 def _text(s: dict) -> str:
     head = f"*Outsider ASM* — scan of `{s['root']}` complete · status {s['rag'].upper()}"
+    waiting = [f"{s['new_hosts']} new host{'s' if s['new_hosts'] != 1 else ''} waiting for your decision."] if s["new_hosts"] else []
     if s["first"]:
-        return f"{head}\n{s['new_findings']} findings ({s['new_high']} high/critical) on the first scan."
+        return "\n".join([head, f"{s['new_findings']} findings ({s['new_high']} high/critical) on the first scan.", *waiting])
     parts = [head, f"{s['new_high']} new high/critical finding(s), {s['new_findings']} new total."]
     if s["new_live"]:
         extra = " …" if len(s["new_live"]) > 10 else ""
         parts.append("New live host(s): " + ", ".join(s["new_live"][:10]) + extra)
+    parts.extend(waiting)
     if s["new_ips"]:
         parts.append("New public IP address(es): " + ", ".join(s["new_ips"][:10]) + (" …" if len(s["new_ips"]) > 10 else ""))
     if s["new_issuers"]:

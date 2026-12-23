@@ -334,6 +334,9 @@ def seed_scan(db, fmod, stamp, out: Path, co: Company, n: int) -> str:
         status[k] = "skipped" if k in SKIPPED else "done"
         db.run("INSERT INTO stages (scan_id, stage_key, status, started_at, finished_at, exit_code, summary) VALUES (?, ?, ?, ?, ?, 0, ?)",
                sid, k, status[k], iso(date, t0), finished, json.dumps(stage_summary(k, counts) if status[k] == "done" else {"reason": SKIPPED[k]}))
+    if n == last and co.domain == DOMAIN:
+        for host, why in (("partner-beta.acme.com", "certificate transparency"), ("old-intranet.acme.com", "found by certspotter")):
+            db.run("INSERT INTO new_hosts (root_domain, host, grp, reasons, scan_id, first_seen) VALUES (?, ?, 'resolves', ?, ?, ?)", co.domain, host, json.dumps([why]), sid, finished)
     db.run("INSERT INTO metrics (scan_id, metrics) VALUES (?, ?)", sid, json.dumps(build_metrics(db, sid, finished, status)))
     stamp(db, sid)
     if co.regress and n == last - 1:   # fixed here, back in the next scan: the latest scan shows a regression (#88)

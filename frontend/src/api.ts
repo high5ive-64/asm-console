@@ -925,6 +925,8 @@ export interface EolInfo {
 export interface HarvestedEmail { email: string; host: string | null; sources: string[] }
 /** A host whose front page asks for a sign-in; second_step false means "not seen", not "none". */
 export interface SignInPage { host: string; kind: "remote" | "form" | "prompt" | "provider"; name: string | null; second_step: boolean }
+/** A host a re-scan found under an approved root domain; decision is null until a person decides. */
+export interface NewHost { host: string; grp: "resolves" | "third_party"; reasons: string[]; first_seen: string; decision: "included" | "excluded" | null }
 /** One supplier domain, what it's used for (most serious first) and by which hosts (the first 5). */
 export interface ThirdParty {
   domain: string; hosts: string[]; hosts_total: number;
