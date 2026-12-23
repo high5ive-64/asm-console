@@ -56,7 +56,8 @@ ALLOWED_BBOT_FLAGS = SAFE_BBOT_FLAGS | ACTIVE_BBOT_FLAGS
 BBOT_OUTPUTS = {"json", "csv", "asset_inventory", "txt", "subdomains"}
 BBOT_CONFIG_KEYS = {"web.user_agent", "modules.trufflehog.only_verified", "modules.github_org.include_members",
                    "modules.github_org.include_member_repos"}
-ZAP_CONFIG_KEYS = {"network.connection.defaultUserAgent", "selenium.firefoxDriver", "selenium.firefoxBinary"}
+ZAP_CONFIG_KEYS = {"network.connection.defaultUserAgent", "selenium.firefoxDriver", "selenium.firefoxBinary",
+                   "network.connection.httpProxy.enabled", "network.connection.httpProxy.host", "network.connection.httpProxy.port"}
 DIG_TYPES = {"A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA"}
 GAU_PROVIDERS = {"wayback", "commoncrawl", "otx", "urlscan"}
 # The kinds of key trufflehog may look for and test. An allowlist, because many of its detectors log in to (or post to)

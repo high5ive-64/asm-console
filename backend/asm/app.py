@@ -360,7 +360,7 @@ def create_app(cfg: config_mod.Config | None = None, check_tools: bool = True) -
             try:
                 proxy = await browser_proxy.start(cfg.browser_proxy_port)
             except OSError as exc:
-                print(f"No screenshots will be taken: the browser's proxy could not start ({exc}).", flush=True)
+                print(f"No screenshots will be taken and ZAP can't run: the proxy that keeps them off private addresses could not start ({exc}).", flush=True)
         try:
             yield
         finally:

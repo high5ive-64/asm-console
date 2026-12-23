@@ -16,6 +16,7 @@ from ..context import Ctx, StageSkip
 from ...db import DB
 from ...leaked_secrets import hide
 from ...runner import StageFailed, ZAP_PROGRESS
+from ...safe_http import public_ip
 from ...scope import host_of
 from ..intake import _clear, _finding, _sev, status_rank
 
@@ -273,6 +274,24 @@ def clean_reports(folder: Path) -> list[str]:
     return deleted
 
 
+async def _through_proxy(c: Ctx, targets: list[str], port: int) -> list[str]:
+    """The targets ZAP can reach through the proxy that refuses private addresses (asm/browser_proxy.py, #356). The rest are left out,
+    or ZAP would report on the proxy's refusal page as if it were theirs."""
+    try:
+        _, writer = await asyncio.open_connection("127.0.0.1", port)
+        writer.close()
+    except OSError as exc:              # ZAP would reach nothing and report that all is well
+        raise StageFailed("The app's filtering proxy, which keeps ZAP away from private addresses, isn't running. Restart the app.") from exc
+    ips = await asyncio.gather(*(asyncio.to_thread(public_ip, urllib.parse.urlsplit(t).hostname or "") for t in targets))
+    left = [urllib.parse.urlsplit(t).hostname or "" for t, ip in zip(targets, ips, strict=True) if not ip]
+    if left:
+        c.runner.event("zap", f"Not crawled, because the name has a private address or couldn't be looked up: {', '.join(left[:50])}"
+                       + (f" and {len(left) - 50} more" if len(left) > 50 else ""), "warn")
+    if len(left) == len(targets):
+        raise StageSkip("every host has a private address or couldn't be looked up")
+    return [t for t, ip in zip(targets, ips, strict=True) if ip]
+
+
 async def st_zap(c: Ctx) -> dict:
     active = bool(c.options.get("zap_active"))
     # A passive scan sends no attack traffic, so it starts automatically on the recommended hosts.
@@ -290,6 +309,9 @@ async def st_zap(c: Ctx) -> dict:
         raise StageSkip("no live web hosts (BBOT found none and no host completed a TLS handshake with a matching certificate)")
     if c.results.get("zap_from_tls"):
         c.runner.event("zap", "BBOT found no live web hosts; using hosts that answered on TLS instead.", "warn")
+    port = c.state.cfg.browser_proxy_port
+    if port:
+        targets = await _through_proxy(c, targets, port)
     if active:
         c.runner.event("zap", "ACTIVE scanning is ON: ZAP will send attack payloads (injection, XSS and other "
                               "checks) to the selected hosts, and the AJAX spider submits forms. Only run this with "
@@ -306,6 +328,9 @@ async def st_zap(c: Ctx) -> dict:
     argv = ["zap.sh", "-cmd", "-autorun", str(path),
             "-config", f"network.connection.defaultUserAgent={c.settings.user_agent}",
             "-config", f"selenium.firefoxDriver={GECKODRIVER}"]
+    if port:            # everything ZAP and its browser send: a page can load a .js or .css file from any host
+        for key, value in (("enabled", "true"), ("host", "127.0.0.1"), ("port", str(port))):
+            argv += ["-config", f"network.connection.httpProxy.{key}={value}"]
     hosts = [urllib.parse.urlsplit(t).hostname for t in targets]
     prog = ZAP_PROGRESS[c.scan_id] = {"hosts": hosts, "host": 0, "job": "starting", "since": time.monotonic()}
 
