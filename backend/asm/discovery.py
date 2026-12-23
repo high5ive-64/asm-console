@@ -177,7 +177,8 @@ class Providers:
                     return None
                 req = urllib.request.Request(current, headers={"User-Agent": self.ua, "Accept": "text/html,*/*;q=0.8"})
                 try:
-                    r = pinned_opener(ip).open(req, timeout=timeout)
+                    # appliance consoles ship self-signed certificates; nothing sensitive is sent, and the tls stage reports them
+                    r = pinned_opener(ip, verify=False).open(req, timeout=timeout)
                 except urllib.error.HTTPError as e:
                     r = e
                 except Exception:

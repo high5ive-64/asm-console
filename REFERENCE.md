@@ -144,7 +144,7 @@ redirects, 64 KB, 10 seconds. It does not judge the theme; the browser does.
 | `backend/asm/security.py` | Access token, sessions, CSRF, Host/Origin checks, security headers |
 | `backend/asm/secrets_store.py` | AES-256-GCM encrypted, write-only API keys |
 | `backend/asm/discovery.py` | Passive discovery and the SSRF-guarded HTTP client |
-| `backend/asm/safe_http.py` | Outbound HTTP pinned to one checked public address (no DNS rebinding), used by page fetches and the agent probe |
+| `backend/asm/safe_http.py` | Outbound HTTP pinned to one checked public address (no DNS rebinding), used by page fetches and the agent probe. Certificates are verified unless a caller passes `verify=False`; only `http_page` does, because it reads scanned hosts' pages and sends nothing sensitive (#332). `test_ssrf.py` fails if another module does |
 | `backend/asm/stages.py` | The stage registry: every stage's tier, dependencies, switches, tools and folders (served at `GET /api/stages`) |
 | `backend/asm/scan_run/run.py` | `run_scan()`: the parallel scheduler and whole-scan helpers |
 | `backend/asm/scan_run/stages/` | One module per stage body (`service_auth.py`: the active data-service greeting, raw pinned sockets for Redis, Memcached and MongoDB, `safe_http` for Elasticsearch and Docker) |

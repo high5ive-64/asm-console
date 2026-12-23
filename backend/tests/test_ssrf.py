@@ -5,10 +5,20 @@ not by re-resolving between the check and the connect (DNS rebinding, #172), and
 """
 import asyncio
 import http.server
+import re
 import socket
+import ssl
 import threading
+import urllib.error
+import urllib.request
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 
 from asm import discovery, safe_http
 
@@ -91,7 +101,7 @@ def site(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", resolve)
     monkeypatch.setattr(socket, "create_connection", connect)
     _Site.routes, _Site.hosts = {}, []
-    net["port"], net["routes"], net["hosts"] = port, _Site.routes, _Site.hosts
+    net["port"], net["routes"], net["hosts"], net["srv"] = port, _Site.routes, _Site.hosts, srv
     yield net
     srv.shutdown()
     srv.server_close()
@@ -174,3 +184,52 @@ def test_an_error_status_is_returned_not_swallowed(site):
     site["dns"]["site.example"] = ["93.184.216.34"]
     r = _get(f"http://site.example:{site['port']}/nope")
     assert r and r["status"] == 404 and r["body"] == "missing"
+
+
+# ---- certificates (#332) ------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def tls_site(site, tmp_path):
+    """The same site behind a certificate that is self-signed, expired and for another name."""
+    key, name = ec.generate_private_key(ec.SECP256R1()), x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "appliance.local")])
+    now = datetime.now(UTC)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key()).serial_number(1)
+            .not_valid_before(now - timedelta(days=9)).not_valid_after(now - timedelta(days=1)).sign(key, hashes.SHA256()))
+    pem = tmp_path / "site.pem"
+    pem.write_bytes(cert.public_bytes(serialization.Encoding.PEM) + key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(pem)
+    site["sni"] = []
+    ctx.sni_callback = lambda sock, server_name, _: site["sni"].append(server_name)
+    site["srv"].socket = ctx.wrap_socket(site["srv"].socket, server_side=True)
+    site["dns"]["site.example"] = ["93.184.216.34", "10.0.0.5"]
+    site["routes"]["/"] = (200, {}, b"console")
+    return site
+
+
+def test_a_page_behind_a_bad_certificate_is_read_from_the_checked_address(tls_site):
+    r = _get(f"https://site.example:{tls_site['port']}/")
+    assert r and r["status"] == 200 and r["body"] == "console"
+    assert tls_site["lookups"] == ["site.example"] and tls_site["connects"] == ["93.184.216.34"]     # still pinned
+    assert tls_site["sni"] == ["site.example"]
+
+
+def test_a_bad_certificate_doesnt_open_internal_addresses(tls_site):
+    p = tls_site["port"]
+    tls_site["dns"]["internal.example"] = ["10.0.0.5"]
+    tls_site["routes"]["/"] = (302, {"Location": f"https://internal.example:{p}/"}, b"")
+    assert _get(f"https://site.example:{p}/") is None
+    assert tls_site["connects"] == ["93.184.216.34"]
+
+
+def test_every_other_caller_still_verifies_the_certificate(tls_site):
+    with pytest.raises(urllib.error.URLError, match="CERTIFICATE_VERIFY_FAILED"):
+        safe_http.pinned_opener("93.184.216.34").open(urllib.request.Request(f"https://site.example:{tls_site['port']}/"), timeout=5)
+    assert tls_site["hosts"] == []                                    # refused before the request was sent
+
+
+def test_only_the_page_fetcher_turns_verification_off():
+    asm = Path(safe_http.__file__).parent
+    off = [f.relative_to(asm).as_posix() for f in asm.rglob("*.py") if re.search(r"verify\s*=\s*False|CERT_NONE|_create_unverified", f.read_text())]
+    assert sorted(off) == ["discovery.py", "safe_http.py"]
