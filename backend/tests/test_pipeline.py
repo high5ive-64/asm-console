@@ -470,6 +470,7 @@ def test_bbot_timeout_keeps_partial_results(authed, tools, monkeypatch):
     st = wait_done(client, sid)
     bb = next(s for s in st["stages"] if s["key"] == "bbot_light")
     assert bb["status"] == "done" and bb["summary"]["live_hosts"] > 0, bb["summary"]
+    assert any("BBOT pass light stopped early" in e["message"] for e in client.get(f"/api/scans/{sid}/events").json()["events"])     # the limit did fire
     calls = (tools / "home" / "bbot_calls.log").read_text()
     light_call = next(l for l in calls.splitlines() if "-n light" in l and "--dry-run" not in l)
     assert "baddns" not in light_call and "-c " not in light_call
