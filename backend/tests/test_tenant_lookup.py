@@ -49,11 +49,17 @@ def test_an_excluded_or_dns_only_policy_host_is_never_asked(make, monkeypatch, f
     assert "tenant" not in run_stage(c, monkeypatch) and c.asked == []
 
 
-@pytest.mark.parametrize("root", ["shop.acme.com", "acme.sch.uk"])     # BBOT would ask mta-sts.acme.com and mta-sts.sch.uk
+@pytest.mark.parametrize("root", ["shop.acme.com", "acme.sch.uk", "vic.gov.au", "nsw.edu.au"])     # e.g. mta-sts.acme.com, mta-sts.sch.uk
 def test_a_root_whose_parent_bbot_would_ask_is_skipped(make, monkeypatch, root):  # noqa: F811
     c = make({})
     c.roots = [root]
     assert "tenant" not in run_stage(c, monkeypatch) and c.asked == []
+
+
+def test_a_listed_policy_host_with_a_private_address_is_left_alone(make, monkeypatch):  # noqa: F811
+    c = make({"mta-sts.acme.com": {"cname": [], "ips": ["10.0.0.5"]}})
+    c.light_hosts.append("mta-sts.acme.com")
+    assert "tenant" not in run_stage(c, monkeypatch)
 
 
 def test_re_reading_saved_output_sends_nothing(make, monkeypatch):  # noqa: F811

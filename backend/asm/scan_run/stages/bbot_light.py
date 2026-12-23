@@ -75,6 +75,11 @@ def asn_kind(name: str, desc: str) -> str:
     return "shared" if any(w in blob for w in SHARED_ASN_WORDS) else "own"
 
 
+# registrable_domain() takes these for registered domains, but they are public suffixes, so BBOT would ask their parent (mta-sts.gov.au).
+# Every such name in BBOT 3.1.1's suffix list as of December 2026; check again if MULTI_LABEL_SUFFIXES grows.
+SUFFIX_NOT_DOMAIN = re.compile(r".+\.sch\.uk|(act|nsw|nt|qld|sa|tas|vic|wa)\.(edu|gov)\.au|catholic\.edu\.au")
+
+
 async def _tenant_lookup(c: Ctx) -> None:
     """Which Microsoft (Entra ID) tenant is behind each root domain: asm/tenants.py reads the saved output. BBOT's azure_tenant
     asks Microsoft and azmap.dev, and also mta-sts.<domain> for its mail policy, so that host has to be one we may contact."""
@@ -85,9 +90,9 @@ async def _tenant_lookup(c: Ctx) -> None:
     skipped: list[str] = []
     for root in c.roots:
         host = f"mta-sts.{root}"
-        # BBOT asks the registered domain: mta-sts.acme.com for shop.acme.com, and mta-sts.sch.uk for acme.sch.uk
-        ok = registrable_domain(root) == root and not root.endswith(".sch.uk") and may_ask(host)
-        if ok and host not in c.all_hosts:
+        # BBOT asks the registered domain: for shop.acme.com, that is mta-sts.acme.com
+        ok = registrable_domain(root) == root and not SUFFIX_NOT_DOMAIN.fullmatch(root) and may_ask(host)
+        if ok:
             try:
                 got = await c.providers.resolve(host) or {"cname": [], "ips": []}       # None: no such name, so nothing to contact
                 ok = (not got.get("error") and all(is_public_ip(ip) for ip in got["ips"])
