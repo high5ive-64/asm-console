@@ -24,7 +24,11 @@ test("the overview carries the last four scans as new versus fixed", async ({ pa
   const h = await (await page.request.get(`/api/scans/${LATEST}/overview`)).json();
   expect(h.history).toHaveLength(4);
   expect(h.history.at(-1).scan_id).toBe(LATEST);
-  for (const p of h.history) expect(p).toEqual({ scan_id: expect.any(String), date: expect.any(String), new: expect.any(Number), fixed: expect.any(Number), open: expect.any(Number) });
+  for (const p of h.history) {
+    expect(p).toEqual({ scan_id: expect.any(String), date: expect.any(String), new: expect.any(Number), fixed: expect.any(Number), open: expect.any(Number),
+      on_ticket: expect.any(Number), fixed_by: { ticket: expect.any(Number), hand: expect.any(Number), none: expect.any(Number) } });
+    expect(p.fixed_by.ticket + p.fixed_by.hand + p.fixed_by.none).toBe(p.fixed);   // #402: every fixed finding is in one group
+  }
 });
 
 // #221: the same four scans as a tile on the Work dashboard.
