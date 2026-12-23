@@ -434,6 +434,8 @@ def test_changes_between_scans(authed, xtools):
     assert any(x["title"].startswith("Expired") for x in r["findings"]["resolved"])
     assert any("1 new finding" in x for x in r["headline"])
     assert client.get(f"/api/scans/{sid2}/changes?against=nope").status_code == 422
+    for path in ("report/preview", "report"):      # a report can't pull in another client's scan either
+        assert client.get(f"/api/scans/{sid2}/{path}?against=nope").status_code == 422
     assert client.get(f"/api/scans/{sid1}/changes").json()["against"] is None
 
 

@@ -536,7 +536,7 @@ def build_findings_view(db: DB, sid: str) -> dict:
                            | {h for i in view.issues for h in i["hosts"]})
     keep = ("id", "area", "severity", "title", "group", "issue", "tags", "host", "hosts", "source_tool",
             "evidence_ref", "status", "resolved_by", "note", "status_at", "kev", "epss", "cves", "cvss", "first_seen", "regression",
-            "hosts_resolved", "on_ticket")
+            "hosts_resolved", "hosts_resolved_by", "on_ticket", "fixed_by")
     abh = {a["host"]: a for a in view.assets}
     risky = view.risky_ports_by_host()
     takeover = view.hosts_tagged("takeover")

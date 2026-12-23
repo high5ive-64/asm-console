@@ -283,6 +283,20 @@ export function workDashboard(hosts: TriageHost[], nextN = 5): WorkDashboard {
 export const FIXED_BY: [FixedBy, string][] = [["ticket", "with a ticket"], ["hand", "by hand"], ["none", "with no ticket"]];
 /** "2 with a ticket, 1 with no ticket" (#402), as the server's changes headline says it. */
 export const fixedText = (by: Record<FixedBy, number>): string => FIXED_BY.filter(([k]) => by[k] > 0).map(([k, label]) => `${by[k]} ${label}`).join(", ");
+/** Of the findings naming any of these hosts: the ones still open there, and the ones resolved there with who did it (#402). */
+export function findingsOn(findings: Finding[], hosts: string[]): { open: Finding[]; resolved: { f: Finding; by: string }[] } {
+  const open: Finding[] = [];
+  const resolved: { f: Finding; by: string }[] = [];
+  for (const f of findings) {
+    const here = hostsOf(f).filter((h) => hosts.includes(h));
+    if (!here.length || f.status === "false_positive") continue;
+    if (f.status !== "resolved" && !here.every((h) => f.hosts_resolved?.includes(h))) { open.push(f); continue; }
+    const by = new Set(here.map((h) => f.hosts_resolved_by?.[h] ?? f.resolved_by ?? ""));
+    resolved.push({ f, by: by.size === 1 ? RESOLVED_BY[[...by][0]] ?? "" : "" });
+  }
+  return { open, resolved };
+}
+
 export const RESOLVED_BY: Record<string, string> = { ticket: "by ticket", manual: "by hand" };
 
 /** The Findings tab's status filter (#402): a status, "all", "open", or one of those split by whether a ticket covers or closed it. */
@@ -291,7 +305,7 @@ export function matchesStatus(f: Finding, want: string): boolean {
   if (want === "all") return true;
   if (want === "open") return open;
   if (want === "open-ticket" || want === "open-no-ticket") return open && !!f.on_ticket === (want === "open-ticket");
-  if (want === "resolved-ticket" || want === "resolved-hand") return f.status === "resolved" && (f.resolved_by === "ticket") === (want === "resolved-ticket");
+  if (want === "resolved-ticket" || want === "resolved-hand") return f.status === "resolved" && f.fixed_by === want.slice("resolved-".length);
   return f.status === want;
 }
 

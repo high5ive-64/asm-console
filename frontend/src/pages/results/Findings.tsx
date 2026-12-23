@@ -140,7 +140,7 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
         <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
           <option value="open">Open (not false positive or resolved)</option>
           <option value="open-ticket">Open, with a ticket</option>
-          <option value="open-no-ticket">Open, no ticket</option>
+          <option value="open-no-ticket">Open, no ticket on any host</option>
           <option value="observation">Observation</option>
           <option value="verified">Verified</option>
           <option value="false_positive">False positive</option>
@@ -251,8 +251,8 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
                                 </option>
                               ))}
                             </select>
-                            {f.status === "resolved" && f.resolved_by === "ticket" && <span className="small muted" title="Resolved when the host's linked ticket closed; reopening the ticket puts it back"> by ticket</span>}
-                            {f.status === "resolved" && f.resolved_by === "manual" && <span className="small muted" title="Marked resolved by a person"> by hand</span>}
+                            {f.status === "resolved" && f.fixed_by === "ticket" && <span className="small muted" title="Resolved when the host's linked ticket closed; reopening the ticket puts it back"> by ticket</span>}
+                            {f.status === "resolved" && f.fixed_by === "hand" && <span className="small muted" title="Marked resolved by a person"> by hand</span>}
                           </td>
                           <td data-label="Note">
                             <NoteBox initial={f.note ?? ""} placeholder="Add a note" onSave={(n) => patch([f.id], { note: n })} compact />

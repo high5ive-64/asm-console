@@ -205,3 +205,12 @@ def test_the_report_lists_resolved_findings_escaped_and_redacted(db):
     plain, hidden = (reports._sec_exec(d, for_scan(on, d)) for on in (False, True))
     assert "with a ticket (still open)" in plain and HOST in plain and HOST not in hidden
     assert '#"Bad #eval(\\"x\\")"' in plain
+
+
+def test_a_resolved_finding_never_makes_an_open_host_of_its_issue_look_resolved(db):
+    from asm.scan_view import build_finding_view
+    scan(db, "a", "01")
+    closed, _ = (fmod.record(db, "a", "exposure", "high", "Exposed Git repository config", [h], "webfiles") for h in (HOST, OTHER))
+    by_hand(db, "a", closed)
+    v = build_finding_view(db, "a", closed, lambda s: None)      # opened on the resolved one: its hosts are the open ones'
+    assert (v["status"], v["hosts"], v["hosts_resolved"], v["hosts_resolved_by"]) == ("resolved", [OTHER], [], {})
