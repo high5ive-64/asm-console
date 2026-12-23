@@ -112,7 +112,7 @@ _g(r"^exposed (git repository|environment file|subversion metadata)|^credential 
    cwe=["CWE-538"], owasp="A05", nist=["AC-3", "CM-7"], refs=[_FBI_ARTEX])
 
 _g(r"^apache status page",
-   what="Apache's live status page is open to anyone. It shows visitors' addresses and the addresses they ask for, along with the server's version.",
+   what="Apache's live status page is open to anyone. It usually shows visitors' addresses and the addresses they ask for, along with the server's version.",
    why="Requested addresses can contain session or password-reset tokens, and the page reveals internal names and paths.",
    fix="Limit /server-status to the server itself or your monitoring addresses (Require local, or Require ip), or remove the handler.",
    cwe=["CWE-497"], owasp="A05", nist=["AC-3", "CM-7"], refs=[("Apache: mod_status, access control", "https://httpd.apache.org/docs/2.4/mod/mod_status.html")])

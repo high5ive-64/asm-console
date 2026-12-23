@@ -222,3 +222,26 @@ def test_worked_scores(sev, title, criticality, score):
     f = {"source_tool": "webfiles", "severity": sev, "title": title}
     assert risk.score_finding(severity=sev, exploit=None, exposure_pts=5, exposure_reasons=[], criticality=criticality,
                               age_days=0, floor=fmod.p0_floor(f))["score"] == score
+
+
+@pytest.mark.parametrize("body", ["\n" * 65536, "<?php" + "\n" * 65536, " " * 65536, "//a:\n" * 13000, "<?php\n" + "define(\n" * 8000])
+def test_a_hostile_page_cannot_hold_up_the_app(body):
+    from time import perf_counter
+    start = perf_counter()
+    assert not any(detect(body) for path, _s, _t, detect in wf.EXPOSED_FILES)
+    assert perf_counter() - start < 1
+
+
+@pytest.mark.parametrize("path, body, real", [
+    ("/.npmrc", "//r.acme.com/:_authToken=\nalways-auth=true\n", False),          # empty: the next line is not its value
+    ("/.npmrc", "//r.acme.com/:_authToken=$NPM_TOKEN\n", False),
+    ("/.npmrc", "//r.acme.com/:_authToken=<YOUR_TOKEN>\n", False),
+    ("/.npmrc", "//r.acme.com/:_authToken=xxxxxxxxxxxx\n", False),
+    ("/.npmrc", "\ufeff_auth=" + PLANTED + "\r\n", True),
+    ("/wp-config.php.bak", "<?php\ndefine('DB_PASSWORD', 'your_password_here');", False),
+    ("/wp-config.php.bak", "<?php\ndefine('DB_PASSWORD', 'changeme');", False),
+    ("/wp-config.php.bak", "\ufeff<?php\r\ndefine('DB_PASSWORD', 'ab\"cd\\'ef');\r\n", True),
+    ("/.aws/credentials", "[default]\r\naws_secret_access_key=" + PLANTED + "\r\n", True),
+])
+def test_only_a_real_looking_value_counts(path, body, real):
+    assert next(d for p, _s, _t, d in wf.EXPOSED_FILES if p == path)(body) is real

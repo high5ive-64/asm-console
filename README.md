@@ -297,7 +297,7 @@ From that structure the tool derives what loose logs can't show:
 - **Blast radius.** Co-hosting groups hosts that share one origin IP, and shared-certificate analysis groups hosts behind one cert.
 - **Version → known-exploited vuln.** Technology versions are matched to CVEs and ranked by KEV and EPSS. These are banner matches, so they surface as *verify*, not confirmed vulnerabilities.
 - **AI-agent surface.** Hosts that look like agent/MCP endpoints are tagged, because missing auth on them is a distinct, high-impact class of exposure.
-- **Attack paths.** Graph exposure is chained into theoretical kill chains (an open MCP endpoint, a known-exploited CVE as entry point, a subdomain takeover, SSRF into cloud metadata, a leaked secret reused against its API). Each is mapped to MITRE ATT&CK / ATLAS, carries a likelihood (*observed* / *plausible* / *theoretical*), and **sends no traffic**.
+- **Attack paths.** Graph exposure is chained into theoretical kill chains (an open MCP endpoint, a known-exploited CVE as entry point, a subdomain takeover, SSRF into cloud metadata, a leaked secret reused against its service). Each is mapped to MITRE ATT&CK / ATLAS, carries a likelihood (*observed* / *plausible* / *theoretical*), and **sends no traffic**.
 
 ### The RAG verdict
 

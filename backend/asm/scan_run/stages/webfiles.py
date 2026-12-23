@@ -46,20 +46,27 @@ def _text(detect):
     return lambda b: "<html" not in b[:200].lower() and b.lstrip()[:1] != "<" and detect(b)
 
 
-# A real value only: not a comment, AWS's or WordPress's own sample, or a reference to an environment variable.
-_AWS_SECRET = re.compile(r"(?m)^\s*aws_secret_access_key\s*=\s*(?!\S*EXAMPLE)[A-Za-z0-9/+]{40}\s*$")
-_NPM_TOKEN = re.compile(r"""(?m)^\s*(?://\S+:)?_(?:authToken|auth|password)\s*=\s*(?!["']?\$\{)\S{8,}""")
-_WP_PASSWORD = re.compile(r"""(?m)^\s*define\(\s*['"]DB_PASSWORD['"]\s*,\s*(['"])(?!password_here\1)[^'"\n]+\1""")
+# [ \t], not \s: \s also takes line ends, so a page of blank lines would hold up the event loop.
+_AWS_SECRET = re.compile(r"(?m)^[ \t]*aws_secret_access_key[ \t]*=[ \t]*([A-Za-z0-9/+]{40})[ \t\r]*$")
+_NPM_LOGIN = re.compile(r"""(?m)^[ \t]*(?://\S+:)?_(?:authToken|auth|password)[ \t]*=[ \t]*["']?(\S{8,})""")
+_WP_PASSWORD = re.compile(r"""(?m)^[ \t]*define\([ \t]*['"]DB_PASSWORD['"][ \t]*,[ \t]*(?:'((?:\\.|[^'\\\n])+)'|"((?:\\.|[^"\\\n])+)")""")
+_PLACEHOLDER = re.compile(r"^[$<%{]|example|change_?me|your[_-]|password_here|placeholder|^(.)\1+$", re.I)
+
+
+def _holds(rx: re.Pattern, body: str) -> bool:
+    """The file gives a value that isn't a sample, a placeholder or a reference to an environment variable."""
+    return any(not _PLACEHOLDER.search(next(v for v in m.groups() if v)) for m in rx.finditer(body.lstrip("\ufeff")))
+
 
 EXPOSED_FILES = [
     ("/.git/config", "high", "Exposed Git repository config", _text(lambda b: "[core]" in b)),
     ("/.git/HEAD", "high", "Exposed Git repository (HEAD)", _text(lambda b: b.strip().startswith("ref:") or bool(re.fullmatch(r"[0-9a-f]{40}", b.strip())))),
     ("/.env", "high", "Exposed environment file (.env)", _text(lambda b: bool(_env_keys(b)))),
     ("/.svn/entries", "medium", "Exposed Subversion metadata", _text(lambda b: b.strip()[:12].split(chr(10), 1)[0].strip().isdigit() or "svn:" in b[:200])),
-    ("/.aws/credentials", "high", "Credential in a public file: AWS secret key", _text(lambda b: bool(_AWS_SECRET.search(b)))),
-    ("/.npmrc", "high", "Credential in a public file: npm registry login", _text(lambda b: bool(_NPM_TOKEN.search(b)))),
+    ("/.aws/credentials", "high", "Credential in a public file: AWS secret key", _text(lambda b: _holds(_AWS_SECRET, b))),
+    ("/.npmrc", "high", "Credential in a public file: npm registry login", _text(lambda b: _holds(_NPM_LOGIN, b))),
     ("/wp-config.php.bak", "high", "Credential in a public file: WordPress database password",
-     lambda b: b.lstrip("\ufeff \r\n\t").startswith("<?php") and bool(_WP_PASSWORD.search(b))),
+     lambda b: b.lstrip("\ufeff \r\n\t").startswith("<?php") and _holds(_WP_PASSWORD, b)),
     ("/server-status", "medium", "Apache status page open to anyone",
      lambda b: "<h1>Apache Server Status for " in b and "Server Version:" in b),
 ]
