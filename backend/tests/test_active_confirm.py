@@ -1,6 +1,8 @@
 """Issues #288, #292: every route that launches stages needs ?confirm=active when a stage about to run is active,
 and a 428 comes before any side effect."""
+import asyncio
 import json
+from pathlib import Path
 
 import pytest
 
@@ -171,3 +173,65 @@ def test_every_switch_set_to_active_is_reset_for_a_schedule():
         assert layer["stages"] == list(ACTIVE_WHEN)                    # the passive part of each stage still runs
         assert not [k for k in ACTIVE_WHEN if active_now(k, layer)]
         assert layer["spiderfoot_usecase"] == "passive"                # still a valid option value
+
+
+# ---- #298: from the check until the pipeline reads them, the options can't change -------------------------------------
+
+def held(monkeypatch, module):
+    """Replace the pipeline with one that waits, as if its task had not run yet."""
+    release = asyncio.Event()
+
+    async def fake(state, sid, **kw):
+        await release.wait()
+    monkeypatch.setattr(module, "run_scan", fake)
+    return release
+
+
+def assert_locked(client, h, sid):
+    before = _one("SELECT options FROM scans WHERE id = ?", sid)
+    for r in (client.request("PATCH", f"/api/scans/{sid}/switches", json={"dns_bruteforce": True}, headers=h),
+              client.put(f"/api/scans/{sid}/options", json={"stages": ["port_check"]}, headers=h)):
+        assert r.status_code == 409 and "running" in r.json()["error"], r.text
+    assert _one("SELECT options FROM scans WHERE id = ?", sid) == before
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_options_are_locked_as_soon_as_a_launch_is_accepted(authed, tools, monkeypatch, route):  # noqa: F811
+    from asm import api_run
+    release = held(monkeypatch, api_run)
+    client, h, sid, url = prepare(authed, tools, route, "dns", "")
+    r = client.post(url, headers=h)
+    assert r.status_code == 202, r.text
+    assert_locked(client, h, sid)
+    client.loop.call_soon_threadsafe(release.set)
+
+
+def test_a_scheduled_scans_options_are_locked_too(authed, tools, monkeypatch):  # noqa: F811
+    from asm import scheduler
+    from asm.app import state
+    release = held(monkeypatch, scheduler)
+    client, h, sid = seeded(authed, tools)
+
+    async def go():
+        db = state.db()
+        try:
+            new = scheduler.clone_scan(state, db, sid, origin="schedule")
+        finally:
+            db.close()
+        scheduler.launch(state, new)
+        return new
+    assert_locked(client, h, client.loop.run_until_complete(go()))
+    client.loop.call_soon_threadsafe(release.set)
+
+
+def test_a_scan_that_cannot_start_ends_as_failed(authed, tools, caplog):  # noqa: F811
+    """Not stuck on "running", where it could be neither started again nor changed."""
+    client, h, sid, url = prepare(authed, tools, "rerun", "dns", "")
+    assert not (Path(_one("SELECT run_dir FROM scans WHERE id = ?", sid)["run_dir"]) / "scope" / "snapshot.json").exists()
+    assert client.post(url, headers=h).status_code == 202
+    for _ in range(50):
+        if _one("SELECT status FROM scans WHERE id = ?", sid)["status"] != "running":
+            break
+        client.get(f"/api/scans/{sid}/options", headers=h)
+    assert _one("SELECT status FROM scans WHERE id = ?", sid)["status"] == "failed"
+    assert "FileNotFoundError" in caplog.text

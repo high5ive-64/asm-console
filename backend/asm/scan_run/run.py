@@ -12,12 +12,13 @@ import asyncio
 import json
 import logging
 import shutil
+from collections.abc import Coroutine
 from pathlib import Path
 
 from ..db import DB, now
 from ..discovery import Providers, _write_bbot_config
 from ..leaked_secrets import scrub_tree
-from ..runner import ACTIVE, Runner, StageCancelled
+from ..runner import ACTIVE, TASKS, Runner, StageCancelled
 from ..secrets_store import SecretStore
 from ..settings_model import Settings
 from ..stages import STAGE_DEPS, STAGE_KEYS, STAGES
@@ -102,6 +103,26 @@ def _set_status(state, scan_id: str, status: str, **extra) -> None:
             db.run("UPDATE scans SET finished_at = ? WHERE id = ?", extra["finished_at"], scan_id)
     finally:
         db.close()
+
+
+def start_task(state, scan_id: str, pipeline: Coroutine) -> asyncio.Task:
+    """Run a scan's pipeline in the background. The scan counts as running from here, not from the task's first step, so
+    its options can't change between the caller's checks and the pipeline reading them (#298)."""
+    _set_status(state, scan_id, "running", started_at=now())
+    task = TASKS[scan_id] = asyncio.create_task(pipeline)
+
+    def ended(t: asyncio.Task) -> None:
+        if t.cancelled():                # the app is stopping: mark_interrupted() deals with it at the next start
+            return
+        if t.exception():
+            log.error("scan %s could not start", scan_id, exc_info=t.exception())
+        db = state.db()
+        try:                             # run_scan sets the final status itself, unless it failed before its first stage
+            db.run("UPDATE scans SET status = 'failed', finished_at = ? WHERE id = ? AND status = 'running'", now(), scan_id)
+        finally:
+            db.close()
+    task.add_done_callback(ended)
+    return task
 
 
 async def run_scan(state, scan_id: str, only: list[str] | None = None, providers=None, use_bbot: bool = True,
