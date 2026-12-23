@@ -154,3 +154,102 @@ def test_only_a_plain_host_name_is_recorded_from_a_refused_redirect(location, ta
     from asm.webrefs import extract_refs
     refs = extract_refs("app.acme.com", "https://app.acme.com/", {"status": 302, "url": "https://app.acme.com/", "headers": {"location": location}, "body": ""})
     assert refs == ({("redirect", target)} if target else set())
+
+
+# ---- #371: files that hold a credential, and Apache's status page ------------------------------------------------------
+
+PLANTED = "Zq9" + "xK2mW7pL4vN8rT1y" * 2 + "Hb5Dc"           # 40 characters, built here so no scanner takes it for a real key
+AWS = f"[default]\naws_access_key_id = AKIAPLANTED\naws_secret_access_key = {PLANTED}\n"
+NPMRC = f"registry=https://npm.acme.com/\n//npm.acme.com/:_authToken={PLANTED}\n"
+WP = f"<?php\ndefine( 'DB_NAME', 'wp' );\ndefine( 'DB_PASSWORD', '{PLANTED}' );\n"
+STATUS = ("<!DOCTYPE HTML>\n<html><head>\n<title>Apache Status</title>\n</head><body>\n<h1>Apache Server Status for app.acme.com (via 10.0.0.4)</h1>\n"
+          f"\n<dl><dt>Server Version: Apache/2.4.62</dt>\n<td>203.0.113.9</td><td>GET /reset?token={PLANTED}</td>")
+MORE = {"/.aws/credentials": AWS, "/.npmrc": NPMRC, "/wp-config.php.bak": WP, "/server-status": STATUS}
+
+
+@pytest.mark.parametrize("path", MORE)
+def test_a_served_credential_or_status_page_is_reported_without_its_content(stage, path):
+    out, found = stage.go({f"https://app.acme.com{path}": {"status": 200, "body": MORE[path], "url": ""}})
+    assert [h for h, t in found if t.endswith(f"({path})")] == ["app.acme.com"] and len(found) == 1
+    db = DB(stage.db_path)
+    row = dict(db.one("SELECT * FROM findings"))
+    db.close()
+    assert not any(s in repr(row) + repr(out) for s in (PLANTED, "AKIAPLANTED", "10.0.0.4", "203.0.113.9"))
+    floor = fmod.p0_floor(row)
+    assert floor is None if path == "/server-status" else floor[0] == 70
+    assert stage.go({})[1] == []                       # gone when asked again: closed
+
+
+@pytest.mark.parametrize("path, body", [
+    ("/.aws/credentials", "[default]\nregion = eu-west-1\n"),
+    ("/.aws/credentials", "[default]\naws_secret_access_key = " + "wJalrXUtnFEMI/K7M" + "DENG/bPxRfiCY" + "EXAMPLEKEY\n"),    # AWS's own sample
+    ("/.npmrc", "registry=https://npm.acme.com/\nsave-exact=true\n"),
+    ("/.npmrc", "//npm.acme.com/:_authToken=${NPM_TOKEN}\n"),
+    ("/.npmrc", '//npm.acme.com/:_authToken = "${NPM_TOKEN}"\n'),
+    ("/.npmrc", f"# //npm.acme.com/:_authToken={PLANTED}\n"),
+    ("/wp-config.php.bak", "<?php\ndefine( 'DB_PASSWORD', 'password_here' );\n"),
+    ("/wp-config.php.bak", "<?php\ndefine( 'DB_PASSWORD', '' );\n"),
+    ("/wp-config.php.bak", "<?php\ndefine( 'DB_PASSWORD', getenv('WP_DB_PASSWORD') );\n"),
+    ("/wp-config.php.bak", f"<html><body><pre>&lt;?php\ndefine( 'DB_PASSWORD', '{PLANTED}' );</pre>"),
+    ("/server-status", "<html><head><title>Service status</title></head><body>All systems normal</body></html>"),
+    ("/server-status", "<html><body>How to read an Apache Server Status page</body></html>"),
+])
+def test_samples_placeholders_and_ordinary_pages_are_not_reported(stage, path, body):
+    assert stage.go({f"https://app.acme.com{path}": {"status": 200, "body": body, "url": ""}})[1] == []
+
+
+def test_a_site_that_answers_every_path_with_its_front_page_reports_nothing(stage):
+    assert stage.go({}, {"status": 200, "body": "<!doctype html><html><body>Home</body></html>", "url": ""})[1] == []
+
+
+def test_every_exposed_file_has_its_own_advice():
+    from asm import report_refs
+    for path, _sev, name, _detect in wf.EXPOSED_FILES:
+        g = report_refs.guidance_for(f"{name} ({path})", "exposure", "webfiles")
+        assert "file" in g["what"] or "page" in g["what"]
+        assert g["what"] != report_refs.guidance_for("zzz", "exposure", "webfiles")["what"]
+    assert report_refs.attack_for("Credential in a public file: AWS secret key (/.aws/credentials)") == ["T1552.001"]
+
+
+@pytest.mark.parametrize("sev, title, criticality, score", [
+    ("high", "Credential in a public file: npm registry login (/.npmrc)", "standard", 70),       # 30 + 5 live = 35, floored
+    ("high", "Credential in a public file: npm registry login (/.npmrc)", "low", 70),            # 35 x 0.6 = 21, floored
+    ("medium", "Apache status page open to anyone (/server-status)", "standard", 23),            # 18 + 5, no floor
+    ("medium", "Apache status page open to anyone (/server-status)", "crown_jewel", 30),         # 23 x 1.3
+])
+def test_worked_scores(sev, title, criticality, score):
+    from asm import risk
+    f = {"source_tool": "webfiles", "severity": sev, "title": title}
+    assert risk.score_finding(severity=sev, exploit=None, exposure_pts=5, exposure_reasons=[], criticality=criticality,
+                              age_days=0, floor=fmod.p0_floor(f))["score"] == score
+
+
+@pytest.mark.parametrize("body", ["\n" * 65536, "<?php" + "\n" * 65536, " " * 65536, "//a:\n" * 13000, "<?php\n" + "define(\n" * 8000,
+                                  "//" + ":_" * 32000, "<?php\ndefine('DB_PASSWORD','" + "\\a" * 32000, " _auth=" + "$" * 65000])
+def test_a_hostile_page_cannot_hold_up_the_app(body):
+    from time import perf_counter
+    start = perf_counter()
+    assert not any(detect(body) for path, _s, _t, detect in wf.EXPOSED_FILES)
+    assert perf_counter() - start < 1
+
+
+@pytest.mark.parametrize("path, body, real", [
+    ("/.npmrc", "//r.acme.com/:_authToken=\nalways-auth=true\n", False),          # empty: the next line is not its value
+    ("/.npmrc", "//r.acme.com/:_authToken=$NPM_TOKEN\n", False),
+    ("/.npmrc", "//r.acme.com/:_authToken=<YOUR_TOKEN>\n", False),
+    ("/.npmrc", "//r.acme.com/:_authToken=xxxxxxxxxxxx\n", False),
+    ("/.npmrc", "\ufeff_auth=" + PLANTED + "\r\n", True),
+    ("/wp-config.php.bak", "<?php\ndefine('DB_PASSWORD', 'your_password_here');", False),
+    ("/wp-config.php.bak", "<?php\ndefine('DB_PASSWORD', 'changeme');", False),
+    ("/.npmrc", '//r.acme.com/:_authToken="$TOKEN"\n', False),
+    ("/.npmrc", '//r.acme.com/:_authToken="${PAT}"\n', False),
+    ("/.npmrc", '//r.acme.com/:_authToken="xxxxxxxx"\n', False),
+    ("/.npmrc", f'//r.acme.com/:_authToken="{PLANTED}"\n', True),
+    ("/wp-config.php.bak", "<?php\ndefine('DB_PASSWORD', '%k2(vT9!');", True),      # generated passwords start with anything
+    ("/wp-config.php.bak", "<?php\ndefine('DB_PASSWORD', '$k2(vT9!');", True),
+    ("/wp-config.php.bak", "<?php\ndefine('DB_PASSWORD', 'ChangeMe123!');", True),  # weak, but in use
+    ("/wp-config.php.bak", "\ufeff<?php\r\ndefine('DB_PASSWORD', 'ab\"cd\\'ef');\r\n", True),
+    ("/.aws/credentials", "[default]\r\naws_secret_access_key=" + PLANTED + "\r\n", True),
+])
+def test_only_a_real_looking_value_counts(path, body, real):
+    assert next(d for p, _s, _t, d in wf.EXPOSED_FILES if p == path)(body) is real

@@ -79,9 +79,9 @@ STAGES: list[StageDef] = [
              deps=("bbot_light", "tls", "tech"), switches=("zap_active", "zap_active_minutes"), active_switch="zap_active", tools={"zap": "ZAP"}, folder="zap"),
     StageDef("webfiles", "web files & leaks", "light",
              "A light, direct GET of /robots.txt and /.well-known/security.txt on each live web host, plus a "
-             "short allowlist of classic leaks (.git/config, .env, .svn) that raise an exposure finding on a "
-             "real 200 (HTML catch-alls are ignored). Ordinary GETs, no attack traffic; secret values are never "
-             "stored.", service="Free, open source",
+             "short allowlist of files that shouldn't be public (.env, .git, .svn, AWS, npm and WordPress credentials, Apache's "
+             "status page). Up to 11 ordinary GETs per host, plus redirects inside your scope; no attack traffic; secret values are "
+             "never stored.", service="Free, open source",
              deps=("bbot_light", "reenrich"), tools={"webfiles": "web files & leaks"}, folder="urls"),
     StageDef("admin_pages", "Admin pages (Kudu, firewalls, hypervisors)", "light",
              "Looks for admin sign-in pages that should not be on the internet: hypervisors, backup servers, firewalls, Windows "

@@ -2700,7 +2700,7 @@
      "age_days": 19,
      "area": "exposure",
      "attack": [
-      "T1133"
+      "T1552.001"
      ],
      "cves": [],
      "cvss": null,
@@ -5734,9 +5734,9 @@
    "first_seen": "2026-11-23T10:48:31+00:00",
    "group": "Exposed Git repository config",
    "guidance": {
-    "fix": "",
-    "what": "",
-    "why": ""
+    "fix": "Take the file off the web server and block its name there. Then replace every credential it held, or that the repository's history holds, and check the logs for earlier downloads: removing the file does not undo a copy.",
+    "what": "The web server hands a file to anyone that should never be public: a credential, a settings file, or part of a code repository. Any credential in it was not tested.",
+    "why": "Whoever finds the file can read the passwords and keys in it, or rebuild the source code and look there. Attackers ask for these file names routinely."
    },
    "host": "staging.acme.com",
    "host_findings": {
@@ -5769,8 +5769,8 @@
    "references": [
     {
      "kind": "nist",
-     "label": "NIST SC-7: Boundary Protection",
-     "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/"
+     "label": "NIST AC-3: Access Enforcement",
+     "url": "https://csf.tools/reference/nist-sp-800-53/r5/ac/ac-3/"
     },
     {
      "kind": "nist",
@@ -5778,9 +5778,24 @@
      "url": "https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/"
     },
     {
+     "kind": "cwe",
+     "label": "CWE-538",
+     "url": "https://cwe.mitre.org/data/definitions/538.html"
+    },
+    {
+     "kind": "owasp",
+     "label": "A05:2021 Security Misconfiguration",
+     "url": "https://owasp.org/Top10/A05_2021-Security_Misconfiguration/"
+    },
+    {
      "kind": "attack",
      "label": "ATT&CK T1133: External Remote Services",
      "url": "https://attack.mitre.org/techniques/T1133/"
+    },
+    {
+     "kind": "ref",
+     "label": "FBI FLASH-20261113-001 (ARTEX)",
+     "url": "https://www.ic3.gov/CSA/2026/261113.pdf"
     }
    ],
    "regression": false,
@@ -5853,9 +5868,9 @@
    "first_seen": "2026-11-30T10:12:05+00:00",
    "group": "Exposed environment file (.env)",
    "guidance": {
-    "fix": "",
-    "what": "",
-    "why": ""
+    "fix": "Take the file off the web server and block its name there. Then replace every credential it held, or that the repository's history holds, and check the logs for earlier downloads: removing the file does not undo a copy.",
+    "what": "The web server hands a file to anyone that should never be public: a credential, a settings file, or part of a code repository. Any credential in it was not tested.",
+    "why": "Whoever finds the file can read the passwords and keys in it, or rebuild the source code and look there. Attackers ask for these file names routinely."
    },
    "host": "staging.acme.com",
    "host_findings": {
@@ -5888,8 +5903,8 @@
    "references": [
     {
      "kind": "nist",
-     "label": "NIST SC-7: Boundary Protection",
-     "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/"
+     "label": "NIST AC-3: Access Enforcement",
+     "url": "https://csf.tools/reference/nist-sp-800-53/r5/ac/ac-3/"
     },
     {
      "kind": "nist",
@@ -5897,9 +5912,24 @@
      "url": "https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/"
     },
     {
+     "kind": "cwe",
+     "label": "CWE-538",
+     "url": "https://cwe.mitre.org/data/definitions/538.html"
+    },
+    {
+     "kind": "owasp",
+     "label": "A05:2021 Security Misconfiguration",
+     "url": "https://owasp.org/Top10/A05_2021-Security_Misconfiguration/"
+    },
+    {
      "kind": "attack",
-     "label": "ATT&CK T1133: External Remote Services",
-     "url": "https://attack.mitre.org/techniques/T1133/"
+     "label": "ATT&CK T1552.001: Unsecured Credentials: Credentials In Files",
+     "url": "https://attack.mitre.org/techniques/T1552/001/"
+    },
+    {
+     "kind": "ref",
+     "label": "FBI FLASH-20261113-001 (ARTEX)",
+     "url": "https://www.ic3.gov/CSA/2026/261113.pdf"
     }
    ],
    "regression": false,
@@ -9570,7 +9600,7 @@
      "url": "https://attack.mitre.org/tactics/TA0042/"
     },
     {
-     "count": 16,
+     "count": 15,
      "id": "TA0001",
      "name": "Initial Access",
      "techniques": [
@@ -9587,7 +9617,7 @@
        "url": "https://attack.mitre.org/techniques/T1566/"
       },
       {
-       "count": 2,
+       "count": 1,
        "id": "T1133",
        "name": "External Remote Services",
        "url": "https://attack.mitre.org/techniques/T1133/"
@@ -9596,7 +9626,7 @@
      "url": "https://attack.mitre.org/tactics/TA0001/"
     },
     {
-     "count": 3,
+     "count": 4,
      "id": "TA0006",
      "name": "Credential Access",
      "techniques": [
@@ -9605,6 +9635,12 @@
        "id": "T1557",
        "name": "Adversary-in-the-Middle",
        "url": "https://attack.mitre.org/techniques/T1557/"
+      },
+      {
+       "count": 1,
+       "id": "T1552.001",
+       "name": "Unsecured Credentials: Credentials In Files",
+       "url": "https://attack.mitre.org/techniques/T1552/001/"
       }
      ],
      "url": "https://attack.mitre.org/tactics/TA0006/"
@@ -10973,6 +11009,39 @@
     {
      "counts": {
       "findings": 2,
+      "hosts": 1,
+      "owners": 1
+     },
+     "fix": "Take the file off the web server and block its name there. Then replace every credential it held, or that the repository's history holds, and check the logs for earlier downloads: removing the file does not undo a copy.",
+     "hosts": [
+      {
+       "findings": 2,
+       "host": "staging.acme.com",
+       "owner": "Dev Patel",
+       "priority": "P1",
+       "sla": {
+        "age_days": 19,
+        "due": "2026-11-30",
+        "left_days": -12,
+        "overdue": true,
+        "target_days": 7
+       },
+       "stage": "waiting",
+       "team": "Platform Engineering",
+       "ticket": "ACME-490",
+       "ticket_state": null
+      }
+     ],
+     "key": "fix-73bfd348bc",
+     "priority": "P1",
+     "titles": [
+      "Exposed Git repository config",
+      "Exposed environment file (.env)"
+     ]
+    },
+    {
+     "counts": {
+      "findings": 2,
       "hosts": 2,
       "owners": 2
      },
@@ -11017,70 +11086,6 @@
      "priority": "P1",
      "titles": [
       "Application Error Disclosure"
-     ]
-    },
-    {
-     "counts": {
-      "findings": 1,
-      "hosts": 1,
-      "owners": 1
-     },
-     "fix": "Review and fix: Exposed Git repository config",
-     "hosts": [
-      {
-       "findings": 1,
-       "host": "staging.acme.com",
-       "owner": "Dev Patel",
-       "priority": "P1",
-       "sla": {
-        "age_days": 19,
-        "due": "2026-11-30",
-        "left_days": -12,
-        "overdue": true,
-        "target_days": 7
-       },
-       "stage": "waiting",
-       "team": "Platform Engineering",
-       "ticket": "ACME-490",
-       "ticket_state": null
-      }
-     ],
-     "key": "fix-fe2bc4ced6",
-     "priority": "P1",
-     "titles": [
-      "Exposed Git repository config"
-     ]
-    },
-    {
-     "counts": {
-      "findings": 1,
-      "hosts": 1,
-      "owners": 1
-     },
-     "fix": "Review and fix: Exposed environment file (.env)",
-     "hosts": [
-      {
-       "findings": 1,
-       "host": "staging.acme.com",
-       "owner": "Dev Patel",
-       "priority": "P1",
-       "sla": {
-        "age_days": 19,
-        "due": "2026-11-30",
-        "left_days": -12,
-        "overdue": true,
-        "target_days": 7
-       },
-       "stage": "waiting",
-       "team": "Platform Engineering",
-       "ticket": "ACME-490",
-       "ticket_state": null
-      }
-     ],
-     "key": "fix-b83b2383ef",
-     "priority": "P1",
-     "titles": [
-      "Exposed environment file (.env)"
      ]
     },
     {
@@ -15939,17 +15944,17 @@
      "fid": 77,
      "first_seen": "2026-11-23T10:48:31+00:00",
      "guidance": {
-      "fix": "",
-      "what": "",
-      "why": ""
+      "fix": "Take the file off the web server and block its name there. Then replace every credential it held, or that the repository's history holds, and check the logs for earlier downloads: removing the file does not undo a copy.",
+      "what": "The web server hands a file to anyone that should never be public: a credential, a settings file, or part of a code repository. Any credential in it was not tested.",
+      "why": "Whoever finds the file can read the passwords and keys in it, or rebuild the source code and look there. Attackers ask for these file names routinely."
      },
      "kev": false,
      "other_hosts": [],
      "references": [
       {
        "kind": "nist",
-       "label": "NIST SC-7: Boundary Protection",
-       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/"
+       "label": "NIST AC-3: Access Enforcement",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/ac/ac-3/"
       },
       {
        "kind": "nist",
@@ -15957,9 +15962,24 @@
        "url": "https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/"
       },
       {
+       "kind": "cwe",
+       "label": "CWE-538",
+       "url": "https://cwe.mitre.org/data/definitions/538.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A05:2021 Security Misconfiguration",
+       "url": "https://owasp.org/Top10/A05_2021-Security_Misconfiguration/"
+      },
+      {
        "kind": "attack",
        "label": "ATT&CK T1133: External Remote Services",
        "url": "https://attack.mitre.org/techniques/T1133/"
+      },
+      {
+       "kind": "ref",
+       "label": "FBI FLASH-20261113-001 (ARTEX)",
+       "url": "https://www.ic3.gov/CSA/2026/261113.pdf"
       }
      ],
      "regression": false,
@@ -15978,11 +15998,11 @@
      "area": "exposure",
      "attack": [
       {
-       "id": "T1133",
-       "name": "External Remote Services",
-       "tactic": "TA0001",
-       "tactic_name": "Initial Access",
-       "url": "https://attack.mitre.org/techniques/T1133/"
+       "id": "T1552.001",
+       "name": "Unsecured Credentials: Credentials In Files",
+       "tactic": "TA0006",
+       "tactic_name": "Credential Access",
+       "url": "https://attack.mitre.org/techniques/T1552/001/"
       }
      ],
      "confidence": null,
@@ -15996,17 +16016,17 @@
      "fid": 78,
      "first_seen": "2026-11-30T10:12:05+00:00",
      "guidance": {
-      "fix": "",
-      "what": "",
-      "why": ""
+      "fix": "Take the file off the web server and block its name there. Then replace every credential it held, or that the repository's history holds, and check the logs for earlier downloads: removing the file does not undo a copy.",
+      "what": "The web server hands a file to anyone that should never be public: a credential, a settings file, or part of a code repository. Any credential in it was not tested.",
+      "why": "Whoever finds the file can read the passwords and keys in it, or rebuild the source code and look there. Attackers ask for these file names routinely."
      },
      "kev": false,
      "other_hosts": [],
      "references": [
       {
        "kind": "nist",
-       "label": "NIST SC-7: Boundary Protection",
-       "url": "https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/"
+       "label": "NIST AC-3: Access Enforcement",
+       "url": "https://csf.tools/reference/nist-sp-800-53/r5/ac/ac-3/"
       },
       {
        "kind": "nist",
@@ -16014,9 +16034,24 @@
        "url": "https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/"
       },
       {
+       "kind": "cwe",
+       "label": "CWE-538",
+       "url": "https://cwe.mitre.org/data/definitions/538.html"
+      },
+      {
+       "kind": "owasp",
+       "label": "A05:2021 Security Misconfiguration",
+       "url": "https://owasp.org/Top10/A05_2021-Security_Misconfiguration/"
+      },
+      {
        "kind": "attack",
-       "label": "ATT&CK T1133: External Remote Services",
-       "url": "https://attack.mitre.org/techniques/T1133/"
+       "label": "ATT&CK T1552.001: Unsecured Credentials: Credentials In Files",
+       "url": "https://attack.mitre.org/techniques/T1552/001/"
+      },
+      {
+       "kind": "ref",
+       "label": "FBI FLASH-20261113-001 (ARTEX)",
+       "url": "https://www.ic3.gov/CSA/2026/261113.pdf"
       }
      ],
      "regression": false,
@@ -16204,24 +16239,38 @@
      "url": "https://attack.mitre.org/tactics/TA0043/"
     },
     {
-     "count": 3,
+     "count": 2,
      "id": "TA0001",
      "name": "Initial Access",
      "techniques": [
-      {
-       "count": 2,
-       "id": "T1133",
-       "name": "External Remote Services",
-       "url": "https://attack.mitre.org/techniques/T1133/"
-      },
       {
        "count": 1,
        "id": "T1190",
        "name": "Exploit Public-Facing Application",
        "url": "https://attack.mitre.org/techniques/T1190/"
+      },
+      {
+       "count": 1,
+       "id": "T1133",
+       "name": "External Remote Services",
+       "url": "https://attack.mitre.org/techniques/T1133/"
       }
      ],
      "url": "https://attack.mitre.org/tactics/TA0001/"
+    },
+    {
+     "count": 1,
+     "id": "TA0006",
+     "name": "Credential Access",
+     "techniques": [
+      {
+       "count": 1,
+       "id": "T1552.001",
+       "name": "Unsecured Credentials: Credentials In Files",
+       "url": "https://attack.mitre.org/techniques/T1552/001/"
+      }
+     ],
+     "url": "https://attack.mitre.org/tactics/TA0006/"
     }
    ],
    "more_issues": 0,
@@ -16413,19 +16462,12 @@
     "actions": [
      {
       "closes": [
-       "Exposed Git repository config"
-      ],
-      "custom": false,
-      "on": true,
-      "text": "Review and fix: Exposed Git repository config"
-     },
-     {
-      "closes": [
+       "Exposed Git repository config",
        "Exposed environment file (.env)"
       ],
       "custom": false,
       "on": true,
-      "text": "Review and fix: Exposed environment file (.env)"
+      "text": "Take the file off the web server and block its name there. Then replace every credential it held, or that the repository's history holds, and check the logs for earlier downloads: removing the file does not undo a copy."
      },
      {
       "closes": [
@@ -17391,9 +17433,9 @@
    },
    "provider": null,
    "sections": {
-    "description": "## Description\n\n**staging.acme.com** is on the external attack surface of acme.com (Outsider ASM scan `acme000000000004`, 2026-12-04). It has 4 open issues: 3 high, 1 medium.\n\n**Exposure:** live, HTTP 200, `http://staging.acme.com`.\n**Addresses:** `203.0.113.70`\n**Open ports:** `22`, `80`\n**Technology:** Apache 2.4.25, PHP 7.4\n\n### Findings\n\n**1. Exposed Git repository config**\n- Severity: high; risk 70 (critical) \u2014 P0: secret or repository file served publicly; high severity; no TLS\n- ATT&CK: [T1133 External Remote Services](https://attack.mitre.org/techniques/T1133/) (Initial Access)\n- First seen 2026-11-23\n- Evidence: `http://staging.acme.com/.git/config`\n\n**2. Exposed environment file (.env)**\n- Severity: high; risk 70 (critical) \u2014 P0: secret or repository file served publicly; high severity; no TLS\n- ATT&CK: [T1133 External Remote Services](https://attack.mitre.org/techniques/T1133/) (Initial Access)\n- First seen 2026-11-30\n- Evidence: `http://staging.acme.com/.env (variables: DB_HOST, DB_PASSWORD, STRIPE_SECRET_KEY, JWT_SECRET)`\n\n**3. Known-exploited vulnerability for apache http\\_server 2.4.25: CVE-2019-0211**\n- Severity: high; risk 70 (critical) \u2014 P0: CISA KEV on an internet-facing asset; high severity; act-now exploitability; no TLS\n- CVEs: [CVE-2019-0211](https://nvd.nist.gov/vuln/detail/CVE-2019-0211) (on CISA KEV, EPSS 0.86, CVSS 7.8)\n- Version match: confirmed\n- ATT&CK: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) (Initial Access)\n- First seen 2026-11-23\n- Evidence: `203.0.113.70:80`\n\n**4. Application Error Disclosure**\n- Severity: medium; risk 29 (medium) across every host it's on \u2014 medium severity; agent/MCP surface\n- ATT&CK: [T1592 Gather Victim Host Information](https://attack.mitre.org/techniques/T1592/) (Reconnaissance)\n- First seen 2026-11-23\n- Also on: agent.acme.com",
-    "remediation": "## Remediation\n\nRecommended next steps, highest risk first.\n\n### 1. Exposed Git repository config (high, risk 70)\n\nReview the evidence, then remove the exposure, restrict access to it, or patch it; re-scan to confirm.\n\nReferences:\n\n- [NIST SC-7: Boundary Protection](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/)\n- [NIST CM-7: Least Functionality](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/)\n- [ATT&CK T1133: External Remote Services](https://attack.mitre.org/techniques/T1133/)\n\n### 2. Exposed environment file (.env) (high, risk 70)\n\nReview the evidence, then remove the exposure, restrict access to it, or patch it; re-scan to confirm.\n\nReferences:\n\n- [NIST SC-7: Boundary Protection](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/)\n- [NIST CM-7: Least Functionality](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/)\n- [ATT&CK T1133: External Remote Services](https://attack.mitre.org/techniques/T1133/)\n\n### 3. Known-exploited vulnerability for apache http\\_server 2.4.25: CVE-2019-0211 (high, risk 70)\n\nConfirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change.\n\nWhy it matters: KEV entries are actively exploited now, not theoretically. If the version match is real, this is a direct, high-probability breach entry point.\n\nReferences:\n\n- [CVE-2019-0211](https://nvd.nist.gov/vuln/detail/CVE-2019-0211)\n- [CISA KEV catalogue](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)\n- [FIRST EPSS](https://www.first.org/epss/)\n- [NIST RA-5: Vulnerability Monitoring and Scanning](https://csf.tools/reference/nist-sp-800-53/r5/ra/ra-5/)\n- [NIST SI-2: Flaw Remediation](https://csf.tools/reference/nist-sp-800-53/r5/si/si-2/)\n- [NIST CM-8: System Component Inventory](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-8/)\n- [A06:2021 Vulnerable and Outdated Components](https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/)\n- [ATT&CK T1190: Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)\n\n### 4. Application Error Disclosure (medium, risk 29)\n\nTurn off debug mode in production, show visitors a generic error page with no stack trace, and keep the detail in server-side logs.\n\nWhy it matters: Error and debug output can name the framework, its version, file paths, queries and internal hosts. A debug header can lead to a profiler or server logs that hold far more.\n\nReferences:\n\n- [NIST SI-11: Error Handling](https://csf.tools/reference/nist-sp-800-53/r5/si/si-11/)\n- [NIST CM-6: Configuration Settings](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-6/)\n- [CWE-209](https://cwe.mitre.org/data/definitions/209.html)\n- [A05:2021 Security Misconfiguration](https://owasp.org/Top10/A05_2021-Security_Misconfiguration/)\n- [ATT&CK T1592: Gather Victim Host Information](https://attack.mitre.org/techniques/T1592/)\n- [OWASP Error Handling Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html)\n\n### Break the attack paths\n\n- Known-exploited CVE as a breach entry point (staging.acme.com): Verify the running version, patch or virtually-patch, and confirm the host is segmented from the rest.\n- Direct-to-origin denial of service: Force all traffic through the CDN/WAF, keep origin IPs private, and rate-limit agent/inference endpoints.\n\n### Verify\n\n- Re-scan after the fix to confirm the exposure has gone.\n- Closing this ticket marks these findings resolved in Outsider ASM; reopening it puts them back.",
-    "triage": "## Triage\n\n- Decision: not decided yet\n- Owner: Dev Patel\n- Team: Platform Engineering\n- Business criticality: standard\n- Triage note: Remove the .git and .env files and restrict SSH.\n\n### Kill chain (MITRE ATT&CK)\n\n1. [Reconnaissance](https://attack.mitre.org/tactics/TA0043/) (TA0043): [T1592 Gather Victim Host Information](https://attack.mitre.org/techniques/T1592/)\n1. [Initial Access](https://attack.mitre.org/tactics/TA0001/) (TA0001): [T1133 External Remote Services](https://attack.mitre.org/techniques/T1133/) \u00d72, [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)\n\n### Attack paths through this host\n\n**Known-exploited CVE as a breach entry point (staging.acme.com)** \u2014 attack type: breach; high severity, observed\nPrecondition: An exposed service carries a known-exploited or likely-exploited vulnerability, or a weak authentication boundary.\n\n1. Match an exposed service to a known-exploited CVE: Known-exploited vulnerability for apache http\\_server 2.4.25: CVE-2019-0211 ([T1595](https://attack.mitre.org/techniques/T1595/), [T1592](https://attack.mitre.org/techniques/T1592/))\n1. Exploit the public-facing service: CVE-2019-0211 is on CISA's Known-Exploited list (verify the version match first). ([T1190](https://attack.mitre.org/techniques/T1190/), [T1210](https://attack.mitre.org/techniques/T1210/))\n\nImpact: Initial access to the environment, from which an attacker can escalate and move laterally toward sensitive data.\n\n**Direct-to-origin denial of service** \u2014 attack type: ddos; medium severity, plausible\nPrecondition: An origin is reachable directly, bypassing the CDN/WAF that is meant to front it.\n\n1. Identify origins reachable without the CDN/WAF: 7 live host(s) answer on your own IPs, outside a CDN. ([T1595](https://attack.mitre.org/techniques/T1595/))\n1. Exhaust the origin directly: Traffic aimed at the origin bypasses CDN absorption and rate limiting. ([T1498](https://attack.mitre.org/techniques/T1498/), [T1499](https://attack.mitre.org/techniques/T1499/))\n1. Prefer expensive agent/inference endpoints: 1 of these are agent/model endpoints, where each request is costly. ([T1499.003](https://attack.mitre.org/techniques/T1499/003/))\n\nImpact: Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks."
+    "description": "## Description\n\n**staging.acme.com** is on the external attack surface of acme.com (Outsider ASM scan `acme000000000004`, 2026-12-04). It has 4 open issues: 3 high, 1 medium.\n\n**Exposure:** live, HTTP 200, `http://staging.acme.com`.\n**Addresses:** `203.0.113.70`\n**Open ports:** `22`, `80`\n**Technology:** Apache 2.4.25, PHP 7.4\n\n### Findings\n\n**1. Exposed Git repository config**\n- Severity: high; risk 70 (critical) \u2014 P0: secret or repository file served publicly; high severity; no TLS\n- ATT&CK: [T1133 External Remote Services](https://attack.mitre.org/techniques/T1133/) (Initial Access)\n- First seen 2026-11-23\n- Evidence: `http://staging.acme.com/.git/config`\n\n**2. Exposed environment file (.env)**\n- Severity: high; risk 70 (critical) \u2014 P0: secret or repository file served publicly; high severity; no TLS\n- ATT&CK: [T1552.001 Unsecured Credentials: Credentials In Files](https://attack.mitre.org/techniques/T1552/001/) (Credential Access)\n- First seen 2026-11-30\n- Evidence: `http://staging.acme.com/.env (variables: DB_HOST, DB_PASSWORD, STRIPE_SECRET_KEY, JWT_SECRET)`\n\n**3. Known-exploited vulnerability for apache http\\_server 2.4.25: CVE-2019-0211**\n- Severity: high; risk 70 (critical) \u2014 P0: CISA KEV on an internet-facing asset; high severity; act-now exploitability; no TLS\n- CVEs: [CVE-2019-0211](https://nvd.nist.gov/vuln/detail/CVE-2019-0211) (on CISA KEV, EPSS 0.86, CVSS 7.8)\n- Version match: confirmed\n- ATT&CK: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) (Initial Access)\n- First seen 2026-11-23\n- Evidence: `203.0.113.70:80`\n\n**4. Application Error Disclosure**\n- Severity: medium; risk 29 (medium) across every host it's on \u2014 medium severity; agent/MCP surface\n- ATT&CK: [T1592 Gather Victim Host Information](https://attack.mitre.org/techniques/T1592/) (Reconnaissance)\n- First seen 2026-11-23\n- Also on: agent.acme.com",
+    "remediation": "## Remediation\n\nRecommended next steps, highest risk first.\n\n### 1. Exposed Git repository config; Exposed environment file (.env) (high, risk 70)\n\nTake the file off the web server and block its name there. Then replace every credential it held, or that the repository's history holds, and check the logs for earlier downloads: removing the file does not undo a copy.\n\nWhy it matters: Whoever finds the file can read the passwords and keys in it, or rebuild the source code and look there. Attackers ask for these file names routinely.\n\nReferences:\n\n- [NIST AC-3: Access Enforcement](https://csf.tools/reference/nist-sp-800-53/r5/ac/ac-3/)\n- [NIST CM-7: Least Functionality](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/)\n- [CWE-538](https://cwe.mitre.org/data/definitions/538.html)\n- [A05:2021 Security Misconfiguration](https://owasp.org/Top10/A05_2021-Security_Misconfiguration/)\n- [ATT&CK T1133: External Remote Services](https://attack.mitre.org/techniques/T1133/)\n- [FBI FLASH-20261113-001 (ARTEX)](https://www.ic3.gov/CSA/2026/261113.pdf)\n- [ATT&CK T1552.001: Unsecured Credentials: Credentials In Files](https://attack.mitre.org/techniques/T1552/001/)\n\n### 2. Known-exploited vulnerability for apache http\\_server 2.4.25: CVE-2019-0211 (high, risk 70)\n\nConfirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change.\n\nWhy it matters: KEV entries are actively exploited now, not theoretically. If the version match is real, this is a direct, high-probability breach entry point.\n\nReferences:\n\n- [CVE-2019-0211](https://nvd.nist.gov/vuln/detail/CVE-2019-0211)\n- [CISA KEV catalogue](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)\n- [FIRST EPSS](https://www.first.org/epss/)\n- [NIST RA-5: Vulnerability Monitoring and Scanning](https://csf.tools/reference/nist-sp-800-53/r5/ra/ra-5/)\n- [NIST SI-2: Flaw Remediation](https://csf.tools/reference/nist-sp-800-53/r5/si/si-2/)\n- [NIST CM-8: System Component Inventory](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-8/)\n- [A06:2021 Vulnerable and Outdated Components](https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/)\n- [ATT&CK T1190: Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)\n\n### 3. Application Error Disclosure (medium, risk 29)\n\nTurn off debug mode in production, show visitors a generic error page with no stack trace, and keep the detail in server-side logs.\n\nWhy it matters: Error and debug output can name the framework, its version, file paths, queries and internal hosts. A debug header can lead to a profiler or server logs that hold far more.\n\nReferences:\n\n- [NIST SI-11: Error Handling](https://csf.tools/reference/nist-sp-800-53/r5/si/si-11/)\n- [NIST CM-6: Configuration Settings](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-6/)\n- [CWE-209](https://cwe.mitre.org/data/definitions/209.html)\n- [A05:2021 Security Misconfiguration](https://owasp.org/Top10/A05_2021-Security_Misconfiguration/)\n- [ATT&CK T1592: Gather Victim Host Information](https://attack.mitre.org/techniques/T1592/)\n- [OWASP Error Handling Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html)\n\n### Break the attack paths\n\n- Known-exploited CVE as a breach entry point (staging.acme.com): Verify the running version, patch or virtually-patch, and confirm the host is segmented from the rest.\n- Direct-to-origin denial of service: Force all traffic through the CDN/WAF, keep origin IPs private, and rate-limit agent/inference endpoints.\n\n### Verify\n\n- Re-scan after the fix to confirm the exposure has gone.\n- Closing this ticket marks these findings resolved in Outsider ASM; reopening it puts them back.",
+    "triage": "## Triage\n\n- Decision: not decided yet\n- Owner: Dev Patel\n- Team: Platform Engineering\n- Business criticality: standard\n- Triage note: Remove the .git and .env files and restrict SSH.\n\n### Kill chain (MITRE ATT&CK)\n\n1. [Reconnaissance](https://attack.mitre.org/tactics/TA0043/) (TA0043): [T1592 Gather Victim Host Information](https://attack.mitre.org/techniques/T1592/)\n1. [Initial Access](https://attack.mitre.org/tactics/TA0001/) (TA0001): [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/), [T1133 External Remote Services](https://attack.mitre.org/techniques/T1133/)\n1. [Credential Access](https://attack.mitre.org/tactics/TA0006/) (TA0006): [T1552.001 Unsecured Credentials: Credentials In Files](https://attack.mitre.org/techniques/T1552/001/)\n\n### Attack paths through this host\n\n**Known-exploited CVE as a breach entry point (staging.acme.com)** \u2014 attack type: breach; high severity, observed\nPrecondition: An exposed service carries a known-exploited or likely-exploited vulnerability, or a weak authentication boundary.\n\n1. Match an exposed service to a known-exploited CVE: Known-exploited vulnerability for apache http\\_server 2.4.25: CVE-2019-0211 ([T1595](https://attack.mitre.org/techniques/T1595/), [T1592](https://attack.mitre.org/techniques/T1592/))\n1. Exploit the public-facing service: CVE-2019-0211 is on CISA's Known-Exploited list (verify the version match first). ([T1190](https://attack.mitre.org/techniques/T1190/), [T1210](https://attack.mitre.org/techniques/T1210/))\n\nImpact: Initial access to the environment, from which an attacker can escalate and move laterally toward sensitive data.\n\n**Direct-to-origin denial of service** \u2014 attack type: ddos; medium severity, plausible\nPrecondition: An origin is reachable directly, bypassing the CDN/WAF that is meant to front it.\n\n1. Identify origins reachable without the CDN/WAF: 7 live host(s) answer on your own IPs, outside a CDN. ([T1595](https://attack.mitre.org/techniques/T1595/))\n1. Exhaust the origin directly: Traffic aimed at the origin bypasses CDN absorption and rate limiting. ([T1498](https://attack.mitre.org/techniques/T1498/), [T1499](https://attack.mitre.org/techniques/T1499/))\n1. Prefer expensive agent/inference endpoints: 1 of these are agent/model endpoints, where each request is costly. ([T1499.003](https://attack.mitre.org/techniques/T1499/003/))\n\nImpact: Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks."
    },
    "statuses": [],
    "summary": "3 high, 1 medium",
@@ -17708,7 +17750,7 @@
      "bbot_light",
      "reenrich"
     ],
-    "description": "A light, direct GET of /robots.txt and /.well-known/security.txt on each live web host, plus a short allowlist of classic leaks (.git/config, .env, .svn) that raise an exposure finding on a real 200 (HTML catch-alls are ignored). Ordinary GETs, no attack traffic; secret values are never stored.",
+    "description": "A light, direct GET of /robots.txt and /.well-known/security.txt on each live web host, plus a short allowlist of files that shouldn't be public (.env, .git, .svn, AWS, npm and WordPress credentials, Apache's status page). Up to 11 ordinary GETs per host, plus redirects inside your scope; no attack traffic; secret values are never stored.",
     "folder": "urls",
     "key": "webfiles",
     "service": "Free, open source",

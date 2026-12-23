@@ -174,7 +174,7 @@ def exploit_tag(f: dict) -> str | None:
 CRITICAL_FLOOR, HIGH_FLOOR = 70, 45          # the critical and high bands' lower edges (risk._band)
 DATA_SERVICE_PORTS = {2375, 6379, 9200, 11211, 27017}   # open = data readable unless auth is on; auth is not checked
 # webfiles titles (webfiles.EXPOSED_FILES) of a served secret or repository; any other web file gets no floor
-P0_FILE_TITLES = ("Exposed Git repository", "Exposed environment file", "Exposed Subversion metadata")
+P0_FILE_TITLES = ("Exposed Git repository", "Exposed environment file", "Exposed Subversion metadata", "Credential in a public file: ")
 ADMIN_KUDU = "Azure deployment site (Kudu) offers basic sign-in"      # recorded by the admin_pages stage
 ADMIN_BASIC = "Admin site uses basic sign-in over the internet"
 JS_KEY = "Secret in the site's public code: "                      # recorded by the js_keys stage, then the kind of key and the start of its hash
