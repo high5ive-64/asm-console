@@ -129,7 +129,7 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
                    "SELECT ?, host, decision, note, decided_at, owner, team, ticket, criticality, ticket_state, actions FROM triage "
                    "WHERE scan_id = ? AND host IN (SELECT host FROM assets WHERE scan_id = ?)", scan_id, prev_id, scan_id)
             # the hosts' SLA clocks carry on (#264); host_work stops one whose host has nothing open any more
-            db.run("INSERT OR IGNORE INTO host_clock (scan_id, host, priority, since) SELECT ?, host, priority, since "
+            db.run("INSERT OR IGNORE INTO host_clock (scan_id, host, priority, since, start) SELECT ?, host, priority, since, start "
                    "FROM host_clock WHERE scan_id = ?", scan_id, prev_id)
 
 
