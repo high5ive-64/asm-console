@@ -275,7 +275,7 @@ def test_floors():
 def test_guidance_technique_and_rating_tag():
     for t in (KUDU, BASIC, ADCS, "Admin page reachable from the internet: VMware ESXi"):
         assert "trusted network" in guidance_for(t, "exposure", "admin-pages")["fix"].lower()
-        assert attack_for(t, "exposure") == ["T1133"] and tags_for(f(t, area="exposure", kev=0, id=1)) == ["admin_page"]
+        assert attack_for(t, "exposure") == ["T1133"] and tags_for(f(t, area="exposure", kev=0, id=1)) == ["admin_page"] + ["always_critical"] * (t == KUDU)
     assert "Extended Protection" in guidance_for(ADCS, "exposure", "admin-pages")["fix"]
     assert tags_for(f(ap.APP_SERVICE, "info", area="exposure", kev=0, id=1)) == []
 
