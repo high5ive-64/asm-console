@@ -1,10 +1,10 @@
-"""The screenshot browser's only way out (#337).
+"""The only way out for the screenshot browser (#337), and for ZAP and its browser (#356).
 
 A scanned page can send gowitness's Chrome anywhere by script or a meta refresh, including to loopback, private and
 cloud metadata addresses, and what it lands on would be saved as a screenshot. The image's Chrome wrapper sends its
 requests to this proxy, and turns off WebRTC's UDP, which would go around it. The proxy resolves each name once, refuses
 anything that isn't public and connects to the address it checked, so a second DNS answer can't change it. If it isn't
-running, the browser loads nothing.
+running, the browser loads nothing. ZAP is pointed here by the zap stage: a page it crawls can load a .js or .css file from any host.
 """
 from __future__ import annotations
 

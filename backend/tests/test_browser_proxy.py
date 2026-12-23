@@ -106,6 +106,10 @@ def test_the_image_makes_chrome_use_it():
     assert "--webrtc-ip-handling-policy=disable_non_proxied_udp" in wrapper      # the name this Chrome knows; --force-... is ignored
 
 
+def test_zaps_firefox_has_webrtc_off_in_the_image():
+    assert 'pref("media.peerconnection.enabled", false, locked);\' > /etc/firefox-esr/asm.js' in DOCKERFILE
+
+
 def test_the_app_starts_it_only_when_told_to(app_env, monkeypatch):
     from asm import app, config
     started = []
