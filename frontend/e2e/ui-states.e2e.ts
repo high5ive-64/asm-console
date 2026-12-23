@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { LATEST, OLDEST } from "./helpers";
 
+// a test can end while a mock is still reading the server's reply (#346)
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
+
 // #107: a failed fetch says so (with a retry) instead of "Loading…" for ever.
 // #108: long Changes lists grow with "Show more" instead of stopping silently.
 // #110: a bulk asset-status change to several hosts is said back before it happens.

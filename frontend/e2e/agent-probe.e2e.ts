@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { LATEST } from "./helpers";
 
+// a test can end while a mock is still reading the server's reply (#346)
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
+
 /**
  * #33: the agent probe waits at its confirmation checkpoint (#121) and only the operator releases it.
  * No scan runs in e2e (no tools, no traffic), so the latest seeded scan is shown as running with the probe held,
