@@ -57,9 +57,11 @@ def test_nxdomain_is_none(monkeypatch):
 class _Site(http.server.BaseHTTPRequestHandler):
     routes: dict = {}
     hosts: list = []
+    sent: list = []
 
     def do_GET(self):
         self.hosts.append(self.headers.get("Host"))
+        self.sent.append({k.lower() for k in self.headers})
         status, headers, body = self.routes.get(self.path, (404, {}, b"missing"))
         self.send_response(status)
         for k, v in headers.items():
@@ -100,7 +102,7 @@ def site(monkeypatch):
 
     monkeypatch.setattr(socket, "getaddrinfo", resolve)
     monkeypatch.setattr(socket, "create_connection", connect)
-    _Site.routes, _Site.hosts = {}, []
+    _Site.routes, _Site.hosts, _Site.sent = {}, [], []
     net["port"], net["routes"], net["hosts"], net["srv"] = port, _Site.routes, _Site.hosts, srv
     yield net
     srv.shutdown()
@@ -210,9 +212,25 @@ def tls_site(site, tmp_path):
 
 def test_a_page_behind_a_bad_certificate_is_read_from_the_checked_address(tls_site):
     r = _get(f"https://site.example:{tls_site['port']}/")
-    assert r and r["status"] == 200 and r["body"] == "console"
-    assert tls_site["lookups"] == ["site.example"] and tls_site["connects"] == ["93.184.216.34"]     # still pinned
-    assert tls_site["sni"] == ["site.example"]
+    assert r and r["status"] == 200 and r["body"] == "console" and r["bad_cert"] is True
+    assert tls_site["lookups"] == ["site.example"] and set(tls_site["connects"]) == {"93.184.216.34"}     # still pinned
+    assert set(tls_site["sni"]) == {"site.example"}
+    assert len(tls_site["hosts"]) == 1                               # the verified attempt stops before it sends a request
+
+
+def test_a_bad_certificate_earlier_in_a_redirect_still_counts(tls_site):
+    p = tls_site["port"]
+    tls_site["dns"]["site.example"] = ["93.184.216.34"]
+    tls_site["routes"]["/"] = (302, {"Location": "/end", "Set-Cookie": "sid=1"}, b"")
+    tls_site["routes"]["/end"] = (200, {}, b"landed")
+    r = _get(f"https://site.example:{p}/")
+    assert r and r["body"] == "landed" and r["bad_cert"] is True
+    assert all(h <= {"host", "user-agent", "accept", "accept-encoding", "connection"} for h in _Site.sent)     # no cookie, no key
+
+
+def test_a_page_with_no_certificate_problem_says_so(site):
+    site["dns"]["site.example"] = ["93.184.216.34"]
+    assert _get(f"http://site.example:{site['port']}/")["bad_cert"] is False
 
 
 def test_a_bad_certificate_doesnt_open_internal_addresses(tls_site):
@@ -220,7 +238,7 @@ def test_a_bad_certificate_doesnt_open_internal_addresses(tls_site):
     tls_site["dns"]["internal.example"] = ["10.0.0.5"]
     tls_site["routes"]["/"] = (302, {"Location": f"https://internal.example:{p}/"}, b"")
     assert _get(f"https://site.example:{p}/") is None
-    assert tls_site["connects"] == ["93.184.216.34"]
+    assert set(tls_site["connects"]) == {"93.184.216.34"}
 
 
 def test_every_other_caller_still_verifies_the_certificate(tls_site):
@@ -231,5 +249,5 @@ def test_every_other_caller_still_verifies_the_certificate(tls_site):
 
 def test_only_the_page_fetcher_turns_verification_off():
     asm = Path(safe_http.__file__).parent
-    off = [f.relative_to(asm).as_posix() for f in asm.rglob("*.py") if re.search(r"verify\s*=\s*False|CERT_NONE|_create_unverified", f.read_text())]
+    off = [f.relative_to(asm).as_posix() for f in asm.rglob("*.py") if re.search(r"\bverify\s*=|CERT_NONE|_create_unverified", f.read_text())]
     assert sorted(off) == ["discovery.py", "safe_http.py"]

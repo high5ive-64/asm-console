@@ -88,6 +88,10 @@ def _finding(db: DB, scan_id: str, area: str, severity: str, title: str, host, t
     findings.record(db, scan_id, area, severity, title, host, tool, evidence, efile, **facts)
 
 
+# added to the evidence of a page read with http_page()'s `bad_cert`
+BAD_CERT = " The site's TLS certificate didn't verify, so check that this server is yours."
+
+
 def _clear(db: DB, scan_id: str, tool: str) -> None:
     """Delete the earlier findings of this stage for the exact label it records under (never a prefix)."""
     db.run("DELETE FROM findings WHERE scan_id = ? AND source_tool = ?", scan_id, tool)

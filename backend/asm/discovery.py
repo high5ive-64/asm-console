@@ -11,6 +11,7 @@ import http.client
 import json
 import os
 import secrets as pysecrets
+import ssl
 import urllib.parse
 import urllib.error
 import urllib.request
@@ -163,9 +164,10 @@ class Providers:
     async def http_page(self, url: str, timeout: int = 15, max_bytes: int = 512 * 1024,
                         follow: Callable[[str], bool] | None = None) -> dict | None:
         """One ordinary GET (redirects followed): status, lower-cased headers, Set-Cookie names, body text, final URL.
-        With `follow`, a redirect to a hostname it refuses is returned as it came and that host is never contacted."""
+        With `follow`, a redirect to a hostname it refuses is returned as it came and that host is never contacted.
+        `bad_cert`: a TLS certificate on the way didn't verify, so the answer may not be from the host that was asked."""
         def go():
-            current = url
+            current, bad_cert = url, False
             for _ in range(MAX_REDIRECTS + 1):
                 parts = urllib.parse.urlsplit(current)
                 # SSRF guard: public http(s) hosts only, each hop resolved once and connected to that address (#172)
@@ -177,8 +179,13 @@ class Providers:
                     return None
                 req = urllib.request.Request(current, headers={"User-Agent": self.ua, "Accept": "text/html,*/*;q=0.8"})
                 try:
-                    # appliance consoles ship self-signed certificates; nothing sensitive is sent, and the tls stage reports them
-                    r = pinned_opener(ip, verify=False).open(req, timeout=timeout)
+                    try:
+                        r = pinned_opener(ip).open(req, timeout=timeout)
+                    except urllib.error.URLError as e:
+                        if not isinstance(e.reason, ssl.SSLCertVerificationError):
+                            raise
+                        bad_cert = True               # appliance consoles ship self-signed ones; nothing sensitive is sent (#332)
+                        r = pinned_opener(ip, verify=False).open(req, timeout=timeout)
                 except urllib.error.HTTPError as e:
                     r = e
                 except Exception:
@@ -206,7 +213,7 @@ class Providers:
                         k = k.lower()
                         hdrs[k] = f"{hdrs[k]}, {v}" if k in hdrs and k != "set-cookie" else v
                     cookies = [c.split("=", 1)[0].strip() for c in r.headers.get_all("Set-Cookie") or []]
-                    return {"status": status, "headers": hdrs, "cookies": cookies, "body": body, "url": current}
+                    return {"status": status, "headers": hdrs, "cookies": cookies, "body": body, "url": current, "bad_cert": bad_cert}
             return None                 # too many redirects
         return await asyncio.to_thread(go)
 

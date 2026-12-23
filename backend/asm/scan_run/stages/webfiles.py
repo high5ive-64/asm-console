@@ -5,7 +5,7 @@ import asyncio
 import re
 
 from ..context import Ctx, StageSkip
-from ..intake import _finding, _upsert_asset
+from ..intake import BAD_CERT, _finding, _upsert_asset
 from ._common import redirects_from
 
 
@@ -61,7 +61,8 @@ async def st_webfiles(c: Ctx) -> dict:
     """Light, explicit fetch of robots.txt and /.well-known/security.txt for each live web host, plus a short
     allowlist of classic leaks (.git/config, .env, .svn) that raise an exposure finding on a real 200. BBOT's
     own modules are conditional and often silent, so fetch directly - ordinary GETs, no attack traffic; secret
-    values are never stored. A leak found earlier is closed only when its file was asked for again and got an answer."""
+    values are never stored. A leak found earlier is closed only when its file was asked for again and got an answer,
+    and not over a certificate that didn't verify: that server may be someone else's."""
     db = c.db()
     try:
         rows = db.all("SELECT host, web_url FROM assets WHERE scan_id = ? AND is_live = 1 AND web_url IS NOT NULL", c.scan_id)
@@ -74,7 +75,8 @@ async def st_webfiles(c: Ctx) -> dict:
     robots_lines: list[str] = []
     sec: dict[str, str] = {}
     leaks: list[dict] = []
-    checked: list[tuple[str, str]] = []             # (host, title) of every file probe that got an answer
+    answered: list[str] = []                        # one entry per file probe that got an answer
+    settled: list[tuple[str, str]] = []             # (host, title) of those whose answer replaces an earlier finding
 
     async def one(host: str, base: str):
         follow = redirects_from(c, base)
@@ -97,14 +99,14 @@ async def st_webfiles(c: Ctx) -> dict:
                 ep = await c.providers.http_page(f"{base}{path}", timeout=12, max_bytes=64 * 1024, follow=follow)
                 if not ep or ep["status"] in (408, 429) or ep["status"] >= 500:
                     continue
-                checked.append((host, title))
-                if ep["status"] != 200:
-                    continue
-                eb = ep["body"]
-                if "<html" in eb[:200].lower() or eb.lstrip()[:1] == "<":
-                    continue
-                if detect(eb):
-                    leaks.append({"host": host, "severity": sev, "title": title, "evidence": _leak_evidence(path, eb)})
+                answered.append(host)
+                eb, bad_cert = ep["body"], ep.get("bad_cert")
+                leaking = ep["status"] == 200 and "<html" not in eb[:200].lower() and eb.lstrip()[:1] != "<" and detect(eb)
+                if leaking or not bad_cert:
+                    settled.append((host, title))
+                if leaking:
+                    leaks.append({"host": host, "severity": sev, "title": title,
+                                  "evidence": _leak_evidence(path, eb) + (BAD_CERT if bad_cert else "")})
 
     await asyncio.gather(*(one(h, b) for h, b in targets))
 
@@ -125,11 +127,11 @@ async def st_webfiles(c: Ctx) -> dict:
     db = c.db()
     try:
         with db.tx():
-            for host, title in checked:
+            for host, title in settled:
                 db.run("DELETE FROM findings WHERE scan_id = ? AND source_tool = 'webfiles' AND host = ? AND title = ?", c.scan_id, host, title)
             for lk in leaks:
                 _finding(db, c.scan_id, "exposure", lk["severity"], lk["title"], lk["host"], "webfiles", lk["evidence"])
     finally:
         db.close()
     return {"hosts": len(targets), "robots_paths": len(uniq), "security_txt": len(sec), "exposed_files": len(leaks),
-            "files_not_checked": len(targets) * len(EXPOSED_FILES) - len(checked)}
+            "files_not_checked": len(targets) * len(EXPOSED_FILES) - len(answered)}

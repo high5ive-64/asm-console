@@ -44,7 +44,7 @@ def stage(tmp_path):
             return out, sorted((r["host"], r["title"]) for r in db.all("SELECT host, title FROM findings"))
         finally:
             db.close()
-    return SimpleNamespace(go=go, follows=follows, ctx=ctx)
+    return SimpleNamespace(go=go, follows=follows, ctx=ctx, db_path=db_path)
 
 
 APP_ENV = ("app.acme.com", "Exposed environment file (.env) (/.env)")
@@ -68,6 +68,19 @@ def test_a_leak_that_could_not_be_checked_again_stays_open(stage, reply):
     out, found = stage.go({"https://app.acme.com/.env": reply})
     assert found == [APP_ENV]                          # www answered: fixed. app did not: still open
     assert out["files_not_checked"] == 1
+
+
+def test_an_answer_behind_a_bad_certificate_never_closes_a_leak(stage):
+    """It may come from someone else's server, e.g. through a stale DNS record (#332)."""
+    stage.go(LEAKING)
+    out, found = stage.go({"https://app.acme.com/.env": {**MISSING, "bad_cert": True}})
+    assert found == [APP_ENV] and out["files_not_checked"] == 0
+    assert stage.go({"https://app.acme.com/.env": {**ENV, "bad_cert": True}})[1] == [APP_ENV]      # seen again: kept once
+    db = DB(stage.db_path)
+    try:
+        assert "certificate" in db.one("SELECT evidence_ref FROM findings")["evidence_ref"]
+    finally:
+        db.close()
 
 
 def test_file_probes_follow_redirects_inside_the_scope_only(stage):

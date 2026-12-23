@@ -47,7 +47,7 @@ class PinnedHTTP(http.client.HTTPConnection):
 
 
 class PinnedHTTPS(http.client.HTTPSConnection):
-    """Connects to the pinned address; TLS still names the URL's hostname (SNI), and `context` checks the certificate."""
+    """Connects to the pinned address; TLS still names the URL's hostname (SNI). `context` decides how the certificate is checked."""
     def __init__(self, *args, ip: str, context: ssl.SSLContext, **kwargs):
         super().__init__(*args, context=context, **kwargs)
         self._ip, self._tls = ip, context
