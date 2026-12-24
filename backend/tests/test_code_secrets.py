@@ -1,6 +1,7 @@
 """#268, #291: the opt-in code-secrets stage. A stand-in `trufflehog` script prints canned output in the format the
 pinned 3.100.1 prints: nothing is scanned or cloned."""
 import asyncio
+import hashlib
 import json
 import re
 from types import SimpleNamespace
@@ -9,7 +10,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from asm import allowlist
+from asm import allowlist, leaked_secrets
 from asm import runner as rmod
 from asm.api_run import OptionsIn
 from asm.db import DB, migrate
@@ -339,3 +340,16 @@ def test_an_incomplete_scan_is_listed_as_not_fully_collected():
     from asm.scan_view.model import code_secrets_gap
     assert "opt-in" in code_secrets_gap(False, {}) and "incomplete" in code_secrets_gap(True, {"incomplete": True})
     assert code_secrets_gap(True, {"verified": 0}) is None
+
+
+def test_two_keys_of_one_kind_in_one_repository_are_told_apart(stage):     # 461
+    other = "AKIAIOSFODNN7EXAMPLEKEY2"
+    leaked_secrets.set_tag_key(b"k" * 32)                                  # conftest clears it before each test
+    stage.go([hit(), hit(other), hit(line=40), *ending(verified=3)])
+    a, b, again = (r["fingerprint"] for r in stage.rows("SELECT fingerprint FROM findings ORDER BY id"))
+    assert a != b and a == again and a.partition(":")[2]
+    kept = stage.stored()
+    for value in (SECRET, other):
+        assert value not in kept
+        for text in (value, value + ":second-half"):
+            assert hashlib.sha256(text.encode()).hexdigest()[:16] not in kept

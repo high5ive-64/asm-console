@@ -211,3 +211,24 @@ def _extra_ips(c: Ctx) -> list[str]:
     if f.exists():
         ips += [ip for ip in f.read_text().split() if is_public_ip(ip)]
     return sorted(set(ips))
+
+
+def _earlier(c: Ctx, tool: str) -> list:
+    """One row per finding and host for what `tool` has reported on this target, in this scan or an earlier one (#467)."""
+    db = c.db()
+    try:
+        return db.all("SELECT f.id, f.scan_id, f.evidence_ref, fh.host, a.web_url FROM findings f JOIN scans s ON s.id = f.scan_id "
+                      "JOIN finding_hosts fh ON fh.finding_id = f.id LEFT JOIN assets a ON a.scan_id = s.id AND a.host = fh.host "
+                      "JOIN scans now ON now.id = ? AND s.root_domain = now.root_domain AND s.rowid <= now.rowid WHERE f.source_tool = ?",
+                      c.scan_id, tool)
+    finally:
+        db.close()
+
+
+def _addresses(c: Ctx) -> dict[str, list[str]]:
+    """host -> its addresses, for every host this scan has."""
+    db = c.db()
+    try:
+        return {r["host"]: json.loads(r["ips"]) for r in db.all("SELECT host, ips FROM assets WHERE scan_id = ?", c.scan_id)}
+    finally:
+        db.close()
