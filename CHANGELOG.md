@@ -438,6 +438,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **Re-exporting the demo data gives the same result** (#342). Two findings a ticket had resolved carried the time the data was seeded; they now carry the scan's finish time.
 - **The README no longer gives a stale number of stages** (#290).
 - **Breach exposure no longer says it needs a paid HIBP key** (#410). It runs without one, through XposedOrNot. The note in scan options now says which source is in use.
 - **Changing a host's ticket link brings back what the old ticket resolved** (#424). Linking another ticket, or unlinking, kept those findings resolved, so with a new ticket still open they stayed out of the counts until a later scan. They now return to their earlier status; if the new ticket is already closed, the next check resolves them again. What a person resolved stays resolved, including where the ticket had closed it first. Findings an earlier link change left resolved aren't repaired by the upgrade; the next scan shows them open.

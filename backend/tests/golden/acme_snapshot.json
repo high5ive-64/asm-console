@@ -3207,7 +3207,7 @@
      "sla_days": null,
      "source_tool": "intel-cve",
      "status": "resolved",
-     "status_at": "2026-12-12T12:00:00+00:00",
+     "status_at": "2026-12-04T15:03:47+00:00",
      "tags": [],
      "title": "Vulnerability reported for nginx 1.18.0: CVE-2021-23017",
      "version_confidence": "probable"
@@ -3748,7 +3748,7 @@
      "sla_days": null,
      "source_tool": "intel-cve",
      "status": "resolved",
-     "status_at": "2026-12-12T12:00:00+00:00",
+     "status_at": "2026-12-04T15:03:47+00:00",
      "tags": [],
      "title": "12 CVEs listed for nginx 1.18.0 (low exploit likelihood)",
      "version_confidence": null
