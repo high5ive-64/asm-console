@@ -296,3 +296,45 @@ def test_bbot_key_modules_reads_installed_modules(tmp_path, monkeypatch):
     assert m == {"github": ["github_codesearch"], "leakix": ["leakix"], "fullhunt": ["fullhunt"],
                  "dnsdumpster": ["dnsdumpster"], "shodan": ["shodan_dns"], "virustotal": ["virustotal"]}
     assert set(d.BBOT_KEY_PREFIXES) <= set(d.SECRET_INFO)         # every passed key has a Settings field
+
+
+def test_a_key_changed_in_settings_leaves_the_bbot_file_at_once(authed, monkeypatch):
+    import asm.discovery
+    from asm.runner import ACTIVE, Runner
+    client, h, tmp = authed
+    monkeypatch.setattr(asm.discovery, "bbot_key_modules", lambda: {"shodan": ["shodan_dns"]})
+    cfg = tmp / "home" / ".config" / "bbot" / "bbot.yml"
+
+    client.put("/api/secrets/shodan", json={"value": "OLD-KEY-111111"}, headers=h)
+    assert not cfg.exists()                        # nothing has written it yet, so there is nothing stale
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text("modules: {shodan_dns: {api_key: OLD-KEY-111111}}\n")
+    running = Runner(tmp / "data" / "x.db", "s", tmp, ["OLD-KEY-111111"])
+    monkeypatch.setitem(ACTIVE, "s", running)
+
+    assert client.put("/api/secrets/shodan", json={"value": "NEW-KEY-222222"}, headers=h).status_code == 200
+    assert "NEW-KEY-222222" in cfg.read_text() and "OLD-KEY" not in cfg.read_text()
+    assert oct(cfg.stat().st_mode)[-3:] == "600"
+    # a scan already running may hand BBOT the new key on its next pass, and may still print the old one
+    assert {"OLD-KEY-111111", "NEW-KEY-222222"} <= set(running.secret_values)
+
+    assert client.delete("/api/secrets/shodan", headers=h).status_code == 200
+    assert "KEY-" not in cfg.read_text()
+    assert "NEW-KEY-222222" in running.secret_values
+
+
+def test_a_bbot_file_that_cannot_be_rewritten_is_deleted(authed, monkeypatch, caplog):
+    import asm.discovery
+    client, h, tmp = authed
+    cfg = tmp / "home" / ".config" / "bbot" / "bbot.yml"
+    client.put("/api/secrets/shodan", json={"value": "OLD-KEY-111111"}, headers=h)
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text("modules: {shodan_dns: {api_key: OLD-KEY-111111}}\n")
+
+    def full_disk(*a):
+        raise OSError("No space left: OLD-KEY-111111")
+
+    monkeypatch.setattr(asm.discovery, "_write_bbot_config", full_disk)
+    assert client.delete("/api/secrets/shodan", headers=h).status_code == 200
+    assert not cfg.exists()
+    assert "OSError" in caplog.text and "OLD-KEY" not in caplog.text
