@@ -2,6 +2,8 @@ from pathlib import Path
 """Milestone 4: authorisation gate, options, the full pipeline with fake tool binaries, cancel/resume/retry."""
 import json
 import os
+import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -33,6 +35,7 @@ FAKE_TOOLS = {
             import time as _t                     # emit only idle heartbeats and never finish
             o = a[a.index("-o") + 1]; nm = a[a.index("-n") + 1]; dd = os.path.join(o, nm); os.makedirs(dd, exist_ok=True)
             open(os.path.join(dd, "output.json"), "w").write(json.dumps({"type": "DNS_NAME", "data": "idle.acme.com", "host": "idle.acme.com"}) + "\n")
+            open(os.path.join(home, "BBOT_WEDGED"), "w").close()
             for _ in range(100):
                 print("[INFO] active: No events in queue (0 processed in the past 15 seconds)", flush=True); _t.sleep(0.2)
             sys.exit(0)
@@ -665,6 +668,14 @@ def test_bbot_idle_watchdog_reaps_wedged_pass(authed, tools, monkeypatch):
     instead of grinding to the outer time budget."""
     from asm.scan_run import bbot as bbot_mod
     from asm.scan_run.stages import bbot_light as bbot_light_mod
+    from asm import runner as runner_mod
+    real, wrote = time.monotonic, []
+
+    def clock():        # stands still until the wedged pass has written, so a slow start isn't counted as idle (#438)
+        if not wrote and (tools / "home" / "BBOT_WEDGED").exists():
+            wrote.append(real())
+        return real() - wrote[0] if wrote else 0.0
+    monkeypatch.setattr(runner_mod, "time", SimpleNamespace(monotonic=clock))
     monkeypatch.setattr(bbot_mod, "BBOT_IDLE_TIMEOUT_S", 2)                 # reap after 2s of only heartbeats
     monkeypatch.setattr(bbot_light_mod, "LIGHT_MODULES", bbot_light_mod.LIGHT_MODULES + ["zzidle"])
     client, h, sid = ready_scan(authed, tools)

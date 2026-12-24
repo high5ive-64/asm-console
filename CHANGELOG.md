@@ -554,6 +554,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   a run; the schedule resumes at its next due time.
 
 ### Tests
+- **A backend test no longer fails on a busy machine** (#438). The BBOT idle-watchdog test counted a slow tool start as idle time.
 - **The BBOT time-limit tests no longer fail on a busy machine** (#373). Their two-second limit applied to every BBOT pass, so a healthy one that was slow to start timed out too. Only the pass under test is now cut short.
 - Backend: 224 tests (`test_scan_view.py`, `test_stages.py` and redaction/migration cases added).
 - Frontend: first unit tests (Vitest) for the demo adapter, the scan cache and the result
