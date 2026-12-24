@@ -94,14 +94,24 @@ def unvisited(stages: Mapping) -> set[tuple[str, str]]:
     asked about its IP (#406), or an active probe got no answer (#455: a host, or "greeting:ip:port")."""
     said = {k: json.loads(r["summary"] or "{}") for k, r in stages.items()}
     out = {("zap", h) for h in said.get("zap", {}).get("not_crawled") or []}
-    out |= {("agent_probe", h) for h in said.get("agent_probe", {}).get("no_answer") or []}
-    out |= {("service_auth", f"greeting:{t}") for t in said.get("service_auth", {}).get("no_answer") or []}
+    out |= unanswered(said)
     out |= {(st, h) for st, s in said.items() for h in s.get("unreached") or []}      # noted before a re-run (#445)
     out |= {(st, h) for st, s in said.items() for h in s.get("not_targeted") or []}      # not given to the stage (#467, #476): a host, "greeting:ip:port" or "tech:host"
     out |= {(st, h) for st, h in _not_reached(said) if "unreached" not in said.get(st, {})}
     if "ports" in stages:
         out |= not_asked(stages["ports"]["summary"])
     return out
+
+
+def unanswered(said: Mapping[str, dict]) -> set[tuple[str, str]]:
+    """(stage, host or "greeting:ip:port") an active probe asked and got no answer from (#455)."""
+    return ({("agent_probe", h) for h in said.get("agent_probe", {}).get("no_answer") or []}
+            | {("service_auth", f"greeting:{t}") for t in said.get("service_auth", {}).get("no_answer") or []})
+
+
+def got_no_answer(f, silent: set[tuple[str, str]]) -> bool:
+    st = stage_of_finding(f)
+    return st is not None and not silent.isdisjoint(_units(f, st.key, f["hosts"] or [f["host"]]))
 
 
 def _not_reached(said: Mapping[str, dict]) -> set[tuple[str, str]]:
