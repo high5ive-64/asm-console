@@ -251,7 +251,7 @@ def test_one_unasked_ip_keeps_findings_that_share_a_key_unchecked():
     """A host with two IPs has two findings under one key: not asking about either one isn't a fix."""
     def on(ip):
         return {"source_tool": "censys", "evidence_file": "services/censys.json", "evidence_ref": f"{ip}:6379", "hosts": ["a.acme.com"],
-                "host": "a.acme.com", "severity": "high", "title": "Redis", "area": "services", "fixed_by": "none"}
+                "host": "a.acme.com", "severity": "high", "title": "Redis", "area": "services", "fixed_by": "none", "fingerprint": None}
     before = [(on("192.0.2.1"), "k"), (on("192.0.2.2"), "k")]
     for unasked in ("192.0.2.1", "192.0.2.2"):
         fixed, unchecked = gone_since(before, set(), [], {"ports": "done"}, {("censys", unasked)})
