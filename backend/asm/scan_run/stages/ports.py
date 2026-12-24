@@ -122,7 +122,9 @@ async def st_ports(c: Ctx) -> dict:
     kept = {ip: d for ip, d in (json.loads(answers.read_text()) if answers.exists() else {}).items() if ip in counts["censys_unasked"]}
     if kept:
         counts.setdefault("censys_lookups", 0)      # a comparison must know Censys was asked, even if the token has gone since
-    answers.write_text(json.dumps({**kept, **seen}))
+    tmp = answers.with_suffix(".tmp")    # this file is read back now, so it is never left half written
+    tmp.write_text(json.dumps({**kept, **seen}))
+    tmp.replace(answers)
     db = c.db()
     try:
         with db.tx():
