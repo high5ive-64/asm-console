@@ -25,7 +25,7 @@ from ..stages import STAGE_DEPS, STAGE_KEYS, STAGES, UNSHOWN
 from .context import Ctx, StageSkip
 from .stages import STAGE_FUNCS
 from .stages._common import settle_late_hosts
-from .stages.zap import clean_reports
+from .stages.zap import clean_reports, zap_home
 
 log = logging.getLogger("asm.run")
 
@@ -314,10 +314,11 @@ def estimate_total(per: dict[str, float]) -> float:
 
 def mark_interrupted(db: DB) -> int:
     """On startup: scans left running by a restart are marked interrupted (resumable). Their tools were
-    killed with them, so what those left on disk is cleaned of secrets here (#294, #291, #302)."""
+    killed with them, so what those left on disk is cleaned of secrets here (#294, #291, #302, #316)."""
     for r in db.all("SELECT run_dir FROM scans WHERE status IN ('running', 'discovering')"):
         clones = Path(r["run_dir"]) / "code_secrets" / "scan"      # that stage deletes it when it ends
-        for clean, folder in ((scrub_tree, Path(r["run_dir"]) / "bbot"), (clean_reports, Path(r["run_dir"]) / "zap"), (shutil.rmtree, clones)):
+        for clean, folder in ((scrub_tree, Path(r["run_dir"]) / "bbot"), (clean_reports, Path(r["run_dir"]) / "zap"),
+                              (shutil.rmtree, zap_home(Path(r["run_dir"]))), (shutil.rmtree, clones)):
             try:
                 if folder.exists():
                     clean(folder)

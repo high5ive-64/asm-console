@@ -9,6 +9,7 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Security
+- **ZAP's session database is deleted when its stage ends** (#316). It holds every request and response of a scan, secrets on your pages included. Each run now gives ZAP its own home folder inside the scan's run folder and deletes it however the stage ends, or at the next start after a restart. What earlier runs left in the container's `~/.ZAP` stays until the container is recreated (`docker compose up -d --force-recreate`).
 - **A page ZAP crawls can no longer make it reach a private address** (#356). ZAP's browser may load a `.js` or `.css` file from any host, which included loopback, private and cloud metadata addresses. In the Docker image, everything ZAP and its browser request now goes through the same filtering proxy as screenshots. WebRTC, which would go around it, is off in that browser. A host with a private address is no longer crawled: the log names it, the coverage card counts it, and its earlier findings show as not checked.
 - **A host that moves to someone else's servers is no longer visited** (#395). Whether a host is hosted by a third party was decided once, when the scope was confirmed, so re-runs and scheduled scans kept sending ordinary requests to one that had moved since. Each run now looks your hosts up in DNS again before its first request, gives those only the DNS and takeover checks a third party's host gets, and names them in the log. In Changes, their earlier findings and ports read "not checked", not resolved or closed. Root domains, and hosts whose lookup fails, stay as they were.
 - **testssl.sh and SpiderFoot are pinned, and every direct download is checked** (#369). Both are fixed to exact commits, and the geckodriver and Typst downloads must match a checksum or the build stops. No tool changes version.
@@ -438,6 +439,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **A file served over `http` no longer reads as fixed because the host now answers on `https`** (#313). The finding records the address that served the file, and re-running the stage in the same scan closes it only when that address answers without it. For that it asks that one address again, then today's. If the old address stops answering, resolve the finding by hand. A new or scheduled scan, and leaks recorded before this release, close as before.
 - **Re-running re-enrichment keeps the findings on hosts it added before** (#433). Those hosts are already listed, so the re-run doesn't ask them again, yet it deleted what it had found on them. Now it replaces only the findings of the hosts it asks.
 - **Later stages no longer look as if they fixed something on a host a broken-off BBOT pass didn't reach** (#441). When the pass that finds live hosts stopped early, stages such as web files, ZAP, exposed services and known vulnerabilities had nothing to check on the hosts it never got to. Comparisons now list their earlier findings on those hosts as not checked. Scans made before this are unchanged.
 - **A BBOT pass that broke off no longer shows ports as closed, and is on the coverage card** (#442). Comparisons list those ports as not checked and give the reason, and the Overview's "Not collected" line names it. Ratings are unchanged.
@@ -561,6 +563,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   a run; the schedule resumes at its next due time.
 
 ### Tests
+- **A backend test no longer fails on a busy machine** (#438). The BBOT idle-watchdog test counted a slow tool start as idle time.
 - **The BBOT time-limit tests no longer fail on a busy machine** (#373). Their two-second limit applied to every BBOT pass, so a healthy one that was slow to start timed out too. Only the pass under test is now cut short.
 - Backend: 224 tests (`test_scan_view.py`, `test_stages.py` and redaction/migration cases added).
 - Frontend: first unit tests (Vitest) for the demo adapter, the scan cache and the result
