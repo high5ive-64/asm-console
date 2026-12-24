@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from ... import findings
+from ...runner import StageFailed
 from ..context import Ctx, StageSkip
 from ..intake import RISKY_PORTS, _clear, _finding, _rotate
 from ._common import _own_ips
@@ -68,16 +69,15 @@ def _closed(c: Ctx, ip: str, port: int) -> bool:
     """Whether this scan's port scan shows nothing listening at ip:port. Only where another port there answered:
     a host that is down looks closed all over."""
     report = c.run_dir / "services" / "port_check.json"
-    found = json.loads(report.read_text()).get(ip, {}).get("open") if report.exists() else None
-    if not found or port in found:
+    entry = json.loads(report.read_text()).get(ip, {}) if report.exists() else {}
+    found = entry.get("open")
+    # what naabu was given, not what the assets list now (#479); a report from before that was stored had the top 100 at least
+    if not found or port in found or port not in entry.get("tried", TOP_100_PORTS):
         return False
     db = c.db()
     try:
         # a run that failed or was cut short leaves an earlier report behind; one left out of a re-run keeps its "done"
-        if not db.one("SELECT 1 FROM stages WHERE scan_id = ? AND stage_key = 'port_check' AND status = 'done'", c.scan_id):
-            return False
-        # what the port scan tried: see st_port_check
-        return port in TOP_100_PORTS or any(port in json.loads(r["ports"]) for r in db.all("SELECT ports FROM assets WHERE scan_id = ?", c.scan_id))
+        return bool(db.one("SELECT 1 FROM stages WHERE scan_id = ? AND stage_key = 'port_check' AND status = 'done'", c.scan_id))
     finally:
         db.close()
 
@@ -103,9 +103,11 @@ async def st_port_check(c: Ctx) -> dict:
     f.write_text("\n".join(targets) + "\n")
     out = c.file("services/naabu.jsonl")
     _rotate(out)
-    await c.runner.run("port_check", ["naabu", "-list", str(f), "-p", ",".join(map(str, ports)), "-s", "c", "-rate", "100",
-                                      "-c", "25", "-retries", "1", "-timeout", "1500", "-json", "-silent", "-duc", "-o", str(out)],
-                       c.timeout("port_check", 30))
+    rc = await c.runner.run("port_check", ["naabu", "-list", str(f), "-p", ",".join(map(str, ports)), "-s", "c", "-rate", "100",
+                                           "-c", "25", "-retries", "1", "-timeout", "1500", "-json", "-silent", "-duc", "-o", str(out)],
+                            c.timeout("port_check", 30))
+    if rc:      # naabu v2.8.0 exits 0 after a whole run, open ports or none: anything else broke off part-way
+        raise StageFailed(f"naabu stopped before it finished (exit code {rc}), so its results aren't used")
     found = parse_naabu(out.read_text(errors="replace") if out.exists() else "")
     counts = {"ips_checked": len(targets), "ports_per_ip": len(ports), "confirmed_open": 0, "not_in_shodan": 0,
               "shodan_but_closed": 0, "new_risky": 0}
@@ -122,7 +124,7 @@ async def st_port_check(c: Ctx) -> dict:
                 new, stale = open_now - rep, rep - open_now
                 counts["not_in_shodan"] += len(new)
                 counts["shodan_but_closed"] += len(stale)
-                report[ip] = {"open": sorted(open_now), "new": sorted(new), "closed_since_shodan": sorted(stale)}
+                report[ip] = {"open": sorted(open_now), "new": sorted(new), "closed_since_shodan": sorted(stale), "tried": ports}
                 hosts = ips.get(ip, [])
                 for h in hosts or [ip]:
                     row = db.one("SELECT ports_confirmed FROM assets WHERE scan_id = ? AND host = ?", c.scan_id, h)

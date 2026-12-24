@@ -157,29 +157,35 @@ def agent_targets(c: Ctx) -> list[tuple[str, str]]:
         db.close()
     scope, out = {h.lower() for h in c.light_hosts}, []
     for r in rows:
-        u = urllib.parse.urlsplit(str(r["web_url"]))
+        try:
+            u = urllib.parse.urlsplit(str(r["web_url"]))
+            port = u.port
+        except ValueError:
+            continue      # unreadable, so not asked: _not_targeted keeps its findings
         name = (u.hostname or "").lower()
         # contact only the name we'll check, and only if it's in scope; the front page only (no path, query or user:pw@)
         if is_agent_surface(r["host"]) and u.scheme in ("http", "https") and name in scope:
-            out.append((r["host"], f"{u.scheme}://{name}{f':{u.port}' if u.port else ''}/"))
+            out.append((r["host"], f"{u.scheme}://{name}{f':{port}' if port else ''}/"))
     return c.first(STAGE, out, MAX_HOSTS, "hosts in the AI-agent check")
 
 
 def _not_targeted(c: Ctx, asked: set[str]) -> dict[str, list[int]]:
     """host -> finding ids, for earlier findings on hosts this run didn't ask (down, or over the cap) that may still stand (#467).
-    Not one the scan no longer has, or whose web port the port scan found closed on every address."""
+    Not one the scan no longer has (no asset row and off the target list: a passing DNS failure leaves no row, #479), or whose web port the port scan found closed on every address."""
     addresses = _addresses(c)
+    listed = {h.lower() for h in c.light_hosts}
     out: dict[str, list[int]] = {}
     for r in _earlier(c, TOOL):
         host = r["host"]
-        if host in asked or host not in addresses:
+        if host in asked or host not in addresses and host.lower() not in listed:
             continue
-        u = urllib.parse.urlsplit(str(r["web_url"] or ""))
         try:
+            u = urllib.parse.urlsplit(str(r["web_url"] or ""))
             port = u.port or (80 if u.scheme == "http" else 443)
         except ValueError:
             port = None      # unreadable, so it can't be shown closed
-        if not (port and addresses[host] and all(_closed(c, ip, port) for ip in addresses[host])):
+        ips = addresses.get(host)
+        if not (port and ips and all(_closed(c, ip, port) for ip in ips)):
             out.setdefault(host, []).append(r["id"])
     return out
 
