@@ -291,6 +291,22 @@ def related_confidence(sources: set[str]) -> str:
 
 # ---- the stage -------------------------------------------------------------
 
+def _bbot_config_path() -> Path:
+    return Path(os.environ.get("HOME", "/home/asm")) / ".config" / "bbot" / "bbot.yml"
+
+
+def apply_key_change(store: SecretStore, name: str, user_agent: str) -> None:
+    """A key saved or removed in Settings leaves BBOT's file at once, not at the next scan (#456). A running
+    scan's next BBOT pass reads that file, so its log masking learns the new key first and keeps the old one."""
+    if name not in BBOT_KEY_PREFIXES:
+        return
+    values = store.all_values()
+    for runner in ACTIVE.values():
+        runner.secret_values.extend(v for v in values if v not in runner.secret_values)
+    if _bbot_config_path().exists():
+        _write_bbot_config(store, user_agent)
+
+
 def _write_bbot_config(store: SecretStore, user_agent: str) -> list[str]:
     """BBOT reads API keys from ~/.config/bbot/bbot.yml. Written fresh, mode 600, each run,
     inside the container's home (not the data volume). Values never appear on a command line."""
@@ -302,7 +318,7 @@ def _write_bbot_config(store: SecretStore, user_agent: str) -> list[str]:
             for m in mods:
                 modules[m] = {"api_key": value}
     cfg = {"modules": modules, "web": {"user_agent": user_agent}}
-    path = Path(os.environ.get("HOME", "/home/asm")) / ".config" / "bbot" / "bbot.yml"
+    path = _bbot_config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

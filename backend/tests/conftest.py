@@ -39,6 +39,7 @@ def fake_registry(monkeypatch):
 
 @pytest.fixture
 def app_env(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))   # a saved key rewrites ~/.config/bbot/bbot.yml: never the developer's own
     monkeypatch.setenv("ASM_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("ASM_SECRETS_DIR", str(tmp_path / "secrets"))
     monkeypatch.setenv("ASM_STATIC_DIR", str(tmp_path / "static"))

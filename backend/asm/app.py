@@ -21,6 +21,7 @@ from . import browser_proxy
 from . import config as config_mod
 from . import tickets
 from .db import DB, migrate
+from .discovery import apply_key_change
 from .secrets_store import SecretError, SecretStore, load_or_create_master_key, valid_name
 from .security import (
     CSRF_COOKIE, SESSION_COOKIE, GuardMiddleware, check_access_token, create_export_token, create_session,
@@ -205,6 +206,10 @@ async def list_secrets(request: Request) -> Response:
         db.close()
 
 
+def _key_changed(db: DB, name: str) -> None:
+    apply_key_change(store(db), name, Settings.model_validate(db.get_setting("app", {})).user_agent)
+
+
 async def put_secret(request: Request) -> Response:
     name = request.path_params["name"]
     if not valid_name(name):
@@ -216,6 +221,7 @@ async def put_secret(request: Request) -> Response:
     db = state.db()
     try:
         store(db).set(name, data.value)
+        _key_changed(db, name)
     except SecretError as exc:
         return err(422, str(exc))
     finally:
@@ -230,6 +236,7 @@ async def delete_secret(request: Request) -> Response:
     db = state.db()
     try:
         removed = store(db).delete(name)
+        _key_changed(db, name)
     finally:
         db.close()
     return JSONResponse({"name": name, "set": False, "removed": removed})
