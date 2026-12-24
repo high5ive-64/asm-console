@@ -328,7 +328,7 @@ describe("findingsNetChange", () => {
   });
   it("compares the viewed scan with the one before it, not the latest two", () => {
     expect(findingsNetChange([p("a", 1), p("b", 4), p("c", 0)], "b").text).toBe("net 3 more (excl. info) vs previous scan");
-    expect(findingsNetChange([p("a", 1), p("b", 4)], "a").text).toBe("no previous scan to compare");
-    expect(findingsNetChange(null, "a").text).toBe("no previous scan to compare");
+    expect(findingsNetChange([p("a", 1), p("b", 4)], "a").text).toBe("no comparison available");
+    expect(findingsNetChange(null, "a").text).toBe("");
   });
 });
