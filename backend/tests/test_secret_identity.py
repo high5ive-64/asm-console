@@ -127,3 +127,19 @@ def test_a_telerik_key_tag_ignores_what_follows_it(tail):
     """The shapes bbot/modules/telerik.py prints: the cut must end at the next label, so only the key is tagged."""
     tags = leaked_secrets.untag(leaked_secrets.hide(f"Hash key: [{ONE}] Encryption key: [{TWO}] {tail}"))[1]
     assert tags == leaked_secrets.untag(leaked_secrets.hide(f"Hash key: [{ONE}] Encryption key: [{TWO}] KDF: [x]"))[1] and len(tags) == 2
+
+
+def test_an_untagged_code_secret_keeps_its_verdict_for_one_key(db):     # 461
+    title = "Verified AWS secret in GitHub repository acme/infra"
+
+    def run(sid, month, *tags):
+        db.run("INSERT INTO scans (id, root_domain, status, created_at, finished_at, run_dir) VALUES (?, 'acme.com', 'completed', ?, ?, '/tmp')",
+               sid, f"2026-{month}-01T00:00:00+00:00", f"2026-{month}-01T01:00:00+00:00")
+        db.run("INSERT INTO metrics (scan_id, metrics) VALUES (?, '{}')", sid)
+        ids = [fmod.record(db, sid, "exposure", "critical", title, "acme.com", "trufflehog", secret_tag=t) for t in tags]
+        stamp_first_seen(db, sid)
+        return [db.one("SELECT status FROM findings WHERE id = ?", i)["status"] for i in ids], ids
+
+    _, ids = run("a", "01", None)
+    db.run("UPDATE findings SET status = 'false_positive' WHERE id = ?", ids[0])
+    assert run("b", "02", leaked_secrets.secret_tag(ONE), leaked_secrets.secret_tag(TWO))[0] == ["false_positive", "observation"]

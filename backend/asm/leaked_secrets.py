@@ -33,6 +33,11 @@ def set_tag_key(master_key: bytes | None) -> None:
     _tag_key = master_key and hmac.digest(master_key, b"asm:secret-tag", "sha256")
 
 
+def secret_tag(value: str) -> str | None:
+    """Tells one secret from another without keeping it; None before startup set the key."""
+    return hmac.digest(_tag_key, value.encode(errors="replace"), "sha256").hex()[:16] if _tag_key else None
+
+
 def untag(text: str) -> tuple[str, list[str]]:
     """The text as it is shown, and the tags that were in it."""
     return _TAG.sub("[removed]", text), _TAG.findall(text)
@@ -42,10 +47,8 @@ def _cut_secret(m: re.Match) -> str:
     value = m[0][len(m[1]):]
     if _REMOVED.fullmatch(value):                       # cleaned before: keep its tag
         return m[0]
-    if not _tag_key:
-        return m[1] + "[removed]"
-    tag = hmac.digest(_tag_key, value[1:].removesuffix("]").encode(errors="replace"), "sha256").hex()[:16]
-    return f"{m[1]}[removed #{tag}]"
+    tag = secret_tag(value[1:].removesuffix("]"))
+    return f"{m[1]}[removed #{tag}]" if tag else m[1] + "[removed]"
 
 
 # A value can hold any character, "]" included, so a cut runs to the label BBOT always prints next, or to the end.

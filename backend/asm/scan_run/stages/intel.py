@@ -12,6 +12,7 @@ from ..context import Ctx, StageSkip
 from ...findings import EPSS_LIKELY
 from ..intake import _clear, _finding
 from ._common import _own_ips, _http_code
+from .port_check import kept_ids, not_targeted
 
 
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
@@ -290,16 +291,14 @@ async def _nvd(c: Ctx, cves: list[str]) -> dict[str, dict]:
                 pass
         pending.append(v)
     pending.sort(key=lambda v: v in out)      # the cap goes to CVEs with nothing to show first
-    key = c.secrets.get("nvd")
-    headers = {"apiKey": key} if key else None
-    interval = NVD_INTERVAL_KEY if key else NVD_INTERVAL_NOKEY
     failures = 0
     todo = c.first("intel", pending, NVD_MAX_LOOKUPS, "new CVEs in the NVD detail lookup (later scans fill them in)")
     for i, v in enumerate(todo):
         if i:
-            await asyncio.sleep(interval)
+            await asyncio.sleep(NVD_INTERVAL_KEY if c.secrets.get("nvd") else NVD_INTERVAL_NOKEY)
+        key = c.secrets.get("nvd")
         try:
-            data = await c.providers.http_json(f"{NVD_URL}?cveId={v}", headers=headers, timeout=40) or {}
+            data = await c.providers.http_json(f"{NVD_URL}?cveId={v}", headers={"apiKey": key} if key else None, timeout=40) or {}
         except Exception as exc:
             c.runner.event("intel", f"NVD lookup for {v} failed: {exc}", "warn")
             failures += 1
@@ -364,6 +363,8 @@ async def st_intel(c: Ctx) -> dict:
     if shodan_key and c.settings.shodan_lookups:
         # host lookups are free on a free account; 1 request/second
         for ip in c.first("intel", [ip for ip in targets if per_ip[ip]["ports"]], 100, "public IPs in the Shodan lookup"):
+            if not (shodan_key := c.secrets.get("shodan")):
+                break
             try:
                 d = await c.providers.http_json(f"https://api.shodan.io/shodan/host/{ip}?key={urllib.parse.quote(shodan_key)}",
                                                 timeout=30) or {}
@@ -410,11 +411,14 @@ async def st_intel(c: Ctx) -> dict:
               "kev_fetched": _iso(kev_at), "epss_fetched": _iso(epss_at), "epss_unavailable": len(epss_failed)}
     if c.settings.shodan_lookups and not shodan_key:
         counts["no_key"] = ["Shodan"]
+    # a CVE read from a page's software says nothing about a host whose page the tech stage didn't fetch (#476)
+    seen = c.run_dir / "tech" / "fingerprints.json"
+    missed = not_targeted(c, "intel-cve", set(json.loads(seen.read_text())) if seen.exists() else set(), wanted=lambda r: r["cpe"])
     report = {}
     db = c.db()
     try:
         with db.tx():
-            _clear(db, c.scan_id, "intel-cve")
+            _clear(db, c.scan_id, "intel-cve", keep=kept_ids(missed))
             for ip, d in per_ip.items():
                 hosts = ips.get(ip, [])
                 where = hosts or ip
@@ -495,7 +499,7 @@ async def st_intel(c: Ctx) -> dict:
         db.close()
     counts["software_versions_checked"] = sum(len(v) for v in tech_cves.values())
     c.file("intel/cves.json").write_text(json.dumps(report, indent=2))
-    return counts
+    return counts | ({"not_targeted": [f"tech:{h}" for h in sorted(missed)]} if missed else {})
 
 
 CVEDB_URL = "https://cvedb.shodan.io/cves"

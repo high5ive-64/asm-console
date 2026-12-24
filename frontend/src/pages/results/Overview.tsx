@@ -469,6 +469,7 @@ function CoverageCard({ o, assets }: { o: Overview; assets: Asset[] | null }) {
         const have = live.filter((a) => a.security_txt);
         return <div className="covgap">security.txt: {have.length} of {live.length} live hosts</div>;
       })()}
+      {o.added_stages && <div className="covgap">Turned on because the app gained them after this scan's stages were chosen: {o.added_stages.join(", ")}</div>}
       {o.not_collected.length > 0 && <div className="covgap">Not collected: {o.not_collected.join("; ")}</div>}
     </Card>
   );

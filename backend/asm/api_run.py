@@ -388,6 +388,7 @@ def routes(state) -> list[Route]:
                 return err(409, f"can't change options while the scan is {scan['status']}")
             opts = json.loads(scan["options"])
             opts["run"] = o.model_dump()
+            opts["stages_offered"] = STAGE_KEYS          # what the person could tick; anything added later isn't "off" (#475)
             db.run("UPDATE scans SET options = ? WHERE id = ?", json.dumps(opts), sid)
         finally:
             db.close()
@@ -498,6 +499,7 @@ def routes(state) -> list[Route]:
             opts = json.loads(scan["options"])
             if "run" not in opts:
                 opts["run"] = OptionsIn().model_dump()
+                opts["stages_offered"] = STAGE_KEYS
             run_dir = Path(scan["run_dir"])
             resuming = scan["status"] in ("interrupted", "cancelled")
             launch_opts = {**opts, **opts["run"]}      # the pipeline reads options["stages"] etc. at the top level
