@@ -412,7 +412,8 @@ def build_finding_view(db: DB, sid: str, fid: int, run_dir_of, data_dir=None) ->
     hosts, cves, kev, epss = facts["hosts"], facts["cves"], facts["kev"], facts["epss"]
     guide = refs.guidance_for(group, row["area"], row["source_tool"])
     references = refs.finding_references(guide, cves=cves, kev=kev, epss=epss)
-    _rk = _issue_risk(members, criticality_by_host, {a["host"]: a for a in view.assets},
+    # a closed finding's score stays its issue's, as its row in the list shows (the same members as build_findings_view)
+    _rk = _issue_risk([f for f in view.open if f["issue"] == row["issue"]] or members, criticality_by_host, {a["host"]: a for a in view.assets},
                       view.risky_ports_by_host(), view.hosts_tagged("takeover"), weights)
     # raw-output pointer: prefer the exact artifact file the pipeline recorded for this finding
     # (verified to exist); else the tool's run-folder subdir; else the run-folder root.
@@ -547,7 +548,7 @@ def build_findings_view(db: DB, sid: str) -> dict:
     out = []
     for r in view.findings:
         ex = exploit_tag(r)
-        members = open_by_issue.get(r["issue"])      # the same members ScanView.issue_of gives the drawer
+        members = open_by_issue.get(r["issue"])      # the same members the drawer scores
         if members:
             if r["issue"] not in issue_rk:
                 issue_rk[r["issue"]] = _issue_risk(members, crit, abh, risky, takeover, weights)
