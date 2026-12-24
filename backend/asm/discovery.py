@@ -188,15 +188,16 @@ class Providers:
                 req = urllib.request.Request(current, headers={"User-Agent": self.ua, "Accept": "text/html,*/*;q=0.8"})
                 # headers and chunk sizes that drip only end when safe_http shuts the socket (#405). The extra timeout
                 # lets a slow body reach `ends` below first, which keeps what arrived
-                left = max(ends - time.monotonic(), 0) + timeout
+                def left() -> float:
+                    return max(ends - time.monotonic(), 0) + timeout
                 try:
                     try:
-                        r = pinned_opener(ip, deadline=left).open(req, timeout=timeout)
+                        r = pinned_opener(ip, deadline=left()).open(req, timeout=timeout)
                     except urllib.error.URLError as e:
                         if not isinstance(e.reason, ssl.SSLCertVerificationError):
                             raise
                         bad_cert = True               # appliance consoles ship self-signed ones; nothing sensitive is sent (#332)
-                        r = pinned_opener(ip, verify=False, deadline=left).open(req, timeout=timeout)
+                        r = pinned_opener(ip, verify=False, deadline=left()).open(req, timeout=timeout)
                 except urllib.error.HTTPError as e:
                     r = e
                 except Exception:
