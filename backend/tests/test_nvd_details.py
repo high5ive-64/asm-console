@@ -45,7 +45,8 @@ def scored(**metrics):
 
 def test_nvds_own_score_wins_over_another_sources_listed_first():
     assert scored(V31=[v3(9.8), v3(5.3, "Primary", "MEDIUM")]) == (5.3, "MEDIUM", "CVSS:3.1/5.3")
-    assert scored(V31=[v3(9.8)], V2=[v3(5.0, "Primary", "MEDIUM")])[0] == 5.0      # NVD's v2 over another source's v3
+    assert scored(V31=[v3(9.8)], V2=[v3(5.0, "Primary", "MEDIUM")])[0] == 9.8      # any v3 beats v2, whoever gave it
+    assert scored(V2=[v3(7.5), v3(5.0, "Primary", "MEDIUM")])[0] == 5.0              # NVD's first within v2 too
     assert scored(V31=[v3(8.1)], V30=[v3(7.0)])[0] == 8.1                          # no Primary: the newer version, as before
     assert scored(V31=[v3("9.8", "Primary"), v3(6.5)])[0] == 6.5                   # a score that isn't a number is skipped
 

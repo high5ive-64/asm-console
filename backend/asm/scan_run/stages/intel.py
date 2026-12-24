@@ -242,7 +242,7 @@ def _parse_nvd(cve_obj: dict) -> dict:
     metrics = cve_obj.get("metrics", {}) or {}
     cvss4 = _cvss(metrics, "cvssMetricV40")
     # exploit_tag reads this score, so it moves risk: v4 only fills in when there is no v3 or v2 score
-    best = _cvss(metrics, "cvssMetricV31", "cvssMetricV30", "cvssMetricV2") or cvss4 or {}
+    best = _cvss(metrics, "cvssMetricV31", "cvssMetricV30") or _cvss(metrics, "cvssMetricV2") or cvss4 or {}
     cwes: list[str] = []
     for w in cve_obj.get("weaknesses", []) or []:
         for desc in w.get("description", []) or []:
