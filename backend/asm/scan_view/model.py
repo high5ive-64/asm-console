@@ -15,7 +15,7 @@ from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_d
 TURNED_OFF = "turned off in options"          # the reason scan_run/run.py stores for a stage nobody ticked
 KNOWN_DECISIONS = {"ours_unrecorded", "third_party_ours", "not_ours", "should_not_exist"}
 
-from ..stages import SOURCE_DEFS  # noqa: E402  (the coverage card's sources come from the stage registry)
+from ..stages import SOURCE_DEFS, STAGES  # noqa: E402  (the coverage card's sources come from the stage registry)
 
 
 class ScanView:
@@ -335,7 +335,8 @@ def _overview(v: ScanView) -> dict:
             "fid": i["fid"], "issue": i["key"], "link": F(issue=i["key"])} for i in sorted(material, key=risk_weight)[:6]]
     failed_stages = sorted(k for k, r in stages.items() if r["status"] == "failed")
     partial = bool(failed_stages) or scan["status"] == "completed_with_errors"
-    return {"rag": rag, "reasons": reasons, "rules": rules, "what_if": what_if, "values": values, "top_risks": top, "not_collected": not_collected,
+    added = set(json.loads(scan["options"] or "{}").get("stages_added") or ())
+    return {**({"added_stages": [s.title for s in STAGES if s.key in added]} if added else {}), "rag": rag, "reasons": reasons, "rules": rules, "what_if": what_if, "values": values, "top_risks": top, "not_collected": not_collected,
             "partial": partial, "failed_stages": failed_stages,
             "sources": [{"name": n, "short": sh, "ok": not (why := why_missing(stages.get(k))), "why": why, "active": act, "detail": det}
                         for k, n, sh, act, det in SOURCE_DEFS],
