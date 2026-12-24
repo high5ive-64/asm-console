@@ -112,6 +112,13 @@ def lookup_keys(r) -> list[tuple]:
     return finding_keys(r) + (finding_keys({**dict(r), "fingerprint": fp}) if tag else [])
 
 
+def first_match(r, index: dict, taken: dict, ident=lambda v: v) -> tuple | None:
+    """The first of r's lookup_keys in `index`, or None. A row from before tags can't say which secret it was, so only the
+    first tag to reach it takes it (`taken`: that row's `ident` -> the taker's fingerprint)."""
+    own = finding_keys(r)
+    return next((k for k in lookup_keys(r) if k in index and (k in own or taken.setdefault(ident(index[k]), r["fingerprint"]) == r["fingerprint"])), None)
+
+
 def finding_key(r) -> tuple:
     """The one key to compare findings by across scans: the fingerprint, or the title key where there is none."""
     return finding_keys(r)[0]
@@ -125,7 +132,8 @@ def aligned_keys(rows: list, against: Iterable[tuple] = ()) -> list[tuple]:
     for r, k in against:
         for kk in finding_keys(r):
             idx.setdefault(kk, k)
-    return [next((idx[kk] for kk in lookup_keys(r) if kk in idx), finding_key(r)) for r in rows]
+    taken: dict = {}
+    return [idx[k] if (k := first_match(r, idx, taken)) else finding_key(r) for r in rows]
 
 
 # ---- tags: what a link's filter means ------------------------------------------------------------

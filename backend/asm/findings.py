@@ -61,7 +61,9 @@ def record(db: DB, scan_id: str, area: str, severity: str, title: str, hosts: st
     title, evidence = hide(title), hide(evidence) if evidence else evidence      # after the CVE ids are read, before anything is kept
     title, tags = untag(title)                                   # which secret it was goes in the fingerprint only (#304)
     evidence = untag(evidence)[0] if evidence else evidence
-    fp = fingerprint(tool, area, title, hl) + (":" + ".".join(tags) if tags else "")
+    fp = fingerprint(tool, area, title, hl)
+    if tags and tool.startswith("bbot:"):                       # elsewhere a marker is just someone's text
+        fp += ":" + ".".join(tags)
     if severity not in SEVERITIES:
         raise ValueError(f"unknown severity {severity!r}")
     if confidence is not None and confidence not in CONFIDENCES:

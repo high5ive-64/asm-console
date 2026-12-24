@@ -95,3 +95,35 @@ def test_a_partial_rerun_replaces_the_untagged_row_but_not_another_secrets(db):
     _drop_repeats(db, "a", upto)
     kept = [r["id"] for r in db.all("SELECT id FROM findings WHERE scan_id = 'a'")]
     assert old["id"] not in kept and other in kept and len(kept) == 2
+
+
+def test_only_bbot_findings_are_told_apart(db):
+    scan(db, "a", "01")
+    fid = fmod.record(db, "a", "intel", "low", f"feed said [removed #{'0' * 16}]", "app.acme.com", "spiderfoot")
+    assert ":" not in db.one("SELECT fingerprint FROM findings WHERE id = ?", fid)["fingerprint"]
+    fid = fmod.record(db, "a", "intel", "low", desc(ONE), "app.acme.com", "spiderfoot")
+    row = db.one("SELECT title, fingerprint FROM findings WHERE id = ?", fid)
+    assert ":" not in row["fingerprint"] and "#" not in row["title"]
+
+
+def test_one_old_verdict_goes_to_one_secret_only(db):
+    leaked_secrets.set_tag_key(None)
+    old, = scan(db, "a", "01", desc(ONE), verdict=True)
+    leaked_secrets.set_tag_key(b"k" * 32)
+    first, second, copy = scan(db, "b", "02", desc(ONE), desc(TWO), desc(ONE))
+    assert [first["status"], second["status"], copy["status"]] == ["false_positive", "observation", "false_positive"]
+    assert second["first_seen"].startswith("2026-02")
+    keys = aligned_keys([first, second], [(old, aligned_keys([old])[0])])
+    assert keys[0] == aligned_keys([old])[0] and keys[1] != keys[0]
+
+
+def test_app_startup_sets_the_tag_key(app_env):
+    assert leaked_secrets._tag_key
+
+
+@pytest.mark.parametrize("tail", ["KDF: [PBKDF1_MS] HMAC: [True]. Version unknown.", "KDF: [PBKDF2] HMAC: [False]", "KDF: [PBKDF1_MS] Version: [2017.1] (source: page)",
+                                  "KDF: [PBKDF2]. Version detection was attempted but failed."])
+def test_a_telerik_key_tag_ignores_what_follows_it(tail):
+    """The shapes bbot/modules/telerik.py prints: the cut must end at the next label, so only the key is tagged."""
+    tags = leaked_secrets.untag(leaked_secrets.hide(f"Hash key: [{ONE}] Encryption key: [{TWO}] {tail}"))[1]
+    assert tags == leaked_secrets.untag(leaked_secrets.hide(f"Hash key: [{ONE}] Encryption key: [{TWO}] KDF: [x]"))[1] and len(tags) == 2
