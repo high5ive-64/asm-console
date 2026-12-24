@@ -77,7 +77,7 @@ def test_master_source_has_all_sections(authed, tools):
     src = reports.master_typ(d, Redactor(False))
     assert src.startswith("#set document")
     for marker in ["Executive summary", "Scope & methodology", "Detailed findings", "Attack paths",
-                   "Appendix A", "Appendix F", "NIST SP 800-53", "Remediation", "Defensive model"]:
+                   "Appendix A", "Appendix F", "Appendix G", "NIST SP 800-53", "Remediation", "Defensive model"]:
         assert marker in src, marker
     # at least one real reference link and one MITRE/NIST link
     assert "nist-sp-800-53" in src
@@ -94,6 +94,7 @@ def test_redaction_masks_master(authed, tools):
     plain = reports.master_typ(d, Redactor(False))
     red = reports.master_typ(d, Redactor(True))
     assert "www.acme.com" in plain and "www.acme.com" not in red and "asset-01" in red
+    assert "Appendix G" in red
 
 
 def test_cve_register_from_injected_kev(authed, tools, tmp_path):

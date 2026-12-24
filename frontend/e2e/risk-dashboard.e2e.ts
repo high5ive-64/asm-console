@@ -32,7 +32,8 @@ test("the dashboard answers: why the rating, where the score comes from, attack 
 
 test("a number on the dashboard opens where it comes from", async ({ page }) => {
   await page.goto(`/scans/${LATEST}?tab=risk`);
-  await page.getByTestId("risk-dashboard").locator(".rd-list button.reflink").first().click();   // a top-scored finding
+  // named, not the page's first list: until the services card loads, that one is hidden in a closed explainer (#286)
+  await page.getByTestId("risk-dashboard").locator(".dsec", { hasText: "Highest scores" }).locator("button.reflink").first().click();
   await expect(page.getByRole("dialog", { name: "Detail" })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByTestId("risk-dashboard").getByRole("button", { name: "All attack paths →" }).click();
@@ -57,6 +58,16 @@ test("the top answers at a glance: verdict, the four numbers, trend, observed vs
   // numbers and charts come before the explainers
   const top = await hero.boundingBox(), why = await d.locator("#rd-why").boundingBox();
   expect(top!.y).toBeLessThan(why!.y);
+});
+
+test("the trend's table and the tiles say how findings were fixed (#402)", async ({ page }) => {
+  await page.goto(`/scans/${LATEST}?tab=risk`);
+  const d = page.getByTestId("risk-dashboard");
+  const last = d.locator(".rt-trend-table tbody tr").last().locator("td");
+  await expect(last).toHaveCount(6);
+  await expect(last.nth(3)).toHaveText("2");      // the seeded closed ticket on api.acme.com resolved both nginx findings
+  await expect(d.locator('[data-big="new"]')).toContainText("2 resolved: 2 with a ticket");
+  await expect(d.locator('[data-big="sla"]')).toContainText(/\d+ with an open ticket|none past the SLA/);
 });
 
 test("a number reveals its explainer; severity is never colour alone", async ({ page }) => {

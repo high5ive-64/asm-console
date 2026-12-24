@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 
@@ -16,6 +17,24 @@ from hypothesis import settings  # noqa: E402
 settings.register_profile("dev", max_examples=150)
 settings.register_profile("ci", max_examples=400, derandomize=True, print_blob=True)
 settings.load_profile("ci" if os.environ.get("CI") else "dev")
+
+
+@pytest.fixture(autouse=True)
+def fake_registry(monkeypatch):
+    """The registration stage is on by default, so any scan a test runs would ask IANA and a real registry. So is new_certs, which asks crt.sh."""
+    from datetime import UTC, datetime, timedelta
+
+    from asm.scan_run.stages import new_certs, registration
+
+    def fetch(url, ua):
+        if url == registration.IANA:
+            return 200, '{"services": [[["com"], ["https://registry.example/"]]]}'
+        expires = (datetime.now(UTC) + timedelta(days=300)).isoformat()
+        return 200, json.dumps({"ldhName": url.rsplit("/", 1)[1], "status": ["client transfer prohibited"], "events": [{"eventAction": "expiration", "eventDate": expires}]})
+    monkeypatch.setattr(registration, "_fetch", fetch)
+    monkeypatch.setattr(registration, "_pause", 0)
+    monkeypatch.setattr(new_certs, "_fetch", lambda url, ua: (200, "[]"))
+    monkeypatch.setattr(new_certs, "_pause", 0)
 
 
 @pytest.fixture

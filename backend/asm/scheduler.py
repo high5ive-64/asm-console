@@ -9,15 +9,14 @@ import logging
 import secrets as pysecrets
 from datetime import datetime, timedelta, UTC
 
+from . import new_hosts
 from .db import DB, now
 from .runner import TASKS
-from .scan_run.run import run_scan
+from .scan_run.run import run_scan, start_task
 from .scope import snapshot_scope
 from .stages import ACTIVE_WHEN, STAGE_KEYS, STAGES
 
 _ACTIVE_STAGES = {st.key for st in STAGES if st.traffic == "active"}
-# switches that send traffic beyond the authorised hosts or active traffic at them, outside the stage registry's switches
-_EXTRA_ACTIVE = ("lookalike_probe", "opensquat_portcheck")
 
 
 def without_active(opts: dict) -> dict:
@@ -25,9 +24,9 @@ def without_active(opts: dict) -> dict:
     confirm active traffic, so a schedule only ever repeats the passive and light-touch work."""
     out = json.loads(json.dumps(opts))
     for layer in (out, out.get("run") or {}):
-        for k in (*ACTIVE_WHEN.values(), *_EXTRA_ACTIVE):
+        for k in ACTIVE_WHEN.values():
             if k in layer:
-                layer[k] = False
+                layer[k] = "passive" if isinstance(layer[k], str) else False
         if layer.get("stages"):
             layer["stages"] = [k for k in layer["stages"] if k not in _ACTIVE_STAGES]
     return out
@@ -133,6 +132,10 @@ def clone_scan(state, db: DB, template_id: str, origin: str | None = None) -> st
                    "third_party, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                    new_sid, r["value"], r["kind"], r["grp"], r["sources"], r["reasons"], r["confidence"],
                    r["decision"], r["third_party"], r["decided_at"])
+        for outcome, hosts in new_hosts.carry(db, tmpl["root_domain"], new_sid, tmpl["created_at"]).items():
+            if hosts:
+                db.run("INSERT INTO events (scan_id, stage_key, ts, level, message) VALUES (?, NULL, ?, 'info', ?)", new_sid, now(),
+                       f"{outcome}, going by the New hosts list and the confirmed scope: {', '.join(hosts[:50])}{f' and {len(hosts) - 50} more' if len(hosts) > 50 else ''}")
         a = db.one("SELECT * FROM authorisations WHERE scan_id = ?", template_id)
         if a:
             db.run("INSERT INTO authorisations (scan_id, approved_by, role, approved_on, scope_reference, "
@@ -155,9 +158,8 @@ def clone_scan(state, db: DB, template_id: str, origin: str | None = None) -> st
 
 
 def launch(state, sid: str) -> None:
-    task = asyncio.create_task(run_scan(state, sid, providers=getattr(state, "providers", None),
-                                            use_bbot=getattr(state, "use_bbot", True)))
-    TASKS[sid] = task   # visible to _root_busy now, not only once run_scan writes 'running' (#73)
+    task = start_task(state, sid, run_scan(state, sid, providers=getattr(state, "providers", None),
+                                           use_bbot=getattr(state, "use_bbot", True)))
     _TASKS.add(task)
     task.add_done_callback(_TASKS.discard)
 

@@ -14,10 +14,10 @@ def ev_data(ev: dict):
     if isinstance(d, str) and d[:1] in "{[":
         try:
             return json.loads(d)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             try:
                 return ast.literal_eval(d)
-            except (ValueError, SyntaxError):
+            except (ValueError, SyntaxError, RecursionError, MemoryError):
                 return d
     return d
 

@@ -9,15 +9,20 @@ import { priorityTone, railSteps, slaText, WORK_STAGES } from "../../transforms"
 import { OpenEntity } from "./shared";
 import { TicketPanel, TicketState, ticketLabel } from "./TicketPanel";
 
-/** One small pill per stage that has hosts, then the owner and the ticket. Plain text, so it can sit inside a button row. */
-export function WorkChips({ work }: { work?: WorkSummary | null }) {
+/** One small pill per stage that has hosts, then the owner and the ticket. Plain text, so it can sit inside a button row,
+ * unless onStage is given: then each stage pill is a button (never pass it inside another button). */
+export function WorkChips({ work, onStage }: { work?: WorkSummary | null; onStage?: () => void }) {
   if (!work || !work.hosts) return null;
   const pills = WORK_STAGES.filter((s) => work.stages[s.id]);
   return (
     <span className="work-chips">
-      {pills.map((s) => (
-        <span key={s.id} className={`step-pill step-${s.id}`} title={`${work.stages[s.id]} host${work.stages[s.id] === 1 ? "" : "s"}: ${s.label}`}>{work.stages[s.id]} {s.short}</span>
-      ))}
+      {pills.map((s) => {
+        const title = `${work.stages[s.id]} host${work.stages[s.id] === 1 ? "" : "s"}: ${s.label}`;
+        const text = `${work.stages[s.id]} ${s.short}`;
+        return onStage
+          ? <button type="button" key={s.id} className={`step-pill step-${s.id}`} title={title} onClick={onStage}>{text}<span className="sr-only">, open triage</span></button>
+          : <span key={s.id} className={`step-pill step-${s.id}`} title={title}>{text}</span>;
+      })}
       {work.owners.length > 0 && <span className="muted small work-owner" title={work.owners.join(", ")}>{work.owners[0]}{work.owners.length > 1 ? ` +${work.owners.length - 1}` : ""}</span>}
       {work.tickets.map((t) => (
         <span key={t.ticket} className="small work-ticket"><span className="mono">{ticketLabel(t.ticket)}</span> <TicketState state={t.state} /></span>

@@ -1,6 +1,6 @@
 // What a finding's page decides from the facts the server sent: how urgent it is (four lights and a verdict) and which actions a
 // host still needs. Pure: no fetching, no React. The server owns every fact; this only reads them.
-import type { Brief, FindingDetail, HostWork, WorkStage } from "./api";
+import type { Brief, CveFact, FindingDetail, HostWork, WorkStage } from "./api";
 import { slaText } from "./transforms";
 
 export type Tone = "bad" | "warn" | "good" | "muted";
@@ -13,6 +13,8 @@ export interface GateInput {
   kev: boolean;
   epss: number | null;
   exploit: FindingDetail["exploit"];
+  /** What exploitRefs() found: a count, null when NVD was not asked, undefined for a finding with no CVE. */
+  exploitRefs?: number | null;
   /** The strongest likelihood across the finding's attack paths; "" for none. */
   likelihood: string;
   /** The finding's risk band: critical, high, medium, low. */
@@ -22,6 +24,33 @@ export interface GateInput {
   criticality: string | null | undefined;
   /** The crown jewels the lead host shares a server or an attack path with. */
   crown: string[];
+}
+
+/** How many exploit references NVD lists for a finding's CVEs. A zero needs every CVE looked up. */
+export function exploitRefs(d: Pick<FindingDetail, "cves" | "cve_facts">): number | null | undefined {
+  if (!d.cves.length) return undefined;
+  const known = (d.cve_facts ?? []).filter((f) => f.exploits != null);
+  const n = known.reduce((s, f) => s + (f.exploits ?? 0), 0);
+  return n || (known.length === d.cves.length ? 0 : null);
+}
+export const exploitRefsText = (n: number): string => `NVD lists ${n} exploit reference${n === 1 ? "" : "s"}`;
+
+/** CISA's SSVC assessment in words; "" when there is none. */
+export function ssvcText(s: CveFact["ssvc"]): string {
+  if (!s) return "";
+  return [
+    s.exploitation && { none: "no exploitation known", poc: "public exploit code", active: "exploited in the wild" }[s.exploitation],
+    s.automatable && { no: "hard to automate", yes: "can be automated" }[s.automatable],
+    s.technicalImpact && { partial: "partial control", total: "full control" }[s.technicalImpact],
+  ].filter(Boolean).join(", ");
+}
+
+/** Why an NVD record is thin, when it is; "" once NVD has analysed the CVE, or when the status isn't known. */
+export function nvdStatusText(status: string | null | undefined): string {
+  if (!status || status === "Analyzed" || status === "Modified") return "";
+  if (status === "No record") return "NVD has no record of this CVE yet.";
+  if (status === "Rejected") return "This CVE was withdrawn.";
+  return "NVD hasn't fully analysed this CVE, so its score or versions may be missing.";
 }
 
 function realLight(status: string, confidence: GateInput["confidence"]): Light {
@@ -48,11 +77,13 @@ export function urgencyGate(i: GateInput): UrgencyGate {
     : a.cdn ? { tone: "warn", label: "Internet-facing", detail: "behind a CDN or WAF" }
     : { tone: "bad", label: "Internet-facing", detail: `live${a.http_status ? ` (${a.http_status})` : ""}, no CDN or WAF seen` };
   const proof = [i.kev ? "on the KEV list" : "", i.exploit === "act_now" ? "act-now exploitability" : "",
-    i.likelihood === "observed" ? "observed attack path" : "", i.epss != null && i.epss >= 0.1 ? `EPSS ${Math.round(i.epss * 100)}%` : ""].filter(Boolean);
+    i.likelihood === "observed" ? "observed attack path" : "", i.epss != null && i.epss >= 0.1 ? `EPSS ${Math.round(i.epss * 100)}%` : "",
+    i.exploitRefs ? exploitRefsText(i.exploitRefs) : ""].filter(Boolean);
   const exploited: Light = i.kev ? { tone: "bad", label: "Known exploited", detail: proof.join(", ") }
     : i.exploit === "act_now" || i.likelihood === "observed" ? { tone: "bad", label: "Likely exploited", detail: proof.join(", ") }
     : i.epss != null && i.epss >= 0.1 ? { tone: "warn", label: "Possible", detail: proof.join(", ") }
-    : { tone: "good", label: "None known", detail: "not on KEV, low EPSS" };
+    : i.exploitRefs ? { tone: "warn", label: "Exploit referenced", detail: proof.join(", ") }
+    : { tone: "good", label: "None known", detail: `not on KEV, low EPSS${i.exploitRefs === null ? "; exploit code not checked" : i.exploitRefs === 0 ? ", no exploit code listed by NVD" : ""}` };
   const valuable: Light = i.criticality === "crown_jewel" || i.crown.length ? { tone: "bad", label: "Crown jewel", detail: i.crown.length ? `next to ${i.crown[0]}${i.crown.length > 1 ? ` +${i.crown.length - 1}` : ""}` : "marked crown jewel" }
     : i.criticality === "low" ? { tone: "good", label: "Low impact", detail: "marked low" }
     : { tone: "muted", label: "Standard", detail: "an ordinary system" };

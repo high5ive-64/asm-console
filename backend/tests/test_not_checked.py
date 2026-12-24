@@ -1,0 +1,353 @@
+"""#327: a stage that didn't run says nothing about the problems it reports, so they are neither fixed nor new."""
+import json
+
+import pytest
+
+from asm import findings as fmod
+from asm.db import DB, migrate
+from asm.scan_run.intake import REENRICH_EVIDENCE, _clear, _clear_prefix, _upsert_asset
+from asm.scan_view import compute_changes, scan_history, scan_row, stamp_first_seen
+from asm.scan_view.model import ScanView
+from asm.scan_view.serialise import _outcomes
+from asm.stages import stage_of_finding
+
+TITLE = "Exposed file: .env"
+HOST = "www.acme.com"
+
+
+@pytest.fixture
+def db(tmp_path):
+    migrate(tmp_path / "asm.db")
+    d = DB(tmp_path / "asm.db")
+    yield d
+    d.close()
+
+
+def scan(db, sid, month, status, found=False, other=False):
+    """A finished scan where the web files stage had `status` (None: this scan never had it)."""
+    db.run("INSERT INTO scans (id, root_domain, status, created_at, finished_at, run_dir) VALUES (?, 'acme.com', 'completed', ?, ?, '/tmp')",
+           sid, f"2026-{month}-01T00:00:00+00:00", f"2026-{month}-01T01:00:00+00:00")
+    db.run("INSERT INTO metrics (scan_id, metrics) VALUES (?, '{}')", sid)
+    db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'email', 'done')", sid)
+    if status:
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'webfiles', ?)", sid, status)
+    fid = fmod.record(db, sid, "exposure", "high", TITLE, HOST, "webfiles") if found else None
+    if other:
+        fmod.record(db, sid, "email", "medium", "No DMARC record", HOST, "checkdmarc")
+    stamp_first_seen(db, sid)
+    return fid
+
+
+NOT_RUN = pytest.mark.parametrize("status", ["skipped", "failed", "cancelled", None])
+
+
+@NOT_RUN
+def test_it_is_listed_as_not_checked_instead_of_resolved(db, status):
+    scan(db, "a", "01", "done", found=True)
+    scan(db, "b", "02", status)
+    ch = compute_changes(db, "b", "a")
+    assert ch["findings"]["resolved"] == [] and [f["title"] for f in ch["findings"]["not_checked"]] == [TITLE]
+    assert any("1 earlier finding wasn't checked" in line for line in ch["headline"])
+    assert scan_history(db, dict(scan_row(db, "b")))[-1]["fixed"] == 0
+
+
+def test_a_stage_that_ran_and_found_nothing_still_resolves_it(db):
+    scan(db, "a", "01", "done", found=True)
+    scan(db, "b", "02", "done")
+    ch = compute_changes(db, "b", "a")
+    assert len(ch["findings"]["resolved"]) == 1 and ch["findings"]["not_checked"] == []
+    assert scan_history(db, dict(scan_row(db, "b")))[-1]["fixed"] == 1
+
+
+@pytest.mark.parametrize("status,outcome", [("skipped", None), ("done", "verified")])
+def test_a_closed_ticket_is_confirmed_only_by_a_stage_that_ran(db, status, outcome):
+    scan(db, "a", "01", "done", found=True)
+    scan(db, "b", "02", status)
+    view = ScanView.load(db, "b")
+    assert _outcomes(db, view, {HOST: {"ticket_state": "closed"}}, [HOST]) == {HOST: outcome}
+
+
+@pytest.mark.parametrize("status,found,outcome", [("skipped", False, None), ("done", True, "reopened"), ("done", False, "verified")])
+def test_a_closed_ticket_remembers_what_no_scan_has_checked_since(db, status, found, outcome):
+    """Its other finding is gone, but the web files stage hasn't run since the ticket closed."""
+    scan(db, "a", "01", "done", found=True, other=True)
+    scan(db, "b", "02", "skipped", other=True)
+    scan(db, "c", "03", status, found=found)
+    assert _outcomes(db, ScanView.load(db, "c"), {HOST: {"ticket_state": "closed"}}, [HOST]) == {HOST: outcome}
+
+
+def test_re_enrichments_bbot_findings_belong_to_its_own_stage():
+    row = {"source_tool": "bbot:badsecrets", "evidence_file": REENRICH_EVIDENCE + "output.json"}
+    assert stage_of_finding(row).key == "reenrich"
+    assert stage_of_finding({**row, "evidence_file": "bbot/light/output.json"}).key == "bbot_light"
+    assert stage_of_finding({**row, "evidence_file": None}).key == "bbot_light"
+
+
+def test_an_older_verdict_doesnt_override_a_later_one_when_the_hosts_changed(db):
+    scan(db, "a", "01", "done")
+    old = fmod.record(db, "a", "exposure", "high", TITLE, [HOST, "b.acme.com"], "webfiles")
+    db.run("UPDATE findings SET status = 'false_positive' WHERE id = ?", old)
+    scan(db, "b", "02", "failed", found=True)       # failed part way: one host, and the user reopened it
+    db.run("UPDATE findings SET status = 'observation' WHERE scan_id = 'b'")
+    scan(db, "c", "03", None)
+    db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES ('c', 'webfiles', 'done')")
+    fmod.record(db, "c", "exposure", "high", TITLE, [HOST, "b.acme.com"], "webfiles")
+    stamp_first_seen(db, "c")
+    assert db.one("SELECT status FROM findings WHERE scan_id = 'c'")["status"] != "false_positive"
+
+
+@NOT_RUN
+def test_dates_and_verdicts_survive_several_scans_without_the_stage(db, status):
+    fid = scan(db, "a", "01", "done", found=True)
+    db.run("UPDATE findings SET status = 'false_positive', note = 'a decoy' WHERE id = ?", fid)
+    for i, month in enumerate(("02", "03", "04")):
+        scan(db, f"b{i}", month, status)
+    scan(db, "c", "05", "done", found=True)
+    row = db.one("SELECT first_seen, status, note FROM findings WHERE scan_id = 'c'")
+    assert row["first_seen"].startswith("2026-01-01") and (row["status"], row["note"]) == ("false_positive", "a decoy")
+    assert db.one("SELECT first_seen FROM finding_hosts WHERE finding_id = (SELECT id FROM findings WHERE scan_id = 'c')")["first_seen"].startswith("2026-01-01")
+
+
+def test_the_look_back_stops_at_a_scan_where_the_stage_ran_and_found_nothing(db):
+    scan(db, "a", "01", "done", found=True)
+    scan(db, "b", "02", "done")
+    scan(db, "c", "03", "skipped")
+    scan(db, "d", "04", "done", found=True)
+    assert db.one("SELECT first_seen FROM findings WHERE scan_id = 'd'")["first_seen"].startswith("2026-04-01")
+
+
+def test_the_latest_verdict_wins_over_an_older_scans(db):
+    """The stage failed part way, after recording the finding, and the user then resolved it there."""
+    scan(db, "a", "01", "done", found=True)
+    fid = scan(db, "b", "02", "failed", found=True)
+    db.run("UPDATE findings SET status = 'resolved' WHERE id = ?", fid)
+    scan(db, "c", "03", "done", found=True)
+    row = db.one("SELECT first_seen, regression FROM findings WHERE scan_id = 'c'")
+    assert row["first_seen"].startswith("2026-01-01") and row["regression"] == 1
+
+
+@NOT_RUN
+def test_a_finding_the_older_scan_did_not_look_for_is_not_new(db, status):
+    """#339: the scan before that had it, so nobody should be told it just appeared."""
+    scan(db, "a", "01", "done", found=True)
+    scan(db, "b", "02", status)
+    scan(db, "c", "03", "done", found=True)
+    ch = compute_changes(db, "c", "b")
+    assert ch["findings"]["new"] == [] and [f["title"] for f in ch["findings"]["seen_before"]] == [TITLE]
+    assert any("1 finding was seen before" in line for line in ch["headline"])
+
+
+def test_what_stays_new(db):
+    scan(db, "a", "01", "skipped")
+    scan(db, "b", "02", "done", found=True)                                   # never seen before, though the older scan skipped the stage
+    assert len(compute_changes(db, "b", "a")["findings"]["new"]) == 1
+    db.run("UPDATE findings SET status = 'resolved' WHERE scan_id = 'b'")
+    scan(db, "c", "03", "skipped")
+    scan(db, "d", "04", "done", found=True)                                   # back after someone resolved it
+    ch = compute_changes(db, "d", "c")
+    assert [f["regression"] for f in ch["findings"]["new"]] == [True] and ch["findings"]["seen_before"] == []
+
+
+@pytest.mark.parametrize("before,after,closed", [("done", "done", 1), ("done", "skipped", 0), ("done", "failed", 0), ("done", None, 0), ("skipped", "skipped", 1)])
+@pytest.mark.parametrize("stage", ["ports", "cloud", "bbot_light", "reenrich"])
+def test_a_port_is_closed_only_if_its_sources_ran_again(db, stage, before, after, closed):
+    for sid, month, status, ports in (("a", "01", before, [22, 443]), ("b", "02", after, [443])):
+        scan(db, sid, month, "done")
+        _upsert_asset(db, sid, HOST, ports=ports)
+        if status:
+            db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, ?, ?)", sid, stage, status)
+    ch = compute_changes(db, "b", "a")
+    assert len(ch["ports"]["closed"]) == closed and len(ch["ports"]["not_checked"]) == 1 - closed
+    assert any("1 earlier port wasn't checked" in line for line in ch["headline"]) == (not closed)
+
+
+def test_a_known_finding_that_spread_or_is_critical_is_still_new(db):
+    """Neither may go unannounced because the scan in between skipped the stage."""
+    for sid, month, hosts, sev in (("a", "01", [HOST], "high"), ("c", "03", [HOST, "b.acme.com"], "high"), ("e", "05", [HOST, "b.acme.com"], "critical")):
+        scan(db, sid, month, None)
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'webfiles', 'done')", sid)
+        fmod.record(db, sid, "exposure", sev, TITLE, hosts, "webfiles")
+        stamp_first_seen(db, sid)
+        scan(db, chr(ord(sid) + 1), f"{int(month) + 1:02}", "skipped")
+    for sid, prev in (("c", "b"), ("e", "d")):
+        ch = compute_changes(db, sid, prev)
+        assert len(ch["findings"]["new"]) == 1 and ch["findings"]["seen_before"] == [], sid
+
+
+def test_a_takeover_confirmed_since_it_was_last_seen_is_still_new(db):
+    """Its severity stays high, but it now always ranks critical."""
+    for sid, month, confidence in (("a", "01", "unconfirmed"), ("b", "02", None), ("c", "03", "confirmed")):
+        scan(db, sid, month, None)
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'takeover', ?)", sid, "done" if confidence else "skipped")
+        if confidence:
+            fmod.record(db, sid, "exposure", "high", "Dangling CNAME", HOST, "baddns-live", confidence=confidence)
+        stamp_first_seen(db, sid)
+    ch = compute_changes(db, "c", "b")
+    assert len(ch["findings"]["new"]) == 1 and ch["findings"]["seen_before"] == []
+
+
+def test_the_netblock_count_survives_a_first_stage_that_fails_after_saving(db):
+    """#376: its summary then holds only the error."""
+    scan(db, "a", "01", None)
+    db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES ('a', 'bbot_light', 'failed', ?)", '{"error": "BBOT pass dnsonly stopped"}')
+    fmod.record(db, "a", "surface", "low", "Netblock worth checking as org-owned: 198.51.100.0/24 (AS64500 ACME)", "198.51.100.0/24", "asn")
+    fmod.record(db, "a", "surface", "info", "Netblock on a shared platform: 93.184.216.0/24 (AS16509 AMAZON-02)", "93.184.216.0/24", "asn")
+    values = ScanView.load(db, "a").overview["values"]
+    assert (values["netblocks_own"], values["netblocks_all"]) == (1, 2)
+
+
+@pytest.mark.parametrize("before,moved", [(False, True), (True, False)])
+def test_a_host_that_moved_to_someone_elses_servers_was_not_checked(db, before, moved):
+    """#395: the stage finished, but it left out a host now hosted by a third party. It never visits one, however long it has
+    been theirs (#398); the ports of one that always was are judged as before."""
+    a = scan(db, "a", "01", "done", found=True)
+    with db.tx():
+        _upsert_asset(db, "a", HOST, third_party=before, ports=[8443])
+    scan(db, "b", "02", "done")
+    with db.tx():
+        _upsert_asset(db, "b", HOST, third_party=True)
+    ch = compute_changes(db, "b", "a")
+    assert a and len(ch["findings"]["not_checked"]) == 1 and ch["findings"]["resolved"] == []
+    assert len(ch["ports"]["not_checked"]) == moved and len(ch["ports"]["closed"]) == (not moved)
+    assert scan_history(db, dict(scan_row(db, "b")))[-1]["fixed"] == 0
+
+
+@pytest.mark.parametrize("tool,stage,kept", [("intel-cve", "intel", True), ("attacker-ips", "attacker_ips", True), ("bbot:nuclei", "bbot_light", True),
+                                             ("baddns-live", "takeover", False), ("bbot:baddns", "bbot_light", False), ("dnsreaper", "takeover", False)])
+def test_only_dns_and_takeover_checks_still_cover_a_moved_host(db, tool, stage, kept):
+    """A known-exploited CVE comes from what a visit found, though its own stage sends nothing."""
+    scan(db, "a", "01", None)
+    fmod.record(db, "a", "exposure", "critical", "Known-exploited vulnerability", HOST, tool)
+    scan(db, "b", "02", None)
+    for sid, theirs in (("a", False), ("b", True)):
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, ?, 'done')", sid, stage)
+        with db.tx():
+            _upsert_asset(db, sid, HOST, third_party=theirs)
+    ch = compute_changes(db, "b", "a")["findings"]
+    assert len(ch["not_checked"]) == kept and len(ch["resolved"]) == (not kept)
+
+
+def _left_out_scan(db, sid, month, summary=None, found=False, ran=("zap",)):
+    scan(db, sid, month, None)
+    db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'bbot_light', 'done', ?)", sid, json.dumps(summary or {}))
+    for stage in ran:
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, ?, 'done')", sid, stage)
+    fid = fmod.record(db, sid, "web", "medium", "ZAP found", HOST, "zap") if found else None
+    stamp_first_seen(db, sid)
+    return fid
+
+
+@pytest.mark.parametrize("lost", [{"not_crawled": [HOST]}, {"not_reached": {"web": [HOST], "ip": []}}])
+def test_the_look_back_passes_every_scan_that_left_the_host_out(db, lost):      # #444
+    def go(sid, month, found=False, left=False):
+        fid = _left_out_scan(db, sid, month, found=found)
+        if left:
+            stage = "zap" if "not_crawled" in lost else "bbot_light"
+            db.run("UPDATE stages SET summary = ? WHERE scan_id = ? AND stage_key = ?", json.dumps(lost), sid, stage)
+        return fid
+    db.run("UPDATE findings SET status = 'false_positive' WHERE id = ?", go("a", "01", found=True))
+    go("b", "02", left=True)
+    go("c", "03", left=True)
+    assert _outcomes(db, ScanView.load(db, "c"), {HOST: {"ticket_state": "closed"}}, [HOST]) == {HOST: None}
+    go("d", "04", found=True)
+    row = db.one("SELECT first_seen, status FROM findings WHERE scan_id = 'd'")
+    assert row["first_seen"].startswith("2026-01") and row["status"] == "false_positive"
+
+
+def test_a_host_left_out_of_the_older_scan_does_not_make_its_findings_new(db):      # #414
+    _left_out_scan(db, "a", "01", found=True)
+    _left_out_scan(db, "b", "02", {"not_reached": {"web": [HOST], "ip": []}})
+    _left_out_scan(db, "c", "03", found=True)
+    ch = compute_changes(db, "c", "b")["findings"]
+    assert ch["new"] == [] and [f["title"] for f in ch["seen_before"]] == ["ZAP found"]
+
+
+def test_the_look_back_still_stops_at_a_scan_that_checked_the_host(db):
+    _left_out_scan(db, "a", "01", found=True)
+    _left_out_scan(db, "b", "02")                                       # visited and gone
+    _left_out_scan(db, "c", "03", {"not_reached": {"web": [HOST], "ip": []}})
+    _left_out_scan(db, "d", "04", found=True)
+    assert db.one("SELECT first_seen FROM findings WHERE scan_id = 'd'")["first_seen"].startswith("2026-04")
+
+
+def test_a_host_that_moved_away_and_back_keeps_its_verdict_and_date(db):      # #398
+    def go(sid, month, theirs, found=False):
+        scan(db, sid, month, "done", found=found)
+        with db.tx():
+            _upsert_asset(db, sid, HOST, third_party=theirs)
+        stamp_first_seen(db, sid)
+    go("a", "01", False, found=True)
+    db.run("UPDATE findings SET status = 'false_positive' WHERE scan_id = 'a'")
+    go("b", "02", True)
+    go("c", "03", True)
+    assert _outcomes(db, ScanView.load(db, "c"), {HOST: {"ticket_state": "closed"}}, [HOST]) == {HOST: None}
+    go("d", "04", False, found=True)
+    row = db.one("SELECT first_seen, status FROM findings WHERE scan_id = 'd'")
+    assert row["first_seen"].startswith("2026-01") and row["status"] == "false_positive"
+
+
+def test_findings_back_from_a_moved_host_are_not_new(db):      # #398
+    for sid, month, theirs in (("a", "01", False), ("b", "02", True), ("c", "03", False)):
+        scan(db, sid, month, "done", found=not theirs)
+        with db.tx():
+            _upsert_asset(db, sid, HOST, third_party=theirs)
+        stamp_first_seen(db, sid)
+    ch = compute_changes(db, "c", "b")["findings"]
+    assert ch["new"] == [] and [f["title"] for f in ch["seen_before"]] == [TITLE]
+
+
+@pytest.mark.parametrize("tool,efile,kept", [("testssl", None, True), ("zap", None, True), ("tlsx", None, True), ("intel-cve", None, False),
+                                             ("baddns-live", None, False), ("bbot:nuclei", "bbot/light/output.json", True),
+                                             ("bbot:baddns", "bbot/dnsonly/output.json", False), ("bbot:http", "bbot/dnsonly/output.json", False)])
+def test_clearing_a_stage_keeps_what_it_found_on_a_host_that_has_since_moved(db, tool, efile, kept):      # #398
+    scan(db, "a", "01", None)
+    with db.tx():
+        _upsert_asset(db, "a", HOST, third_party=True)
+        _upsert_asset(db, "a", "b.acme.com")
+    for host in (HOST, "b.acme.com"):
+        fmod.record(db, "a", "web", "high", "Problem", host, tool, efile=efile)
+    fmod.record(db, "a", "web", "high", "Shared", [HOST, "b.acme.com"], tool, efile=efile)      # still partly ours: replaced
+    with db.tx():
+        if tool.startswith("bbot:"):
+            _clear_prefix(db, "a", "bbot:")
+        else:
+            _clear(db, "a", tool)
+    assert [f["hosts"] for f in fmod.load(db, "a")] == ([[HOST]] if kept else [])
+
+
+def _theirs_scan(db, sid, month, theirs, tool="webfiles", found=True, efile=None):
+    scan(db, sid, month, "done")
+    with db.tx():
+        _upsert_asset(db, sid, HOST, third_party=theirs)
+    if found:
+        fmod.record(db, sid, "exposure", "high", TITLE, HOST, tool, efile=efile)
+    stamp_first_seen(db, sid)
+
+
+def test_a_finding_kept_on_a_host_already_third_party_in_that_scan_is_not_fixed(db):      # #398
+    """A re-run or resume kept it there, so the host is third_party in both scans."""
+    _theirs_scan(db, "a", "01", True)
+    _theirs_scan(db, "b", "02", True, found=False)
+    ch = compute_changes(db, "b", "a")["findings"]
+    assert ch["resolved"] == [] and [f["title"] for f in ch["not_checked"]] == [TITLE]
+    assert scan_history(db, dict(scan_row(db, "b")))[-1]["fixed"] == 0
+    assert _outcomes(db, ScanView.load(db, "b"), {HOST: {"ticket_state": "closed"}}, [HOST]) == {HOST: None}
+
+
+def test_it_keeps_its_date_and_verdict_when_the_host_comes_back(db):      # #398
+    _theirs_scan(db, "a", "01", True)
+    db.run("UPDATE findings SET status = 'false_positive' WHERE scan_id = 'a'")
+    _theirs_scan(db, "b", "02", True, found=False)
+    _theirs_scan(db, "c", "03", False)
+    row = db.one("SELECT first_seen, status FROM findings WHERE scan_id = 'c'")
+    assert row["first_seen"].startswith("2026-01") and row["status"] == "false_positive"
+
+
+@pytest.mark.parametrize("tool,efile", [("urlscan", None), ("internetdb", None), ("bbot:http", "bbot/dnsonly/output.json")])
+def test_what_still_looks_at_a_third_partys_host_can_see_a_fix_there(db, tool, efile):
+    _theirs_scan(db, "a", "01", True, tool=tool, efile=efile)
+    _theirs_scan(db, "b", "02", True, found=False)
+    for stage in ("urlscan", "ports", "bbot_light"):
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES ('b', ?, 'done')", stage)
+    ch = compute_changes(db, "b", "a")["findings"]
+    assert len(ch["resolved"]) == 1 and ch["not_checked"] == []

@@ -139,14 +139,14 @@ def agent_targets(c: Ctx) -> list[tuple[str, str]]:
                       "ORDER BY host", c.scan_id)
     finally:
         db.close()
-    scope, out = {h.lower() for h in c.all_hosts}, []
+    scope, out = {h.lower() for h in c.light_hosts}, []
     for r in rows:
         u = urllib.parse.urlsplit(str(r["web_url"]))
         name = (u.hostname or "").lower()
         # contact only the name we'll check, and only if it's in scope; the front page only (no path, query or user:pw@)
         if is_agent_surface(r["host"]) and u.scheme in ("http", "https") and name in scope:
             out.append((r["host"], f"{u.scheme}://{name}{f':{u.port}' if u.port else ''}/"))
-    return out[:MAX_HOSTS]
+    return c.first(STAGE, out, MAX_HOSTS, "hosts in the AI-agent check")
 
 
 def _record(c: Ctx, results: list[dict]) -> None:

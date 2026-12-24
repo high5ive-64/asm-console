@@ -1,11 +1,11 @@
 """tlsx: TLS certificate posture on the live web hosts."""
 from __future__ import annotations
 
-import json
 from datetime import datetime, UTC
 
 from ..context import Ctx, StageSkip
 from ..intake import _clear, _finding, _upsert_asset
+from ._common import _load_json_any
 
 
 async def st_tls(c: Ctx) -> dict:
@@ -19,14 +19,13 @@ async def st_tls(c: Ctx) -> dict:
                                "-ex", "-ss", "-mm", "-json", "-silent", "-o", str(out)], c.timeout("tls", 30))
     counts = {"hosts": 0, "expired": 0, "expiring_30d": 0, "self_signed": 0, "mismatched": 0, "legacy_tls": 0}
     soon = datetime.now(UTC).timestamp() + 30 * 86400
+    rows = _load_json_any(out)
     db = c.db()
     try:
         with db.tx():
             _clear(db, c.scan_id, "tlsx")
-            for line in out.read_text(errors="replace").splitlines() if out.exists() else []:
-                try:
-                    r = json.loads(line)
-                except json.JSONDecodeError:
+            for r in rows if isinstance(rows, list) else [rows]:
+                if not isinstance(r, dict):
                     continue
                 host = str(r.get("host", "")).lower()
                 if host not in c.all_hosts:

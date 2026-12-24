@@ -98,6 +98,24 @@ NVD_MAX_LOOKUPS = 120         # uncached lookups per scan (cached CVEs are free)
 NVD_TTL = 14 * 86400          # a published CVE record barely changes, so cache it for a fortnight
 
 
+NVD_EMPTY_TTL = 86400         # "no such CVE" is often just early, so ask again the next day
+
+
+NVD_MAX_FAILURES = 3          # in a row: NVD is down, and each further try can take 40 seconds
+
+
+NVD_FORMAT = 2                # raise it when _parse_nvd keeps something new: records in an older format are fetched again
+
+
+NVD_NO_RECORD = "No record"   # our own status, beside NVD's ("Analyzed", "Awaiting Analysis", ...)
+
+
+SSVC = {"exploitation": ("none", "poc", "active"), "automatable": ("no", "yes"), "technicalImpact": ("partial", "total")}
+
+
+FIX_TAGS = ("Patch", "Vendor Advisory", "Mitigation")
+
+
 def _ver(s: str | None):
     """A comparable version object: packaging.Version if it parses, else a numeric tuple, else None."""
     s = (s or "").strip()
@@ -158,6 +176,67 @@ def _version_in_range(running_cpe: str, ranges: list[dict]) -> str | None:
     return "out" if saw_decidable else None
 
 
+def _dicts(x) -> list[dict]:
+    return [d for d in x if isinstance(d, dict)] if isinstance(x, list) else []
+
+
+def _text(x, cap: int = 60) -> str:
+    return x.strip()[:cap] if isinstance(x, str) else ""
+
+
+def _cvss4(metrics: dict) -> dict | None:
+    """The CVSS v4 score, NVD's own first. Kept apart from `cvss`: that one decides exploit_tag, so it moves risk scores."""
+    for m in sorted(_dicts(metrics.get("cvssMetricV40")), key=lambda m: m.get("type") != "Primary"):
+        d = m.get("cvssData")
+        if isinstance(d, dict) and type(score := d.get("baseScore")) in (int, float) and 0 <= score <= 10:
+            return {"score": score, "severity": _text(d.get("baseSeverity")).upper() or None, "vector": _text(d.get("vectorString"), 300) or None}
+    return None
+
+
+def _ssvc(metrics: dict) -> dict | None:
+    """CISA's latest assessment: is it exploited, can it be automated, how much does it give an attacker."""
+    data = [d for m in _dicts(metrics.get("ssvcV203")) if isinstance(d := m.get("ssvcData"), dict)]
+    for d in sorted(data, key=lambda d: _text(d.get("timestamp")), reverse=True):
+        said = {k: v for o in _dicts(d.get("options")) for k, v in o.items() if k in SSVC and v in SSVC[k]}
+        if said:
+            return said
+    return None
+
+
+def _vendor_ranges(cve_obj: dict) -> list[dict]:
+    """The versions the vendor says are affected, for a CVE NVD hasn't matched to products. Shown on the finding page only: the
+    names are free text, so they can't be compared with a fingerprinted product (_version_in_range)."""
+    out = []
+    for a in (a for s in _dicts(cve_obj.get("affected")) for a in _dicts(s.get("affectedData"))):
+        for v in _dicts(a.get("versions")):
+            start, before, upto = _text(v.get("version")), _text(v.get("lessThan")), _text(v.get("lessThanOrEqual"))
+            unsaid = start.lower() in ("", "0", "*", "n/a", "unspecified", "unknown")
+            if v.get("status") != "affected" or v.get("versionType") == "git" or (unsaid and not before and not upto):
+                continue
+            row = {"product": _text(a.get("product")) or _text(a.get("packageName"))}
+            if before or upto:
+                row |= {"startInc": None if unsaid else start, "endExc": before if before != "*" else None, "endInc": upto if upto != "*" else None}
+            else:
+                row["only"] = start
+            out.append(row)
+    return out[:40]
+
+
+def _fix_links(refs: list[dict]) -> list[dict]:
+    """The patch, advisory and workaround pages NVD tags, patches first. Never one tagged as exploit code."""
+    found: dict[str, int] = {}
+    tagged = [(r["url"], r["tags"]) for r in refs if isinstance(r.get("url"), str) and isinstance(r.get("tags"), list)]
+    bad = {url for url, tags in tagged if "Exploit" in tags or "Broken Link" in tags}      # NVD can list one address twice, tagged differently
+    for url, tags in tagged:
+        if url in bad:
+            continue
+        kind = next((i for i, t in enumerate(FIX_TAGS) if t in tags), None)
+        if kind is None or len(url) > 500 or not re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d+)?([/?#][!-~]*)?", url):
+            continue
+        found[url] = min(kind, found.get(url, kind))
+    return [{"kind": FIX_TAGS[k], "url": u} for u, k in sorted(found.items(), key=lambda x: x[1])][:5]
+
+
 def _parse_nvd(cve_obj: dict) -> dict:
     metrics = cve_obj.get("metrics", {}) or {}
     cvss = severity = vector = None
@@ -184,9 +263,15 @@ def _parse_nvd(cve_obj: dict) -> dict:
                 ranges.append({"cpe": m.get("criteria", ""),
                                "startInc": m.get("versionStartIncluding"), "startExc": m.get("versionStartExcluding"),
                                "endInc": m.get("versionEndIncluding"), "endExc": m.get("versionEndExcluding")})
+    # NVD tags each reference. Only the count is kept: the pages behind them are other people's exploit code.
+    refs = _dicts(cve_obj.get("references"))
+    exploits = {str(r.get("url")) for r in refs if isinstance(r.get("tags"), list) and "Exploit" in r["tags"]}
     summary = next((d.get("value", "") for d in cve_obj.get("descriptions", []) or [] if d.get("lang") == "en"), "")
     return {"cvss": cvss, "severity": severity, "vector": vector, "cwes": cwes[:4],
-            "published": (cve_obj.get("published") or "")[:10], "ranges": ranges[:40], "summary": summary[:700]}
+            "published": (cve_obj.get("published") or "")[:10], "ranges": ranges[:40], "summary": summary[:700],
+            "exploits": len(exploits), "cvss4": _cvss4(metrics), "ssvc": _ssvc(metrics), "links": _fix_links(refs),
+            "vendor_ranges": [] if ranges else _vendor_ranges(cve_obj), "status": _text(cve_obj.get("vulnStatus")) or None,
+            "format": NVD_FORMAT}
 
 
 async def _nvd(c: Ctx, cves: list[str]) -> dict[str, dict]:
@@ -198,35 +283,46 @@ async def _nvd(c: Ctx, cves: list[str]) -> dict[str, dict]:
     pending: list[str] = []
     for v in cves:
         f = cache_dir / f"{v}.json"
-        if f.exists() and time.time() - f.stat().st_mtime < NVD_TTL:
+        if f.exists():
             try:
-                out[v] = json.loads(f.read_text())
-                continue
+                rec = json.loads(f.read_text())
+                ttl = NVD_EMPTY_TTL if rec.get("status") == NVD_NO_RECORD else NVD_TTL
+                if time.time() - f.stat().st_mtime < ttl:
+                    out[v] = rec              # in an older format it stands in until the new lookup succeeds; an expired one never does
+                    if rec.get("format") == NVD_FORMAT:
+                        continue
             except Exception:
                 pass
         pending.append(v)
+    pending.sort(key=lambda v: v in out)      # the cap goes to CVEs with nothing to show first
     key = c.secrets.get("nvd")
     headers = {"apiKey": key} if key else None
     interval = NVD_INTERVAL_KEY if key else NVD_INTERVAL_NOKEY
-    for i, v in enumerate(pending[:NVD_MAX_LOOKUPS]):
+    failures = 0
+    todo = c.first("intel", pending, NVD_MAX_LOOKUPS, "new CVEs in the NVD detail lookup (later scans fill them in)")
+    for i, v in enumerate(todo):
         if i:
             await asyncio.sleep(interval)
         try:
             data = await c.providers.http_json(f"{NVD_URL}?cveId={v}", headers=headers, timeout=40) or {}
         except Exception as exc:
             c.runner.event("intel", f"NVD lookup for {v} failed: {exc}", "warn")
+            failures += 1
+            if failures == NVD_MAX_FAILURES and i + 1 < len(todo):
+                c.runner.event("intel", f"NVD isn't answering, so {len(todo) - i - 1} CVEs weren't looked up. The next scan tries again.", "warn")
+                break
             continue
+        failures = 0
         vulns = data.get("vulnerabilities") or []
-        parsed = _parse_nvd(vulns[0]["cve"]) if vulns and vulns[0].get("cve") else \
-            {"cvss": None, "severity": None, "vector": None, "cwes": [], "published": "", "ranges": []}
+        found = vulns[0].get("cve") if vulns else None
+        if not found and v in out and (out[v].get("cvss") is not None or out[v].get("ranges")):
+            continue                          # an empty reply doesn't undo a record we have
+        parsed = _parse_nvd(found) if found else _parse_nvd({}) | {"status": NVD_NO_RECORD, "exploits": None}
         out[v] = parsed
         try:
             (cache_dir / f"{v}.json").write_text(json.dumps(parsed))
         except Exception:
             pass
-    if len(pending) > NVD_MAX_LOOKUPS:
-        c.runner.event("intel", f"NVD: enriched {NVD_MAX_LOOKUPS} CVEs this scan; "
-                                f"{len(pending) - NVD_MAX_LOOKUPS} more will fill in on the next run.", "warn")
     return out
 
 
@@ -252,7 +348,7 @@ async def st_intel(c: Ctx) -> dict:
     cpef = c.run_dir / "tech" / "cpes.json"
     if not ips and not cpef.exists():
         raise StageSkip("no public IPs of yours known (CDN and shared-platform IPs are excluded)")
-    targets = sorted(ips)[:400]
+    targets = c.first("intel", sorted(ips), 400, "public IPs in the known-vulnerability lookup")
     sem = asyncio.Semaphore(5)
     per_ip: dict[str, dict] = {}
 
@@ -271,7 +367,7 @@ async def st_intel(c: Ctx) -> dict:
     used_shodan = 0
     if shodan_key and c.settings.shodan_lookups:
         # host lookups are free on a free account; 1 request/second
-        for ip in [ip for ip in targets if per_ip[ip]["ports"]][:100]:
+        for ip in c.first("intel", [ip for ip in targets if per_ip[ip]["ports"]], 100, "public IPs in the Shodan lookup"):
             try:
                 d = await c.providers.http_json(f"https://api.shodan.io/shodan/host/{ip}?key={urllib.parse.quote(shodan_key)}",
                                                 timeout=30) or {}
@@ -289,6 +385,11 @@ async def st_intel(c: Ctx) -> dict:
         for ip, cves in json.loads(netlas.read_text()).items():
             if ip in per_ip:
                 per_ip[ip]["vulns"] |= set(cves)
+    censys = c.run_dir / "services" / "censys.json"
+    if censys.exists():
+        for ip, d in json.loads(censys.read_text()).items():
+            if ip in per_ip:
+                per_ip[ip]["products"] = sorted({*per_ip[ip]["products"], *d["products"]})[:10]
     # software versions fingerprinted on your web pages -> CVEs via Shodan's free CVEDB
     tech_cves: dict[str, dict[str, set[str]]] = {}
     if cpef.exists():
@@ -311,6 +412,8 @@ async def st_intel(c: Ctx) -> dict:
               "kev": sum(1 for v in all_cves if v in kev), "epss_likely": sum(1 for v in all_cves if v not in kev and epss.get(v, 0) >= EPSS_LIKELY),
               "nvd_enriched": sum(1 for v in actionable if nvd.get(v, {}).get("cvss") is not None),
               "kev_fetched": _iso(kev_at), "epss_fetched": _iso(epss_at), "epss_unavailable": len(epss_failed)}
+    if c.settings.shodan_lookups and not shodan_key:
+        counts["no_key"] = ["Shodan"]
     report = {}
     db = c.db()
     try:
@@ -405,7 +508,7 @@ CVEDB_URL = "https://cvedb.shodan.io/cves"
 async def cves_for_cpes(c: Ctx, cpes: list[str]) -> dict[str, list[str]]:
     """CVE IDs per CPE from Shodan's free CVEDB (no key)."""
     out: dict[str, list[str]] = {}
-    for cp in cpes[:100]:
+    for cp in c.first("intel", cpes, 100, "detected products in the CVE lookup"):
         try:
             data = await c.providers.http_json(f"{CVEDB_URL}?cpe23={urllib.parse.quote(cp)}&limit=200", timeout=30) or {}
         except Exception as exc:

@@ -3,7 +3,7 @@ import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap, Gauge, Ring, SegBar, Sparkline } from "../../components/Charts";
 import { navigate } from "../../router";
-import { api, ApiError, AttackPathsResponse, Asset, WorkSummary, Changes, EmailsResponse, EmailCheckResult, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
+import { api, ApiError, AttackPathsResponse, Asset, WorkSummary, Changes, EmailsResponse, EmailCheckResult, NewHost, SignInPage, Tenant, ThirdParty, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
 import { useScan } from "../../scanData";
 import { AssetClass, CLASS_LABEL, inClass, rankIssues, tilesOf } from "../../transforms";
 import { Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
@@ -205,6 +205,159 @@ export function ScheduleControl({ scanId, root }: { scanId: string; root: string
   );
 }
 
+const NEW_HOST_ROWS = 50;
+
+/** Hosts this target's re-scans found, for a person to decide on (#297). Shown only when there are some. */
+function NewHostsCard({ scanId }: { scanId: string }) {
+  const { data, err, retry } = useCardData<{ hosts: NewHost[] }>(`/api/scans/${scanId}/new-hosts`);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  if (err) return <CardLoadError title="New hosts" what="the new hosts" err={err} retry={retry} />;
+  if (!data?.hosts.length) return null;
+  const decide = async (host: string, decision: "included" | "excluded") => {
+    setBusy(true);
+    try {
+      await api(`/api/scans/${scanId}/new-hosts`, { method: "POST", json: { host, decision } });
+      toast(decision === "included" ? `${host} joins the next scheduled scan or re-run` : `${host} is left out from the next scheduled scan or re-run`, "good");
+      retry();
+    } catch (e) { toast(e instanceof ApiError ? e.message : "Couldn't save the decision", "bad"); }
+    setBusy(false);
+  };
+  const waiting = data.hosts.filter((h) => !h.decision), decided = data.hosts.filter((h) => h.decision);
+  const rows = (hosts: NewHost[]) => (
+    <>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>Host</th><th>Found by</th><th>First seen</th><th>Decision</th></tr></thead>
+          <tbody>
+            {hosts.slice(0, NEW_HOST_ROWS).map((h) => (
+              <tr key={h.host}>
+                <td className="mono">{h.host}</td>
+                <td className="small">{h.reasons.join(", ")}{h.grp === "third_party" && " (on someone else's servers, so only looked up in DNS)"}</td>
+                <td className="small">{fmtDate(h.first_seen)}</td>
+                <td>
+                  <div className="inline">
+                    {h.decision !== "included" && <Button small disabled={busy} onClick={() => decide(h.host, "included")}>Add to scans</Button>}
+                    {h.decision !== "excluded" && <Button small disabled={busy} onClick={() => decide(h.host, "excluded")}>Leave out</Button>}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {hosts.length > NEW_HOST_ROWS && <p className="muted small">And {hosts.length - NEW_HOST_ROWS} more.</p>}
+    </>
+  );
+  return (
+    <Card title={`New hosts to decide on (${waiting.length})`}>
+      <p className="muted small mt-0">
+        Found under your approved domains since the scope was confirmed. Add a host only if it&apos;s yours and your authorisation covers it. Leaving one out also leaves out every name under it. Your choices apply from the next scheduled scan or re-run, and its run log says if a host couldn&apos;t be added. A scan already set up keeps its own scope, even if you resume it.
+      </p>
+      {waiting.length > 0 && rows(waiting)}
+      {decided.length > 0 && <details className="gap-top"><summary>Already decided ({decided.length})</summary>{rows(decided)}</details>}
+    </Card>
+  );
+}
+
+const SIGN_IN_KIND = { remote: "VPN or remote access", form: "Password form", prompt: "Browser prompt", provider: "Identity provider" };
+const SIGN_IN_ROWS = 50;
+
+/** Hosts whose front page asks for a sign-in (#381). Shown only when there are some: a sign-in deeper in a site isn't seen. */
+function SignInCard({ scanId, onEntity }: { scanId: string; onEntity: OpenEntity }) {
+  const { data, err, retry } = useCardData<{ pages: SignInPage[] }>(`/api/scans/${scanId}/sign-in-pages`);
+  if (err) return <CardLoadError title="Sign-in pages" what="the sign-in pages" err={err} retry={retry} />;
+  if (!data?.pages.length) return null;
+  const more = data.pages.length - SIGN_IN_ROWS;
+  return (
+    <Card title={`Sign-in pages (${data.pages.length})`}>
+      <p className="muted small mt-0">
+        Hosts whose front page asks people to sign in. Attackers try stolen passwords here first, so check that each one still needs to be public, has an owner and requires multi-factor sign-in. A scan can't tell whether it does, and lists only the hosts whose front page it fetched.
+      </p>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>Host</th><th>Type</th><th>Product or provider</th><th>Second step</th></tr></thead>
+          <tbody>
+            {data.pages.slice(0, SIGN_IN_ROWS).map((p) => (
+              <tr key={p.host}>
+                <td><button type="button" className="chip mono chip-btn" onClick={() => onEntity("host", p.host)}>{p.host}</button></td>
+                <td>{SIGN_IN_KIND[p.kind]}</td>
+                <td>{p.name ?? "—"}</td>
+                <td className="small">{p.second_step ? "Mentions a code or passkey" : "Can't tell"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {more > 0 && <p className="muted small">And {more} more.</p>}
+    </Card>
+  );
+}
+
+const THIRD_PARTY_USE: Record<ThirdParty["uses"][number]["kind"], string> = {
+  script: "Runs code on your pages", form: "Receives form entries", dns: "Answers your DNS", mail_in: "Receives your email", mail_out: "Can send email as you",
+  hosting: "Hosts your names", frame: "Embedded in your pages", redirect: "Visitors are sent there", style: "Styles or links on your pages",
+};
+const THIRD_PARTY_ROWS = 50;
+
+/** The outside suppliers your sites and domains rely on (#392). Shown only when the scan saw some. */
+function ThirdPartyCard({ scanId, onEntity }: { scanId: string; onEntity: OpenEntity }) {
+  const { data, err, retry } = useCardData<{ parties: ThirdParty[] }>(`/api/scans/${scanId}/third-parties`);
+  if (err) return <CardLoadError title="Third parties" what="the third parties" err={err} retry={retry} />;
+  if (!data?.parties.length) return null;
+  const more = data.parties.length - THIRD_PARTY_ROWS;
+  return (
+    <Card title={`Third parties (${data.parties.length})`}>
+      <p className="muted small mt-0">
+        Outside suppliers your sites and domains rely on, those that could do the most harm if they were taken over first. Check that you know each one and still use it. Only public DNS and the front pages the scan fetched are read, so suppliers used deeper in a site or by your staff aren't listed.
+      </p>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>Supplier</th><th>Used for</th><th>Hosts</th></tr></thead>
+          <tbody>
+            {data.parties.slice(0, THIRD_PARTY_ROWS).map((p) => (
+              <tr key={p.domain}>
+                <td className="mono">{p.domain}</td>
+                <td className="small">{p.uses.map((u) => THIRD_PARTY_USE[u.kind]).join(", ")}</td>
+                <td>
+                  {p.hosts.map((h) => <button type="button" key={h} className="chip mono chip-btn" onClick={() => onEntity("host", h)}>{h}</button>)}
+                  {p.hosts_total > p.hosts.length && <span className="muted small"> and {p.hosts_total - p.hosts.length} more</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {more > 0 && <p className="muted small">And {more} more.</p>}
+    </Card>
+  );
+}
+
+/** The Microsoft tenants the scan found (#323). Shown only when there is one: no answer doesn't mean no tenant. */
+function TenantCard(props: { scanId: string }) {
+  const { data, err, retry } = useCardData<{ tenants: Tenant[] }>(`/api/scans/${props.scanId}/tenants`);
+  if (err) return <CardLoadError title="Microsoft tenant" what="the Microsoft tenant" err={err} retry={retry} />;
+  if (!data?.tenants.length) return null;
+  return (
+    <Card title={data.tenants.length === 1 ? "Microsoft tenant" : `Microsoft tenants (${data.tenants.length})`}>
+      <p className="muted small mt-0">
+        The Entra ID (Azure AD) directory behind your domains, from public lookups. A partner or parent company may own it, so check before adding its domains to the scope.
+      </p>
+      {data.tenants.map((t) => (
+        <dl key={t.id ?? t.names[0]} className="kv small gap-top">
+          <dt>Tenant</dt><dd>{[t.brand, t.names.join(", ")].filter(Boolean).join(" · ") || "—"}</dd>
+          {t.id && <><dt>Tenant ID</dt><dd className="mono">{t.id}</dd></>}
+          {t.sign_in && <><dt>Sign-in</dt><dd>{t.sign_in === "Managed" ? "Managed by Microsoft" : "Federated"}{t.idp_host && <> · <span className="mono">{t.idp_host}</span></>}</dd></>}
+          {(t.region || t.cloud) && <><dt>Region</dt><dd>{[t.region, t.cloud].filter(Boolean).join(" · ")}</dd></>}
+          {t.signals.length > 0 && <><dt>Also seen</dt><dd>{t.signals.join(", ")}</dd></>}
+          <dt>Domains</dt><dd>{t.domains} besides its onmicrosoft.com names, {t.not_in_scope_total} not in this scan's scope</dd>
+          {t.not_in_scope.length > 0 && <><dt>Not in scope</dt><dd className="mono">{t.not_in_scope.join(", ")}{t.not_in_scope_total > t.not_in_scope.length ? `, and ${t.not_in_scope_total - t.not_in_scope.length} more` : ""}</dd></>}
+        </dl>
+      ))}
+    </Card>
+  );
+}
+
 function DiscoveredEmails(props: { scanId: string }) {
   const { data, err, retry } = useCardData<EmailsResponse>(`/api/scans/${props.scanId}/emails`);
   const [checking, setChecking] = useState(false);
@@ -290,7 +443,7 @@ function TrendCard({ series }: { series: SeriesPoint[] | null }) {
   );
 }
 
-type Src = { short: string; name: string; ok: boolean; active?: boolean; detail?: string };
+type Src = { short: string; name: string; ok: boolean; why?: string | null; active?: boolean; detail?: string };
 
 /** The coverage card's sources, as the server derived them from the stage registry (it always sends them). */
 function sourcesOf(o: Overview): { passive: Src[]; active: Src[] } {
@@ -302,7 +455,7 @@ function CoverageCard({ o, assets }: { o: Overview; assets: Asset[] | null }) {
   const { passive, active } = sourcesOf(o);
   const ok = passive.filter((x) => x.ok).length;
   const pct = Math.round((ok / passive.length) * 100);
-  const chip = (x: Src) => <span key={x.short} className={`chip-ico${x.ok ? "" : " off"}`} title={x.detail ?? x.name}>{x.short}</span>;
+  const chip = (x: Src) => <span key={x.short} className={`chip-ico${x.ok ? "" : " off"}`} title={`${x.detail ?? x.name}${x.why ? ` Not collected: ${x.why}.` : ""}`}>{x.short}</span>;
   return (
     <Card title="Coverage & sources">
       <div className="covprog"><span style={{ width: `${pct}%` }} /></div>
@@ -423,7 +576,7 @@ function ScanCoverageCard({ o }: { o: Overview }) {
         {all.map((x) => (
           <div key={x.short} className="src" title={x.detail ?? x.name}>
             <span className="d" style={{ background: x.ok ? "var(--good)" : "var(--neutral)" }} />
-            {x.name}{x.active ? <span className="faint small"> — off by default (passive mode)</span> : null}
+            {x.name}{x.why || x.active ? <span className="faint small"> — {x.why ?? "active, opt-in"}</span> : null}
           </div>
         ))}
       </div>
@@ -673,7 +826,11 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
             <CoverageCard o={o} assets={assets} />
             <ScanCoverageCard o={o} />
           </div>
+          <NewHostsCard key={props.scanId} scanId={props.scanId} />
           <EmailPostureCard scanId={props.scanId} go={props.go} />
+          <SignInCard scanId={props.scanId} onEntity={props.onEntity} />
+          <ThirdPartyCard scanId={props.scanId} onEntity={props.onEntity} />
+          <TenantCard scanId={props.scanId} />
           <DiscoveredEmails scanId={props.scanId} />
           {techBlock}
         </>
@@ -729,7 +886,11 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
         {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} onEntity={props.onEntity} />}
         <ScanCoverageCard o={o} />
       </div>
+      <NewHostsCard key={props.scanId} scanId={props.scanId} />
       <EmailPostureCard scanId={props.scanId} go={props.go} />
+      <SignInCard scanId={props.scanId} onEntity={props.onEntity} />
+      <ThirdPartyCard scanId={props.scanId} onEntity={props.onEntity} />
+      <TenantCard scanId={props.scanId} />
       <DiscoveredEmails scanId={props.scanId} />
       <AgentSurfaceCard scanId={props.scanId} onEntity={props.onEntity} go={props.go} />
 

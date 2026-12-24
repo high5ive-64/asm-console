@@ -10,7 +10,7 @@ import json
 
 from .. import risk
 from ..db import DB
-from ..findings import exploit_tag, p0_floor
+from ..findings import exploit_tag, open_hosts, p0_floor
 from .context import build_context
 from .model import ScanView
 from .serialise import _age_days, _exposure, _risk_weights, host_work, suggest_triage
@@ -33,7 +33,7 @@ def build_brief(db: DB, sid: str, host: str) -> dict:
     def score_for(criticality: str | None) -> dict:
         worst = max((risk.score_finding(severity=f["severity"], exploit=exploit_tag(f), exposure_pts=ep, exposure_reasons=er,
                                         criticality=criticality, age_days=_age_days(f["first_seen"]), w=weights, floor=p0_floor(f))["score"]
-                     for f in view.open if host in f["hosts"]), default=0)
+                     for f in view.open if host in open_hosts(f)), default=0)
         return risk.score_asset(exposure_pts=ep, exposure_reasons=er, criticality=criticality, worst_finding_score=worst, w=weights)
 
     out["risk"] = score_for(crit.get(host))

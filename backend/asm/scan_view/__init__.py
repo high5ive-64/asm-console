@@ -11,8 +11,8 @@ not from the submodules:
 """
 from __future__ import annotations
 
-from .age import previous_scan, scan_row, stamp_first_seen
-from .grouping import SEV_ORDER, build_issues, group_title, issue_key, member_facts, tags_for
+from .age import fixed_between, previous_scan, scan_row, stamp_first_seen
+from .grouping import SEV_ORDER, affected_hosts, build_issues, group_title, issue_key, member_facts, tags_for
 from .model import ScanView, compute_changes, compute_overview, load_with_previous
 from .serialise import (
     SCREENSHOT_EXT, SEV_RANK, TRIAGE_DECISIONS, build_assets_view, build_export_view, build_finding_view,
@@ -20,12 +20,13 @@ from .serialise import (
     scan_history, suggest_triage, tech_severity,
 )
 from .brief import build_brief
+from .work import FIXED_BY
 from .ticket import build_ticket_context
 
 __all__ = [
     "SCREENSHOT_EXT", "build_brief", "build_assets_view", "build_export_view", "build_finding_view", "build_findings_view",
     "build_ips_view", "build_ticket_context", "build_triage_view", "overview_summary",
-    "SEV_ORDER", "SEV_RANK", "TRIAGE_DECISIONS", "ScanView", "previous_scan", "build_issues", "compute_changes",
-    "compute_ips", "compute_overview", "group_title", "issue_key", "load_with_previous", "member_facts",
+    "FIXED_BY", "SEV_ORDER", "SEV_RANK", "TRIAGE_DECISIONS", "ScanView", "previous_scan", "affected_hosts", "build_issues", "compute_changes",
+    "compute_ips", "compute_overview", "fixed_between", "group_title", "issue_key", "load_with_previous", "member_facts",
     "port_severity", "scan_history", "scan_row", "stamp_first_seen", "suggest_triage", "tags_for", "tech_severity",
 ]

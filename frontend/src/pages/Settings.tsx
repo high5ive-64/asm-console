@@ -106,7 +106,7 @@ function KeysTab() {
       <Card title="SpiderFoot (self-hosted sidecar)">
         <p className="muted small">
           Free and open source. Start it with <code>docker compose --profile spiderfoot up -d</code>, then tick the SpiderFoot stage in a scan's
-          options. Outsider ASM only ever runs its <em>passive</em> modules. The sidecar's own web UI (http://127.0.0.1:5001) has no login and can
+          options. Outsider ASM runs its <em>passive</em> modules unless you choose another use case in the scan's options. The sidecar's own web UI (http://127.0.0.1:5001) has no login and can
           run active modules, so use it for viewing only. The address is under Defaults.
         </p>
       </Card>

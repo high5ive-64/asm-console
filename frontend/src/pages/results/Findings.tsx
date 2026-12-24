@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError, Finding, FindingsResponse, Issue as ScanIssue, NavLink } from "../../api";
 import { toolLabel } from "../../stages";
 import { invalidateScan, useScan } from "../../scanData";
-import { fmtHosts, hostsOf, overdueText } from "../../transforms";
+import { fmtHosts, hostsOf, matchesStatus, openHostsOf, overdueText } from "../../transforms";
 import { Chip, Button, Empty, fmtDate, LoadError, SortTh, useToast } from "../../components/ui";
 import { Sort, sortRows } from "../../tableSort";
 import { WorkChips } from "./WorkState";
@@ -11,7 +11,7 @@ import { AREA_LABEL, EmailPostureCard, Evidence, FactChips, HostProgress, NoteBo
 
 type Group = { key: string; title: string; severity: string; area: string; tool: string; items: Finding[] };
 
-export function FindingsTab(props: { scanId: string; initial: Record<string, string | boolean>; onOpen: (id: number, sibs?: number[]) => void; go: (l: NavLink) => void }) {
+export function FindingsTab(props: { scanId: string; initial: Record<string, string | boolean>; onOpen: (id: number, sibs?: number[], view?: "triage") => void; go: (l: NavLink) => void }) {
   const [all, setAll] = useState<Finding[] | null>(null);
   const [issues, setIssues] = useState<Map<string, ScanIssue>>(new Map());
   const [hostSort, setHostSort] = useState<Sort<"host" | "risk"> | null>(null); // the order of hosts inside each issue (#109)
@@ -55,7 +55,7 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
         (!tool || f.source_tool === tool) &&
         (!tag || (f.tags ?? []).includes(tag)) &&
         (!issueKey || f.issue === issueKey) &&
-        (status === "all" || (status === "open" ? !isClosed(f) : f.status === status)) &&
+        matchesStatus(f, status) &&
         (!conf || f.version_confidence === conf) &&
         (!attack || (f.attack ?? []).includes(attack)) &&
         (!ql || f.title.toLowerCase().includes(ql) || hostsOf(f).some((h) => h.toLowerCase().includes(ql)))
@@ -71,7 +71,7 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
     return [...m.values()].sort((a, b) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity) || b.items.length - a.items.length);
   }, [all, issues, q, area, sev, tool, tag, issueKey, status, conf, attack]);
 
-  const openDetail = (id: number) => props.onOpen(id, groups.map((g) => g.items[0].id));
+  const openDetail = (id: number, view?: "triage") => props.onOpen(id, groups.map((g) => g.items[0].id), view);
 
   if (!all) return err ? <LoadError what="the findings" error={err} onRetry={load} /> : <Empty>Loading…</Empty>;
   const areas = [...new Set(all.map((f) => f.area))];
@@ -139,10 +139,14 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
         </select>
         <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
           <option value="open">Open (not false positive or resolved)</option>
+          <option value="open-ticket">Open, with a ticket</option>
+          <option value="open-no-ticket">Open, no ticket on any host</option>
           <option value="observation">Observation</option>
           <option value="verified">Verified</option>
           <option value="false_positive">False positive</option>
           <option value="resolved">Resolved</option>
+          <option value="resolved-ticket">Resolved by ticket</option>
+          <option value="resolved-hand">Resolved by hand</option>
           <option value="all">All statuses</option>
         </select>
         {(q || area || sev.size || tool || tag || issueKey || status !== "open") && (
@@ -173,29 +177,35 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
           const st = g.items.reduce<Record<string, number>>((m, f) => ({ ...m, [f.status]: (m[f.status] ?? 0) + 1 }), {});
           return (
             <div key={g.key} className={`fgroup ${isOpen ? "open" : ""}`}>
-              <button
-                className="fgroup-head"
-                aria-expanded={isOpen}
-                onClick={() => {
-                  const n = new Set(open);
-                  if (n.has(g.key)) n.delete(g.key);
-                  else n.add(g.key);
-                  setOpen(n);
-                }}
-              >
+              {/* the title's button covers the whole row, so a stage chip can be its own control beside it (#242) */}
+              <div className="fgroup-head fissue-head">
                 <Chip tone={SEV_TONE[g.severity]}>{g.severity}</Chip>
-                <span className="fgroup-title">{g.title}</span>
-                <span className="muted small nowrap">
-                  {g.items.length === 1 ? fmtHosts(hostsOf(g.items[0])) : `${g.items.length} hosts`} · {AREA_LABEL[g.area] ?? g.area} · {toolLabel(g.tool)}
+                <button
+                  type="button"
+                  className="fgroup-toggle fgroup-title"
+                  aria-expanded={isOpen}
+                  onClick={() => {
+                    const n = new Set(open);
+                    if (n.has(g.key)) n.delete(g.key);
+                    else n.add(g.key);
+                    setOpen(n);
+                  }}
+                >
+                  {g.title}
+                </button>
+                <span className="fgroup-facts">
+                  <span className="muted small nowrap">
+                    {g.items.length === 1 ? fmtHosts(openHostsOf(g.items[0])) : `${g.items.length} hosts`} · {AREA_LABEL[g.area] ?? g.area} · {toolLabel(g.tool)}
+                  </span>
+                  <WorkChips work={issues.get(g.key)?.work} onStage={() => openDetail(g.items[0].id, "triage")} />
+                  <span className="small nowrap fstatus">
+                    {Object.entries(st)
+                      .map(([k, n]) => `${n} ${STATUS_LABEL[k].toLowerCase()}`)
+                      .join(" · ")}
+                  </span>
                 </span>
-                <WorkChips work={issues.get(g.key)?.work} />
-                <span className="small nowrap fstatus">
-                  {Object.entries(st)
-                    .map(([k, n]) => `${n} ${STATUS_LABEL[k].toLowerCase()}`)
-                    .join(" · ")}
-                </span>
-                <span className="chev">{isOpen ? "▾" : "▸"}</span>
-              </button>
+                <span className="chev" aria-hidden="true">{isOpen ? "▾" : "▸"}</span>
+              </div>
               {isOpen && (
                 <div className="fgroup-body">
                   <div className="inline wrap">
@@ -247,7 +257,8 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
                                 </option>
                               ))}
                             </select>
-                            {f.status === "resolved" && f.resolved_by === "ticket" && <span className="small muted" title="Resolved when the host's linked ticket closed; reopening the ticket puts it back"> by ticket</span>}
+                            {f.status === "resolved" && f.fixed_by === "ticket" && <span className="small muted" title="Resolved when the host's linked ticket closed; reopening the ticket puts it back"> by ticket</span>}
+                            {f.status === "resolved" && f.fixed_by === "hand" && <span className="small muted" title="Marked resolved by a person"> by hand</span>}
                           </td>
                           <td data-label="Note">
                             <NoteBox initial={f.note ?? ""} placeholder="Add a note" onSave={(n) => patch([f.id], { note: n })} compact />

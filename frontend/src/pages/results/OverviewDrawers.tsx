@@ -203,7 +203,7 @@ export function RatingView(props: { scanId: string; go: (l: NavLink) => void }) 
         <h4>How far to trust it</h4>
         <ul className="small rating-trust">
           {o.previous && <li>Last scan: <b>{RATING_WORD[o.previous.rag] ?? o.previous.rag}</b>{o.previous.rag === o.rag ? ", unchanged." : `, now ${RATING_WORD[o.rag]}.`}</li>}
-          <li>{(o.sources ?? []).length - notRun.length} of {(o.sources ?? []).length} sources ran{notRun.length ? `; not run: ${notRun.map((s) => s.short).join(", ")}` : "."}</li>
+          <li>{(o.sources ?? []).length - notRun.length} of {(o.sources ?? []).length} sources ran{notRun.length ? `; not run: ${notRun.map((s) => s.why ? `${s.short} (${s.why})` : s.short).join(", ")}` : "."}</li>
           {o.partial && <li>This scan finished with errors{o.failed_stages?.length ? ` (${o.failed_stages.join(", ")})` : ""}, so a clear rule may be clear only because its source didn't finish.</li>}
           <li>A clear rule means nothing was found by the sources that ran, not that nothing exists.</li>
           {o.not_collected.map((n) => <li key={n}>Not collected: {n}.</li>)}

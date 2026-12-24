@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Asset, AttackPath, Finding, Issue, TriageHost, WorkFix, WorkFixHost } from "../api";
-import { matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst , observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary } from "../transforms";
+import { findingsOn, matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst , observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -247,15 +247,37 @@ describe("work dashboard (#215)", () => {
   });
 });
 
+describe("matchesStatus (#402)", () => {
+  const f = (o: Partial<Finding>): Finding => ({ id: 1, status: "observation", ...o } as Finding);
+  const all = [f({ id: 1, on_ticket: true }), f({ id: 2, on_ticket: false }), f({ id: 3, status: "verified" }), f({ id: 4, status: "resolved", fixed_by: "ticket" }),
+    f({ id: 5, status: "resolved", fixed_by: "hand", resolved_by: "manual" }), f({ id: 6, status: "false_positive" })];
+  it.each([["open", [1, 2, 3]], ["open-ticket", [1]], ["open-no-ticket", [2, 3]], ["resolved", [4, 5]], ["resolved-ticket", [4]], ["resolved-hand", [5]],
+    ["false_positive", [6]], ["verified", [3]], ["all", [1, 2, 3, 4, 5, 6]]] as const)("%s", (want, ids) => {
+    expect(all.filter((x) => matchesStatus(x, want)).map((x) => x.id)).toEqual(ids);
+  });
+});
+
+describe("findingsOn (#402)", () => {
+  const f = (o: Partial<Finding>): Finding => ({ status: "observation", host: "a", hosts: ["a"], ...o } as Finding);
+  it("splits by what is resolved on that host, not on the finding's last one", () => {
+    const all = [f({ id: 1 }), f({ id: 2, hosts: ["a", "b"], hosts_resolved: ["b"], hosts_resolved_by: { b: "ticket" } }),
+      f({ id: 3, hosts: ["a", "b"], status: "resolved", resolved_by: "manual", hosts_resolved: ["a", "b"], hosts_resolved_by: { a: "manual", b: "ticket" } }), f({ id: 4, hosts: ["b"], status: "false_positive" })];
+    const on = (h: string[]) => { const r = findingsOn(all, h); return [r.open.map((x) => x.id), r.resolved.map((x) => [x.f.id, x.by])]; };
+    expect(on(["b"])).toEqual([[], [[2, "by ticket"], [3, "by ticket"]]]);
+    expect(on(["a"])).toEqual([[1, 2], [[3, "by hand"]]]);
+    expect(on(["a", "b"])).toEqual([[1, 2], [[3, ""]]]);
+  });
+});
+
 describe("trendModel", () => {
   it("scales both bars to the tallest, labels by UTC date and says the numbers in a sentence", () => {
-    const m = trendModel([{ scan_id: "a", date: "2026-11-16T09:00:00+00:00", new: 17, fixed: 0, open: 17 }, { scan_id: "b", date: null, new: 4, fixed: 8, open: 13 }]);
+    const m = trendModel([{ scan_id: "a", date: "2026-11-16T09:00:00+00:00", new: 17, fixed: 0, fixed_by: { ticket: 0, hand: 0, none: 0 }, open: 17, on_ticket: 0 }, { scan_id: "b", date: null, new: 4, fixed: 8, fixed_by: { ticket: 5, hand: 0, none: 3 }, open: 13, on_ticket: 2 }]);
     expect(m.bars.map((b) => [b.newH, b.fixedH])).toEqual([[100, 0], [24, 47]]);
     expect(m.bars.map((b) => b.label)).toEqual(["16 Nov", "unknown"]);
-    expect(m.summary).toBe("New versus fixed findings, last 2 scans: 16 Nov, 17 new, 0 fixed; unknown, 4 new, 8 fixed");
+    expect(m.summary).toBe("New versus fixed findings, last 2 scans: 16 Nov, 17 new, 0 fixed; unknown, 4 new, 8 fixed (5 with a ticket, 3 with no ticket)");
   });
   it("does not divide by zero with no findings", () => {
-    expect(trendModel([{ scan_id: "a", date: null, new: 0, fixed: 0, open: 0 }]).bars[0]).toMatchObject({ newH: 0, fixedH: 0 });
+    expect(trendModel([{ scan_id: "a", date: null, new: 0, fixed: 0, fixed_by: { ticket: 0, hand: 0, none: 0 }, open: 0, on_ticket: 0 }]).bars[0]).toMatchObject({ newH: 0, fixedH: 0 });
   });
 });
 
@@ -286,7 +308,7 @@ describe("risk dashboard redesign helpers", () => {
     expect(servicesSummary([])).toMatchObject({ total: 0, hostCount: 0, hosts: [] });
   });
   it("draws open findings as a line, oldest first, and needs two scans", () => {
-    const h = (open: number, i: number) => ({ scan_id: String(i), date: null, new: 0, fixed: 0, open });
+    const h = (open: number, i: number) => ({ scan_id: String(i), date: null, new: 0, fixed: 0, fixed_by: { ticket: 0, hand: 0, none: 0 }, open, on_ticket: 0 });
     const l = openLine([h(10, 0), h(4, 1), h(10, 2)], 100, 50, 10);
     expect(l.pts.map((p) => [p.x, p.y])).toEqual([[10, 10], [50, 40], [90, 10]]);
     expect(l.path.startsWith("M10.0 10.0 L50.0 40.0")).toBe(true);

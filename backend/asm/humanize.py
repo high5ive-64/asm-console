@@ -48,7 +48,7 @@ TOOL_INTRO = {
     "opensquat": "Searching today's newly registered domains for your brand",
     "cloudlist": "Listing assets from your cloud accounts (read-only)",
 }
-BBOT_PASS = {"light": "web pass", "dnsonly": "takeover checks"}
+BBOT_PASS = {"light": "web pass", "dnsonly": "takeover checks", "tenant": "Microsoft tenant lookup"}
 
 
 def _pass(name: str) -> str:

@@ -1,7 +1,7 @@
 """Best-effort outbound notification when a scan completes: a summary of new exposure POSTed to a
 configured webhook (Slack / Teams / generic JSON). The webhook URL is an operator-set secret
 (notify_webhook); nothing is sent unless it's configured and something material changed: a worse overall
-status, new high/critical findings, new live hosts or newly opened ports. Improvements are silent, and a
+status, new high/critical findings, new live hosts, new public IP addresses, a certificate from an issuer not used before or newly opened ports. Improvements are silent, and a
 first scan is sent only when its status is worse than GREEN or it has high/critical findings.
 
 Separately, an events webhook (notify_events_webhook, opt-in) gets one machine-readable event per *new*
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import urllib.request
+from html import escape
 
 from .db import DB, now
 from .findings import exploit_tag
@@ -30,6 +31,7 @@ def _summary(db: DB, sid: str) -> dict | None:
         return None
     root = cur.scan.get("root_domain") or sid
     ov = cur.overview
+    new_hosts = len(db.all("SELECT 1 FROM new_hosts WHERE scan_id = ? AND decision IS NULL", sid))
     prev_id = previous_scan(db, cur.scan)
     if prev_id:
         prev = ScanView.load(db, prev_id)
@@ -40,30 +42,44 @@ def _summary(db: DB, sid: str) -> dict | None:
         hi = [f for f in new_f if f["severity"] in ("critical", "high")]
         new_live = ch["live"]["added"]
         opened = ch["ports"]["opened"]
+        new_ips = [x["ip"] for x in ch["ips"]["added"] if not x["moved"]]
+        new_issuers = [{"issuer": x["issuer"], "domain": x["domain"], "names": x["names"]} for x in ch["certs"] if x["new_issuer"]]
         rag = ch["rag"]
         worse = _RANK.get(rag["after"], 0) > _RANK.get(rag["before"], 0)
-        if not (hi or new_live or opened or worse):
+        if not (hi or new_live or new_ips or new_issuers or new_hosts or opened or worse):
             return None
         return {"root": root, "rag": ov["rag"], "first": False, "new_high": len(hi),
                 "new_findings": len(new_f), "new_live": new_live, "opened_ports": opened,
+                "new_ips": new_ips, "new_issuers": new_issuers, "new_hosts": new_hosts, "management_ports": ch["ports"]["management"],
                 "lines": ch.get("headline") or []}
     sev = ov.get("severity", {})
     new_high = sev.get("critical", 0) + sev.get("high", 0)
-    if _RANK.get(ov["rag"], 0) == 0 and not new_high:
+    if _RANK.get(ov["rag"], 0) == 0 and not new_high and not new_hosts:
         return None   # a clean first scan is silent
     return {"root": root, "rag": ov["rag"], "first": True,
             "new_high": new_high,
-            "new_findings": sum(sev.values()), "new_live": [], "opened_ports": [], "lines": []}
+            "new_findings": sum(sev.values()), "new_live": [], "opened_ports": [],
+            "new_ips": [], "new_issuers": [], "new_hosts": new_hosts, "management_ports": [], "lines": []}
 
 
 def _text(s: dict) -> str:
     head = f"*Outsider ASM* — scan of `{s['root']}` complete · status {s['rag'].upper()}"
+    waiting = [f"{s['new_hosts']} new host{'s' if s['new_hosts'] != 1 else ''} waiting for your decision."] if s["new_hosts"] else []
     if s["first"]:
-        return f"{head}\n{s['new_findings']} findings ({s['new_high']} high/critical) on the first scan."
+        return "\n".join([head, f"{s['new_findings']} findings ({s['new_high']} high/critical) on the first scan.", *waiting])
     parts = [head, f"{s['new_high']} new high/critical finding(s), {s['new_findings']} new total."]
     if s["new_live"]:
         extra = " …" if len(s["new_live"]) > 10 else ""
         parts.append("New live host(s): " + ", ".join(s["new_live"][:10]) + extra)
+    parts.extend(waiting)
+    if s["new_ips"]:
+        parts.append("New public IP address(es): " + ", ".join(s["new_ips"][:10]) + (" …" if len(s["new_ips"]) > 10 else ""))
+    if s["new_issuers"]:
+        parts.append("Certificate from an issuer not seen before: " + ", ".join(f"{x['names'][0]} ({escape(x['issuer'], quote=False)})" for x in s["new_issuers"][:10])
+                     + (" …" if len(s["new_issuers"]) > 10 else ""))
+    if s["management_ports"]:
+        parts.append("Management port(s) newly open: " + ", ".join(f"{m['host']}:{m['port']} ({m['service']})" for m in s["management_ports"][:10])
+                     + (" …" if len(s["management_ports"]) > 10 else ""))
     if s["opened_ports"]:
         parts.append(f"{len(s['opened_ports'])} newly opened port(s).")
     for line in s["lines"][:4]:

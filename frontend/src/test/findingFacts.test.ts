@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ActionInput, GateInput, hostActions, nextAction, urgencyGate } from "../findingFacts";
+import { ActionInput, exploitRefs, GateInput, hostActions, nextAction, nvdStatusText, ssvcText, urgencyGate } from "../findingFacts";
 
 const gate = (over: Partial<GateInput> = {}): GateInput => ({
   status: "observation", confidence: "unconfirmed", kev: true, epss: 0.58, exploit: "act_now", likelihood: "observed", band: "critical",
@@ -33,6 +33,23 @@ describe("urgencyGate", () => {
     const g = urgencyGate(gate({ kev: false, epss: 0.02, exploit: null, likelihood: "", band: "medium", criticality: "standard" }));
     expect([g.exploited.tone, g.valuable.tone, g.verdict]).toEqual(["good", "muted", "Plan the fix"]);
     expect(urgencyGate(gate({ kev: false, exploit: null, likelihood: "", epss: 0.3 })).exploited.tone).toBe("warn");
+  });
+  it("warns when NVD lists exploit code, and says so when nobody looked", () => {
+    const quiet = { kev: false, epss: 0.02, exploit: null, likelihood: "" } as const;
+    expect(urgencyGate(gate({ ...quiet, exploitRefs: 2 })).exploited).toEqual({ tone: "warn", label: "Exploit referenced", detail: "NVD lists 2 exploit references" });
+    expect(urgencyGate(gate({ ...quiet, exploitRefs: 0 })).exploited.detail).toBe("not on KEV, low EPSS, no exploit code listed by NVD");
+    expect(urgencyGate(gate({ ...quiet, exploitRefs: null })).exploited).toMatchObject({ tone: "good", detail: "not on KEV, low EPSS; exploit code not checked" });
+    expect(urgencyGate(gate(quiet)).exploited.detail).toBe("not on KEV, low EPSS");
+    expect(urgencyGate(gate({ exploitRefs: 1 })).exploited).toMatchObject({ tone: "bad", label: "Known exploited" });
+    expect(urgencyGate(gate({ exploitRefs: 1 })).exploited.detail).toContain("NVD lists 1 exploit reference");
+  });
+  it("counts exploit references only when every CVE was looked up, unless one already has some", () => {
+    const facts = (...n: (number | null)[]) => n.map((exploits, i) => ({ cve: `CVE-${i}`, exploits })) as never;
+    expect(exploitRefs({ cves: [], cve_facts: [] })).toBeUndefined();
+    expect(exploitRefs({ cves: ["CVE-0"], cve_facts: [] })).toBeNull();
+    expect(exploitRefs({ cves: ["CVE-0", "CVE-1"], cve_facts: facts(0) })).toBeNull();
+    expect(exploitRefs({ cves: ["CVE-0", "CVE-1"], cve_facts: facts(0, 0) })).toBe(0);
+    expect(exploitRefs({ cves: ["CVE-0", "CVE-1"], cve_facts: facts(3, null) })).toBe(3);
   });
   it("names the crown jewels a host sits next to", () => {
     expect(urgencyGate(gate({ criticality: "standard", crown: ["billing.acme.com", "db.acme.com"] })).valuable.detail).toBe("next to billing.acme.com +1");
@@ -68,5 +85,19 @@ describe("hostActions", () => {
     expect(state(hostActions(act({ confidence: null })), "real")).toBe("done");
     expect(state(hostActions(act({ findingStatus: "verified" })), "close")).toBe("done");
     expect(hostActions(act({ stage: "closed" }))).toEqual([]);
+  });
+});
+
+describe("what NVD's record says beyond the score (#407)", () => {
+  it("puts CISA's assessment in words, with whatever parts it has", () => {
+    expect(ssvcText({ exploitation: "active", automatable: "yes", technicalImpact: "total" })).toBe("exploited in the wild, can be automated, full control");
+    expect(ssvcText({ exploitation: "none" })).toBe("no exploitation known");
+    expect(ssvcText(null)).toBe("");
+  });
+  it("explains a thin record, and says nothing about an analysed or older one", () => {
+    expect(nvdStatusText("Awaiting Analysis")).toMatch(/hasn't fully analysed/);
+    expect(nvdStatusText("No record")).toMatch(/no record/);
+    expect(nvdStatusText("Rejected")).toMatch(/withdrawn/);
+    for (const s of ["Analyzed", "Modified", null, undefined]) expect(nvdStatusText(s)).toBe("");
   });
 });

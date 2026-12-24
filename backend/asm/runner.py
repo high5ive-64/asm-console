@@ -2,11 +2,12 @@
 
 Every command goes through allowlist.validate() first. Child processes get a minimal
 environment, their own process group (so cancel kills the whole tree), a timeout, and
-secret values are masked out of every stored log line.
+secret values, ours and any a tool discovers, are masked out of every stored log line.
 """
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import shutil
 import signal
@@ -16,6 +17,7 @@ from collections.abc import Callable
 
 from .allowlist import CommandRejected, Ctx, validate
 from .db import DB, now
+from .leaked_secrets import hide, scrub_tree
 from .secrets_store import mask
 
 import re
@@ -27,6 +29,10 @@ BASE_ENV_KEYS = ("PATH", "HOME", "LANG", "LC_ALL", "JAVA_HOME", "_JAVA_OPTIONS",
 
 class StageCancelled(Exception):
     pass
+
+
+LOW_DISK = "low disk space"
+STOP_CHECK_S = 5      # after a refused signal, how long a tool has to turn out to have exited
 
 
 class StageFailed(Exception):
@@ -49,7 +55,7 @@ class Runner:
 
     # ---- events -----------------------------------------------------------
     def event(self, stage: str | None, message: str, level: str = "info") -> None:
-        msg = mask(message, self.secret_values)[:MAX_LINE]
+        msg = hide(mask(message, self.secret_values))[:MAX_LINE]
         db = DB(self.db_path)
         try:
             db.run("INSERT INTO events (scan_id, stage_key, ts, level, message) VALUES (?, ?, ?, ?, ?)",
@@ -75,12 +81,22 @@ class Runner:
         finally:
             db.close()
 
+    def scrub(self, stage: str, folder: Path) -> None:
+        """Clean a tool's own files of the secrets it found (#294). Reports a failure instead of raising: callers are in a `finally`."""
+        try:
+            scrub_tree(folder)
+        except OSError as exc:
+            self.event(stage, f"Couldn't remove leaked secrets from the files in {folder.name} ({type(exc).__name__}). Delete the scan if they matter.", "error")
+
     # ---- processes --------------------------------------------------------
     async def run(self, stage: str, argv: list[str], timeout_s: int, env: dict[str, str] | None = None,
                   line_filter: Callable[[str], bool] | None = None, cwd: Path | None = None,
                   stdout_file: Path | None = None, allow_active: bool = False,
-                  idle_timeout_s: int | None = None, is_progress: Callable[[str], bool] | None = None) -> int:
+                  idle_timeout_s: int | None = None, is_progress: Callable[[str], bool] | None = None,
+                  clean: Callable[[str], str] | None = None, min_free: int = 0) -> int:
         """Run argv. stdout_file: write the tool's stdout there (for JSON output) instead of the log.
+        clean: turns each line into what may be stored, for a tool whose output holds secrets. "" stores nothing.
+        min_free: stop the tool (StageFailed LOW_DISK) once the run folder's disk has fewer free bytes than this.
 
         allow_active=True permits BBOT's active-tier modules/flags for this one command: set only by the pipeline
         when the scan explicitly requested an authorised active pass.
@@ -104,13 +120,13 @@ class Runner:
             binary, *argv[1:], stdout=out_fh or asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE if out_fh else asyncio.subprocess.STDOUT,
             stdin=asyncio.subprocess.DEVNULL, env=child_env, cwd=str(cwd or self.run_dir),
-            start_new_session=True,
+            start_new_session=True, limit=2**22,      # the longest line it can read; the default 64 KB fails the stage
         )
         self.procs.add(proc)
         if self.paused:                      # started while the scan is paused: hold it straight away
             self._signal(proc, signal.SIGSTOP)
         activity = [time.monotonic()]        # last time the tool made forward progress (for idle_timeout_s)
-        pump = asyncio.create_task(self._pump(proc, stage, log_path, line_filter, is_progress, activity))
+        pump = asyncio.create_task(self._pump(proc, stage, log_path, line_filter, is_progress, activity, clean))
         try:
             start, paused_at_start = time.monotonic(), self.paused_seconds()
             while True:
@@ -127,6 +143,11 @@ class Runner:
                     self._kill(proc)
                     self.event(stage, f"Timed out after {timeout_s // 60} min; stopped.", "error")
                     raise StageFailed("timeout")
+                if min_free and shutil.disk_usage(self.run_dir).free < min_free:
+                    pump.cancel()
+                    self._force_kill(proc)          # at once: it could write gigabytes more while it shuts down
+                    self.event(stage, f"Stopped: less than {min_free / 1e9:.0f} GB of disk space is left.", "error")
+                    raise StageFailed(LOW_DISK)
                 if idle_timeout_s and (now - activity[0]) > idle_timeout_s:
                     pump.cancel()
                     self._kill(proc)
@@ -140,18 +161,24 @@ class Runner:
             self.procs.discard(proc)
             if proc.returncode is None:
                 self._kill(proc)
+                # the caller cleans the tool's files next, so it must have stopped writing. _kill forces it after 10 s
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(proc.wait(), 15)
         if self.cancelled:
             raise StageCancelled()
         return rc
 
     async def _pump(self, proc, stage: str, log_path: Path, line_filter,
-                    is_progress: Callable[[str], bool] | None = None, activity: list | None = None) -> None:
+                    is_progress: Callable[[str], bool] | None = None, activity: list | None = None,
+                    clean: Callable[[str], str] | None = None) -> None:
         stream = proc.stdout or proc.stderr
         assert stream is not None
         with open(log_path, "a", encoding="utf-8", errors="replace") as fh:
             async for raw in stream:
                 line = ANSI_RE.sub("", raw.decode("utf-8", errors="replace")).rstrip()
-                line = mask(line, self.secret_values)
+                if clean is not None and not (line := clean(line)):
+                    continue
+                line = hide(mask(line, self.secret_values))
                 fh.write(line + "\n")
                 fh.flush()
                 if activity is not None and line and (is_progress is None or is_progress(line)):
@@ -162,18 +189,26 @@ class Runner:
     def _kill(self, p: asyncio.subprocess.Process) -> None:
         if not p or p.returncode is not None:
             return
-        try:
-            os.killpg(p.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            return
-        asyncio.get_event_loop().call_later(10, self._force_kill, p.pid)
+        if self._killpg(p, signal.SIGTERM):
+            asyncio.get_event_loop().call_later(10, self._force_kill, p)
 
-    @staticmethod
-    def _force_kill(pid: int) -> None:
+    def _force_kill(self, p: asyncio.subprocess.Process) -> None:
+        self._killpg(p, signal.SIGKILL)
+
+    def _killpg(self, p: asyncio.subprocess.Process, sig: int) -> bool:
+        """Signal the tool's process group. False if there is no such group any more."""
         try:
-            os.killpg(pid, signal.SIGKILL)
+            os.killpg(p.pid, sig)
         except ProcessLookupError:
-            pass
+            return False
+        except PermissionError:
+            # macOS also says this for a group that has exited but isn't reaped yet, so look again before reporting it
+            asyncio.get_event_loop().call_later(STOP_CHECK_S, self._check_stopped, p)
+        return True
+
+    def _check_stopped(self, p: asyncio.subprocess.Process) -> None:
+        if p.returncode is None:
+            self.event(None, f"Couldn't stop or pause a tool (process {p.pid}: operation not permitted). It may still be running.", "error")
 
     def cancel(self) -> None:
         self.cancelled = True
@@ -203,14 +238,9 @@ class Runner:
             self._signal(p, signal.SIGCONT)
         self.event(None, "Scan resumed.", "info")
 
-    @staticmethod
-    def _signal(p, sig) -> None:
-        if p.returncode is not None:
-            return
-        try:
-            os.killpg(p.pid, sig)
-        except ProcessLookupError:
-            pass
+    def _signal(self, p, sig) -> None:
+        if p.returncode is None:
+            self._killpg(p, sig)
 
     async def await_confirmation(self, stage: str, prompt: str, timeout: float | None = None) -> None:
         """Hold `stage` at a checkpoint until the operator confirms it. Other stages carry on meanwhile.

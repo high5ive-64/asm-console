@@ -25,8 +25,10 @@ from pathlib import Path
 
 from .cvefacts import load_kev as _load_kev_cache, load_nvd as _load_nvd
 from .db import DB
+from .findings import open_hosts
+from .hunts import HARDENING, HUNTS, SOURCES
 from .redaction import Redactor, SHARE_PACK, for_scan
-from .scan_view import SEV_ORDER, group_title, load_with_previous
+from .scan_view import FIXED_BY, SEV_ORDER, fixed_between, group_title, load_with_previous
 from .stages import tool_folder, tool_label
 from .graph import build_graph, graph_summary
 from .attackpaths import simulate, CATEGORIES
@@ -71,7 +73,7 @@ def _cve_register(findings: list[dict], kev_cache: dict, data_dir=None) -> dict:
             r = reg.setdefault(cve, {"cve": cve, "hosts": set(), "kev": False, "epss": None,
                                      "product": "", "vuln_name": "", "kev_meta": None,
                                      "cvss": None, "severity": None, "cwes": []})
-            r["hosts"].update(f["hosts"])
+            r["hosts"].update(open_hosts(f))
             r["kev"] = r["kev"] or f["kev"]
             if f["epss"] is not None and r["epss"] is None:
                 r["epss"] = f["epss"]
@@ -99,7 +101,7 @@ def collect(db: DB, sid: str, against: str | None = None, data_dir=None) -> dict
         raise KeyError(sid)
     scan = view.scan
     overview = view.headline(prev)               # includes "previous": the scan it is compared with
-    changes = view.changes(prev) if prev else None
+    changes = view.changes(prev, fixed_between(db, prev.scan, view.scan)) if prev else None
     try:
         paths = simulate(db, sid)
     except Exception:
@@ -108,7 +110,8 @@ def collect(db: DB, sid: str, against: str | None = None, data_dir=None) -> dict
         gsummary = graph_summary(build_graph(db, sid))
     except Exception:
         gsummary = {"nodes": {}, "edges": 0}
-    findings = view.open
+    # `host` is what the tables name: the first still open, not one already resolved (#430)
+    findings = [{**f, "host": next(iter(open_hosts(f)), f["host"])} for f in view.open]
     assets = view.assets
     assets_by_host = {a["host"]: a for a in assets}
     dns = {}
@@ -148,7 +151,7 @@ def preview(db: DB, sid: str, kind: str, against: str | None = None, data_dir=No
         f"CVE register: {len(d['cves'])} CVEs ({kev_n} on CISA KEV) with NVD / KEV / EPSS links",
         f"Attack paths: {d['paths']['summary']['total']} full kill-chains ({d['paths']['summary']['agent_related']} agent-related)",
         f"AI-agent / MCP surface: {len(d['agent_hosts'])} hosts",
-        "Appendices: asset inventory, email & brand, evidence index, framework coverage (NIST/OWASP/MITRE)",
+        "Appendices: asset inventory, email & brand, evidence index, framework coverage (NIST/OWASP/MITRE), hunting in your own logs",
     ]
     return {
         "kind": kind, "title": KIND_TITLES[kind], "root_domain": scan["root_domain"],
@@ -334,7 +337,7 @@ def _evidence_lines(g: dict, d: dict, R: Redactor) -> list[str]:
         for h in hosts[:8]:
             rec = g.get("ev") or ""
             out.append(f"{R.host(h)}  {R.text(rec) if rec else '(record in finding detail)'}")
-    elif tool in ("internetdb", "internetdb-extra", "naabu") or area == "exposure":
+    elif tool in ("internetdb", "internetdb-extra", "censys", "naabu") or area == "exposure":
         for h in hosts[:12]:
             a = abh.get(h)
             try:
@@ -355,6 +358,9 @@ def _run_ref(tool: str) -> str:
 
 # --------------------------------------------------------------------------- sections
 
+RESOLVED_SHOWN = 30
+
+
 def _sec_exec(d: dict, R: Redactor) -> str:
     ov, ch = d["overview"], d["changes"]
     out = ["= Executive summary\n", _rag_box(d, R)]
@@ -371,6 +377,16 @@ def _sec_exec(d: dict, R: Redactor) -> str:
     if ch:
         for line in ch["headline"]:
             out.append(f'{_t(R.text(line))}\n\n')
+        gone = ch["findings"]["resolved"]
+        if gone:
+            cells = ["[*Sev*], [*Resolved finding*], [*Host*], [*How*],"]
+            for f in gone[:RESOLVED_SHOWN]:
+                cells.append(f'[{_t(f["severity"])}], [{_t(R.text(f["title"]))}], [#text(size: 8pt)[{_t(", ".join(R.hosts([f["host"]])) if f["host"] else "—")}]], '
+                             f'[{_t(FIXED_BY[f["fixed_by"]] + (" (still open)" if f["ticket_open"] else ""))}],')
+            out.append(f'#table(columns: (auto, 1.7fr, 1.2fr, 0.9fr), stroke: 0.5pt + rgb("#dfe4ea"), inset: 6pt, '
+                       f'align: (left, left, left, left), {" ".join(cells)})\n')
+            if len(gone) > RESOLVED_SHOWN:
+                out.append(f"{len(gone) - RESOLVED_SHOWN} more are in the Changes tab.\n\n")
     else:
         out.append("This is the first scan on record; there is no previous baseline to compare against.\n\n")
     out.append("== Top risks\n")
@@ -421,12 +437,8 @@ def _sec_scope(d: dict, R: Redactor) -> str:
 
 def _sec_findings(d: dict, R: Redactor) -> str:
     by_id = {x["id"]: x for x in d["findings"]}
-    def resolved_in(i: dict) -> set[str]:   # hosts already resolved in every open finding of the issue naming them (#139)
-        fs = [f for f in d["findings"] if f.get("issue") == i["key"]]
-        return {h for h in i["hosts"] if all(h in f.get("hosts_resolved", []) for f in fs if h in f["hosts"])
-                and any(h in f["hosts"] for f in fs)}
     order = [{"severity": i["severity"], "area": i["area"], "group": i["title"], "tool": i["tool"],
-              "hosts": set(i["hosts"]), "done": resolved_in(i), "ev": (by_id.get(i["fid"]) or {}).get("evidence_ref")}
+              "hosts": set(i["hosts"]), "done": set(i["hosts_resolved"]), "ev": (by_id.get(i["fid"]) or {}).get("evidence_ref")}
              for i in d["issues"] if i["severity"] in ("critical", "high", "medium")]
     out = ["= Detailed findings\n",
            f'{len(order)} distinct issue(s) across {sum(len(g["hosts"]) for g in order)} host-instance(s), '
@@ -440,8 +452,8 @@ def _sec_findings(d: dict, R: Redactor) -> str:
             out.append(f'== {cur.capitalize()} severity\n')
         n += 1
         gd = kb.guidance_for(g["group"], g["area"], g["tool"])
-        hosts = sorted(R.hosts(g["hosts"]))
-        still = sorted(R.hosts(g["hosts"] - g["done"]))
+        hosts = sorted(R.hosts(g["hosts"] | g["done"]))
+        still = sorted(R.hosts(g["hosts"]))
         shown = ", ".join(still[:30]) + (f" … (+{len(still) - 30})" if len(still) > 30 else "")
         done = sorted(R.hosts(g["done"]))
         tooln = tool_label(g["tool"])
@@ -652,6 +664,21 @@ def _sec_appendices(d: dict, R: Redactor) -> str:
     return "".join(out)
 
 
+def _sec_hunts() -> str:
+    """Fixed text, the same in every report: it names nothing from the scan, so there is nothing to redact."""
+    out = ["\n= Appendix G — hunting in your own logs\n",
+           "An outside scan can't see an intruder who is already in. These hunts cover behaviour the FBI and Cisco Talos report for ARTEX and "
+           "similar AI-driven attack tools. *Nothing in this appendix was run*: the queries are for you to run in your own Microsoft Sentinel or "
+           "Defender XDR. A match is a lead to investigate, not proof of a compromise.\n\n"]
+    for h in HUNTS:
+        out.append(f'== {_em(h["title"])}\n*Logs:* {_t(h["logs"])}\n\n{_t(h["look_for"])}\n\n{_code(h.get("query", ""))}')
+        out.append(f'#text(size: 8pt)[Source: {_lnk(SOURCES[h["source"]][1], SOURCES[h["source"]][0])}'
+                   + "".join("  ·  " + _lnk(kb.mitre_url(t), t) for t in h["attack"]) + "]\n\n")
+    out.append("== Hardening an outside scan can't fully check\n")
+    out += [f'- {_t(m["step"])} #text(size: 8pt)[({_lnk(SOURCES[m["source"]][1], m["source"])})]\n' for m in HARDENING]
+    return "".join(out)
+
+
 def _incomplete_banner(d: dict) -> str:
     """A loud banner when the scan did not finish cleanly, so a (shared) report never implies a clean
     bill it didn't earn. Driven by the recorded stage failures, not a guess."""
@@ -689,6 +716,7 @@ def master_typ(d: dict, R: Redactor) -> str:
         _sec_findings(d, R),
         _sec_attack_paths(d, R),
         _sec_appendices(d, R),
+        _sec_hunts(),
     ]
     return "".join(parts)
 

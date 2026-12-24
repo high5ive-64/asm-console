@@ -116,7 +116,8 @@ def ctx(tmp_path, monkeypatch):
     finally:
         db.close()
     monkeypatch.setattr(sa, "_own_ips", lambda c: {IP: ["db.acme.com"]})
-    c = SimpleNamespace(scan_id="s1", runner=rmod.Runner(db_path, "s1", tmp_path, []), db=lambda: DB(db_path), run_dir=tmp_path,
+    c = SimpleNamespace(scan_id="s1", first=lambda stage, items, limit, what: items[:limit],
+                        runner=rmod.Runner(db_path, "s1", tmp_path, []), db=lambda: DB(db_path), run_dir=tmp_path,
                         file=lambda rel: (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True) or tmp_path / rel,
                         settings=SimpleNamespace(user_agent="asm-test"))
     yield c
@@ -168,4 +169,4 @@ def test_each_ip_is_greeted_only_on_the_ports_seen_open_on_it(ctx, monkeypatch):
     finally:
         db.close()
     monkeypatch.setattr(sa, "_own_ips", lambda c: {IP: ["db.acme.com"], other: ["db.acme.com"]})
-    assert sa.targets(ctx) == [(IP, 6379, ["db.acme.com"]), (IP, 9200, ["db.acme.com"]), (other, 11211, ["db.acme.com"])]
+    assert sa.targets(ctx) == [(IP, 6379, ["db.acme.com"], ""), (IP, 9200, ["db.acme.com"], ""), (other, 11211, ["db.acme.com"], "")]

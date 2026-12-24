@@ -25,7 +25,7 @@ export function HomePage() {
     api<{ scans: Scan[] }>("/api/scans").then((r) => setScans(r.scans));
     api<{ scans: typeof hist }>("/api/history").then((r) => setHist(r.scans)).catch(() => {});
     api<{ secrets: SecretStatus[] }>("/api/secrets").then((r) =>
-      setMissing(r.secrets.filter((s) => !s.set && ["shodan", "securitytrails", "virustotal", "censys"].includes(s.name)).map((s) => s.label))
+      setMissing(r.secrets.filter((s) => !s.set && ["shodan", "securitytrails", "virustotal"].includes(s.name)).map((s) => s.label))
     );
   }, []);
 

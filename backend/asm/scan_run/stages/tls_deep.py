@@ -19,9 +19,12 @@ TESTSSL_SKIP_IDS = re.compile(r"^(scanTime|engine_problem|service|pre_|clientsim
 
 
 def testssl_hosts(c: Ctx) -> list[str]:
-    chosen = [h for h in c.options.get("testssl_hosts") or [] if h in c.light_hosts]
+    wanted = c.options.get("testssl_hosts") or []
+    chosen = [h for h in wanted if h in c.light_hosts]
     if chosen:
-        return chosen[: int(c.options.get("testssl_max_hosts", 5))]
+        return c.first("tls_deep", chosen, int(c.options.get("testssl_max_hosts", 5)), "hosts in the deep TLS check")
+    if any(h in c.dns_hosts for h in wanted):
+        return []                       # they moved to someone else's servers (#395): don't test hosts nobody picked instead
     db = c.db()
     try:
         rows = {r["host"]: r for r in db.all("SELECT host, is_live, http_status FROM assets WHERE scan_id = ?", c.scan_id)}
@@ -30,7 +33,7 @@ def testssl_hosts(c: Ctx) -> list[str]:
     live = [h for h in c.light_hosts if rows.get(h) and rows[h]["is_live"]]
     roots_first = sorted(live, key=lambda h: (0 if h in c.roots else 1 if h.startswith("www.") and h[4:] in c.roots else 2,
                                               status_rank(rows[h]["http_status"]), len(h)))
-    return roots_first[: int(c.options.get("testssl_max_hosts", 5))]
+    return c.first("tls_deep", roots_first, int(c.options.get("testssl_max_hosts", 5)), "hosts in the deep TLS check")
 
 
 def parse_testssl(data) -> list[dict]:
@@ -49,7 +52,8 @@ def parse_testssl(data) -> list[dict]:
 async def st_tls_deep(c: Ctx) -> dict:
     hosts = testssl_hosts(c)
     if not hosts:
-        raise StageSkip("no live hosts to test")
+        raise StageSkip("the hosts chosen for it are on someone else's servers now" if any(h in c.dns_hosts for h in c.options.get("testssl_hosts") or [])
+                        else "no live hosts to test")
     vuln = bool(c.options.get("testssl_vuln_checks"))
     if vuln:
         c.runner.event("tls_deep", "Vulnerability probes are ON: testssl.sh will send deliberately malformed TLS handshakes "
@@ -58,7 +62,9 @@ async def st_tls_deep(c: Ctx) -> dict:
     per_host = max(300, c.timeout("tls_deep", 60) // max(1, len(hosts)))
     db = c.db()
     try:
-        _clear(db, c.scan_id, "testssl")
+        for r in db.all("SELECT DISTINCT host FROM findings WHERE scan_id = ? AND source_tool = 'testssl'", c.scan_id):
+            if r["host"] not in hosts:           # the others are cleared once there is something to replace them with
+                _clear(db, c.scan_id, "testssl", r["host"])
     finally:
         db.close()
     for h in hosts:
@@ -70,13 +76,18 @@ async def st_tls_deep(c: Ctx) -> dict:
             await c.runner.run("tls_deep", argv, per_host, line_filter=lambda l: False)
         except StageFailed as exc:
             c.runner.event("tls_deep", f"{h}: {exc}; moving on.", "warn")
-        rows = parse_testssl(_load_json_any(out))
+        try:
+            rows = parse_testssl(_load_json_any(out))
+        except StageFailed:
+            rows = []
         if not rows:
+            c.runner.event("tls_deep", f"{h}: testssl.sh wrote no results that can be read; earlier findings kept.", "warn")
             continue
         counts["hosts"] += 1
         db = c.db()
         try:
             with db.tx():
+                _clear(db, c.scan_id, "testssl", h)
                 for r in rows:
                     rid = str(r.get("id", ""))
                     if rid == "overall_grade":
@@ -90,6 +101,8 @@ async def st_tls_deep(c: Ctx) -> dict:
                              " ".join(x for x in (str(r.get("cve") or ""), str(r.get("cwe") or "")) if x).strip() or None, efile=f"tls/testssl/{h}.json")
         finally:
             db.close()
+    if not counts["hosts"]:
+        raise StageFailed("testssl.sh wrote no results that can be read")
     grades = counts.pop("grades")
     return counts | {"vulnerability_probes": vuln, "tested": ", ".join(hosts),
                      "grades": ", ".join(f"{h} {g}" for h, g in grades.items()) or "n/a"}

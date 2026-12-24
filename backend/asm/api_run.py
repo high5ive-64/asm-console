@@ -1,10 +1,10 @@
 """Milestone 4 routes: authorisation, options, estimate, start/retry, stage status, metrics."""
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 import secrets as pysecrets
+from collections.abc import Iterable
 from datetime import date, datetime, UTC
 from pathlib import Path
 
@@ -14,12 +14,13 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from .db import now
-from .scan_run.run import estimate_minutes, estimate_total, run_scan
+from .scan_run.run import estimate_minutes, estimate_total, run_scan, start_task
 from .scan_run.stages.zap import zap_candidates
-from .stages import STAGE_DEPS, STAGE_KEYS, STAGES
+from .stages import ACTIVE_LABELS, STAGE_DEPS, STAGE_KEYS, STAGES, UNSHOWN, active_now
 from .runner import DECLINED, GATES, ZAP_PROGRESS, ACTIVE, TASKS, waiting_stages
 from .scope import is_public_ip, snapshot_scope
 from .settings_model import Settings
+from .tools import TRUFFLEHOG
 
 EDITABLE = ("scope_confirmed", "interrupted", "completed", "completed_with_errors", "cancelled", "failed")
 STARTABLE = ("scope_confirmed", "interrupted", "cancelled", "failed")
@@ -157,13 +158,7 @@ class OptionsIn(BaseModel):
 
 # switches that can be changed on a finished scan before re-running a stage, and the switch that makes a light/dns
 # stage send active (attack/scan) traffic: both come from the stage registry
-from .stages import ACTIVE_WHEN, SWITCH_KEYS  # noqa: E402
-
-
-def _active_now(key: str, opts: dict) -> bool:
-    if next((s.traffic for s in STAGES if s.key == key), "") == "active":
-        return True
-    return bool(opts.get(ACTIVE_WHEN.get(key, "")))
+from .stages import SWITCH_KEYS  # noqa: E402
 
 
 def readiness(state) -> dict[str, dict]:
@@ -185,8 +180,12 @@ def readiness(state) -> dict[str, dict]:
     clouds = [k.removeprefix("cloud_") for k in sorted(have) if k.startswith("cloud_")]
     note("cloudlist", imp or bool(clouds), ", ".join(filter(None, ["uploaded export" if imp else "", ("keys: " + ", ".join(clouds)) if clouds else ""]))
          or "Upload a cloudlist export or save read-only cloud keys (Settings › Sources)")
-    note("hibp", "hibp" in have, "HIBP key saved" if "hibp" in have else "Needs a paid HIBP key")
+    xon = "xposedornot" in have    # runs with no key at all, so it is always ready (#410)
+    note("hibp", True, ("Using your HIBP key" + (" and XposedOrNot domain key" if xon else ", plus XposedOrNot")) if "hibp" in have
+         else "Using your XposedOrNot domain key" if xon
+         else "No key: XposedOrNot's known breaches per domain only")
     note("intel", True, "Shodan host lookups on (free key)" if "shodan" in have else "InternetDB only (add a free Shodan key for more)")
+    note("ports", True, "Also asking Censys (up to 5 lookups a scan)" if "censys" in have else "Shodan InternetDB only (add a free Censys token for a second source)")
     note("urlscan", True, "Using your free key" if "urlscan" in have else "No key: works at a lower rate limit")
     note("takeover", True, "Also checking your Cloudflare zones" if "cloud_cloudflare" in have else "Names from discovery")
     from .scan_run.stages.tech import _find_tech_dir
@@ -195,7 +194,10 @@ def readiness(state) -> dict[str, dict]:
     note("port_check", True, "Active: TCP connects to your own IPs. Only with authorisation for port scanning")
     note("agent_probe", True, "Active: unauthenticated requests to your AI-agent / MCP endpoints. Asks you to confirm first")
     note("service_auth", True, "Active: one greeting to each open data-service port on your own IPs. Asks you to confirm first")
-    note("code_secrets", True, "Active: verifies each secret it finds with the service that issued it. Needs a GitHub organisation name; asks you to confirm first")
+    note("code_secrets", True, "Active: verifies each key it finds with the service that issued it. Needs a GitHub organisation name; asks you to confirm first. Public repositories only"
+         + (": your saved GitHub token isn't used" if "github" in have else ""))
+    if not shutil.which(str(TRUFFLEHOG)):
+        note("code_secrets", False, "trufflehog isn't installed in this image (rebuild the container)")
     for k, tool in (("dns", "dnsx"), ("port_check", "naabu"), ("cdn", "cdncheck"), ("takeover", "dnsreaper"), ("tls_deep", "testssl.sh"), ("squat", "opensquat"),
                     ("cloudlist", "cloudlist")):
         if not shutil.which(tool) and not (k == "cloudlist" and imp and not clouds):
@@ -227,7 +229,7 @@ def live_counts(db, sid: str, scan) -> dict:
     sev = {r["severity"]: r["n"] for r in db.all(
         "SELECT severity, COUNT(*) AS n FROM findings WHERE scan_id = ? GROUP BY severity", sid)}
     exposed = db.one("SELECT COUNT(*) AS n FROM findings WHERE scan_id = ? AND area = 'exposure' "
-                     "AND source_tool IN ('internetdb', 'internetdb-extra', 'smap')", sid)["n"]
+                     "AND source_tool IN ('internetdb', 'internetdb-extra', 'censys', 'smap')", sid)["n"]
     takeovers = db.one("SELECT COUNT(DISTINCT host) AS n FROM findings WHERE scan_id = ? AND source_tool IN ('bbot:baddns', 'dnsreaper') "
                        "AND severity != 'low'", sid)["n"]
     summ = {r["stage_key"]: json.loads(r["summary"] or "{}") for r in
@@ -446,8 +448,8 @@ def routes(state) -> list[Route]:
                              "dns_only_hosts": len(snap["dns_hosts"]), "roots": snap["roots"]})
 
     def _start(sid: str, only: list[str] | None = None, reuse_output: bool = False):
-        TASKS[sid] = asyncio.create_task(run_scan(state, sid, only=only, providers=getattr(state, "providers", None),
-                                                      use_bbot=getattr(state, "use_bbot", True), reuse_output=reuse_output))
+        start_task(state, sid, run_scan(state, sid, only=only, providers=getattr(state, "providers", None),
+                                        use_bbot=getattr(state, "use_bbot", True), reuse_output=reuse_output))
 
     def _busy_409(db, scan) -> Response | None:
         """409 if another scan of this target is in progress (#73): a stage re-run must not overlap it either."""
@@ -461,6 +463,16 @@ def routes(state) -> list[Route]:
         if reason == "no authorisation":
             return err(409, "this scan has no completed authorisation to re-run stages")
         return err(409, f"authorisation {reason}") if reason else None
+
+    def _confirm_428(request: Request, keys: Iterable[str], opts: dict) -> Response | None:
+        """Refuse to launch these stages if any sends active traffic and the caller hasn't confirmed it. Every route that
+        starts stages asks this before it changes anything (#260, #288, #292): the UI's warning is not the gate."""
+        wanted = set(keys)
+        active = [s.title if s.traffic == "active" else f"{s.title}, with {ACTIVE_LABELS[s.active_switch]} on"
+                  for s in STAGES if s.key in wanted and active_now(s.key, opts)]
+        if not active or request.query_params.get("confirm") == "active":
+            return None
+        return err(428, f"these stages send active traffic, so confirm first: {'; '.join(active)}")
 
     async def start(request: Request) -> Response:
         sid = request.path_params["id"]
@@ -488,12 +500,12 @@ def routes(state) -> list[Route]:
                 opts["run"] = OptionsIn().model_dump()
             run_dir = Path(scan["run_dir"])
             resuming = scan["status"] in ("interrupted", "cancelled")
-            # the same server-side confirm a stage re-run needs (#260): the UI's warning is not the gate. A resume
-            # continues a run that was already confirmed when it started.
-            chosen_now = opts["run"].get("stages") or STAGE_KEYS
-            if (not resuming and any(_active_now(k, opts["run"]) for k in chosen_now)
-                    and request.query_params.get("confirm") != "active"):
-                return err(428, "this run sends active traffic; confirm it explicitly")
+            launch_opts = {**opts, **opts["run"]}      # the pipeline reads options["stages"] etc. at the top level
+            to_run = set(launch_opts.get("stages") or STAGE_KEYS)
+            if resuming:                   # finished stages don't run again; options may have changed since the first start
+                to_run -= {r["stage_key"] for r in db.all("SELECT stage_key FROM stages WHERE scan_id = ? AND status = 'done'", sid)}
+            if refused := _confirm_428(request, to_run, launch_opts):
+                return refused
             if not resuming:
                 snap = snapshot_scope(db, sid, run_dir)
                 if not snap["light_hosts"] and not snap["dns_hosts"]:
@@ -511,8 +523,7 @@ def routes(state) -> list[Route]:
                                    sid, k, json.dumps({"reason": "turned off in options"}))
             db.run("UPDATE scans SET options = ?, tool_versions = ?, finished_at = NULL WHERE id = ?",
                    json.dumps(opts), json.dumps(state.tool_versions), sid)
-            # the pipeline reads options["stages"] etc. at the top level
-            db.run("UPDATE scans SET options = ? WHERE id = ?", json.dumps({**opts, **opts["run"]}), sid)
+            db.run("UPDATE scans SET options = ? WHERE id = ?", json.dumps(launch_opts), sid)
         finally:
             db.close()
         _start(sid)
@@ -542,11 +553,10 @@ def routes(state) -> list[Route]:
                 db.close()
             if blocked:
                 return blocked
+        if refused := _confirm_428(request, [key], json.loads(scan["options"])):
+            return refused
         if not st:                     # a stage added after this scan ran: create its record and run it
             _add_missing(sid, [key])
-        run_opts = json.loads(scan["options"]).get("run") or {}
-        if _active_now(key, run_opts) and request.query_params.get("confirm") != "active":
-            return err(428, "this stage sends active traffic on this run; confirm it explicitly")
         reuse = request.query_params.get("reuse") == "1" and key == "bbot_light"
         _enable(sid, [key])
         _start(sid, only=[key] if key == "consolidate" else [key, "consolidate"], reuse_output=reuse)
@@ -585,6 +595,8 @@ def routes(state) -> list[Route]:
         new = [s.key for s in STAGES if s.key not in have and s.default and s.key != "consolidate"]
         if not new:
             return err(409, "no new stages to run")
+        if refused := _confirm_428(request, new, json.loads(scan["options"])):
+            return refused
         _add_missing(sid, new)
         _enable(sid, new)
         _start(sid, only=new + ["consolidate"])
@@ -619,8 +631,11 @@ def routes(state) -> list[Route]:
                 return err(409, f"can't re-run while the scan is {scan['status']}")
             if blocked := _busy_409(db, scan) or _auth_409(db, sid):
                 return blocked
-            enabled = set(json.loads(scan["options"]).get("stages") or []) | {"consolidate"}
+            opts = json.loads(scan["options"])
+            enabled = set(opts.get("stages") or []) | {"consolidate"}
             keys = [k for k in STAGE_KEYS if k in enabled]
+            if refused := _confirm_428(request, keys, opts):
+                return refused
             with db.tx():
                 for k in keys:
                     db.run("UPDATE stages SET status = 'pending', started_at = NULL, finished_at = NULL, summary = '{}' "
@@ -776,10 +791,10 @@ def routes(state) -> list[Route]:
             # an off-by-default stage added later wasn't chosen for this scan: "turned off", not offered as new
             miss = missing if s.default or missing == "pending" else "skipped"
             out.append({"key": s.key, "title": s.title, "traffic": s.traffic, "description": s.description,
-                        "active_now": _active_now(s.key, run_opts),
+                        "active_now": active_now(s.key, run_opts),
                         "status": r["status"] if r else miss, "started_at": r["started_at"] if r else None,
                         "finished_at": r["finished_at"] if r else None,
-                        "summary": json.loads(r["summary"]) if r else
+                        "summary": {k: v for k, v in json.loads(r["summary"]).items() if k not in UNSHOWN} if r else
                         ({"reason": "added after this scan ran"} if miss == "not_run" else
                          {"reason": "turned off in options"} if miss == "skipped" else {}), "activity": activity.get(s.key),
                         "depends_on": sorted(STAGE_DEPS.get(s.key, set()) - {"consolidate"}) if s.key != "consolidate" else []})

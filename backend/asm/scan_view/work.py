@@ -7,12 +7,16 @@ Order of work for a host: identify (is it ours?) -> find the owner -> escalate (
 Priority is the asset's risk band (P1 = critical .. P4 = low), then moved by what we know about the host:
   - not yet identified (no decision, or "investigating"): never below P3, so an unknown host is not buried
   - connected to a crown jewel (shares its server, or sits on an attack path with it): one band up
+  - nobody owns it and its name suggests a partner, staff, mobile or legacy system: one band up from medium or high, as long as
+    the crown jewel rule hasn't moved it already
   - "not ours": out of the queue; "shouldn't exist": a decommission, not a patch
 """
 from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
 from .age import _age_days
@@ -38,7 +42,8 @@ def stage_of(decision: str | None, owner: str | None, team: str | None, ticket: 
     return "waiting" if ticket else "escalate"
 
 
-def priority_of(*, band: str, decision: str | None, open_issues: int, crown_linked: bool, is_crown: bool, in_cmdb: bool = False) -> tuple[str | None, list[str]]:
+def priority_of(*, band: str, decision: str | None, open_issues: int, crown_linked: bool, is_crown: bool, in_cmdb: bool = False,
+                unowned_role: str | None = None) -> tuple[str | None, list[str]]:
     """(P1..P4 or None, the reasons). None only for a host that is not ours."""
     if decision == "not_ours":
         return None, ["not ours, so it is out of the queue"]
@@ -52,6 +57,9 @@ def priority_of(*, band: str, decision: str | None, open_issues: int, crown_link
     elif crown_linked and i > 0:
         i -= 1
         why.append("connected to a crown jewel")
+    elif unowned_role and i in (1, 2):
+        i -= 1
+        why.append(f"nobody owns it, and its name suggests a {unowned_role} system")
     if _unidentified(decision, in_cmdb) and i > 2:
         i = 2
         why.append("not identified yet, so it is not left at the bottom")
@@ -66,19 +74,23 @@ def _dt(iso: str) -> datetime:
 
 
 def clock_since(stored: tuple[str, str] | None, priority: str | None, first_seen: str | None,
-                sla: dict[str, int], now: datetime) -> str | None:
+                sla: dict[str, int], now: datetime, start: str | None = None) -> str | None:
     """When the host's priority clock started (#264). `stored` is the last (priority, since); `first_seen` the host's
     oldest open finding. Resolving that finding doesn't move the clock; a raised priority can only bring the due date
-    forward (it never resets an overdue clock); a lowered one keeps the start and gives the longer target. None: no clock."""
+    forward (it never resets an overdue clock). A lowered one gives the longer target from `start`, when the clock first
+    began, so raising and lowering again gains no time (#383), but never an earlier due date than it had. Lowering and then raising can
+    still gain some, up to the longest target from `start` (#386). None: no clock."""
     if priority is None or first_seen is None:
         return None
     if stored is None:
         return first_seen
     # shortcut: a reopened older finding doesn't pull the start back; take min(since, first_seen) if that matters
     old_pri, since = stored
-    if priority >= old_pri or old_pri not in sla or priority not in sla:   # same or lower ("P1" < "P2")
+    if priority == old_pri or old_pri not in sla or priority not in sla:
         return since
-    moved = _dt(since) + timedelta(days=sla[old_pri] - sla[priority])
+    moved = _dt(since) + timedelta(days=sla[old_pri] - sla[priority])      # the start that keeps today's due date
+    if priority > old_pri:                                                 # lower ("P2" > "P1")
+        return max(moved, _dt(start or since)).isoformat()
     return min(moved, now).isoformat()
 
 
@@ -214,24 +226,36 @@ def fix_groups(actions: dict[str, list[dict]], hosts: dict[str, dict]) -> list[d
     return out
 
 
-def outcome_of(ticket_state: str | None, covered: set, still_open: set) -> str | None:
+def outcome_of(ticket_state: str | None, covered: set, still_open: set, unchecked: bool = False) -> str | None:
     """Did the next scan confirm the fix? Only for a host whose ticket is closed and that had findings to confirm.
 
     covered: keys of the findings the ticket covered (open, or resolved by the ticket, in the previous scan).
-    still_open: keys open in this scan. verified: none of covered is; reopened: at least one is; else None."""
+    still_open: keys open in this scan. unchecked: a stage that reports one of covered didn't finish in this scan (#327),
+    or one was resolved after this scan found it.
+    verified: all of covered were checked and none is open; reopened: at least one is; else None."""
     if ticket_state != "closed" or not covered:
         return None
-    return "reopened" if covered & still_open else "verified"
+    return "reopened" if covered & still_open else None if unchecked else "verified"
 
 
-def history_of(scans: list[tuple[str, str | None, set]], keep: int = 4) -> list[dict]:
-    """New versus fixed per scan, from (scan_id, date, open finding keys) oldest first; the last `keep` rows.
+FIXED_BY = {"ticket": "with a ticket", "hand": "by hand", "none": "with no ticket"}      # how a finding was fixed (#402)
 
-    new: open here and not open in the scan before; fixed: open in the scan before and gone here. The first scan
-    has nothing before it, so all of its findings count as new."""
+
+def fixed_text(how: Iterable[str]) -> str:
+    """'2 with a ticket, 1 with no ticket'."""
+    n = Counter(how)
+    return ", ".join(f"{n[k]} {label}" for k, label in FIXED_BY.items() if n[k])
+
+
+def history_of(scans: list[tuple], keep: int = 4) -> list[dict]:
+    """New versus fixed per scan, from (scan_id, date, open finding keys, how each fixed one was fixed, how many open ones a ticket
+    covers) oldest first; the last `keep` rows.
+
+    new: open here and not open in the scan before. The first scan has nothing before it, so all of its findings count as new."""
     out = []
     prev: set = set()
-    for sid, date, keys in scans:
-        out.append({"scan_id": sid, "date": date, "new": len(keys - prev), "fixed": len(prev - keys), "open": len(keys)})
+    for sid, date, keys, how, on_ticket in scans:
+        out.append({"scan_id": sid, "date": date, "new": len(keys - prev), "fixed": len(how), "fixed_by": {k: how.count(k) for k in FIXED_BY},
+                    "open": len(keys), "on_ticket": on_ticket})
         prev = keys
     return out[-keep:]

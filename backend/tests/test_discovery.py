@@ -236,7 +236,8 @@ def test_bbot_runs_through_allowlist_and_is_parsed(authed, tmp_path, monkeypatch
         import json, sys, os
         a = sys.argv[1:]
         out = a[a.index("-o") + 1]; name = a[a.index("-n") + 1]
-        assert "--no-deps" in a and "passive" in a and "portscan" in a and "--no-color" in a
+        assert "--no-deps" in a and "passive" in a and "--no-color" in a
+        assert a[a.index("-em") + 1:][:2] == ["portscan", "azure_tenant"]      # #324: it contacts mta-sts.<domain>
         ef = a[a.index("-ef") + 1:]
         assert {"invasive", "loud", "download"} <= set(ef) and "deadly" not in a
         d = os.path.join(out, name); os.makedirs(d, exist_ok=True)
@@ -244,16 +245,18 @@ def test_bbot_runs_through_allowlist_and_is_parsed(authed, tmp_path, monkeypatch
             for host, tags in [("api.acme.com", []), ("vpn.acme.com", []), ("acmepartners.io", ["affiliate"])]:
                 f.write(json.dumps({"type": "DNS_NAME", "data": host, "tags": tags, "module": "fakemod"}) + "\\n")
             f.write("not json\\n")
+            f.write(json.dumps({"type": "SCAN", "data_json": {"status": "FINISHED"}}) + "\\n")
         print("\\x1b[1;38;5;69m[INFO]\\x1b[0m fake bbot finished")
     """))
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     import asm.discovery
-    monkeypatch.setattr(asm.discovery, "bbot_key_modules", lambda: {"shodan": ["shodan_dns"]})
+    monkeypatch.setattr(asm.discovery, "bbot_key_modules", lambda: {"shodan": ["shodan_dns"], "chaos": ["chaos"]})
     client, h, sid = setup(authed, FakeProviders(), use_bbot=True)
     client.put("/api/secrets/shodan", json={"value": "SHODAN-SECRET-999"}, headers=h)
     c = discover(client, h, sid, ["affiliates"])
+    assert c["discovery"]["summary"]["no_key"] == ["Chaos (ProjectDiscovery)"]      # for the coverage card; shodan has its key
     items = by_value(c)
     assert items["api.acme.com"]["group"] == "resolves" and "found by fakemod" in items["api.acme.com"]["reasons"]
     assert items["acmepartners.io"]["kind"] == "related" and items["acmepartners.io"]["confidence"] == "low"
@@ -287,6 +290,6 @@ def test_bbot_key_modules_reads_installed_modules(tmp_path, monkeypatch):
     (M / "crt.py").write_text("class crt(subdomain_enum):\n    pass")
     spec = types.SimpleNamespace(origin=str(pkg / "__init__.py"))
     monkeypatch.setattr(importlib.util, "find_spec", lambda name: spec if name == "bbot" else None)
-    m = d.bbot_key_modules()
-    assert m == {"censys": ["censys_dns", "censys_ip"], "github": ["github_codesearch"],
+    m = d.bbot_key_modules()     # no Censys: BBOT's modules need the API ID and secret Censys no longer issues (#406)
+    assert m == {"github": ["github_codesearch"],
                  "shodan": ["shodan_dns"], "virustotal": ["virustotal"]}

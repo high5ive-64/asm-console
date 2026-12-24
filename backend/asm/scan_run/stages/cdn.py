@@ -19,7 +19,7 @@ def parse_cdncheck(text: str) -> dict[str, dict]:
         if line.startswith("{"):
             try:
                 r = json.loads(line)
-            except json.JSONDecodeError:
+            except (ValueError, RecursionError):
                 continue
             key = str(r.get("ip") or r.get("input") or "").strip()
             if not key:
@@ -66,6 +66,9 @@ async def st_cdn(c: Ctx) -> dict:
                 for ip in host_ips:
                     for k, name in verdict.get(ip, {}).items():
                         edge.setdefault(k, name)
+                clouds = {verdict.get(ip, {}).get("cloud") for ip in host_ips}
+                if len(clouds) == 1 and None not in clouds:      # "cloud" is set by any one address; this only when all are in it
+                    edge["cloud_all"] = edge["cloud"]
                 is_edge = bool(edge.get("cdn") or edge.get("waf"))
                 if is_edge != bool(r["cdn"]):
                     counts["hosts_reclassified"] += 1

@@ -1,6 +1,5 @@
 // Keys stored as one colon-joined value get a field per part (#140); the scan stages split them the same way.
 export const KEY_PARTS: Record<string, string[]> = {
-  censys: ["API ID", "API secret"],
   cloud_aws: ["Access key ID", "Secret access key"],
   cloud_azure: ["Tenant ID", "Client ID", "Client secret", "Subscription ID"],
 };
@@ -19,5 +18,6 @@ export function keyValue(name: string, parts: string[]): { value: string } | { e
       return { error: "Paste the whole service-account JSON file" };
     }
   }
+  if (name === "censys" && p[0].includes(":")) return { error: "Censys no longer issues API IDs and secrets: paste a personal access token" };
   return { value: p[0] };
 }

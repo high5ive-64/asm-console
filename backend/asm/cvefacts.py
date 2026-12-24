@@ -45,7 +45,7 @@ def _range_text(r: dict) -> str:
     if parts:
         return ", ".join(parts)
     cpe = (r.get("cpe") or "").split(":")
-    ver = cpe[5] if len(cpe) > 5 else "*"
+    ver = r.get("only") or (cpe[5] if len(cpe) > 5 else "*")
     return f"{ver} only" if ver not in ("*", "-", "") else "all versions"
 
 
@@ -55,7 +55,8 @@ def _product(r: dict) -> str:
 
 
 def cve_facts(data_dir, cves: list[str]) -> list[dict]:
-    """Per CVE, what the caches know: scores, weaknesses, the affected versions and first fixed version, and its KEV entry."""
+    """Per CVE, what the caches know: scores, weaknesses, the affected versions and first fixed version, fix links,
+    how many exploit references NVD lists, and its KEV entry."""
     kev_all = load_kev(data_dir)
     out = []
     for cve in cves:
@@ -63,18 +64,21 @@ def cve_facts(data_dir, cves: list[str]) -> list[dict]:
         if not nvd and not k:
             continue
         affected, fixed, seen = [], [], set()
-        for r in nvd.get("ranges", []):
-            row = {"product": _product(r), "range": _range_text(r)}
+        by_nvd = nvd.get("ranges", [])
+        for r in by_nvd or nvd.get("vendor_ranges", []):
+            row = {"product": r.get("product") or _product(r), "range": _range_text(r)}
             if (row["product"], row["range"]) not in seen:
                 seen.add((row["product"], row["range"]))
                 affected.append(row)
-            if r.get("endExc") and r["endExc"] not in fixed:
+            if by_nvd and r.get("endExc") and r["endExc"] not in fixed:      # a vendor's bound may be for another product
                 fixed.append(r["endExc"])
         out.append({
             "cve": cve, "cvss": nvd.get("cvss"), "severity": nvd.get("severity"), "vector": nvd.get("vector"),
             "cwes": nvd.get("cwes", []), "published": nvd.get("published") or None,
             "summary": nvd.get("summary") or (k or {}).get("shortDescription") or None,
-            "affected": affected[:6], "fixed_in": fixed[:3],
+            "affected": affected[:6], "fixed_in": fixed[:3], "affected_by": "nvd" if by_nvd else "vendor" if affected else None,
+            "cvss4": nvd.get("cvss4"), "ssvc": nvd.get("ssvc"), "links": nvd.get("links", []), "status": nvd.get("status"),
+            "exploits": nvd.get("exploits"),        # None: not looked up, or cached before the count was kept
             "kev": None if not k else {
                 "name": k.get("vulnerabilityName"), "vendor": k.get("vendorProject"), "product": k.get("product"),
                 "added": k.get("dateAdded"), "due": k.get("dueDate"), "action": k.get("requiredAction"),

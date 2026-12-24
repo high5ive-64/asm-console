@@ -1,4 +1,4 @@
-"""Exposed services from Shodan InternetDB (passive) over resolved IPs and extra/cloudlist IPs."""
+"""Exposed services from Shodan InternetDB (passive) over resolved IPs and extra/cloudlist IPs, plus Censys with a token."""
 from __future__ import annotations
 
 import json
@@ -8,7 +8,8 @@ from ..context import Ctx, StageSkip
 from ...db import DB
 from ...scope import is_public_ip
 from ..intake import RISKY_PORTS, _clear, _finding, _upsert_asset
-from ._common import _extra_ips
+from . import _censys
+from ._common import _extra_ips, _own_ips
 
 
 NMAP_REPORT_RE = re.compile(r"^Nmap scan report for (?:\S+ \(([^)]+)\)|(\S+))\s*$")
@@ -111,8 +112,30 @@ async def st_ports(c: Ctx) -> dict:
     if shared:
         c.runner.event("ports", f"{shared} IPs belong to shared third-party platforms (Shodan names them after other "
                                 "organisations); their ports aren't counted as your exposed services.")
+    # the IPs Shodan has nothing on come first: that's where a second source adds most
+    todo = sorted((ip for ip in _own_ips(c) if ip in ip_hosts), key=lambda ip: (ip in own, ip))
+    seen, counts = await _censys.lookup(c, todo)
+    # and those never up for a lookup: an IP that became a pasted or cloud one since an earlier scan isn't fixed either
+    counts["censys_unasked"] = sorted((set(ip_hosts) | extra) - (set(todo) - set(counts["censys_unasked"])))
+    c.file("services/censys.json").write_text(json.dumps(seen))       # st_intel reads the software
+    db = c.db()
+    try:
+        with db.tx():
+            for r in db.all("SELECT id, evidence_ref FROM findings WHERE scan_id = ? AND source_tool = 'censys'", c.scan_id):
+                ip, _, port = str(r["evidence_ref"]).rpartition(":")
+                if ip not in counts["censys_unasked"] or int(port) in own.get(ip, []):      # on a re-run, keep what wasn't looked up again
+                    db.run("DELETE FROM findings WHERE id = ?", r["id"])
+            for ip, d in seen.items():
+                new = sorted(set(d["ports"]) - set(own.get(ip, [])))
+                for h in ip_hosts[ip]:
+                    _upsert_asset(db, c.scan_id, h, ports=new)
+                risky += _risky(db, c, ip, new, ip_hosts[ip], "censys")
+                if new:
+                    own[ip] = [*own.get(ip, []), *new]
+    finally:
+        db.close()
     return {"ips_checked": len(ip_hosts), "ips_with_ports": len(own), "shared_platform_ips": shared,
-            "open_ports": sum(len(set(p)) for p in own.values()), "risky_services": risky}
+            "open_ports": sum(len(set(p)) for p in own.values()), "risky_services": risky, **counts}
 
 
 async def st_cloud(c: Ctx) -> dict:

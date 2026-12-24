@@ -10,16 +10,24 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+import shutil
+from collections.abc import Coroutine
 from pathlib import Path
 
 from ..db import DB, now
 from ..discovery import Providers, _write_bbot_config
-from ..runner import ACTIVE, Runner, StageCancelled
+from ..leaked_secrets import scrub_tree
+from ..runner import ACTIVE, TASKS, Runner, StageCancelled
 from ..secrets_store import SecretStore
 from ..settings_model import Settings
-from ..stages import STAGE_DEPS, STAGE_KEYS, STAGES
+from ..stages import STAGE_DEPS, STAGE_KEYS, STAGES, UNSHOWN
 from .context import Ctx, StageSkip
 from .stages import STAGE_FUNCS
+from .stages._common import settle_late_hosts
+from .stages.zap import clean_reports, zap_home
+
+log = logging.getLogger("asm.run")
 
 
 # ---- orchestration ----------------------------------------------------------------------
@@ -97,6 +105,37 @@ def _set_status(state, scan_id: str, status: str, **extra) -> None:
         db.close()
 
 
+def start_task(state, scan_id: str, pipeline: Coroutine) -> asyncio.Task:
+    """Run a scan's pipeline in the background. The scan counts as running from here, not from the task's first step, so
+    its options can't change between the caller's checks and the pipeline reading them (#298)."""
+    db = state.db()
+    try:
+        was = db.one("SELECT status FROM scans WHERE id = ?", scan_id)["status"]
+    finally:
+        db.close()
+    _set_status(state, scan_id, "running", started_at=now())
+    task = TASKS[scan_id] = asyncio.create_task(pipeline)
+
+    def ended(t: asyncio.Task) -> None:
+        if t.cancelled() or TASKS.get(scan_id) is not t:      # the app is stopping (see mark_interrupted), or a newer run took over
+            return
+        exc = t.exception()
+        if exc:                          # run_scan reports its own failures, except those before its first stage
+            log.error("scan %s could not start", scan_id, exc_info=exc)
+            ACTIVE.pop(scan_id, None)
+        db = state.db()
+        try:
+            if exc:
+                db.run("INSERT INTO events (scan_id, ts, stage_key, level, message) VALUES (?, ?, NULL, 'error', ?)", scan_id, now(),
+                       f"The scan could not start: {type(exc).__name__}. The server log has the details.")
+            db.run("UPDATE scans SET status = ?, finished_at = ? WHERE id = ? AND status = 'running'",
+                   was if was in ("interrupted", "cancelled") else "failed", now(), scan_id)      # those can still be resumed
+        finally:
+            db.close()
+    task.add_done_callback(ended)
+    return task
+
+
 async def run_scan(state, scan_id: str, only: list[str] | None = None, providers=None, use_bbot: bool = True,
                    reuse_output: bool = False) -> None:
     db = state.db()
@@ -123,21 +162,32 @@ async def run_scan(state, scan_id: str, only: list[str] | None = None, providers
     _set_status(state, scan_id, "running", started_at=now())
     errors = {"any": False}
 
+    def stored(key: str, summary: dict) -> str:
+        dropped = sorted(c.dropped_modules.get(key, ()))
+        limited = list(c.over_limit.get(key, ()))
+        partial = sorted(c.partial_passes.get(key, ()))      # a later comparison mustn't count what these didn't reach as checked (#434)
+        lost, found = c.not_reached.get(key), c.reached.get(key)
+        return json.dumps({**summary, **({"modules_dropped": dropped} if dropped else {}), **({"over_limit": limited} if limited else {}),
+                           **({"partial_passes": partial} if partial else {}), **({"not_reached": lost} if lost else {}),
+                           **({"reached": found} if found else {})})
+
     async def run_one(key: str) -> None:
         runner.set_stage(key, "running")
         runner.event(key, f"Stage started: {next(s.title for s in STAGES if s.key == key)}")
         try:
+            if next(s.traffic for s in STAGES if s.key == key) in ("light", "active"):
+                await settle_late_hosts(c)
             summary = await STAGE_FUNCS[key](c)
-            runner.set_stage(key, "done", summary=json.dumps(summary))
-            runner.event(key, "Stage complete: " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in summary.items()))
+            runner.set_stage(key, "done", summary=stored(key, summary))
+            runner.event(key, "Stage complete: " + ", ".join(f"{k.replace('_', ' ')} {', '.join(v) if isinstance(v, list) else v}" for k, v in summary.items() if k not in UNSHOWN))
         except StageSkip as exc:
-            runner.set_stage(key, "skipped", summary=json.dumps({"reason": str(exc)}))
+            runner.set_stage(key, "skipped", summary=stored(key, {"reason": str(exc)}))
             runner.event(key, f"Skipped: {exc}", "warn")
         except StageCancelled:
             raise
         except Exception as exc:
             errors["any"] = True
-            runner.set_stage(key, "failed", summary=json.dumps({"error": f"{type(exc).__name__}: {exc}"[:500]}))
+            runner.set_stage(key, "failed", summary=stored(key, {"error": f"{type(exc).__name__}: {exc}"[:500]}))
             runner.event(key, f"Stage failed: {type(exc).__name__}: {exc}", "error")
 
     try:
@@ -220,6 +270,7 @@ async def run_scan(state, scan_id: str, only: list[str] | None = None, providers
 MAX_PARALLEL_STAGES = 5
 
 
+# new_hosts is near zero because the estimate is for a scan about to start after discovery, when the stage skips itself
 def estimate_minutes(options: dict, snap: dict) -> dict[str, float]:
     n_light, n_dns, n_roots = len(snap["light_hosts"]), len(snap["dns_hosts"]), len(snap["roots"])
     st = set(options.get("stages", []))
@@ -230,10 +281,10 @@ def estimate_minutes(options: dict, snap: dict) -> dict[str, float]:
         "zap": zap_hosts * (int(options.get("zap_spider_minutes", 3)) + int(options.get("zap_ajax_minutes", 3)) + 0.5) + 2,
         "tls": 1 + n_light / 150, "ports": 1 + n_light / 300, "email": 0.2 * n_roots, "gau": 3 * n_roots,
         "lookalikes": 2 * n_roots, "hibp": 0.2 * n_roots, "cloud": 1, "consolidate": 0.2,
-        "cdn": 0.3, "cloudlist": 1, "feeds": 0.5 * n_roots + 0.5,
+        "cdn": 0.3, "attacker_ips": 0.1, "registration": 0.1 * n_roots, "new_certs": 0.5 * n_roots, "new_hosts": 0.1, "cloudlist": 1, "feeds": 0.5 * n_roots + 0.5,
         "takeover": 1 + (n_light + n_dns) / 400 + (n_light / 60 if options.get("takeover_deep", True) else 0),
         "intel": 1 + n_light / 200, "squat": 2, "urlscan": 1 + 0.3 * n_roots, "spiderfoot": 45 * n_roots,
-        "tech": 1 + n_light / 60, "port_check": 2 + n_light / 40, "agent_probe": 1, "service_auth": 1, "buckets": 1 + 0.4 * n_roots, "code_secrets": 15,
+        "tech": 1 + n_light / 60, "port_check": 2 + n_light / 40, "agent_probe": 1, "service_auth": 1, "buckets": 1 + 0.4 * n_roots, "admin_pages": 1 + min(n_light, 150) / 40, "js_keys": 1 + min(n_light, 150) / 25, "api_docs": 1 + min(n_light, 150) / 45, "code_secrets": 15,
         "dns": 1 + (n_light + n_dns) / 300 + (n_roots * 1.5 if options.get("dns_bruteforce") else 0),
         "tls_deep": int(options.get("testssl_max_hosts", 5)) * (9 if options.get("testssl_vuln_checks") else 4),
     }
@@ -262,7 +313,17 @@ def estimate_total(per: dict[str, float]) -> float:
 
 
 def mark_interrupted(db: DB) -> int:
-    """On startup: scans left running by a restart are marked interrupted (resumable)."""
+    """On startup: scans left running by a restart are marked interrupted (resumable). Their tools were
+    killed with them, so what those left on disk is cleaned of secrets here (#294, #291, #302, #316)."""
+    for r in db.all("SELECT run_dir FROM scans WHERE status IN ('running', 'discovering')"):
+        clones = Path(r["run_dir"]) / "code_secrets" / "scan"      # that stage deletes it when it ends
+        for clean, folder in ((scrub_tree, Path(r["run_dir"]) / "bbot"), (clean_reports, Path(r["run_dir"]) / "zap"),
+                              (shutil.rmtree, zap_home(Path(r["run_dir"]))), (shutil.rmtree, clones)):
+            try:
+                if folder.exists():
+                    clean(folder)
+            except OSError as exc:
+                log.warning("couldn't clean the %s files of an interrupted scan: %s", folder.parent.name if folder == clones else folder.name, type(exc).__name__)
     n = db.run("UPDATE scans SET status = 'interrupted' WHERE status = 'running'").rowcount
     db.run("UPDATE scans SET status = 'draft' WHERE status = 'discovering'")
     db.run("UPDATE stages SET status = 'cancelled' WHERE status IN ('running', 'waiting')")

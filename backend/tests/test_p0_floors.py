@@ -41,6 +41,13 @@ def test_floor_never_lowers_a_score():
     assert out["score"] == 84 and not any(r.startswith("P0") for r in out["reasons"])
 
 
+def test_a_data_service_gets_the_same_floor_whoever_reports_it():
+    f = {"severity": "high", "evidence_ref": "203.0.113.7:6379", "cves": []}
+    seen = [_score({**f, "source_tool": t}, "low") for t in ("internetdb", "censys")]
+    assert seen[0] == seen[1] and seen[1]["score"] == 45                                         # without the floor: 21
+    assert fmod.p0_floor({**f, "source_tool": "censys", "evidence_ref": "203.0.113.7:21"}) is None     # FTP isn't a data service
+
+
 def test_open_data_service_floors_at_high():
     f = {"severity": "high", "source_tool": "internetdb", "evidence_ref": "203.0.113.7:27017", "cves": []}
     out = _score(f, risky_ports=True)                                  # 30 + 8 + 5 = 43 -> 45
@@ -63,8 +70,24 @@ def test_baddns_takeover_is_critical_only_when_baddns_confirms_it(tool):
 
 
 def test_leaked_repo_or_env_file_is_critical():
-    f = {"severity": "medium", "source_tool": "webfiles", "cves": []}  # .svn is medium; .env / .git high
+    f = {"severity": "medium", "source_tool": "webfiles", "cves": [],  # .svn is medium; .env / .git high
+         "title": "Exposed Subversion metadata (/.svn/entries)"}
     assert _score(f)["band"] == "critical"
+
+
+LEAKED = {"severity": "critical", "source_tool": "trufflehog", "confidence": "confirmed", "cves": [],
+          "title": "Verified AWS secret in GitHub repository acme-corp/infra"}
+
+
+@pytest.mark.parametrize(("criticality", "is_live"), [("standard", True), ("low", True), ("low", False)])
+def test_a_verified_leaked_secret_is_critical_on_any_asset(criticality, is_live):
+    out = _score(LEAKED, criticality, is_live=is_live)                 # without the floor: 45 high, 27 medium, 24 low (40 x 0.6)
+    assert (out["score"], out["band"]) == (70, "critical") and out["reasons"][0].startswith("P0: leaked secret")
+
+
+def test_only_a_verified_open_leaked_secret_is_floored():
+    assert fmod.p0_floor({**LEAKED, "confidence": "unconfirmed"}) is None
+    assert fmod.p0_floor({**LEAKED, "status": "resolved"}) is None
 
 
 def test_closed_findings_get_no_floor():

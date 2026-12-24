@@ -20,6 +20,23 @@ def test_host_of_variants():
     assert host_of("HTTPS://User@Www.Acme.com:443/path?q") == "www.acme.com"
     assert host_of("www.acme.com.\textra") == "www.acme.com"
     assert host_of("http://[2001:db8::1]:8080/") == "2001:db8::1"
+    assert host_of("http://user:pw@[2001:db8::1]:8080/") == "2001:db8::1"
+
+
+@pytest.mark.parametrize("url", [
+    "http://acme.com:x@evil.example/",                # a login before the host (#312)
+    "http://acme.com:x@evil.example:8443/", "acme.com:x@evil.example", "http://[acme.com]:x@evil.example/",
+    "http://a@acme.com:x@evil.example/",
+    "http://evil.example\\@acme.com/", "http://acme.com\\@evil.example/", "http://acme.com\\.evil.example/",   # clients disagree
+    "http://acme.com\t@evil.example/", "http://acme.com\t.evil.example/", "http://acme.com @evil.example/"])
+def test_a_url_that_could_point_at_another_host_is_out_of_scope(url):
+    assert in_scope([url], ["acme.com"]) == []
+
+
+def test_a_login_doesnt_hide_the_real_host():
+    url = "https://user:pw@www.acme.com:8443/x@y"
+    assert in_scope([url], ["acme.com"]) == [url]
+    assert in_scope([url], ["acme.com"], ["www.acme.com"]) == []
 
 
 @pytest.mark.parametrize("bad", ["http://a.com", "a.com/x", "*.a.com", "a.com:443", "1.2.3.4", "localhost",
@@ -95,7 +112,10 @@ def test_zap_plan_rules(ctx):
     c, run = ctx
     validate(["zap.sh", "-cmd", "-autorun", str(run / "zap" / "plan.yaml"),
               "-config", "network.connection.defaultUserAgent=Mozilla/5.0 X"], c)
-    for bad in (["-daemon"], ["-quickurl", "https://x.com"], ["-autorun", "/tmp/evil.yaml"],
+    validate(["zap.sh", "-cmd", "-config", "network.connection.httpProxy.enabled=true", "-config", "network.connection.httpProxy.host=127.0.0.1",
+              "-config", "network.connection.httpProxy.port=8899"], c)
+    for bad in (["-config", "network.connection.httpProxy.exclusions=x"], ["-config", "network.connection.httpProxy.host=evil.example"],
+                ["-config", "network.connection.httpProxy.enabled=false"], ["-config", "network.connection.httpProxy.port=0"], ["-config", "network.connection.httpProxy.port=80@x"], ["-config", "network.connection.socksProxy.enabled=true"], ["-daemon"], ["-quickurl", "https://x.com"], ["-autorun", "/tmp/evil.yaml"],
                 ["-autorun", str(run / "plan.txt")], ["-config", "api.disablekey=true"], ["-addoninstall", "x"]):
         with pytest.raises(CommandRejected):
             validate(["zap.sh", "-cmd", *bad], c)

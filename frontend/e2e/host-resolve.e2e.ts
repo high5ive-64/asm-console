@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { LATEST } from "./helpers";
 
+// a test can end while a mock is still reading the server's reply (#346)
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
+
 /**
  * #139: each host of a shared finding resolves on its own. In the seed, api.acme.com's ticket is closed, so the
  * four-host HSTS finding is resolved on that host only. The per-host PATCH is answered here, never sent on, so the
@@ -9,7 +12,7 @@ import { LATEST } from "./helpers";
  */
 async function openHsts(page: Page) {
   await page.goto(`/scans/${LATEST}?tab=findings`);
-  await page.locator("button.fgroup-head", { hasText: "TLS (HSTS): not offered" }).click();
+  await page.locator("button.fgroup-toggle", { hasText: "TLS (HSTS): not offered" }).click();
   return page.locator(".fgroup.open tbody tr").first();
 }
 
@@ -56,7 +59,7 @@ test("the Findings list updates as soon as a host is resolved on the finding's p
   await row.getByRole("button", { name: /Details, references/ }).click();
   await page.locator(".host-states li", { hasText: "portal.acme.com" }).getByRole("button", { name: "Mark resolved" }).click();
   await page.getByRole("button", { name: "‹ Back to Findings" }).click();
-  await page.locator("button.fgroup-head", { hasText: "TLS (HSTS): not offered" }).click();
+  await page.locator("button.fgroup-toggle", { hasText: "TLS (HSTS): not offered" }).click();
   await expect(page.locator(".fgroup.open tbody tr").first().locator(".host-progress")).toHaveText("2 of 4 hosts resolved");   // no reload
 });
 

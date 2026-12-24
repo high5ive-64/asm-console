@@ -25,6 +25,7 @@ import argparse, json, os, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from demo_companies import EXTRA
+UNMAPPED = {"/tenants": {"tenants": []}, "/third-parties": {"parties": []}, "/new-hosts": {"hosts": []}}
 ALLOWED_ROOTS = {"acme.com", *(c.domain for c in EXTRA)}      # synthetic demo targets: exported without redaction
 # The seed's dates are fixed, so the export's clock must be too, or ages, SLA days and vpn.acme.com's certificate
 # (it expires 2026-12-21) drift with the day it is run. Same instant as the visual snapshots (frontend/e2e/visual.sh).
@@ -155,7 +156,8 @@ def run(args) -> int:
         snap["meta"] = red.walk(g(""))
         for ep in paths["scan"]:
             if ep:
-                snap["endpoints"][ep] = red.walk(g(ep))
+                # the alias map doesn't know tenant IDs, brand names, suppliers or hosts outside the scope, so a real scan's stay out
+                snap["endpoints"][ep] = UNMAPPED[ep] if ep in UNMAPPED and not synthetic else red.walk(g(ep))
         for a in g("/assets").get("assets", []):
             h = a.get("host")
             for ep in paths["per_asset"] if h else []:

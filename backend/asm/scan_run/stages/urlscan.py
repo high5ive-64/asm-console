@@ -20,6 +20,7 @@ async def st_urlscan(c: Ctx) -> dict:
 
     async def search(q: str, size: int = 100) -> list[dict]:
         if counts["searches"] >= 60:
+            c.left_out("urlscan", "searches past the urlscan.io request limit")
             return []
         try:
             data = await c.providers.http_json(f"https://urlscan.io/api/v1/search/?q={urllib.parse.quote(q)}&size={size}",
@@ -51,7 +52,7 @@ async def st_urlscan(c: Ctx) -> dict:
     finally:
         db.close()
     hits = []
-    for dom in look[:40]:
+    for dom in c.first("urlscan", look, 40, "lookalike domains in the urlscan.io lookup"):
         res = await search(f"page.domain:{dom}", size=5)
         if res:
             r0 = res[0]

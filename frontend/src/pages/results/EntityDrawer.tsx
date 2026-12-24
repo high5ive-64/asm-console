@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, capabilities, ApiError, AttackPath, Asset, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, MitreLink, NavLink, RefLink } from "../../api";
 import { toolLabel } from "../../stages";
 import { invalidateScan, useScan } from "../../scanData";
-import { AssetClass, CLASS_LABEL, cveOf, fmtHosts, hostSummary, hostsOf, overdueText, rankIssues, tilesOf, sevDotClass } from "../../transforms";
+import { AssetClass, CLASS_LABEL, cveOf, findingsOn, fmtHosts, hostSummary, hostsOf, overdueText, rankIssues, RESOLVED_BY, tilesOf, sevDotClass } from "../../transforms";
 import { BriefView } from "./BriefView";
 import { WorkChips } from "./WorkState";
 import { ClassView, RatingView, TacticView, TechniqueView, VconfView } from "./OverviewDrawers";
@@ -355,8 +355,8 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
   const isIp = /^(\d{1,3}\.){3}\d{1,3}$/.test(props.id) || (props.id.includes(":") && /^[0-9a-f:]+$/i.test(props.id));
   const onIp = !a && isIp ? assets.filter((x) => (x.ips ?? []).includes(props.id)) : [];
   const ipHosts = onIp.map((x) => x.host);
-  const hf = findings
-    .filter((f) => f.host && !isClosed(f) && (f.host === props.id || ipHosts.includes(f.host)))
+  const { open, resolved } = findingsOn(findings, [props.id, ...ipHosts]);
+  const hf = open
     .sort((x, y) => SEVS.indexOf(x.severity) - SEVS.indexOf(y.severity));
   return (
     <div>
@@ -415,6 +415,19 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
           </div>
         )}
       </div>
+      {resolved.length > 0 && (
+        <div className="dsec">
+          <h4>Resolved on this host ({resolved.length})</h4>
+          <div className="reflist">
+            {resolved.slice(0, 50).map(({ f, by }) => (
+              <button key={f.id} className="reflink linklike ta-left" onClick={() => props.onEntity("finding", f.id)} title="Open finding">
+                <span className="rk">{f.severity}</span>
+                <span>{f.group} <span className="muted small">{by}</span></span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {eps && (eps.counts.interesting + eps.counts.urls + (eps.counts.robots ?? 0) > 0) && (
         <div className="dsec">
           <h4>Endpoints ({eps.counts.interesting + eps.counts.urls + (eps.counts.robots ?? 0)})</h4>
@@ -878,6 +891,8 @@ export function AffectedHosts(props: { d: FindingDetail; scanId: string; onEntit
   const { d } = props;
   const critChip = (h: string) => { const c = props.crit?.get(h); return c ? <span className="chip small" title="Host criticality">{CRIT_LABEL[c] ?? c}</span> : null; };
   const [done, setDone] = useState<string[]>(d.hosts_resolved ?? []);
+  const [byHand, setByHand] = useState<string[]>([]);   // marked here since the drawer opened
+  const by = (h: string) => RESOLVED_BY[byHand.includes(h) ? "manual" : d.hosts_resolved_by?.[h] ?? ""] ?? "";
   const [busy, setBusy] = useState("");
   const toast = useToast();
   const several = d.hosts.length > 1;
@@ -891,6 +906,7 @@ export function AffectedHosts(props: { d: FindingDetail; scanId: string; onEntit
         status = r.status;
       }
       setDone(resolved ? [...done, h] : done.filter((x) => x !== h));
+      if (resolved) setByHand([...byHand, h]);
       invalidateScan(props.scanId); // the list's "n of m hosts resolved", host risk and counts all move
       if (resolved && status === "resolved") toast("Every host is resolved: the finding is resolved", "good");
     } catch (e) {
@@ -913,7 +929,7 @@ export function AffectedHosts(props: { d: FindingDetail; scanId: string; onEntit
                 {h}
               </button>
               {critChip(h)}
-              <span className="muted small">{done.includes(h) ? "resolved" : "open"}</span>
+              <span className="muted small">{done.includes(h) ? `resolved ${by(h)}` : "open"}</span>
               <span className="spacer" />
               <Button small kind="ghost" disabled={!!busy} onClick={() => toggle(h)}>
                 {done.includes(h) ? "Reopen" : "Mark resolved"}
@@ -928,6 +944,8 @@ export function AffectedHosts(props: { d: FindingDetail; scanId: string; onEntit
             {d.hosts[0]}
           </button>
           {critChip(d.hosts[0])}
+          {/* an open finding's hosts are all its issue's open ones, so not the opened finding's own status */}
+          {done.includes(d.hosts[0]) && <span className="muted small">resolved {by(d.hosts[0])}</span>}
         </div>
       )}
     </div>

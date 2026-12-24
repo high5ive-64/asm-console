@@ -177,6 +177,9 @@ export interface ChangeFinding {
   host: string | null;
   tool: string;
   was?: string;
+  /** resolved ones only (#402). ticket_open: gone, but its host's ticket is still open and nothing else is open there. */
+  fixed_by?: FixedBy;
+  ticket_open?: boolean;
   /** resolved in an earlier scan and found again (#88) */
   regression?: boolean;
 }
@@ -188,8 +191,14 @@ export interface Changes {
   headline?: string[];
   hosts?: { added: string[]; removed: string[] };
   live?: { added: string[]; removed: string[] };
-  ports?: { opened: { host: string; port: number }[]; closed: { host: string; port: number }[] };
-  findings?: { new: ChangeFinding[]; resolved: ChangeFinding[]; changed: ChangeFinding[] };
+  ports?: { opened: { host: string; port: number }[]; closed: { host: string; port: number }[]; not_checked?: { host: string; port: number }[]; management?: { host: string; port: number; service: string }[] };
+  /** Your own addresses (not CDN or third-party). moved: a host that only changed address at the same cloud provider (#329). */
+  ips?: { added: { ip: string; hosts: string[]; moved: boolean }[]; removed: string[] };
+  /** Not seen by any scan up to the one compared with, from crt.sh. new_issuer: nor was their issuer, for that domain (#390). */
+  certs?: { domain: string; issuer: string; serial: string; logged: string; names: string[]; new_issuer: boolean }[];
+  findings?: { new: ChangeFinding[]; resolved: ChangeFinding[]; changed: ChangeFinding[];
+    /** gone from this scan, but the stage that reports them didn't finish in it, so not known to be fixed (#327) */
+    not_checked?: ChangeFinding[]; seen_before?: ChangeFinding[] };
   dns?: { host: string; type: string; value: string; change: "added" | "removed" }[];
   metrics?: Record<string, { before: number | null; after: number }>;
 }
@@ -420,6 +429,18 @@ export interface CveFact {
   summary: string | null;
   affected: { product: string; range: string }[];
   fixed_in: string[];
+  /** How many references NVD tags as an exploit; null when it was not looked up. */
+  exploits?: number | null;
+  /** Who said which versions are affected: NVD's own product match, or the vendor's text when NVD has none. */
+  affected_by?: "nvd" | "vendor" | null;
+  /** The CVSS v4 score. Shown only; the risk score uses `cvss`. */
+  cvss4?: { score: number; severity: string | null; vector: string | null } | null;
+  /** CISA's SSVC assessment. */
+  ssvc?: { exploitation?: "none" | "poc" | "active"; automatable?: "no" | "yes"; technicalImpact?: "partial" | "total" } | null;
+  /** The patch, advisory and workaround pages NVD lists. */
+  links?: { kind: string; url: string }[];
+  /** NVD's analysis status, "No record" when NVD doesn't have the CVE; null when cached before it was kept. */
+  status?: string | null;
   kev: { name: string | null; vendor: string | null; product: string | null; added: string | null; due: string | null; action: string | null; ransomware: boolean } | null;
 }
 
@@ -506,7 +527,10 @@ export interface SearchResponse {
   more?: { hosts: number; ips: number; findings: number };
 }
 
-export interface ScanHistoryPoint { scan_id: string; date: string | null; new: number; fixed: number; open: number }
+/** How findings that are gone were fixed (#402): a ticket closed them or was open on them, a person marked them, or neither. */
+export type FixedBy = "ticket" | "hand" | "none";
+/** on_ticket: how many of the open ones a ticket that isn't closed covers. */
+export interface ScanHistoryPoint { scan_id: string; date: string | null; new: number; fixed: number; fixed_by: Record<FixedBy, number>; open: number; on_ticket: number }
 
 export interface Overview {
   rag: "red" | "amber" | "green";
@@ -520,7 +544,7 @@ export interface Overview {
   not_collected: string[];
   partial?: boolean;
   failed_stages?: string[];
-  sources?: { name: string; short: string; ok: boolean; active?: boolean; detail?: string }[];
+  sources?: { name: string; short: string; ok: boolean; why?: string | null; active?: boolean; detail?: string }[];
   severity: Record<string, number>;
   values: Record<string, number>;
   previous: { id: string; rag: string; finished_at: string | null } | null;
@@ -587,6 +611,11 @@ export interface Finding {
   regression?: number;
   /** the hosts of this finding already resolved, by ticket or by hand (#139) */
   hosts_resolved?: string[];
+  hosts_resolved_by?: Record<string, "ticket" | "manual">;
+  /** open, and a host it is still open on has a ticket that isn't closed (#402) */
+  on_ticket?: boolean;
+  /** once resolved, how it counts: "ticket" if one closed it on any host */
+  fixed_by?: FixedBy;
   age_days?: number | null;
   sla_days?: number | null;
   overdue?: boolean;
@@ -675,6 +704,8 @@ export interface FindingDetail {
   hosts: string[];
   /** hosts already resolved (#139) and, per host, the findings of this issue that name it */
   hosts_resolved?: string[];
+  /** how each of those was resolved (#402) */
+  hosts_resolved_by?: Record<string, "ticket" | "manual" | null>;
   host_findings?: Record<string, number[]>;
   cves: string[];
   kev: boolean;
@@ -915,6 +946,22 @@ export interface EolInfo {
 }
 
 export interface HarvestedEmail { email: string; host: string | null; sources: string[] }
+/** A host whose front page asks for a sign-in; second_step false means "not seen", not "none". */
+export interface SignInPage { host: string; kind: "remote" | "form" | "prompt" | "provider"; name: string | null; second_step: boolean }
+/** A host a re-scan found under an approved root domain; decision is null until a person decides. */
+export interface NewHost { host: string; grp: "resolves" | "third_party"; reasons: string[]; first_seen: string; decision: "included" | "excluded" | null }
+/** One supplier domain, what it's used for (most serious first) and by which hosts (the first 5). */
+export interface ThirdParty {
+  domain: string; hosts: string[]; hosts_total: number;
+  uses: { kind: "script" | "form" | "dns" | "mail_in" | "mail_out" | "hosting" | "frame" | "redirect" | "style"; hosts: number }[];
+}
+/** A Microsoft (Entra ID) tenant the scan found; a missing signal means "not seen", not "off". */
+export interface Tenant {
+  id: string | null; names: string[]; brand: string | null; region: string | null; cloud: string | null;
+  sign_in: "Managed" | "Federated" | null; idp_host: string | null; signals: string[]; domains: number;
+  /** The first 30, and how many there are. */
+  not_in_scope: string[]; not_in_scope_total: number;
+}
 export interface EmailsResponse { emails: HarvestedEmail[]; count: number; flagged: boolean }
 export interface EmailCheckResult { email: string; breaches: string[]; ok: boolean; error?: string }
 export interface EmailPosture {

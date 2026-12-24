@@ -1,11 +1,13 @@
-"""SpiderFoot sidecar, passive use case only."""
+"""SpiderFoot sidecar: passive use case unless the scan options choose another, which counts as active traffic."""
 from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 import urllib.parse
 
+from ...leaked_secrets import hide_all
 from ..context import Ctx, StageSkip
 from ...runner import StageFailed
 from ..intake import _clear, _finding
@@ -28,6 +30,35 @@ SF_FINDING_TYPES = {
     "PUBLIC_CODE_REPO": ("info", "Public code repository"),
     "SIMILARDOMAIN": ("low", "Similar domain"),
 }
+SF_SECRET_TYPES = {"PASSWORD_COMPROMISED", "LEAKSITE_CONTENT"}      # the event's data is the leaked content itself
+SF_PLACE_TYPES = {"EMAILADDR", "IP_ADDRESS", "IPV6_ADDRESS"}         # not used by the scan, but they say where a leak was seen
+HOST_RE = re.compile(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)+")
+NOT_STORED = "[not stored]"
+WITHHELD = "What leaked isn't stored; open the scan in SpiderFoot to see it."
+
+
+def stored_events(events: list) -> list[dict]:
+    """The version of SpiderFoot's export that is written to disk. Only types that can't hold a secret keep their data:
+    SpiderFoot has about 170 types and several (raw API replies, page content, cookies, hashes) can hold a secret (#294).
+    source_data repeats another event's data, so it stays only if it is the scan target or matches an event that keeps its own."""
+    events = [e for e in events if isinstance(e, dict)]
+    kept_types = (SF_HOST_TYPES | SF_PLACE_TYPES | set(SF_FINDING_TYPES)) - SF_SECRET_TYPES
+    kind = lambda e: str(e.get("event_type") or e.get("type") or "")      # noqa: E731
+    known = {str(e.get("data")) for e in events if kind(e) in kept_types} | {str(e.get("scan_target")) for e in events}
+    out = []
+    for e in events:
+        e = {k: e[k] for k in ("event_type", "type", "module", "data", "source_data", "false_positive", "last_seen", "scan_target") if k in e}
+        if kind(e) not in kept_types:
+            e["data"] = NOT_STORED
+        if str(e.get("source_data")) not in known:
+            e["source_data"] = NOT_STORED
+        out.append(hide_all(e))
+    return out
+
+
+def _secret_evidence(stored: dict) -> str:
+    about = str(stored.get("source_data") or "")[:200]
+    return f"Reported by {stored.get('module') or 'SpiderFoot'}{f' for {about}' if about and about != NOT_STORED else ''}. {WITHHELD}"
 
 
 async def st_spiderfoot(c: Ctx) -> dict:
@@ -37,7 +68,7 @@ async def st_spiderfoot(c: Ctx) -> dict:
         await c.providers.http_json(f"{base}/ping", headers=hdr, timeout=10)
     except Exception as exc:
         raise StageSkip(f"SpiderFoot sidecar not reachable at {base} ({type(exc).__name__}). "
-                        "Start it with: docker compose --profile spiderfoot up -d")
+                        "Start it with: docker compose --profile spiderfoot up -d") from exc
     usecase = c.options.get("spiderfoot_usecase", "passive")
     if usecase not in ("passive", "footprint", "investigate", "all"):
         usecase = "passive"
@@ -53,7 +84,7 @@ async def st_spiderfoot(c: Ctx) -> dict:
         if not (isinstance(res, list) and len(res) > 1 and str(res[0]).upper() == "SUCCESS"):
             raise StageFailed(f"SpiderFoot refused the scan for {d}: {str(res)[:200]}")
         ids.append(str(res[1]))
-        c.runner.event("spiderfoot", f"SpiderFoot passive scan started for {d} (id {res[1]}).")
+        c.runner.event("spiderfoot", f"SpiderFoot {usecase} scan started for {d} (id {res[1]}).")
     deadline = time.monotonic() + c.timeout("spiderfoot", 120) - 120
     pending = set(ids)
     while pending and time.monotonic() < deadline:
@@ -78,14 +109,16 @@ async def st_spiderfoot(c: Ctx) -> dict:
     if pending:
         c.runner.event("spiderfoot", f"{len(pending)} SpiderFoot scan(s) still running at the time limit; importing what's there.", "warn")
     events = await c.providers.http_json(f"{base}/scanexportjsonmulti?ids={','.join(ids)}", headers=hdr, timeout=120) or []
-    c.file("spiderfoot/events.json").write_text(json.dumps(events, indent=1)[:50_000_000])
+    events = [e for e in events if isinstance(e, dict)]
+    stored = stored_events(events)
+    c.file("spiderfoot/events.json").write_text(json.dumps(stored, indent=1)[:50_000_000])
     new_hosts, counts = set(), {"events": len(events), "new_hosts": 0, "findings": 0}
     db = c.db()
     try:
         with db.tx():
             _clear(db, c.scan_id, "spiderfoot")
             done = set()
-            for e in events:
+            for e, kept in zip(events, stored, strict=True):
                 et, data = str(e.get("event_type") or e.get("type") or ""), str(e.get("data") or "")
                 if e.get("false_positive"):
                     continue
@@ -96,8 +129,10 @@ async def st_spiderfoot(c: Ctx) -> dict:
                 elif et in SF_FINDING_TYPES and (et, data) not in done and len(done) < 500:
                     done.add((et, data))
                     sev, title = SF_FINDING_TYPES[et]
-                    host = str(e.get("source_data") or "")[:200] if _under(str(e.get("source_data") or "x.invalid"), c.roots) else None
-                    _finding(db, c.scan_id, "intel", sev, f"SpiderFoot: {title}", host, "spiderfoot", data[:300], efile="spiderfoot/events.json")
+                    src = str(kept.get("source_data") or "").lower()
+                    host = src if HOST_RE.fullmatch(src) and _under(src, c.roots) else None
+                    _finding(db, c.scan_id, "intel", sev, f"SpiderFoot: {title}", host, "spiderfoot",
+                             _secret_evidence(kept) if et in SF_SECRET_TYPES else data[:300], efile="spiderfoot/events.json")
                     counts["findings"] += 1
             for h in sorted(new_hosts)[:300]:
                 _finding(db, c.scan_id, "surface", "low", "Host found by SpiderFoot but not in scan scope", h, "spiderfoot", efile="spiderfoot/events.json")

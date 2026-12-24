@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { LATEST, OLDEST } from "./helpers";
 
+// a test can end while a mock is still reading the server's reply (#346)
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
+
 // #107: a failed fetch says so (with a retry) instead of "Loading…" for ever.
 // #108: long Changes lists grow with "Show more" instead of stopping silently.
 // #110: a bulk asset-status change to several hosts is said back before it happens.
@@ -66,13 +69,13 @@ test("a bulk status change to several hosts asks first, and Cancel changes nothi
 });
 
 test("optional Overview cards say they failed, with a retry, instead of vanishing (#107)", async ({ page }) => {
-  const failing = new Set(["agents", "email-posture", "emails", "mitre", "changes"]);
-  await page.route(/\/api\/scans\/[^/]+\/(agents|email-posture|emails|mitre|changes)(\?|$)/, (route) => {
+  const failing = new Set(["agents", "email-posture", "emails", "sign-in-pages", "tenants", "third-parties", "new-hosts", "mitre", "changes"]);
+  await page.route(/\/api\/scans\/[^/]+\/(agents|email-posture|emails|sign-in-pages|tenants|third-parties|new-hosts|mitre|changes)(\?|$)/, (route) => {
     const ep = /\/api\/scans\/[^/]+\/([a-z-]+)/.exec(new URL(route.request().url()).pathname)![1];
     return failing.has(ep) ? route.fulfill({ status: 500, json: { error: `${ep} is down` } }) : route.fallback();
   });
   await page.goto(`/scans/${LATEST}`);
-  for (const [title, ep] of [["Agent / NHI surface", "agents"], ["Email security posture", "email-posture"], ["Discovered emails", "emails"],
+  for (const [title, ep] of [["Agent / NHI surface", "agents"], ["Email security posture", "email-posture"], ["Discovered emails", "emails"], ["Sign-in pages", "sign-in-pages"], ["Microsoft tenant", "tenants"], ["Third parties", "third-parties"], ["New hosts", "new-hosts"],
                              ["ATT&CK coverage", "mitre"], ["What changed", "changes"]] as const) {
     const card = page.locator("section.card", { has: page.getByRole("heading", { name: title, exact: true }) });
     await expect(card.getByRole("alert")).toContainText(`${ep} is down`);

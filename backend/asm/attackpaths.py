@@ -40,7 +40,8 @@ def _path(pid: str, title: str, category: str, severity: str, likelihood: str, s
 
 
 def _findings(db: DB, sid: str) -> list[dict]:
-    return findings.load(db, sid, include_closed=False)
+    # a path is built on a finding's host: the first it is still open on, not one it is already resolved on (#428)
+    return [{**f, "host": next(iter(findings.open_hosts(f)), f["host"])} for f in findings.load(db, sid, include_closed=False)]
 
 
 # ---- scenario evaluators ----------------------------------------------------------------
@@ -221,12 +222,12 @@ def _leaked_secret(db: DB, sid: str, g: Graph, f: list[dict]) -> list[dict]:
         steps = [
             _step("Harvest a leaked secret from exposed content", ["T1552.001"], ["sensitive-info-disclosure"],
                   f"{x['title']}", {"host": x["host"], "finding_id": x["id"]}),
-            _step("Use the secret against the API it unlocks", ["T1078", "T1071"], ["excessive-agency"],
+            _step("Use the secret against the service it unlocks", ["T1078", "T1071"], ["excessive-agency"],
                   "A leaked key or token can be replayed directly against the service."),
             _step("Read or exfiltrate data within the key's scope", ["T1567"], [],
                   "Impact is bounded by the key's permissions — often broad for agent/service keys."),
         ]
-        out.append(_path(f"secret-{x['id']}", f"Leaked secret reused against its API ({x['host'] or 'web content'})",
+        out.append(_path(f"secret-{x['id']}", f"Leaked secret reused against its service ({x['host'] or 'web content'})",
                          "exfiltration", "high", "observed" if "url" in x["title"].lower() else "plausible", steps,
                          [x["host"]] if x["host"] else [],
                          "Rotate the exposed credential, remove it from client-reachable content, and scope agent/service keys tightly."))

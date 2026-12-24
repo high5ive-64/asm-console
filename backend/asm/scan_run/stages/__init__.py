@@ -13,16 +13,16 @@ from collections.abc import Awaitable, Callable
 
 from ...stages import STAGES   # `...` is the asm package: asm.stages, not this package
 from ..context import Ctx
-from . import (agent_probe, service_auth, bbot_light, buckets, cdn, cloudlist, code_secrets, consolidate, dns, email, feeds, gau, hibp, intel, lookalikes,
-               port_check, ports, spiderfoot, squat, takeover, tech, tls, tls_deep, urlscan, webfiles, zap)
+from . import (admin_pages, agent_probe, api_docs, attacker_ips, service_auth, bbot_light, buckets, cdn, cloudlist, code_secrets, consolidate, dns, email, feeds, gau, hibp, intel, js_keys, lookalikes, new_certs, new_hosts,
+               port_check, ports, registration, spiderfoot, squat, takeover, tech, tls, tls_deep, urlscan, webfiles, zap)
 
 # stage key -> the module that defines its `st_<key>` (screenshots/reenrich share bbot_light; cloud shares ports)
 STAGE_MODULES: dict[str, ModuleType] = {
     "bbot_light": bbot_light, "screenshots": bbot_light, "reenrich": bbot_light, "tech": tech, "dns": dns,
     "cdn": cdn, "takeover": takeover, "tls": tls, "tls_deep": tls_deep, "zap": zap, "webfiles": webfiles,
-    "buckets": buckets, "code_secrets": code_secrets,
+    "admin_pages": admin_pages, "api_docs": api_docs, "attacker_ips": attacker_ips, "buckets": buckets, "code_secrets": code_secrets, "js_keys": js_keys,
     "ports": ports, "port_check": port_check, "agent_probe": agent_probe, "service_auth": service_auth, "cloudlist": cloudlist, "cloud": ports, "feeds": feeds,
-    "intel": intel, "email": email, "gau": gau, "lookalikes": lookalikes, "squat": squat,
+    "intel": intel, "email": email, "registration": registration, "new_certs": new_certs, "new_hosts": new_hosts, "gau": gau, "lookalikes": lookalikes, "squat": squat,
     "urlscan": urlscan, "hibp": hibp, "spiderfoot": spiderfoot, "consolidate": consolidate,
 }
 

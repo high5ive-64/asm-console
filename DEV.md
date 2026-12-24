@@ -130,6 +130,12 @@ JSON diff in the PR:
 
 Stages that make outbound requests are tested without a network: `tests/test_buckets.py` replaces the stage module's `_fetch`, `_pin` and `_pause` with fakes that return canned listing XML, so no real bucket is ever contacted. Copy that pattern for a new probe stage. `tests/test_code_secrets.py` does the same for a BBOT-driven stage: it replaces `runner.run` with a function that writes canned `output.json` and log lines, then checks the stored findings, the kept files and the log for any trace of the secret.
 
+A stage that can discover a secret needs a planted-secret test like the ones in `tests/test_leaked_secrets.py`: put a made-up value
+where the tool would report it, run the stage, then search the database file, the run folder and the logs for it. When the BBOT
+pin changes, compare the text its modules print with the formats in `leaked_secrets.py`.
+When the ZAP pin changes, check that the rules in `SAFE_EVIDENCE` (`scan_run/stages/zap.py`) still quote only headers, policies, cookie names or
+private IP addresses, and that the HTML report's table still has the cells `_stored_html()` looks for.
+
 Property tests live in `tests/test_properties.py` (Hypothesis). When one fails it prints the
 smallest failing input; add it as an `@example(...)` once fixed so it is checked every run. CI
 sets `CI=1`, which loads a derandomised profile (`tests/conftest.py`), so a CI run is reproducible.
@@ -148,7 +154,7 @@ selection to the integration tests: some mutants make them hang.
 `frontend/package.json` `overrides` pins Stryker's `minimatch` to a patched 11.x: Stryker 10.1 ships an
 advisory-flagged 10.x, which the full-tree `npm audit` gate rejects. Drop the override once Stryker updates it.
 
-A test that starts a scan with an active stage or switch on must post `/start?confirm=active`; without it the server
+A test that starts, resumes, retries or re-runs a scan with an active stage or switch on must add `?confirm=active`; without it the server
 answers 428 (#260). `_run` in `tests/test_extras.py` retries with the confirm on a 428. A new score floor goes in
 `findings.p0_floor()` (every caller of `risk.score_finding` passes its result), with a case in `tests/test_p0_floors.py`.
 The `service_auth` stage (`tests/test_service_auth.py`) fakes `_connect` and `_opener`; no test opens a socket. Its `auth_required` verdict is `no`, `yes` or `unknown`; add a service by adding its port to `findings.DATA_SERVICE_PORTS` and a branch to `probe()`.
@@ -224,21 +230,34 @@ on the real clock, ages, SLA days and vpn.acme.com's certificate (expiring 2026-
 the day you export. So the same seed always exports the same files, byte for byte. The acme.com snapshot also feeds the in-app `/demo` tab, bundled by
 `make build`. The browser tests seed only acme.com (`--only acme`), so the other companies never touch them.
 
+## Published attacker addresses
+
+`backend/asm/attacker_ips.json` is a hand-made copy of two lists: the FBI's (FLASH-20261113-001, "Indicators") and Cisco
+Talos's (CC0, pinned to a commit in `url`). To add or refresh one, edit `addresses`, `url` and `published` together:
+`published` is the source's own date, and the stage stops using a list 90 days after it. Where two lists name an address,
+the first one's label is used. If the lists ever have different dates, change the stage first: re-running a
+scan after only one has expired would clear that list's earlier matches. The FBI's three transient VPN addresses (relevant on 15 and 16 October 2026) are left out.
+
 ## Pinning tool versions
 
 Every tool is pinned, and `docker/versions.env` and the `ARG` defaults in `docker/Dockerfile` carry the
 same values (compose passes the names only, so `make build` uses `versions.env` and a bare
 `docker build` uses the Dockerfile). Base images are pinned by digest. This covers ZAP, geckodriver, Typst,
 BBOT, dnstwist, checkdmarc and the Go tools (tlsx, gau, smap, cdncheck, cloudlist, dnsx, naabu).
-`ZAP_SHA256` is required: the build fails if it is empty or does not match the download.
+`ZAP_SHA256` is required, and geckodriver and Typst have one checksum per architecture: the build fails if the one for the
+architecture being built is empty or does not match the download.
 
 To bump a tool, change its value in both files, and for ZAP also `ZAP_SHA256` (copy it from the
-release notes on GitHub, not from your own download). Go versions need the `v` prefix. Refresh a base
+release notes on GitHub, not from your own download). geckodriver and Typst publish no checksums for the pinned releases, so theirs came from a download
+whose binaries matched an image built earlier; for a newer release, copy the `digest` GitHub shows for each asset, both architectures. `tests/test_docker_pins.py` fails if the two
+files disagree or a value is not a version, commit or digest. Go versions need the `v` prefix. Refresh a base
 image digest with `docker buildx imagetools inspect <tag>`. `make versions` shows what the image has.
 
-Also pinned: uro, openSquat, dnsReaper and Wappalyzer (`DNSREAPER_REF` and `WAPPALYZER_REF` are full commit
-SHAs, fetched with `git fetch`, so bump them by copying a new SHA). `TESTSSL_REF=3.2` is a branch name, so it can still move.
+Also pinned: uro, openSquat, dnsReaper, Wappalyzer, testssl.sh and the SpiderFoot sidecar (each `_REF` is a full commit
+SHA, so bump it by copying a new one). `TESTSSL_REF` is the 3.2 branch as of 15 December 2026 (3.2.5 plus later fixes) and `SPIDERFOOT_REF`
+is the v4.0 tag. Take testssl.sh updates on purpose now: they no longer arrive with a rebuild.
 
 The tools BBOT installs with `--install-all-deps` (nuclei, gowitness, trufflehog and the rest) take the versions
-set in the BBOT release, so pinning `BBOT_VERSION` pins them. Not pinned: the nuclei templates, which are
+set in the BBOT release, so pinning `BBOT_VERSION` pins them. When that moves trufflehog off 3.100.1, re-read the source of each detector in
+`allowlist.TRUFFLEHOG_DETECTORS`: it must still ask one fixed issuer address one read-only question. The Docker build stops on any other version until you change the number there too. Not pinned: the nuclei templates, which are
 fetched at build time and refreshed by BBOT at the start of an active scan, and the OS packages from apt.

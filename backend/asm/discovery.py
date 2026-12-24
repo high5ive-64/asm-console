@@ -7,12 +7,16 @@ resolvers, and optionally WhoisXML. Results become scope_items for you to review
 from __future__ import annotations
 
 import asyncio
+import http.client
 import json
 import os
 import secrets as pysecrets
+import ssl
+import time
 import urllib.parse
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -23,7 +27,7 @@ from .domains import is_third_party, registrable_domain, shares_brand, under
 from .runner import ACTIVE, Runner, StageCancelled, StageFailed
 from .safe_http import pinned_opener, public_ip
 from .scope import ScopeError, host_of, normalise_domain
-from .secrets_store import SecretStore
+from .secrets_store import SECRET_INFO, SecretStore
 from .settings_model import Settings
 
 SOURCES = ("certificates", "dns_infra", "whois", "affiliates")
@@ -32,14 +36,15 @@ BBOT_EXCLUDE_FLAGS = ["invasive", "loud", "download", "web-heavy", "web-parammin
 MAX_CANDIDATES = 5000
 RESOLVE_CONCURRENCY = 40
 MAX_REDIRECTS = 10                  # what urllib followed before #172
+FETCH_LIMIT = 4                 # a page and its redirects may take this many times one read's timeout
 CRT_BACKOFF_S = 3.0
 
 # Our secret name -> prefix of BBOT module names that take that service's API key.
 # Actual module names are read from the installed BBOT at runtime, because they change between
-# releases (e.g. BBOT 3 replaced "censys" with "censys_ip"), and BBOT refuses to start if its
-# config names a module that doesn't exist.
+# releases, and BBOT refuses to start if its
+# config names a module that doesn't exist. Censys isn't here: BBOT's modules can't use its access tokens (#406).
 BBOT_KEY_PREFIXES = {
-    "shodan": "shodan", "censys": "censys", "securitytrails": "securitytrails",
+    "shodan": "shodan", "securitytrails": "securitytrails",
     "virustotal": "virustotal", "chaos": "chaos", "github": "github",
 }
 
@@ -158,19 +163,38 @@ class Providers:
         return await asyncio.to_thread(go)
 
 
-    async def http_page(self, url: str, timeout: int = 15, max_bytes: int = 512 * 1024) -> dict | None:
-        """One ordinary GET (redirects followed): status, lower-cased headers, Set-Cookie names, body text, final URL."""
+    async def http_page(self, url: str, timeout: int = 15, max_bytes: int = 512 * 1024,
+                        follow: Callable[[str], bool] | None = None) -> dict | None:
+        """One ordinary GET (redirects followed): status, lower-cased headers, cookies set (name: value), body text, final URL.
+        With `follow`, a redirect to a hostname it refuses is returned as it came and that host is never contacted.
+        `bad_cert`: a TLS certificate on the way didn't verify, so the answer may not be from the host that was asked.
+        `cut`: the body broke off before its Content-Length, or was still coming after FETCH_LIMIT times the timeout. Report from
+        either, but never close a finding on it."""
         def go():
-            current = url
+            # `timeout` covers one read, so a server that drips never reaches it (#380)
+            # shortcut: headers and chunk sizes that drip aren't covered; ending those means closing the socket, in safe_http (#405)
+            ends = time.monotonic() + FETCH_LIMIT * timeout
+            current, bad_cert = url, False
             for _ in range(MAX_REDIRECTS + 1):
+                if time.monotonic() > ends:
+                    return None
                 parts = urllib.parse.urlsplit(current)
                 # SSRF guard: public http(s) hosts only, each hop resolved once and connected to that address (#172)
-                ip = public_ip(parts.hostname or "") if parts.scheme in ("http", "https") else None
+                try:
+                    ip = public_ip(parts.hostname or "") if parts.scheme in ("http", "https") else None
+                except UnicodeError:                  # a redirect to a name DNS can't encode, e.g. a..b
+                    return None
                 if ip is None:
                     return None
                 req = urllib.request.Request(current, headers={"User-Agent": self.ua, "Accept": "text/html,*/*;q=0.8"})
                 try:
-                    r = pinned_opener(ip).open(req, timeout=timeout)
+                    try:
+                        r = pinned_opener(ip).open(req, timeout=timeout)
+                    except urllib.error.URLError as e:
+                        if not isinstance(e.reason, ssl.SSLCertVerificationError):
+                            raise
+                        bad_cert = True               # appliance consoles ship self-signed ones; nothing sensitive is sent (#332)
+                        r = pinned_opener(ip, verify=False).open(req, timeout=timeout)
                 except urllib.error.HTTPError as e:
                     r = e
                 except Exception:
@@ -178,17 +202,32 @@ class Providers:
                 status = getattr(r, "status", None) or r.getcode()
                 location = r.headers.get("Location")
                 if status in (301, 302, 303, 307, 308) and location:
-                    r.close()
-                    current = urllib.parse.urljoin(current, location)
-                    continue
+                    try:
+                        target = urllib.parse.urljoin(current, location)
+                        host = urllib.parse.urlsplit(target).hostname or ""
+                    except ValueError:                # a malformed Location, e.g. an unclosed [
+                        r.close()
+                        return None
+                    if follow is None or follow(host):
+                        r.close()
+                        current = target
+                        continue
                 with r:
-                    body = r.read(max_bytes).decode("utf-8", "replace")
+                    try:
+                        raw, late = bytearray(), False
+                        while len(raw) < max_bytes and not late and (chunk := r.read1(max_bytes - len(raw))):
+                            raw += chunk
+                            late = time.monotonic() > ends
+                    except (OSError, http.client.HTTPException):      # cut off or stalled part-way
+                        return None
+                    cut = len(raw) < max_bytes and ((late and not r.isclosed()) or bool(getattr(r, "length", None)))      # fewer bytes than Content-Length said (#351)
                     hdrs: dict[str, str] = {}
                     for k, v in r.headers.items():
                         k = k.lower()
                         hdrs[k] = f"{hdrs[k]}, {v}" if k in hdrs and k != "set-cookie" else v
-                    cookies = [c.split("=", 1)[0].strip() for c in r.headers.get_all("Set-Cookie") or []]
-                    return {"status": status, "headers": hdrs, "cookies": cookies, "body": body, "url": current}
+                    sent = [c.split(";", 1)[0].partition("=") for c in r.headers.get_all("Set-Cookie") or []]
+                    cookies = {k.strip(): v.strip() for k, _, v in sent}
+                    return {"status": status, "headers": hdrs, "cookies": cookies, "body": raw.decode("utf-8", "replace"), "url": current, "bad_cert": bad_cert, "cut": cut}
             return None                 # too many redirects
         return await asyncio.to_thread(go)
 
@@ -284,9 +323,22 @@ def parse_bbot_events(path: Path):
     with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
             try:
-                yield json.loads(line)
-            except json.JSONDecodeError:
+                ev = json.loads(line)
+            except (ValueError, RecursionError):
                 continue
+            if isinstance(ev, dict):
+                yield ev
+
+
+def bbot_finished(path: Path) -> bool:
+    """Did the BBOT scan that wrote this output end by itself? Its exit code can't say: BBOT 3.1.1 logs an error that stops the scan
+    and still exits 0. It ends its output with the scan's status, FINISHED or FAILED, and a scan that was killed never gets there (#377)."""
+    status = None
+    for ev in parse_bbot_events(path):
+        if ev.get("type") == "SCAN":
+            d = ev.get("data_json") or ev.get("data")
+            status = d.get("status") if isinstance(d, dict) else None
+    return status == "FINISHED"
 
 
 async def run_discovery(state, scan_id: str, sources: set[str], expand: str | None = None,
@@ -302,6 +354,7 @@ async def run_discovery(state, scan_id: str, sources: set[str], expand: str | No
             "(scan_id = ? AND kind = 'related' AND decision = 'included')", scan_id, scan_id)]
         whois_key = store.get("whoisxml") if "whois" in sources else None
         keyed_modules = _write_bbot_config(store, settings.user_agent) if use_bbot else []
+        no_key = [s for s in (bbot_key_modules() if use_bbot else {}) if not store.get(s)] + (["whoisxml"] if "whois" in sources and not whois_key else [])
     finally:
         db.close()
 
@@ -322,29 +375,7 @@ async def run_discovery(state, scan_id: str, sources: set[str], expand: str | No
     try:
         # 1. BBOT passive subdomain enumeration (third-party datasets only)
         if use_bbot:
-            targets_file = run_dir / "scope" / f"discovery_target_{target}.txt"
-            targets_file.write_text(target + "\n")
-            name = _bbot_name(run_dir)
-            argv = ["bbot", "-t", str(targets_file), "-p", "subdomain-enum", "-rf", "passive",
-                    "-ef", *BBOT_EXCLUDE_FLAGS, "-em", "portscan", "-om", "json",
-                    "-o", str(run_dir / "bbot"), "-n", name, "-y", "--no-deps", "--no-color"]
-            try:
-                rc = await runner.run(stage, argv, timeout, line_filter=_bbot_line_filter)
-                if rc != 0:
-                    runner.event(stage, f"BBOT exited with code {rc}; continuing with other sources.", "warn")
-            except StageFailed as exc:
-                runner.event(stage, f"BBOT did not complete ({exc}); continuing with other sources.", "warn")
-            for ev in parse_bbot_events(run_dir / "bbot" / name / "output.json"):
-                if ev.get("type") != "DNS_NAME":
-                    continue
-                host = str(ev.get("data", ""))
-                tags = ev.get("tags") or []
-                module = ev.get("module", "bbot")
-                if "affiliate" in tags and not under(host, target):
-                    if "affiliates" in sources:
-                        col.add(host, "affiliates", f"BBOT affiliate via {module}")
-                else:
-                    col.add(host, "subdomain-enum", f"found by {module}")
+            await bbot_names(runner, stage, run_dir, col, target, timeout, "affiliates" in sources)
 
         # 2. Certificate transparency: subdomains always; other names on the same certs if enabled
         ct_answered = await _cert_transparency(runner, providers, col, target, "certificates" in sources)
@@ -364,8 +395,10 @@ async def run_discovery(state, scan_id: str, sources: set[str], expand: str | No
         await _group_subdomains(runner, providers, col, target, settings.third_party_providers)
 
         # 6. Store
-        counts = _store(state, scan_id, col)
+        counts: dict[str, Any] = _store(state, scan_id, col)
         counts["ct"] = int(ct_answered)   # the coverage card's Certificate transparency tick: did crt.sh answer?
+        if no_key:
+            counts["no_key"] = [SECRET_INFO[s]["label"] for s in no_key]
         runner.event(stage, f"Discovery complete: {counts['subdomain']} subdomains, {counts['related']} related-domain suggestions.")
         runner.set_stage(stage, "done", summary=json.dumps(counts))
         _set_scan(state, scan_id, "awaiting_scope")
@@ -381,6 +414,39 @@ async def run_discovery(state, scan_id: str, sources: set[str], expand: str | No
         ACTIVE.pop(scan_id, None)
 
 
+async def bbot_names(runner, stage: str, run_dir: Path, col: Collector, target: str, timeout: int, affiliates: bool = False,
+                     exclusions: Path | None = None) -> bool:
+    """Fold the names BBOT's passive modules know into the collector; True when BBOT finished cleanly."""
+    targets_file = run_dir / "scope" / f"discovery_target_{target}.txt"
+    targets_file.write_text(target + "\n")
+    name = _bbot_name(run_dir)
+    argv = ["bbot", "-t", str(targets_file), *(["-b", str(exclusions)] if exclusions else []), "-p", "subdomain-enum", "-rf", "passive",
+            "-ef", *BBOT_EXCLUDE_FLAGS, "-em", "portscan", "azure_tenant",   # azure_tenant asks a host of yours: bbot_light runs it
+            "-om", "json", "-o", str(run_dir / "bbot"), "-n", name, "-y", "--no-deps", "--no-color"]
+    finished = False
+    try:
+        rc = await runner.run(stage, argv, timeout, line_filter=_bbot_line_filter)
+        finished = rc == 0 and bbot_finished(run_dir / "bbot" / name / "output.json")
+        if not finished:
+            runner.event(stage, f"BBOT did not finish its search (exit code {rc}), so names may be missing; continuing with other sources.", "warn")
+    except StageFailed as exc:
+        runner.event(stage, f"BBOT did not complete ({exc}); continuing with other sources.", "warn")
+    finally:
+        runner.scrub(stage, run_dir / "bbot" / name)
+    for ev in parse_bbot_events(run_dir / "bbot" / name / "output.json"):
+        if ev.get("type") != "DNS_NAME":
+            continue
+        host = str(ev.get("data", ""))
+        tags = ev.get("tags") or []
+        module = ev.get("module", "bbot")
+        if "affiliate" in tags and not under(host, target):
+            if affiliates:
+                col.add(host, "affiliates", f"BBOT affiliate via {module}")
+        else:
+            col.add(host, "subdomain-enum", f"found by {module}")
+    return finished
+
+
 def _bbot_line_filter(line: str) -> bool:
     return any(t in line for t in ("[INFO]", "[WARN]", "[ERRR]", "[SUCC]", "[CRIT]", "Traceback", "Error"))
 
@@ -393,7 +459,7 @@ def _set_scan(state, scan_id: str, status: str) -> None:
         db.close()
 
 
-async def _cert_transparency(runner, providers, col: Collector, target: str, related: bool) -> bool:
+async def _cert_transparency(runner, providers, col: Collector, target: str, related: bool, stage: str = "discovery") -> bool:
     """Fold crt.sh's names into the collector; True when crt.sh answered (the coverage card reads this)."""
     url = "https://crt.sh/?q=" + urllib.parse.quote(f"%.{target}") + "&output=json"
     data = None
@@ -402,10 +468,10 @@ async def _cert_transparency(runner, providers, col: Collector, target: str, rel
             data = await providers.http_json(url, timeout=90)
             break
         except Exception as exc:
-            runner.event("discovery", f"crt.sh attempt {attempt + 1} failed: {exc}", "warn")
+            runner.event(stage, f"crt.sh attempt {attempt + 1} failed: {exc}", "warn")
             await asyncio.sleep(CRT_BACKOFF_S * (attempt + 1))
     if not isinstance(data, list):
-        runner.event("discovery", "Certificate transparency unavailable this run (crt.sh did not respond).", "warn")
+        runner.event(stage, "Certificate transparency unavailable this run (crt.sh did not respond).", "warn")
         return False
     n_sub, n_rel = 0, 0
     for entry in data[:20000]:
@@ -418,7 +484,7 @@ async def _cert_transparency(runner, providers, col: Collector, target: str, rel
             elif related:
                 col.add(n, "certificates", f"same certificate as {anchor.lstrip('*.')}")
                 n_rel += 1
-    runner.event("discovery", f"Certificate transparency: {len(data)} certificates, {n_sub} subdomain names, {n_rel} other names.")
+    runner.event(stage, f"Certificate transparency: {len(data)} certificates, {n_sub} subdomain names, {n_rel} other names.")
     return True
 
 
@@ -469,13 +535,13 @@ async def _whois(runner, providers, col: Collector, target: str, key: str) -> No
         runner.event("discovery", f"WHOIS lookup failed: {exc}", "warn")
 
 
-async def _group_subdomains(runner, providers, col: Collector, target: str, third: list[str]) -> None:
+async def _group_subdomains(runner, providers, col: Collector, target: str, third: list[str], stage: str = "discovery") -> None:
     subs = [c for c in col.c.values() if c.kind == "subdomain"]
     col.add(target, "subdomain-enum", "the domain you entered")
     root_cand = col.c.get(target)
     if root_cand and root_cand not in subs:
         subs.append(root_cand)
-    runner.event("discovery", f"Resolving {len(subs)} names (DNS only)…")
+    runner.event(stage, f"Resolving {len(subs)} names (DNS only)…")
 
     # Probe a few random names: CDN-backed wildcards (CloudFront etc.) rotate addresses between queries
     wildcard_ips: set[str] = set()
@@ -484,7 +550,7 @@ async def _group_subdomains(runner, providers, col: Collector, target: str, thir
         if wc and wc.get("ips"):
             wildcard_ips |= set(wc["ips"])
     if wildcard_ips:
-        runner.event("discovery", f"Wildcard DNS detected for *.{target}: any name resolves. Names with no other evidence "
+        runner.event(stage, f"Wildcard DNS detected for *.{target}: any name resolves. Names with no other evidence "
                                   "are listed under 'Wildcard' and left unticked.", "warn")
 
     sem = asyncio.Semaphore(RESOLVE_CONCURRENCY)
@@ -510,7 +576,7 @@ async def _group_subdomains(runner, providers, col: Collector, target: str, thir
     await asyncio.gather(*(one(c) for c in subs))
     n_wild = sum(1 for c in subs if c.grp == "wildcard")
     if n_wild:
-        runner.event("discovery", f"{n_wild} names look like wildcard answers only; review them under 'Wildcard'.")
+        runner.event(stage, f"{n_wild} names look like wildcard answers only; review them under 'Wildcard'.")
 
 
 CT_MODULES = {"crt", "crt_db", "certspotter", "censys_dns"}

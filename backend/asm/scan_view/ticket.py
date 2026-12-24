@@ -10,8 +10,9 @@ import json
 from .. import attackpaths
 from .. import report_refs as refs
 from ..db import DB
+from ..findings import open_hosts
 from ..graph import build_graph
-from .grouping import SEV_ORDER, member_facts
+from .grouping import SEV_ORDER, affected_hosts, member_facts
 from .model import ScanView
 from .serialise import _issue_risk, _risk_weights
 from .work import parse_choices
@@ -40,7 +41,7 @@ def build_ticket_context(db: DB, sid: str, host: str) -> dict:
     risky = view.risky_ports_by_host()
     takeover = view.hosts_tagged("takeover")
 
-    on_host = [f for f in view.open if host in f["hosts"] and host not in f.get("hosts_resolved", ())]
+    on_host = [f for f in view.open if host in open_hosts(f)]
     on_ids = {f["id"] for f in on_host}
     by_issue: dict[str, list[dict]] = {}
     for f in view.open:
@@ -65,7 +66,7 @@ def build_ticket_context(db: DB, sid: str, host: str) -> dict:
             "attack": _attack(guide.get("attack") or []),
             "guidance": {k: guide.get(k, "") for k in ("what", "why", "fix")},
             "references": refs.finding_references(guide, cves=facts["cves"], kev=facts["kev"], epss=facts["epss"]),
-            "other_hosts": [h for h in facts["hosts"] if h != host],
+            "other_hosts": sorted(affected_hosts(members) - {host}),
         })
     issues.sort(key=lambda i: (-i["risk"], SEV_ORDER.get(i["severity"], 9), i["title"]))
 

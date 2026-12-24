@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import urllib.parse
+from typing import Any
 
 from ..context import Ctx, StageSkip
 from ..intake import _clear, _finding
@@ -13,11 +14,53 @@ from ._common import _http_code, _under
 LEAK_SEV = {"critical": "high", "high": "high", "medium": "medium", "low": "low"}
 
 
+def leakix_evidence(address: str) -> str:
+    return f"{address} (what leaked isn't stored; look it up on LeakIX)".strip()
+
+
+def _d(x) -> dict:
+    return x if isinstance(x, dict) else {}
+
+
+def _stored_leakix(ev: dict) -> dict:
+    """What's kept of a LeakIX event: where, what kind and how bad. Its summary, headers, credentials and samples are the
+    leaked content itself, so only named fields survive (#294)."""
+    out = {k: ev[k] for k in ("event_type", "event_source", "ip", "host", "port", "protocol", "transport", "time") if k in ev}
+    leak, software = _d(ev.get("leak")), _d(_d(ev.get("service")).get("software"))
+    if leak:
+        out["leak"] = {k: leak[k] for k in ("type", "severity", "stage") if k in leak}
+        out["leak"]["dataset"] = {k: v for k, v in _d(leak.get("dataset")).items() if isinstance(v, (int, float))}
+    if software:
+        out["service"] = {"software": {k: software[k] for k in ("name", "version") if k in software}}
+    return out
+
+
+def _stored_netlas(item: dict) -> dict:
+    """Netlas returns the whole page or banner, which can hold a password or key: keep where it was and its CVEs (#303)."""
+    x = _d(item.get("data"))
+    out = {k: x[k] for k in ("host", "ip", "port", "protocol") if isinstance(x.get(k), (str, int))}
+    cves = x.get("cve")
+    names = [cv.get("name") if isinstance(cv, dict) else cv for cv in cves] if isinstance(cves, list) else []
+    return {"data": {**out, "cve": [{"name": n} for n in names if isinstance(n, str)]}}
+
+
+def stored_feeds(raw: dict) -> dict:
+    """The version of the feeds' replies that is written to disk."""
+    out: dict = {}
+    for key, data in raw.items():
+        if not key.startswith("leakix:"):
+            items = _d(data).get("items")
+            out[key] = {"items": [_stored_netlas(it) for it in items if isinstance(it, dict)] if isinstance(items, list) else []}
+            continue
+        out[key] = {k: [_stored_leakix(ev) for ev in _d(data).get(k) or _d(data).get(k.lower()) or [] if isinstance(ev, dict)] for k in ("Services", "Leaks")}
+    return out
+
+
 async def st_feeds(c: Ctx) -> dict:
     leakix, netlas = c.secrets.get("leakix"), c.secrets.get("netlas")
     if not leakix and not netlas:
         raise StageSkip("no LeakIX or Netlas key saved (both have free tiers)")
-    counts = {"leakix_leaks": 0, "leakix_services": 0, "netlas_records": 0, "netlas_requests": 0, "hosts_not_in_scope": 0}
+    counts: dict[str, Any] = {"leakix_leaks": 0, "leakix_services": 0, "netlas_records": 0, "netlas_requests": 0, "hosts_not_in_scope": 0}
     unknown: dict[str, set[str]] = {}
     db = c.db()
     try:
@@ -58,16 +101,18 @@ async def st_feeds(c: Ctx) -> dict:
                         counts["leakix_leaks"] += 1
                         _finding(db, c.scan_id, "exposure", sev,
                                  f"LeakIX reports an exposed {ev.get('event_source') or 'service'} ({leak.get('type') or 'leak'})",
-                                 host, "leakix", f"{ev.get('ip', '')}:{ev.get('port', '')} {str(ev.get('summary') or '')[:200]}".strip(), efile="intel/feeds_raw.json")
+                                 host, "leakix", leakix_evidence(f"{ev.get('ip', '')}:{ev.get('port', '')}"), efile="intel/feeds_raw.json")
             finally:
                 db.close()
             await asyncio.sleep(1.5)
     netlas_cves: dict[str, list[str]] = {}
     if netlas:
         budget = int(c.options.get("netlas_max_requests", 5))
+        more = False
         for d in c.roots:
             for page in range(budget):
                 if counts["netlas_requests"] >= budget:
+                    more = True
                     break
                 q = urllib.parse.quote(f"host:*.{d} OR host:{d}")
                 try:
@@ -93,8 +138,12 @@ async def st_feeds(c: Ctx) -> dict:
                 if len(items) < 20:
                     break
                 await asyncio.sleep(1.0)
+            else:                       # the last page allowed was a full one
+                more = True
+        if more:
+            c.left_out("feeds", "Netlas results that may be past its request limit")
     c.file("intel/netlas_cves.json").write_text(json.dumps({k: sorted(set(v)) for k, v in netlas_cves.items()}, indent=2))
-    c.file("intel/feeds_raw.json").write_text(json.dumps(raw, indent=1, default=str)[:20_000_000])
+    c.file("intel/feeds_raw.json").write_text(json.dumps(stored_feeds(raw), indent=1, default=str)[:20_000_000])
     db = c.db()
     try:
         with db.tx():
@@ -104,4 +153,6 @@ async def st_feeds(c: Ctx) -> dict:
     finally:
         db.close()
     counts["hosts_not_in_scope"] = len(unknown)
+    if not (leakix and netlas):
+        counts["no_key"] = ["Netlas" if leakix else "LeakIX"]
     return counts

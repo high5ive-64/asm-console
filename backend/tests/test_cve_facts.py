@@ -43,6 +43,24 @@ def test_cve_facts_falls_back_to_the_kev_description_and_skips_unknown_cves(tmp_
     assert cve_facts(tmp_path / "missing", ["CVE-2020-11023"]) == []
 
 
+def test_exploit_references_are_counted_and_never_kept():
+    from asm.scan_run.stages.intel import _parse_nvd
+    refs_ = [{"url": "https://a.example/poc", "tags": ["Exploit", "Third Party Advisory"]}, {"url": "https://a.example/poc", "tags": ["Exploit"]},
+             {"url": "javascript:alert(1)", "tags": ["Exploit"]}, {"url": "https://b.example/", "tags": ["Patch"]}, {"url": "https://c.example/"}, None, "x"]
+    p = _parse_nvd({"references": refs_})
+    assert p["exploits"] == 2 and "a.example" not in json.dumps(p) and "alert" not in json.dumps(p)            # the same address listed twice is one reference
+    assert _parse_nvd({})["exploits"] == 0
+    for odd in (5, "x", {"a": 1}, [{"url": "https://d.example/", "tags": "NotExploit"}, {"url": {}, "tags": 5}]):
+        assert _parse_nvd({"references": odd})["exploits"] == 0             # must not stop the stage, KEV findings and all
+
+
+def test_cve_facts_tell_no_exploit_reference_from_not_looked_up(tmp_path):
+    _caches(tmp_path)                                                       # a record cached before the count was kept
+    assert cve_facts(tmp_path, ["CVE-2020-11023"])[0]["exploits"] is None
+    (tmp_path / "cache" / "nvd" / "CVE-2020-11023.json").write_text(json.dumps(NVD | {"exploits": 0}))
+    assert cve_facts(tmp_path, ["CVE-2020-11023"])[0]["exploits"] == 0
+
+
 def test_mitre_links_carry_name_and_tactic_for_known_techniques():
     by_id = {m["id"]: m for m in refs.mitre_links(["T1592", "T1210", "T1190", "T9999"])}
     assert (by_id["T1592"]["name"], by_id["T1592"]["tactic"]) == ("Gather Victim Host Information", "Reconnaissance")

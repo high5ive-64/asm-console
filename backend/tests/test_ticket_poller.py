@@ -136,3 +136,36 @@ def test_a_status_read_before_a_re_link_changes_nothing(authed, tools, sn):  # n
         assert db.one("SELECT status FROM findings WHERE id = ?", fid)["status"] == "observation"
     finally:
         db.close()
+
+
+def _later_scan(sid, status="completed", hosts=()):
+    """A newer scan of the same domain, with these hosts and no triage of its own."""
+    from asm.app import state
+    db = state.db()
+    try:
+        db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) SELECT 'later', root_domain, ?, created_at, run_dir FROM scans WHERE id = ?", status, sid)
+        for h in hosts:
+            db.run("INSERT INTO assets (scan_id, host) VALUES ('later', ?)", h)
+    finally:
+        db.close()
+
+
+def test_a_scan_that_completed_with_errors_is_polled(authed, tools, sn):  # noqa: F811
+    _, _, sid, _ = _scan_with_ticket(authed, tools, sn)
+    _set_status(sid, "completed_with_errors")
+    assert _poll()["checked"] == 1
+
+
+def test_a_gone_hosts_ticket_is_polled_until_it_closes(authed, tools, sn):  # noqa: F811
+    _, _, sid, _ = _scan_with_ticket(authed, tools, sn)
+    _later_scan(sid)
+    assert _poll()["checked"] == 1
+    sn.set_state("INC0010001", "6")
+    assert _poll()["resolved"] == 1
+    assert _poll()["checked"] == 0                        # closed: nothing more to ask about
+
+
+def test_a_ticket_unlinked_from_a_host_that_is_still_there_is_not_polled(authed, tools, sn):  # noqa: F811
+    _, _, sid, _ = _scan_with_ticket(authed, tools, sn)
+    _later_scan(sid, hosts=["acme.com"])
+    assert _poll()["checked"] == 0

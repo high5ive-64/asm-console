@@ -38,6 +38,16 @@ def test_priority_is_the_band_moved_by_status_and_crown_jewel_links():
     assert pri == "P2" and any("decommission" in w for w in why)
 
 
+def test_an_unowned_peripheral_host_moves_up_one_band_only_when_its_issues_matter():      # #383
+    p = lambda **k: wk.priority_of(**{"band": "medium", "decision": None, "open_issues": 3, "crown_linked": False, "is_crown": False, "unowned_role": "partner", **k})[0]  # noqa: E731
+    assert p() == "P2" and p(band="high") == "P1" and p(band="critical") == "P1"
+    assert p(band="low") == "P3" and p(band="low", decision="ours_unrecorded") == "P4"      # an info finding or nothing much: as before
+    assert p(open_issues=0, band="high", decision="ours_unrecorded") == "P4"
+    assert p(crown_linked=True) == "P2"                               # one band up in all, not one for each reason
+    assert p(is_crown=True) == "P3" and p(decision="not_ours") is None
+    assert "nobody owns it" in " ".join(wk.priority_of(band="medium", decision=None, open_issues=1, crown_linked=False, is_crown=False, unowned_role="legacy")[1])
+
+
 def test_sla_counts_from_first_seen_and_goes_negative_once_overdue():
     sla = {"P1": 7, "P2": 14}
     s = wk.sla_of("P1", _iso(4), sla)
@@ -88,13 +98,14 @@ def test_outcome_needs_a_closed_ticket_and_something_to_confirm():
 
 
 def test_history_is_new_and_fixed_against_the_scan_before_keeping_the_last_four():
-    scans = [("s0", "d0", {K1}), ("s1", "d1", {K1, K2}), ("s2", "d2", {K2}), ("s3", "d3", set()), ("s4", "d4", {K1})]
+    scans = [("s0", "d0", {K1}, [], 0), ("s1", "d1", {K1, K2}, [], 2), ("s2", "d2", {K2}, ["ticket"], 1), ("s3", "d3", set(), ["none"], 0), ("s4", "d4", {K1}, [], 0)]
+    none = {"ticket": 0, "hand": 0, "none": 0}
     assert wk.history_of(scans) == [
-        {"scan_id": "s1", "date": "d1", "new": 1, "fixed": 0, "open": 2},
-        {"scan_id": "s2", "date": "d2", "new": 0, "fixed": 1, "open": 1},
-        {"scan_id": "s3", "date": "d3", "new": 0, "fixed": 1, "open": 0},
-        {"scan_id": "s4", "date": "d4", "new": 1, "fixed": 0, "open": 1}]
-    assert wk.history_of(scans[:1]) == [{"scan_id": "s0", "date": "d0", "new": 1, "fixed": 0, "open": 1}]
+        {"scan_id": "s1", "date": "d1", "new": 1, "fixed": 0, "fixed_by": none, "open": 2, "on_ticket": 2},
+        {"scan_id": "s2", "date": "d2", "new": 0, "fixed": 1, "fixed_by": none | {"ticket": 1}, "open": 1, "on_ticket": 1},
+        {"scan_id": "s3", "date": "d3", "new": 0, "fixed": 1, "fixed_by": none | {"none": 1}, "open": 0, "on_ticket": 0},
+        {"scan_id": "s4", "date": "d4", "new": 1, "fixed": 0, "fixed_by": none, "open": 1, "on_ticket": 0}]
+    assert [(r["scan_id"], r["new"]) for r in wk.history_of(scans[:1])] == [("s0", 1)]
 
 
 def _scan(db, sid, n, finds, ticket_state="closed", resolved_by_ticket=()):
@@ -153,3 +164,25 @@ def test_scan_history_counts_new_and_fixed_for_the_last_four_scans(authed):
         db.close()
     assert [(r["scan_id"], r["new"], r["fixed"], r["open"]) for r in out] == [("p", 1, 0, 1), ("c", 1, 1, 1)]
     assert out[1]["date"] == "2026-01-02T01:00:00Z"
+
+
+def test_an_owner_a_team_or_a_cmdb_record_ends_the_lift(authed):      # #383
+    from asm.app import state
+    from asm.scan_view.serialise import host_work
+    from asm.scan_view.model import ScanView
+    client, h = authed[0], authed[1]
+    sid = client.post("/api/scans", json={"root_domain": "acme.com"}, headers=h).json()["id"]
+    db = state.db()
+    try:
+        names = ["partners.acme.com", "legacy.acme.com", "hr.acme.com", "supplier.acme.com", "shop.acme.com"]
+        for n in names:
+            db.run("INSERT INTO assets (scan_id, host, is_live, in_cmdb) VALUES (?, ?, 1, ?)", sid, n, int(n.startswith("supplier")))
+            db.run("INSERT INTO findings (scan_id, area, severity, title, host, source_tool, first_seen) VALUES (?, 'web', 'high', 'x', ?, 'zap', ?)", sid, n, _iso(1))
+            db.run("INSERT INTO triage (scan_id, host, decision, owner, team) VALUES (?, ?, 'ours_unrecorded', ?, ?)", sid, n,
+                   "a@x" if n.startswith("legacy") else None, "People" if n.startswith("hr") else None)
+        got = host_work(db, sid, ScanView.load(db, sid), names)
+        assert {n: got[n]["priority"] for n in names} == {"partners.acme.com": "P2", "legacy.acme.com": "P3", "hr.acme.com": "P3", "supplier.acme.com": "P3", "shop.acme.com": "P3"}
+        db.run("UPDATE triage SET owner = 'b@x' WHERE scan_id = ? AND host = 'partners.acme.com'", sid)
+        assert host_work(db, sid, ScanView.load(db, sid), names)["partners.acme.com"]["priority"] == "P3"
+    finally:
+        db.close()

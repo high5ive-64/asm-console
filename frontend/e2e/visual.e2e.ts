@@ -10,7 +10,7 @@ const FROZEN = process.env.ASM_E2E_FROZEN_NOW;
 
 const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
   { name: "overview", open: async (p) => { await p.goto(`/scans/${LATEST}`); await expect(p.getByText("Security posture", { exact: true })).toBeVisible(); } },
-  { name: "findings", open: async (p) => { await p.goto(`/scans/${LATEST}?tab=findings`); await expect(p.locator("button.fgroup-head").first()).toBeVisible(); } },
+  { name: "findings", open: async (p) => { await p.goto(`/scans/${LATEST}?tab=findings`); await expect(p.locator("button.fgroup-toggle").first()).toBeVisible(); } },
   { name: "triage", open: async (p) => { await p.goto(`/scans/${LATEST}?tab=triage`); await expect(p.locator("table.triage tbody tr").first()).toBeVisible(); } },
   { name: "attack-paths", open: async (p) => { await p.goto(`/scans/${LATEST}?tab=paths`); } },
   { name: "settings", open: async (p) => { await p.goto("/settings"); await expect(p.getByRole("heading", { name: "ServiceNow", exact: true })).toBeVisible(); } },

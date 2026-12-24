@@ -4,7 +4,7 @@
 import { ReactNode, useState } from "react";
 import { api, ApiError, Brief, FindingDetail, MitreLink, WorkRow } from "../../api";
 import { Button, Chip, useToast } from "../../components/ui";
-import { HostAction, Light, Tone, UrgencyGate } from "../../findingFacts";
+import { exploitRefsText, HostAction, Light, nvdStatusText, ssvcText, Tone, UrgencyGate } from "../../findingFacts";
 import { invalidateScan } from "../../scanData";
 import { slaText, WORK_STAGES } from "../../transforms";
 import { KillChainRef } from "./EntityDrawer";
@@ -73,7 +73,7 @@ export function RealCheck(props: { d: FindingDetail; scanId: string; host: strin
       )}
       <dl className="fv-kv small">
         <dt>What the scan saw</dt><dd>{d.evidence?.observed || d.raw.evidence || d.title}</dd>
-        {fact && fact.affected.length > 0 && <><dt>Affected versions</dt><dd>{fact.affected.map((a) => `${a.product ? `${a.product} ` : ""}${a.range}`).join("; ")}</dd></>}
+        {fact && fact.affected.length > 0 && <><dt>Affected versions</dt><dd>{fact.affected.map((a) => `${a.product ? `${a.product} ` : ""}${a.range}`).join("; ")}{fact.affected_by === "vendor" && <span className="muted"> (from the vendor, not checked by NVD)</span>}</dd></>}
         {fact && fact.fixed_in.length > 0 && <><dt>Fixed in</dt><dd>{fact.fixed_in.join(", ")}</dd></>}
         <dt>Reachable</dt><dd>{gate.reachable.label}{gate.reachable.detail ? `, ${gate.reachable.detail}` : ""}</dd>
       </dl>
@@ -165,9 +165,10 @@ export function ThreatSummary({ d }: { d: FindingDetail }) {
   const facts = d.cve_facts ?? [];
   const kev = facts.find((f) => f.kev)?.kev ?? null;
   const cvss = d.cvss ?? facts.find((f) => f.cvss != null)?.cvss ?? null;
+  const v4 = cvss == null ? facts.find((f) => f.cvss4)?.cvss4 : null;
   const epss = d.epss_score ?? null;
   const tiles: { k: string; v: string; sub: string; tone?: Tone }[] = [
-    { k: "CVSS", v: cvss != null ? cvss.toFixed(1) : "n/a", sub: facts.find((f) => f.severity)?.severity?.toLowerCase() ?? "base score" },
+    { k: v4 ? "CVSS v4" : "CVSS", v: (cvss ?? v4?.score)?.toFixed(1) ?? "n/a", sub: v4 ? `${v4.severity?.toLowerCase() ?? "base score"}, not in the risk score` : facts.find((f) => f.severity)?.severity?.toLowerCase() ?? "base score" },
     { k: "EPSS", v: epss != null ? `${Math.round(epss * 100)}%` : d.epss ? "scored" : "n/a", sub: "chance of exploitation in 30 days" },
     { k: "CISA KEV", v: d.kev ? "Listed" : "Not listed", sub: kev?.due ? `fix due ${kev.due}` : d.kev ? "known exploited" : "", tone: d.kev ? "bad" : undefined },
     { k: "Version match", v: d.version_confidence ?? "observed", sub: d.version_confidence ? "how well the version is known" : "seen directly" },
@@ -181,9 +182,13 @@ export function ThreatSummary({ d }: { d: FindingDetail }) {
       </div>
       {facts.map((f) => (
         <div key={f.cve} className="fv-cve">
-          <div className="inline wrap"><b className="mono">{f.cve}</b>{f.severity && <Chip size="sm">{f.severity.toLowerCase()}</Chip>}{f.cwes.map((c) => <Chip key={c} size="sm">{c}</Chip>)}{f.kev?.ransomware && <Chip tone="bad" size="sm">used in ransomware</Chip>}</div>
+          <div className="inline wrap"><b className="mono">{f.cve}</b>{f.severity && <Chip size="sm">{f.severity.toLowerCase()}</Chip>}{f.cwes.map((c) => <Chip key={c} size="sm">{c}</Chip>)}{f.kev?.ransomware && <Chip tone="bad" size="sm">used in ransomware</Chip>}{!!f.exploits && <Chip tone="warn" size="sm">{exploitRefsText(f.exploits)}</Chip>}</div>
           {f.kev?.name && <div className="small">{f.kev.name}</div>}
           {f.summary && <p className="muted small">{f.summary}</p>}
+          {nvdStatusText(f.status) && <p className="muted small">{nvdStatusText(f.status)}</p>}
+          {ssvcText(f.ssvc) && <div className="small"><span className="lab">CISA assessment</span> {ssvcText(f.ssvc)}</div>}
+          {!!f.links?.length && <div className="small"><span className="lab">Fix links</span> {f.links.map((l, i) => (
+            <span key={l.url}>{i > 0 && " · "}<a href={l.url} target="_blank" rel="noreferrer" title={l.url}>{l.kind} ({l.url.split("/")[2]})</a></span>))}</div>}
           {f.kev?.action && <div className="small"><span className="lab">CISA requires</span> {f.kev.action}{f.kev.added ? ` (added ${f.kev.added})` : ""}</div>}
         </div>
       ))}

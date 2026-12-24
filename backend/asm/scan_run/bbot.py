@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from pathlib import Path
 
 from ..allowlist import FORBIDDEN_BBOT_MODULES, NEVER_BBOT_MODULES
-from ..discovery import BBOT_EXCLUDE_FLAGS, parse_bbot_events
+from ..discovery import BBOT_EXCLUDE_FLAGS, bbot_finished, parse_bbot_events
+from ..db import DB
 from ..runner import StageFailed
 from .context import Ctx
 from .events import ev_data
-from .intake import _rotate, _sev, bbot_confidence
+from .intake import _repoint, _rotate, _sev, bbot_confidence
 
 DNS_ONLY_MODULES = ["baddns"]
 
@@ -33,18 +35,89 @@ def _bbot_progress_line(line: str) -> bool:
     return True
 
 
+def _note_dropped(c: Ctx, stage: str, modules: Iterable[str]) -> None:
+    c.dropped_modules.setdefault(stage, set()).update(modules)
+
+
+def _setup_failed(log: Path, start: int, modules: list[str]) -> set[str]:
+    """The requested modules that failed to load or set up in the run logged from byte `start`: BBOT carries on without them."""
+    if not log.exists():
+        return set()
+    with log.open("rb") as fh:
+        fh.seek(start)
+        text = fh.read().decode("utf-8", errors="replace")
+    names = re.findall(r"^\[\w+\] Setup (?:soft|hard)-failed for ([\w-]+):", text, re.M)
+    for line in re.findall(r"^\[\w+\] Failed to load [\d,]+ scan modules: (.+)", text, re.M):
+        names += re.split(r"[,\s]+", line)
+    return set(names) & set(modules)
+
+
+def _is_result(ev: dict) -> bool:
+    """Did a BBOT module report this? Before any module runs, BBOT 3.1.1 writes the scan itself, its targets (module SEED) and
+    their DNS records (module NS, SOA, MX and so on, or host), and `speculate` guesses and `asn` lookups from those: none of that is a check.
+    The takeover passes write nothing more unless they find a problem, so for them silence is only good news if the pass finished."""
+    module = str(ev.get("module") or "")
+    return ev.get("type") != "SCAN" and not module.isupper() and module not in ("speculate", "host", "asn")
+
+
+def _keep_partial(c: Ctx, stage: str, name: str, out: Path, why: str) -> Path:
+    """What a pass that didn't finish found, or a failed stage if that is nothing: its silence isn't a clean result."""
+    if not any(_is_result(ev) for ev in parse_bbot_events(out)):               # (#374)
+        out.unlink(missing_ok=True)                         # so re-reading saved output can't take it for one either
+        raise StageFailed(f"BBOT pass {name} {why} before it found anything, so this is not a clean result")
+    c.partial_passes.setdefault(stage, set()).add(name)
+    c.runner.event(stage, f"BBOT pass {name} stopped early; keeping the results gathered so far, and earlier findings it didn't reach.", "warn")
+    return out
+
+
+def _web_and_ip(c: Ctx, db: DB, targets: list[str]) -> dict[str, set[str]]:
+    """Which of `targets` are now assets shown to be live ("web"), and which have an address ("ip")."""
+    rows = [r for r in db.all("SELECT host, is_live, ips FROM assets WHERE scan_id = ?", c.scan_id) if r["host"] in set(targets)]
+    return {"web": {r["host"] for r in rows if r["is_live"]}, "ip": {r["host"] for r in rows if json.loads(r["ips"])}}
+
+
+def _note_not_reached(c: Ctx, db: DB, stage: str, targets: list[str]) -> None:
+    """Which of a broken-off pass's targets it never showed to be live, or gave an address: later stages can't check those (#441)."""
+    c.not_reached[stage] = {need: sorted(set(targets) - got) for need, got in _web_and_ip(c, db, targets).items()}
+
+
+def _note_reached(c: Ctx, db: DB, stage: str, targets: list[str]) -> None:
+    """The other side: what a later pass got to, so an earlier broken-off one no longer counts against it."""
+    c.reached[stage] = {need: sorted(got) for need, got in _web_and_ip(c, db, targets).items()}
+
+
 async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], active: bool = False,
                      stage: str = "bbot_light") -> Path | None:
     if not hosts:
         return None
     existing = c.run_dir / "bbot" / name / "output.json"
-    if c.reuse_output and existing.exists() and existing.stat().st_size:
+    record = c.run_dir / "bbot" / f"{name}_dropped_modules.json"     # so re-reading the output still knows what the pass lacked
+    c.runner.scrub(stage, existing.parent)               # an earlier pass that was killed never got to clean up after itself
+    tfile = c.run_dir / "scope" / f"{name}_targets.txt"         # written when the pass runs
+    if c.reuse_output and not tfile.exists():
+        c.runner.event(stage, f"BBOT pass {name} hasn't run in this scan, so there is no output of it to read; re-run the stage to include it.", "warn")
+        return None
+    if c.reuse_output and not (existing.exists() and existing.stat().st_size):
+        raise StageFailed(f"BBOT pass {name} has no saved output to read again; re-run the stage instead")
+    if c.reuse_output:
         c.runner.event(stage, f"Re-reading the saved output of BBOT pass {name} (not re-scanning).")
-        return existing
+        try:
+            _note_dropped(c, stage, json.loads(record.read_text()))
+        except FileNotFoundError:
+            pass
+        except ValueError:
+            c.runner.event(stage, f"Can't tell which modules BBOT pass {name} went without: {record.name} is damaged.", "warn")
+        return existing if bbot_finished(existing) else _keep_partial(c, stage, name, existing, "was stopped")
     tfile = c.file(f"scope/{name}_targets.txt")
     tfile.write_text("\n".join(hosts) + "\n")
     out_root = c.run_dir / "bbot"
-    _rotate(out_root / name)
+    if moved := _rotate(out_root / name):
+        db = c.db()
+        try:
+            _repoint(db, c.scan_id, name, moved)
+        finally:
+            db.close()
+    record.unlink(missing_ok=True)
 
     def _build(mods: list[str]) -> list[str]:
         b = ["bbot", "-t", str(tfile)]
@@ -96,6 +169,7 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
             break
         text, loaded = await _dry(cur)
     if dropped:
+        _note_dropped(c, stage, dropped)
         c.runner.event(stage, f"This BBOT build does not have module(s) {', '.join(sorted(set(dropped)))}; "
                               f"skipping them and continuing with the rest.", "warn")
     if "scan modules" not in loaded:
@@ -117,6 +191,7 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
     # The idle watchdog is the snappy path: a pass that stops producing events for BBOT_IDLE_TIMEOUT_S
     # is reaped (results kept) long before the outer budget, so a hang costs minutes, not the full clock.
     budget = c.timeout(stage, 30 if active else 90)
+    start = log.stat().st_size if log.exists() else 0
     try:
         rc = await c.runner.run(stage, base, budget, allow_active=active,
                                 idle_timeout_s=BBOT_IDLE_TIMEOUT_S, is_progress=_bbot_progress_line,
@@ -126,14 +201,22 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
             raise
         # BBOT writes output.json as it goes: keep what it found rather than losing the whole pass
         # (the runner already logged why it stopped — idle watchdog or the outer time budget).
-        c.runner.event(stage, f"BBOT pass {name} stopped early; keeping the results gathered so far.", "warn")
-        return out_root / name / "output.json"
+        partial = out_root / name / "output.json"           # a pass can finish and then hang while it shuts down
+        return partial if bbot_finished(partial) else _keep_partial(c, stage, name, partial, "ran out of time")
+    finally:                                  # finished, timed out or cancelled: BBOT writes secrets it finds into its own files
+        c.runner.scrub(stage, out_root / name)
+        failed = _setup_failed(log, start, modules)
+        if failed:
+            _note_dropped(c, stage, failed)
+            c.runner.event(stage, f"BBOT module(s) {', '.join(sorted(failed))} could not start, so their checks did not run.", "warn")
+        if dropped or failed:
+            c.file(f"bbot/{record.name}").write_text(json.dumps(sorted({*dropped, *failed})))
     out = out_root / name / "output.json"
     if rc != 0:
         c.runner.event(stage, f"BBOT pass {name} exited with code {rc}", "warn")
     if not out.exists():
         raise StageFailed(f"BBOT pass {name} produced no output (exit code {rc}); see the log")
-    return out
+    return out if bbot_finished(out) else _keep_partial(c, stage, name, out, "stopped with an error")
 
 
 async def run_baddns(c: Ctx, hosts: list[str], stage: str = "takeover") -> list[dict]:

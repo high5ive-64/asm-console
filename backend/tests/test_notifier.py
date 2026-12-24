@@ -1,7 +1,11 @@
 """Webhook trigger: only a worse status (or new exposure) notifies; improvements and clean first scans are silent."""
+from types import SimpleNamespace
+
 import pytest
 
 from asm import notifier
+
+NO_ROWS = SimpleNamespace(all=lambda *a: [])       # a database with no new hosts waiting
 
 
 class _View:
@@ -16,13 +20,13 @@ class _View:
 
 def _changes(before, after, new=(), live=(), ports=()):
     return {"findings": {"new": [{"severity": s} for s in new]}, "live": {"added": list(live)},
-            "ports": {"opened": list(ports)}, "rag": {"before": before, "after": after}, "headline": []}
+            "ports": {"opened": list(ports), "management": []}, "ips": {"added": [], "removed": []}, "certs": [], "rag": {"before": before, "after": after}, "headline": []}
 
 
 def _summary(monkeypatch, cur, prev_id="p1"):
     monkeypatch.setattr(notifier, "previous_scan", lambda db, scan: prev_id)
     monkeypatch.setattr(notifier.ScanView, "load", lambda db, sid: cur if sid == "cur" else _View())
-    return notifier._summary(None, "cur")
+    return notifier._summary(NO_ROWS, "cur")
 
 
 @pytest.mark.parametrize("before,after", [("green", "amber"), ("amber", "red"), ("green", "red")])

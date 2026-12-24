@@ -35,7 +35,8 @@ LAST = len(SCANS)
 STAGES = ["discovery", "agent_probe", "bbot_light", "cdn", "cloud", "cloudlist", "consolidate", "dns", "email", "feeds", "gau",
           "hibp", "intel", "lookalikes", "port_check", "ports", "reenrich", "screenshots", "spiderfoot", "squat",
           "takeover", "tech", "tls", "tls_deep", "urlscan", "webfiles", "zap"]
-SKIPPED = {"cloud", "cloudlist", "feeds", "port_check", "spiderfoot"}
+SKIPPED = {"cloud": "no extra IPs supplied and none from cloudlist", "cloudlist": "no cloudlist upload and no cloud keys saved",
+           "feeds": "no LeakIX or Netlas key saved (both have free tiers)", "port_check": "turned off in options", "spiderfoot": "turned off in options"}
 
 
 def iso(d: str, t: str) -> str:
@@ -154,6 +155,7 @@ FINDINGS = [
 TICKET_OPEN = "https://tickets.acme.example/browse/ACME-497"
 TICKET_CLOSED = "https://tickets.acme.example/browse/ACME-502"
 TICKET_STATES = {TICKET_OPEN: "open", TICKET_CLOSED: "closed"}
+TICKET_REFOUND = "https://tickets.acme.example/browse/ACME-479"      # closed in the scan before last; the last one still finds what it covered (#423)
 TRIAGE = [  # last scan only: (host, decision, criticality, owner, team, ticket, note)
     ("billing.acme.com", None, "crown_jewel", "Priya Shah", "Payments Platform", "ACME-482",
      "Patch Spring and take the database port off the internet."),
@@ -165,6 +167,7 @@ TRIAGE = [  # last scan only: (host, decision, criticality, owner, team, ticket,
      "Remove the .git and .env files and restrict SSH."),
     ("api.acme.com", "investigating", None, "Ana Costa", "API Platform", TICKET_CLOSED,
      "Upgrade nginx on the API gateway."),
+    ("www.acme.com", None, None, "Marcus Webb", "Web Engineering", TICKET_REFOUND, "Add a Content Security Policy header."),
 ]
 
 
@@ -174,6 +177,11 @@ ACME = Company(
     scans=SCANS, hosts=HOSTS, findings=FINDINGS, triage=TRIAGE, approver=("Jordan Reyes", "CISO"), scope_ref="SEC-1042",
     mx="mail.acme.com", spf="v=spf1 ip4:203.0.113.90 include:_spf.acme.com ~all", spf_over_from=2, dmarc_steps=[(3, "none")],
     regress=("Missing Anti-clickjacking%", "Header added in the portal release."),
+    sign_in={"vpn.acme.com": {"kind": "remote", "name": "OpenVPN", "second_step": False}, "portal.acme.com": {"kind": "form", "name": None, "second_step": True},
+             "billing.acme.com": {"kind": "form", "name": None, "second_step": False}},
+    tenant={"tenant-names": ["acmesoftware"], "tenant-id": "00000000-ac3e-4000-8000-000000000001", "federation-brand-name": "Acme Software",
+            "domains": ["acme.com", "acme-labs.example", "acmesoftware.onmicrosoft.com"], "tenant-region": "EU", "cloud-type": "commercial",
+            "account-type": "Federated", "federation-redirect-url": "https://sso.acme.com/adfs/ls/", "directory-sync-enabled": True},
     statuses=[("%CVE-2023-4966%", "verified", "Confirmed on the gateway; patch window booked."),
               ("%swagger-api%", "false_positive", "Swagger is intentionally public (developer portal).")],
     versions={"portal.acme.com": {"NetScaler Gateway": "13.1", "jQuery": "3.4.1"},
@@ -216,10 +224,14 @@ def write_run_files(run_dir: Path, co: Company, n: int, hosts: list[dict]) -> No
     names = {h["host"] for h in hosts}
     (run_dir / "tech").mkdir(exist_ok=True)
     (run_dir / "tech" / "fingerprints.json").write_text(json.dumps({k: v for k, v in co.versions.items() if k in names}))
+    (run_dir / "tech" / "sign_in.json").write_text(json.dumps({k: v for k, v in co.sign_in.items() if k in names}))
     (run_dir / "tech" / "cpes.json").write_text(json.dumps({k: v for k, v in co.cpes.items() if k in names}))
     (run_dir / "bbot" / "light").mkdir(parents=True, exist_ok=True)
     events = [{"type": "EMAIL_ADDRESS", "data": f"{e}@{co.domain}", "host": co.domain, "module": "emailformat"} for e in co.emails]
     (run_dir / "bbot" / "light" / "output.json").write_text("\n".join(json.dumps(e) for e in events) + "\n")
+    if co.tenant:
+        (run_dir / "bbot" / "tenant").mkdir(exist_ok=True)
+        (run_dir / "bbot" / "tenant" / "output.json").write_text(json.dumps({"type": "AZURE_TENANT", "data_json": co.tenant, "module": "azure_tenant"}) + "\n")
 
 
 def build_metrics(db, sid: str, finished: str, stage_status: dict) -> dict:
@@ -245,6 +257,7 @@ def stage_summary(key: str, c: dict) -> dict:
                             "no_mcp": 0, "tools_listed": int(c["agents"] and c["n"] >= 3)},
             "bbot_light": {"live_hosts": c["live"], "findings": c["web"], "technologies": c["techs"], "netblocks": 0,
                            "own_netblocks": 0, "web_endpoints": c["live"] * 5, "screenshots": 0},
+            "attacker_ips": {"ips_checked": c["ips"], "listed": 0, "lists_expire": "2027-02-11"},
             "cdn": {"ips_checked": c["ips"], "cdn": 1, "waf": 0, "cloud": 0, "hosts_reclassified": 1},
             "consolidate": {"root_domains": 1, "hosts_in_scope": c["hosts"], "third_party_hosted": 1,
                             "not_in_cmdb": c["uncmdb"], "public_ips": c["ips"], "live_web_hosts": c["live"],
@@ -296,6 +309,9 @@ def seed_scan(db, fmod, stamp, out: Path, co: Company, n: int) -> str:
             db.run("INSERT OR IGNORE INTO dns_records (scan_id, host, rtype, value) VALUES (?, ?, 'A', ?)", sid, h["host"], ip)
         for rtype, val in h["dns"]:
             db.run("INSERT OR IGNORE INTO dns_records (scan_id, host, rtype, value) VALUES (?, ?, ?, ?)", sid, h["host"], rtype, val)
+    for i, h in enumerate([h for h in hosts if h["live"] and not h["third"]][:6]):       # what their front pages load
+        for kind, target in (("script", "js.tag-manager.example"), *([("style", "fonts.webtype.example")] if i % 2 else []), *([("form", "forms.survey-tool.example")] if i == 1 else [])):
+            db.run("INSERT OR IGNORE INTO web_refs (scan_id, host, kind, target) VALUES (?, ?, ?, ?)", sid, h["host"], kind, target)
     for f in findings:
         fmod.record(db, sid, f["area"], f["sev"], f["title"], f["hosts"], f["tool"], f["evidence"],
                     kev=f.get("kev", False), epss=f.get("epss"), confidence=f.get("confidence"), cvss=f.get("cvss"),
@@ -309,6 +325,8 @@ def seed_scan(db, fmod, stamp, out: Path, co: Company, n: int) -> str:
                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", sid, host, decision, note, finished, owner, team, ticket, crit)
             if ticket in TICKET_STATES:
                 fmod.apply_ticket_state(db, sid, host, TICKET_STATES[ticket])
+            elif ticket == TICKET_REFOUND:      # already closed when this scan ran, so nothing here is resolved by it
+                db.run("UPDATE triage SET ticket_state = 'closed' WHERE scan_id = ? AND host = ?", sid, host)
     counts = {"n": n, "hosts": len(hosts), "live": sum(1 for h in hosts if h["live"]), "ips": len({i for h in hosts for i in h["ips"]}),
               "uncmdb": sum(1 for h in hosts if not h["cmdb"]), "techs": sum(len(h["tech"]) for h in hosts),
               "web": sum(1 for f in findings if f["area"] == "web"),
@@ -319,12 +337,19 @@ def seed_scan(db, fmod, stamp, out: Path, co: Company, n: int) -> str:
     for k in STAGES:
         status[k] = "skipped" if k in SKIPPED else "done"
         db.run("INSERT INTO stages (scan_id, stage_key, status, started_at, finished_at, exit_code, summary) VALUES (?, ?, ?, ?, ?, 0, ?)",
-               sid, k, status[k], iso(date, t0), finished, json.dumps(stage_summary(k, counts) if status[k] == "done" else {}))
+               sid, k, status[k], iso(date, t0), finished, json.dumps(stage_summary(k, counts) if status[k] == "done" else {"reason": SKIPPED[k]}))
+    if n == last and co.domain == DOMAIN:
+        for host, why in (("partner-beta.acme.com", "certificate transparency"), ("old-intranet.acme.com", "found by certspotter")):
+            db.run("INSERT INTO new_hosts (root_domain, host, grp, reasons, scan_id, first_seen) VALUES (?, ?, 'resolves', ?, ?, ?)", co.domain, host, json.dumps([why]), sid, finished)
     db.run("INSERT INTO metrics (scan_id, metrics) VALUES (?, ?)", sid, json.dumps(build_metrics(db, sid, finished, status)))
     stamp(db, sid)
     if co.regress and n == last - 1:   # fixed here, back in the next scan: the latest scan shows a regression (#88)
         db.run("UPDATE findings SET status = 'resolved', resolved_by = 'manual', status_at = ?, note = ? "
                "WHERE scan_id = ? AND title LIKE ?", finished, co.regress[1], sid, co.regress[0])
+    for host, *_, ticket, _note in co.triage if n == last - 1 else ():
+        if ticket == TICKET_REFOUND:
+            db.run("INSERT INTO triage (scan_id, host, ticket) VALUES (?, ?, ?)", sid, host, ticket)
+            fmod.apply_ticket_state(db, sid, host, "closed")
     if n == 1:        # a few findings and hosts predate the first retained scan: the age logic carries them forward
         for f in co.findings:
             if f["seen"]:
@@ -334,6 +359,10 @@ def seed_scan(db, fmod, stamp, out: Path, co: Company, n: int) -> str:
         for h in co.hosts:
             if h["seen"]:
                 db.run("UPDATE assets SET first_seen = ? WHERE scan_id = ? AND host = ?", h["seen"], sid, h["host"])
+    # a ticket's resolve is stamped with the real clock; date it to the scan so a re-export is identical (#342)
+    for table, column, where in (("findings", "status_at", "scan_id = ?"),
+                                 ("finding_hosts", "resolved_at", "finding_id IN (SELECT id FROM findings WHERE scan_id = ?)")):
+        db.run(f"UPDATE {table} SET {column} = ? WHERE resolved_by = 'ticket' AND {where}", finished, sid)
     write_run_files(run_dir, co, n, hosts)
     return sid
 

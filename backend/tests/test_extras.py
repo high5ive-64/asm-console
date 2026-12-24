@@ -134,8 +134,8 @@ KEV = {"vulnerabilities": [{"cveID": "CVE-2023-1111", "vendorProject": "Acme", "
 class XProviders(PipelineProviders):
     calls: list
 
-    async def http_page(self, url, timeout=15, max_bytes=0):
-        return {"status": 200, "url": url, "headers": {"server": "nginx/1.18.0"}, "cookies": ["PHPSESSID"],
+    async def http_page(self, url, timeout=15, max_bytes=0, follow=None):
+        return {"status": 200, "url": url, "headers": {"server": "nginx/1.18.0"}, "cookies": {"PHPSESSID": "x"},
                 "body": '<meta name="generator" content="WordPress 6.1"><script src="/js/jquery-3.4.1.min.js"></script>'}
 
     async def http_json(self, url, headers=None, data=None, timeout=60):
@@ -266,7 +266,7 @@ def test_new_stages_end_to_end(authed, xtools, monkeypatch):
     finally:
         db.close()
     assert cdn["cdn"] == 1 and json.loads(cdn["edge"])["waf"] == "cloudflare"
-    assert www["cdn"] == 0 and json.loads(www["edge"]) == {"cloud": "aws"}
+    assert www["cdn"] == 0 and json.loads(www["edge"]) == {"cloud": "aws", "cloud_all": "aws"}
     t = lambda tool: [x for x in f if x["source_tool"] == tool]
     assert not any(x["host"] in ("other.example", "notmine.org") for x in t("dnsreaper"))
     assert any(x["title"].startswith("SPF needs 13") and x["severity"] == "high" for x in t("checkdmarc"))
@@ -289,7 +289,7 @@ def test_new_stages_end_to_end(authed, xtools, monkeypatch):
     assert "known-exploited" in texts and "10-lookup" in texts and "LeakIX" in texts
     assert o["values"]["kev_cves"] == 1
     # the rating explains itself (#193): every rule is listed, fired or clear, and the what-if names what would change it
-    assert len(o["rules"]) == 14 and all(r["label"] for r in o["rules"])
+    assert len(o["rules"]) == 20 and all(r["label"] for r in o["rules"])
     fired = [r for r in o["rules"] if r["count"]]
     assert [(r["level"], r["count"], r["text"]) for r in fired] == [(r["level"], r["count"], r["text"]) for r in o["reasons"]]
     assert all(r["text"] is None for r in o["rules"] if not r["count"])
@@ -337,6 +337,18 @@ def test_defaults_are_non_invasive():
     assert not o.lookalike_probe and o.spiderfoot_usecase == "passive" and "port_check" not in o.stages
 
 
+def test_the_coverage_card_names_the_feed_that_has_no_key(authed, xtools):          # #321
+    client, h, sid = ready_scan(authed, xtools)
+    from asm.app import state
+    state.providers = XProviders(dns=state.providers.dns)
+    client.put("/api/secrets/leakix", json={"value": "LEAKIXKEY-123456"}, headers=h)
+    _, by = _run(client, h, sid, stages=["feeds", "cloudlist"])
+    assert by["feeds"]["status"] == "done" and by["feeds"]["summary"]["no_key"] == ["Netlas"]
+    gaps = client.get(f"/api/scans/{sid}/overview").json()["not_collected"]
+    assert any("Netlas" in g and "LeakIX" not in g and "no key" in g for g in gaps)
+    assert "cloud inventory (skipped: no cloud keys or export)" in gaps
+
+
 def test_stage_skips_when_not_configured(authed, xtools):
     client, h, sid = ready_scan(authed, xtools)
     from asm.app import state
@@ -374,6 +386,7 @@ def test_email_rules():
     base = {"mx": {"hosts": [{"hostname": "mx"}]}, "mta_sts": {"valid": True, "policy": {"mode": "enforce"}},
             "smtp_tls_reporting": {"valid": True}}
     titles = lambda r: [t for _, t in email_findings({**base, **r})]
+    titles({"dmarc": {"record": "v=DMARC1; p=reject", "tags": {"p": {"value": "reject"}, "pct": {"value": float("inf")}}}})    # doesn't raise
     assert any("No DMARC" in t for t in titles({"spf": {"record": "v=spf1 -all"}}))
     t = titles({"spf": {"record": "v=spf1 +all", "dns_lookups": 2}, "dmarc": {"record": "v=DMARC1; p=quarantine; pct=50",
                 "tags": {"p": {"value": "quarantine"}, "pct": {"value": 50}, "rua": {"value": ["mailto:x"]}}}})
@@ -421,6 +434,15 @@ def test_changes_between_scans(authed, xtools):
     assert any(x["title"].startswith("Expired") for x in r["findings"]["resolved"])
     assert any("1 new finding" in x for x in r["headline"])
     assert client.get(f"/api/scans/{sid2}/changes?against=nope").status_code == 422
+    db = state.db()
+    try:
+        db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) VALUES ('other', 'other.example', 'completed', '2026-01-01T00:00:00+00:00', '/tmp')")
+        db.run("INSERT INTO metrics (scan_id, metrics) VALUES ('other', '{}')")
+    finally:
+        db.close()
+    for path in ("changes", "report/preview", "report"):      # none can pull in another client's finished scan
+        assert client.get(f"/api/scans/{sid2}/{path}?against=other").status_code == 422
+    assert client.get(f"/api/scans/{sid2}/report/preview?against={sid1}").status_code == 200
     assert client.get(f"/api/scans/{sid1}/changes").json()["against"] is None
 
 
@@ -527,7 +549,8 @@ def test_switches_on_finished_scan_and_active_confirmation(authed, xtools):
     assert client.request("PATCH", f"/api/scans/{sid}/switches", json={"spiderfoot_usecase": "evil"}, headers=h).status_code == 422
     r = client.request("PATCH", f"/api/scans/{sid}/switches", json={"testssl_vuln_checks": True}, headers=h)
     assert r.status_code == 200 and r.json()["switches"]["testssl_vuln_checks"] is True
-    assert client.post(f"/api/scans/{sid}/stages/tls_deep/retry", headers=h).status_code == 202
+    assert client.post(f"/api/scans/{sid}/stages/tls_deep/retry", headers=h).status_code == 428      # vulnerability probes are active (#293)
+    assert client.post(f"/api/scans/{sid}/stages/tls_deep/retry?confirm=active", headers=h).status_code == 202
     wait_done(client, sid)
     assert "--vulnerable" in (xtools / "home" / "testssl_calls.log").read_text().splitlines()[-1]
     # an active stage never starts without an explicit confirmation
@@ -544,7 +567,7 @@ def test_tech_survives_malformed_stored_url(authed, xtools):
     seen = []
 
     class P(XProviders):
-        async def http_page(self, url, timeout=15, max_bytes=0):
+        async def http_page(self, url, timeout=15, max_bytes=0, follow=None):
             seen.append(url)
             if "boom" in url:
                 raise RuntimeError("odd page")
@@ -615,12 +638,13 @@ def test_active_options(authed, xtools):
 
 
 def test_active_switches_off_by_default_and_gated(authed, xtools):
-    from asm.api_run import OptionsIn, _active_now
+    from asm.api_run import OptionsIn
+    from asm.stages import active_now
     o = OptionsIn()
     assert not o.zap_active and not o.bbot_active and not o.dns_bruteforce and o.takeover_deep is True
-    assert _active_now("zap", {"zap_active": True}) and not _active_now("zap", {})
-    assert _active_now("bbot_light", {"bbot_active": True}) and _active_now("dns", {"dns_bruteforce": True})
-    assert _active_now("port_check", {})      # always active by StageDef
+    assert active_now("zap", {"zap_active": True}) and not active_now("zap", {})
+    assert active_now("bbot_light", {"bbot_active": True}) and active_now("dns", {"dns_bruteforce": True})
+    assert active_now("port_check", {})      # always active by StageDef
 
     from asm.app import state
     client, h, sid = ready_scan(authed, xtools)

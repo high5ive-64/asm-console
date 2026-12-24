@@ -28,6 +28,7 @@ import urllib.request
 from collections import defaultdict
 
 from .db import DB, now
+from .findings import open_hosts
 from .redaction import AI_INPUT, for_scan
 from . import reports as reports_mod
 from .secrets_store import SecretStore, mask
@@ -159,7 +160,7 @@ def resolve_assigned(db: DB):
 
 
 def _finding_input(db: DB, sid: str, fid: int) -> str:
-    from .scan_view import ScanView, member_facts     # local import: avoids any import cycle
+    from .scan_view import ScanView, affected_hosts, member_facts     # local import: avoids any import cycle
     view = ScanView.load(db, sid)
     found = view.issue_of(fid) if view else None
     if not found:
@@ -169,7 +170,7 @@ def _finding_input(db: DB, sid: str, fid: int) -> str:
 
     title, area, tool, group = r["title"], r["area"], r["source_tool"], r["group"]
     facts = member_facts(members)
-    hosts, cves, kev, epss = facts["hosts"], facts["cves"], facts["kev"], facts["epss"]
+    hosts, cves, kev, epss = sorted(affected_hosts(members)), facts["cves"], facts["kev"], facts["epss"]
     guide = refs.guidance_for(group, area, tool)
     references = refs.finding_references(guide, cves=cves, kev=kev, epss=epss)
 
@@ -359,11 +360,11 @@ def chat(provider: dict, secrets: SecretStore, model: str, system: str, user: st
         if e.code in (400, 404) and (not detail or "model" in detail.lower()):
             msg += (f" (check that a model is loaded in the provider and that its id "
                     f"matches {model!r})")
-        raise AIError(msg)
+        raise AIError(msg) from e
     except urllib.error.URLError as e:
-        raise AIError(f"could not reach the AI provider at {base}: {getattr(e, 'reason', e)}")
+        raise AIError(f"could not reach the AI provider at {base}: {getattr(e, 'reason', e)}") from e
     except (ValueError, OSError) as e:
-        raise AIError(f"AI provider error: {e}")
+        raise AIError(f"AI provider error: {e}") from None
     try:
         choice = payload["choices"][0]
         msg = choice.get("message") or {}
@@ -376,8 +377,8 @@ def chat(provider: dict, secrets: SecretStore, model: str, system: str, user: st
             # separate reasoning channel and leave "content" empty. Fall back to it.
             rc = msg.get("reasoning_content") or msg.get("reasoning") or ""
             content = str(rc).strip()
-    except (KeyError, IndexError, TypeError):
-        raise AIError("unexpected response from the AI provider")
+    except (KeyError, IndexError, TypeError) as e:
+        raise AIError("unexpected response from the AI provider") from e
     if not content:
         reason = ""
         try:
@@ -412,11 +413,11 @@ def list_models(provider: dict, secrets: SecretStore) -> list[str]:
         with urllib.request.urlopen(req, timeout=15) as r:  # noqa: S310 (local, operator-configured)
             payload = json.loads(r.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as e:
-        raise AIError(f"the AI provider at {base} returned HTTP {e.code} {e.reason} for /v1/models")
+        raise AIError(f"the AI provider at {base} returned HTTP {e.code} {e.reason} for /v1/models") from e
     except urllib.error.URLError as e:
-        raise AIError(f"could not reach the AI provider at {base}: {getattr(e, 'reason', e)}")
+        raise AIError(f"could not reach the AI provider at {base}: {getattr(e, 'reason', e)}") from e
     except (ValueError, OSError) as e:
-        raise AIError(f"AI provider error: {e}")
+        raise AIError(f"AI provider error: {e}") from None
     data = payload.get("data") if isinstance(payload, dict) else None
     out: list[str] = []
     if isinstance(data, list):
@@ -471,8 +472,9 @@ def _board_input(d: dict) -> str:
     lines.append(f"Attack paths modelled: {psum.get('total', 0)} ({psum.get('agent_related', 0)} agent-related).")
     counts: dict[str, int] = {}
     for f in d["findings"]:
-        if f["severity"] in ("critical", "high", "medium") and f.get("host"):
-            counts[f["host"]] = counts.get(f["host"], 0) + 1
+        if f["severity"] in ("critical", "high", "medium"):
+            for h in open_hosts(f):
+                counts[h] = counts.get(h, 0) + 1
     if counts:
         top = sorted(counts.items(), key=lambda kv: -kv[1])[:6]
         lines.append("Most-affected hosts: " + ", ".join(f"{h} ({n})" for h, n in top))

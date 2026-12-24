@@ -10,7 +10,11 @@ services:
         - ZAP_VERSION
         - ZAP_SHA256
         - GECKODRIVER_VERSION
+        - GECKODRIVER_SHA256_AMD64
+        - GECKODRIVER_SHA256_ARM64
         - TYPST_VERSION
+        - TYPST_SHA256_AMD64
+        - TYPST_SHA256_ARM64
         - BBOT_VERSION
         - DNSTWIST_VERSION
         - URO_VERSION
@@ -48,14 +52,15 @@ services:
     mem_limit: 6g
     restart: unless-stopped
 
-  # Optional SpiderFoot sidecar (passive use case only when driven by Outsider ASM).
+  # Optional SpiderFoot sidecar (passive use case unless you choose another in the scan options).
   #   docker compose --profile spiderfoot up -d
   # Its own web UI is on http://127.0.0.1:5001 (loopback only). That UI has no login and can run active modules:
-  # use it only for viewing, or leave the port mapping out. Outsider ASM always starts scans with usecase=passive.
+  # use it only for viewing, or leave the port mapping out. Outsider ASM starts scans with usecase=passive unless
+  # the scan options say otherwise; anything else counts as active traffic and needs confirming.
   spiderfoot:
     profiles: ["spiderfoot"]
     build:
-      context: https://github.com/smicallef/spiderfoot.git#${SPIDERFOOT_REF:-v4.0}
+      context: https://github.com/smicallef/spiderfoot.git#${SPIDERFOOT_REF:-b9c345de5b085debc7444fc10e0e26e7745df5f2}
     image: outsider-spiderfoot:local
     container_name: outsider-spiderfoot
     ports:

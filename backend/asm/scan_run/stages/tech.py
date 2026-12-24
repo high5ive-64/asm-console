@@ -9,7 +9,9 @@ from pathlib import Path
 
 from ..context import Ctx, StageSkip
 from ..intake import _upsert_asset, _valid_web_url
+from ...signin import FILE as SIGN_IN_FILE, sign_in_page
 from ...webrefs import extract_refs
+from ._common import redirects_from
 
 
 WAPPALYZER_DIRS = [Path(os.environ.get("ASM_WAPPALYZER_DIR", "/opt/wappalyzer"))]
@@ -88,7 +90,7 @@ def fingerprint(page: dict, techs: dict[str, dict]) -> dict[str, str]:
     """Technology name -> version ('' if unknown) for one fetched page."""
     body = page.get("body") or ""
     headers = {k.lower(): str(v) for k, v in (page.get("headers") or {}).items()}
-    cookies = {c.lower() for c in page.get("cookies") or []}
+    cookies = {k.lower(): v for k, v in (page.get("cookies") or {}).items()}
     metas: dict[str, str] = {}
     for m in re.finditer(r"<meta\b[^>]*>", body[:200_000], re.I):
         tag = m.group(0)
@@ -113,9 +115,9 @@ def fingerprint(page: dict, techs: dict[str, dict]) -> dict[str, str]:
         for h, pats in t["headers"].items():
             if h in headers:
                 hit(name, pats or [(re.compile(""), None)], headers[h])
-        for ck, _pats in t["cookies"].items():   # cookie value patterns aren't matched yet: #157
+        for ck, pats in t["cookies"].items():
             if ck in cookies:
-                found.setdefault(name, "")
+                hit(name, pats or [(re.compile(""), None)], cookies[ck][:4096])     # a cookie's usual limit
         for mk, pats in t["meta"].items():
             if mk in metas:
                 hit(name, pats, metas[mk])
@@ -157,8 +159,8 @@ async def st_tech(c: Ctx) -> dict:
     finally:
         db.close()
     # a malformed stored address (seen from an early BBOT 3 parse) falls back to https://host/
-    targets = [(r["host"], r["web_url"] if _valid_web_url(r["web_url"]) else f"https://{r['host']}/")
-               for r in rows if r["host"] in c.light_hosts][:300]
+    targets = c.first("tech", [(r["host"], r["web_url"] if _valid_web_url(r["web_url"]) else f"https://{r['host']}/")
+                               for r in rows if r["host"] in c.light_hosts], 300, "hosts in the technology check")
     if not targets:
         raise StageSkip("no live web hosts")
     c.runner.event("tech", f"Fetching the front page of {len(targets)} live hosts (one ordinary request each) and matching "
@@ -166,6 +168,7 @@ async def st_tech(c: Ctx) -> dict:
     sem = asyncio.Semaphore(8)
     results: dict[str, dict[str, str]] = {}
     refs: dict[str, set[tuple[str, str]]] = {}
+    sign_in: dict[str, dict] = {}
     failed: list[str] = []
 
     async def one(host: str, url: str) -> None:
@@ -174,10 +177,12 @@ async def st_tech(c: Ctx) -> dict:
             if c.runner.cancelled:
                 return
             try:
-                page = await c.providers.http_page(url, timeout=15)
+                page = await c.providers.http_page(url, timeout=15, follow=redirects_from(c, url))
                 if page:
                     results[host] = fingerprint(page, techs)
                     refs[host] = extract_refs(host, url, page)
+                    if asks := sign_in_page(host, page):
+                        sign_in[host] = asks
             except Exception as exc:             # one odd page never fails the stage
                 failed.append(host)
                 c.runner.event("tech", f"{host}: couldn't fingerprint ({type(exc).__name__}: {str(exc)[:120]})", "warn")
@@ -198,7 +203,8 @@ async def st_tech(c: Ctx) -> dict:
     finally:
         db.close()
     c.file("tech/fingerprints.json").write_text(json.dumps(results, indent=2))
+    c.file(SIGN_IN_FILE).write_text(json.dumps(sign_in, indent=2))
     c.file("tech/cpes.json").write_text(json.dumps(cpes, indent=2))
-    return {"hosts_fetched": len(results), "hosts_failed": len(failed), "technologies": len({n for f in results.values() for n in f}),
+    return {"sign_in_pages": len(sign_in), "hosts_fetched": len(results), "hosts_failed": len(failed), "technologies": len({n for f in results.values() for n in f}),
             "with_versions": len({f"{n} {v}" for f in results.values() for n, v in f.items() if v}),
             "cpes": len({x for v in cpes.values() for x in v})}

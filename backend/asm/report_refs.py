@@ -54,14 +54,14 @@ _NIST = {
     "CA-7": "Continuous Monitoring", "CA-8": "Penetration Testing",
     "CM-6": "Configuration Settings", "CM-7": "Least Functionality", "CM-8": "System Component Inventory",
     "IA-2": "Identification and Authentication (Organizational Users)",
-    "IA-5": "Authenticator Management", "IA-9": "Service Identification and Authentication",
+    "IA-5": "Authenticator Management", "IA-9": "Service Identification and Authentication", "IR-4": "Incident Handling",
     "PM-5": "System Inventory", "RA-5": "Vulnerability Monitoring and Scanning",
     "SA-9": "External System Services", "SC-7": "Boundary Protection",
     "SC-8": "Transmission Confidentiality and Integrity", "SC-12": "Cryptographic Key Establishment and Management",
     "SC-13": "Cryptographic Protection", "SC-17": "Public Key Infrastructure Certificates",
     "SC-18": "Mobile Code", "SC-20": "Secure Name/Address Resolution Service (Authoritative Source)",
     "SC-23": "Session Authenticity", "SI-2": "Flaw Remediation", "SI-4": "System Monitoring",
-    "SI-8": "Spam Protection", "SI-10": "Information Input Validation",
+    "SI-8": "Spam Protection", "SI-10": "Information Input Validation", "SI-11": "Error Handling",
 }
 
 def nist_control(cid: str) -> tuple[str, str, str]:
@@ -94,6 +94,93 @@ _g(r"known-exploited vulnerability|CISA KEV",
    fix="Confirm the running version (the match is from a banner/fingerprint and is unverified), then patch or remove the affected service to at least the fixed version. Treat KEV items inside the CISA due-date window as emergency change.",
    cwe=[], owasp="A06", nist=["RA-5", "SI-2", "CM-8"],
    refs=[("CISA KEV catalogue", KEV_CATALOG_URL)])
+
+_g(r"published attacker list",
+   what="An IP address one of your hosts uses is on a list of attacker infrastructure published by the FBI or Cisco Talos. The list is historical: a cloud address may since have been reassigned.",
+   why="Either a server of yours was taken over and used to attack others, or a DNS record points at an address that isn't yours any more, so someone else can serve content under your name.",
+   fix="Check who holds the address today and since when. If it is yours, treat the server as compromised: isolate it, preserve logs, and review its outbound connections and accounts. If it belongs to a hosting or SaaS provider you use, ask them before changing anything. If nobody you use holds it, remove the DNS record. If you were given the address after the list's dates, mark the finding as a false positive.",
+   cwe=[], owasp=None, nist=["SI-4", "IR-4", "CM-8"],
+   refs=[("FBI FLASH-20261113-001 (ARTEX)", "https://www.ic3.gov/CSA/2026/261113.pdf"),
+         ("Cisco Talos: ARTEX and beyond", "https://blog.talosintelligence.com/artex-and-beyond/")])
+
+_FBI_ARTEX = ("FBI FLASH-20261113-001 (ARTEX)", "https://www.ic3.gov/CSA/2026/261113.pdf")
+
+_g(r"^exposed (git repository|environment file|subversion metadata)|^credential in a public file",
+   what="The web server hands a file to anyone that should never be public: a credential, a settings file, or part of a code repository. Any credential in it was not tested.",
+   why="Whoever finds the file can read the passwords and keys in it, or rebuild the source code and look there. Attackers ask for these file names routinely.",
+   fix="Take the file off the web server and block its name there. Then replace every credential it held, or that the repository's history holds, and check the logs for earlier downloads: removing the file does not undo a copy.",
+   cwe=["CWE-538"], owasp="A05", nist=["AC-3", "CM-7"], refs=[_FBI_ARTEX])
+
+_g(r"^apache status page",
+   what="Apache's live status page is open to anyone. It usually shows visitors' addresses and the addresses they ask for, along with the server's version.",
+   why="Requested addresses can contain session or password-reset tokens, and the page reveals internal names and paths.",
+   fix="Limit /server-status to the server itself or your monitoring addresses (Require local, or Require ip), or remove the handler.",
+   cwe=["CWE-497"], owasp="A05", nist=["AC-3", "CM-7"], refs=[("Apache: mod_status, access control", "https://httpd.apache.org/docs/2.4/mod/mod_status.html")])
+
+_g(r"^api description is public",
+   what="The site hands anyone a machine-readable description of an API: its addresses, inputs and data types. Whether the API itself lets anyone in was not tested.",
+   why="It is a map for an attacker: automated tools read it and try every operation. Harmless for an API meant for the public, and a leak for an internal one.",
+   fix="If the API isn't meant for the public, stop serving the description or put it behind sign-in. Either way, check that every operation in it enforces sign-in and permission on the server.",
+   cwe=["CWE-200"], owasp="A05", nist=["AC-3", "CM-7"], refs=[("OWASP API9: Improper Inventory Management", "https://owasp.org/API-Security/editions/2023/en/0xa9-improper-inventory-management/")])
+
+_g(r"^graphql (query console|endpoint)",
+   what="A GraphQL API answers on this host. If a query console is open, it is a page where anyone can write and send queries. No query was sent.",
+   why="One GraphQL address can reach all of an application's data. A console, or a schema anyone can read, shows an attacker what to ask for.",
+   fix="Turn off the console and schema introspection in production unless the API is public. Check permission on each field on the server, and limit query depth and cost.",
+   cwe=["CWE-200"], owasp="A05", nist=["AC-3", "CM-7"], refs=[("OWASP: GraphQL cheat sheet", "https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html")])
+
+_g(r"^saml sign-in metadata",
+   what="The host publishes SAML metadata, which partners' systems read to set up single sign-on. It is meant to be shared; this is recorded so you know the host takes part in sign-in.",
+   why="On its own it gives no access. It names the sign-in service and its certificates, which helps an attacker choose a target.",
+   fix="Nothing to fix. Make sure the host is in your inventory, patched and monitored as a sign-in system.",
+   cwe=["CWE-200"], owasp="A05", nist=["CM-8"], refs=[])
+
+_g(r"^saml service does not ask for signed",
+   what="The application's SAML metadata doesn't say it needs signed assertions, the statements that say who is signing in. It may still insist on a signed response, which its metadata has no way to say. No sign-in was tried.",
+   why="If neither the assertion nor the response has to be signed, anyone can write their own and sign in as any user.",
+   fix="Set the service to require signed assertions (WantAssertionsSigned=\"true\") and to reject anything unsigned. Then test with an unsigned assertion in a test environment.",
+   cwe=["CWE-347"], owasp="A07", nist=["IA-2", "IA-8", "SC-23"], refs=[("OWASP: SAML security cheat sheet", "https://cheatsheetseries.owasp.org/cheatsheets/SAML_Security_Cheat_Sheet.html")])
+
+_g(r"^secret in the site's public code",
+   what="A key was found in the web page or JavaScript that the site sends to every visitor. It has the format its issuer uses; it was not tested, so it may be revoked or a sample. An AWS access key ID only works with its secret key, which is often close by in the same file.",
+   why="Anyone who opens the site can copy the key and use whatever access it has. Automated attack tools such as ARTEX look for keys in public web code.",
+   fix="Rotate the key first: removing it from the code doesn't stop a copy already taken. Then move the call that needs it to a server, check the issuer's logs for use you don't recognise, and scan builds for keys before they are published.",
+   cwe=["CWE-798", "CWE-200"], owasp="A07", nist=["IA-5", "SC-28", "SI-4"],
+   refs=[_FBI_ARTEX, ("CWE-798", cwe_url(798))])
+
+_g(r"^cognito identity pool id",
+   what="The site's public code names an Amazon Cognito identity pool. The ID is not a secret, but a pool that allows guests gives temporary AWS credentials to anyone who knows it. Guest access was not tested.",
+   why="If guest access is on and its role is broad, a visitor can read or change AWS resources without signing in.",
+   fix="Turn off guest (unauthenticated) access on the identity pool, or cut the guest role down to the few actions the site needs.",
+   cwe=["CWE-284"], owasp="A01", nist=["AC-3", "AC-6"],
+   refs=[("AWS: identity pools", "https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-identity.html")])
+
+_g(r"^(cognito user pool|microsoft entra tenant) id",
+   what="The site's public code names a sign-in directory. These IDs are public by design; this is recorded so you know which directory the site uses.",
+   why="On its own it gives no access. It tells an attacker where the site's accounts live.",
+   fix="Nothing to fix. For a Cognito user pool, check that self sign-up is off unless the site needs it.",
+   cwe=["CWE-200"], owasp="A05", nist=["CM-8"], refs=[])
+
+_g(r"deployment site \(kudu\)",
+   what="An Azure App Service app has a deployment site (Kudu) that can browse its files and run commands in it. This finding says it accepts a basic sign-in, or that you should check who can reach it.",
+   why="Whoever gets the app's publishing credentials can run commands through Kudu. The FBI reports ARTEX intrusions doing this. A basic sign-in has no second factor.",
+   fix="Turn off \"SCM Basic Auth Publishing Credentials\" on the app, deploy with Microsoft Entra ID instead, and restrict the deployment site to trusted networks or your deployment servers. Consider run-from-package, so deployed files can't be changed in place.",
+   cwe=["CWE-284"], owasp="A05", nist=["SC-7", "AC-17", "IA-2"],
+   refs=[_FBI_ARTEX, ("Microsoft: disable basic authentication", "https://learn.microsoft.com/en-us/azure/app-service/configure-basic-auth-disable")])
+
+_g(r"certificate enrolment \(AD CS\)",
+   what="The web enrolment page of a Windows certificate authority (AD CS) appears to be reachable from the internet.",
+   why="The page accepts Windows (NTLM) sign-in, which can be relayed: an attacker who makes a server authenticate to them can request a certificate in its name and take over the domain.",
+   fix="Restrict it to trusted networks, or remove web enrolment if nobody uses it. Require Extended Protection for Authentication and SSL on it, and turn off NTLM there.",
+   cwe=["CWE-294", "CWE-284"], owasp="A05", nist=["SC-7", "IA-2", "SC-17"],
+   refs=[("Microsoft KB5005413: NTLM relay attacks on AD CS", "https://support.microsoft.com/en-us/topic/kb5005413-mitigating-ntlm-relay-attacks-on-active-directory-certificate-services-ad-cs-3612b773-4043-4aa9-b23d-b87910cd3429"), _FBI_ARTEX])
+
+_g(r"^admin (page reachable|site uses basic)",
+   what="A sign-in page that administers a system (a hypervisor, backup server, firewall or similar) answers from the internet. The product is recognised from its page, not confirmed.",
+   why="One weak or stolen login, or one flaw in the page itself, gives control of the system behind it. Backup servers and hypervisors reach everything they serve. A basic sign-in has no second factor.",
+   fix="Restrict it to a trusted network: a VPN, a management network or an identity-aware proxy. Require multi-factor sign-in and keep the product patched.",
+   cwe=["CWE-284"], owasp="A05", nist=["SC-7", "AC-17", "CM-7"],
+   refs=[_FBI_ARTEX, ("CISA: reduce internet-exposed management interfaces", "https://www.cisa.gov/news-events/directives/bod-23-02-mitigating-risk-internet-exposed-management-interfaces")])
 
 _g(r"likely-exploited vulnerability|EPSS",
    what="A CVE with a high EPSS score (FIRST's model-estimated probability of exploitation in the next 30 days) matches a version banner on this asset.",
@@ -143,6 +230,20 @@ _g(r"lookalike|look-alike|typosquat|homograph",
    cwe=["CWE-290"], owasp="A07", nist=["SI-8", "SI-4"],
    refs=[("APWG eCrime resources", "https://apwg.org/")])
 
+_g(r"^domain registration (has expired|expires within)",
+   what="The registration of one of your root domains, meaning the right to use the name itself, has run out or will within 30 days.",
+   why="When a registration lapses, the website and email on it stop. Once it is released anyone can register it, serve their own site under your name and receive your mail, including password resets.",
+   fix="Sign in to the registrar and renew it. Turn on automatic renewal, check that the payment card and contact address are current, and register important domains for several years.",
+   cwe=[], owasp=None, nist=["CM-8", "SC-20"],
+   refs=[("ICANN: renewing and restoring domains", "https://www.icann.org/resources/pages/domain-name-renewal-expiration-faqs-2018-12-07-en")])
+
+_g(r"^domain has no transfer lock",
+   what="The registry shows no lock against moving this domain to another registrar.",
+   why="Someone who gets into the registrar account or obtains the transfer code can move the domain away, and with it your website and email.",
+   fix="Turn on the transfer lock (also called registrar lock) at the registrar. For your most important domains, ask about a registry lock, which needs a person to confirm each change. Protect the registrar account with MFA.",
+   cwe=[], owasp=None, nist=["CM-6", "SC-20"],
+   refs=[("ICANN: EPP status codes", "https://www.icann.org/resources/pages/epp-status-codes-2014-06-16-en")])
+
 _g(r"expired certificate|expired tls",
    what="A TLS certificate in use has passed its notAfter date.",
    why="Browsers and clients reject expired certificates, breaking service and training users to click through security warnings.",
@@ -163,6 +264,40 @@ _g(r"legacy protocol|tls1|sslv|self-signed|mismatched|weak cipher",
    fix="Disable TLS 1.0/1.1 and weak ciphers, prefer TLS 1.2+ with modern suites, and present a correctly-chained certificate from a trusted CA.",
    cwe=["CWE-326", "CWE-327"], owasp="A02", nist=["SC-8", "SC-13"],
    refs=[("Mozilla SSL Config Generator", "https://ssl-config.mozilla.org/")])
+
+# These come before the secret and leak rules, whose words ("disclosure", "leak") ZAP uses in its titles too (#361).
+_g(r"^(application error disclosure|information disclosure - debug error messages|x-debug-token|x-chromelogger)",
+   what="A page answers with a server error, or a response carries an error message, a debug header or other output meant for developers.",
+   why="Error and debug output can name the framework, its version, file paths, queries and internal hosts. A debug header can lead to a profiler or server logs that hold far more.",
+   fix="Turn off debug mode in production, show visitors a generic error page with no stack trace, and keep the detail in server-side logs.",
+   cwe=["CWE-209"], owasp="A05", nist=["SI-11", "CM-6"],
+   refs=[("OWASP Error Handling Cheat Sheet", "https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html")])
+
+_g(r"^(server leaks|x-aspnet-version|x-backend-server|in page banner)",
+   what="A response names the server's software, its version or an internal detail.",
+   why="It isn't a flaw on its own, but it lets an attacker match the host to known vulnerabilities without probing it.",
+   fix="Remove or shorten the header or banner in the web server or framework settings. Patching the software matters more than hiding its version.",
+   cwe=["CWE-200"], owasp="A05", nist=["CM-6", "CM-7"],
+   refs=[("OWASP Secure Headers Project", "https://owasp.org/www-project-secure-headers/")])
+
+_g(r"^information disclosure - suspicious comments",
+   what="A page or script contains words such as TODO, bug, admin or password that can mark a developer's note.",
+   why="Most are harmless. Some point to unfinished features, internal systems or test accounts.",
+   fix="Read the flagged comments and strip comments from production builds. If one holds a real credential, replace that credential.",
+   cwe=["CWE-615"], owasp="A05", nist=["CM-6"], refs=[("CWE-615", cwe_url(615))])
+
+_g(r"^(big|multiple hrefs) redirect detected",
+   what="A redirect was sent with an unusually large body or several links in it.",
+   why="Some applications build the protected page and then redirect visitors who aren't signed in, so the content is sent anyway.",
+   fix="Open the response without following the redirect. If it holds protected content, stop processing the request once the redirect is sent.",
+   cwe=["CWE-201"], owasp="A01", nist=["AC-3"], refs=[("CWE-201", cwe_url(201))])
+
+_g(r"^public .* bucket is listable",
+   what="A cloud storage bucket named after the organisation lists its contents to anyone.",
+   why="Anyone can see what is stored, and often download it. Backups, exports and configuration files with credentials are common finds.",
+   fix="Confirm the bucket is yours, then block public access on it (and across the account if nothing there is meant to be public), and check its access logs and contents for exposed data.",
+   cwe=["CWE-732"], owasp="A01", nist=["AC-3", "AC-6"],
+   refs=[("Amazon S3: block public access", "https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html")])
 
 _g(r"api key in url|information disclosure|sensitive.*query string|secret",
    what="A secret (API key, token or credential) was observed in a URL / query string or otherwise disclosed.",
@@ -403,6 +538,7 @@ ATTACK: dict[str, tuple[str, str, str]] = {
     "T1596.003": ("Search Open Technical Databases: Digital Certificates", "TA0043", "Reconnaissance"),
     "T1583.001": ("Acquire Infrastructure: Domains", "TA0042", "Resource Development"),
     "T1584.001": ("Compromise Infrastructure: Domains", "TA0042", "Resource Development"),
+    "T1584.004": ("Compromise Infrastructure: Server", "TA0042", "Resource Development"),
     "T1190":     ("Exploit Public-Facing Application", "TA0001", "Initial Access"),
     "T1133":     ("External Remote Services", "TA0001", "Initial Access"),
     "T1566":     ("Phishing", "TA0001", "Initial Access"),
@@ -418,10 +554,12 @@ ATTACK: dict[str, tuple[str, str, str]] = {
     "T1559":     ("Inter-Process Communication", "TA0002", "Execution"),
     "T1656":     ("Impersonation", "TA0005", "Defense Evasion"),
     "T1552.001": ("Unsecured Credentials: Credentials In Files", "TA0006", "Credential Access"),
+    "T1606.002": ("Forge Web Credentials: SAML Tokens", "TA0006", "Credential Access"),
     "T1552.004": ("Unsecured Credentials: Private Keys", "TA0006", "Credential Access"),
     "T1552.005": ("Unsecured Credentials: Cloud Instance Metadata API", "TA0006", "Credential Access"),
     "T1021":     ("Remote Services", "TA0008", "Lateral Movement"),
     "T1210":     ("Exploitation of Remote Services", "TA0008", "Lateral Movement"),
+    "T1530":     ("Data from Cloud Storage", "TA0009", "Collection"),
     "T1213":     ("Data from Information Repositories", "TA0009", "Collection"),
     "T1071":     ("Application Layer Protocol", "TA0011", "Command and Control"),
     "T1567":     ("Exfiltration Over Web Service", "TA0010", "Exfiltration"),
@@ -436,6 +574,14 @@ _TACTIC_ORDER = ["TA0043", "TA0042", "TA0001", "TA0002", "TA0005", "TA0006", "TA
 # First matching rule wins; order matters (specific exploit signals before generic ones).
 _ATTACK_RULES: list[tuple[re.Pattern, list[str]]] = [
     (re.compile(r"known-exploited|CISA KEV|EPSS|likely-exploited|\bCVE\b|suggested by service banners", re.I), ["T1190"]),
+    (re.compile(r"published attacker list", re.I), ["T1584.004"]),
+    (re.compile(r"^domain (registration|has no transfer lock)", re.I), ["T1584.001"]),
+    (re.compile(r"^secret in the site's public code|^credential in a public file|^exposed environment file", re.I), ["T1552.001"]),
+    (re.compile(r"^apache status page|^api description is public|^graphql (query console|endpoint)|^saml sign-in metadata", re.I), ["T1592"]),
+    (re.compile(r"^saml service does not ask for signed", re.I), ["T1606.002"]),
+    (re.compile(r"^(application error disclosure|information disclosure - debug error messages|x-debug-token|x-chromelogger)|^(server leaks|x-aspnet-version|x-backend-server|in page banner)|^information disclosure - suspicious comments", re.I), ["T1592"]),
+    (re.compile(r"^(big|multiple hrefs) redirect detected", re.I), ["T1190"]),
+    (re.compile(r"^public .* bucket is listable", re.I), ["T1530"]),
     (re.compile(r"dangling|takeover|\bCNAME\b", re.I), ["T1584.001"]),
     (re.compile(r"lookalike|look-alike|typosquat|homograph", re.I), ["T1583.001"]),
     (re.compile(r"\bdmarc\b|\bspf\b|\bdkim\b|spoof", re.I), ["T1566"]),
