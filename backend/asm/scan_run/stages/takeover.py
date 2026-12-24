@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from ..context import Ctx, StageSkip
 from ...runner import StageFailed
-from ..intake import _clear, _finding, _rotate
+from ..intake import _clear, _drop_repeats, _finding, _last_finding, _rotate
 from ._common import _under, _load_json_any
 from ..bbot import run_baddns
 
@@ -87,8 +87,9 @@ async def st_takeover(c: Ctx) -> dict:
         with db.tx():
             if not failed:
                 _clear(db, c.scan_id, "dnsreaper")
-            if not baddns_failed and (deep or not failed):
+            if not baddns_failed and (deep or not failed) and "baddns" not in c.partial_passes:
                 _clear(db, c.scan_id, "baddns-live")   # deep-pass findings are kept separate from the dnsonly baddns ones
+            last = _last_finding(db)
             for b in baddns:
                 if not _under(b["host"], c.roots):
                     continue
@@ -107,6 +108,7 @@ async def st_takeover(c: Ctx) -> dict:
                 _finding(db, c.scan_id, "exposure", DNSREAPER_SEV[conf],
                          f"Possible subdomain takeover ({r['signature']}, {conf})", r["domain"], "dnsreaper",
                          (r["info"] + (" " + r["more_info"] if r["more_info"] else "")).strip()[:400] or None, efile="takeover/dnsreaper.json")
+            _drop_repeats(db, c.scan_id, last)
     finally:
         db.close()
     failed = failed or baddns_failed

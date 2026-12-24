@@ -246,3 +246,34 @@ def test_reenrich_rows_carry_the_shared_evidence_prefix(authed, tools, monkeypat
     finally:
         db.close()
     assert rows and all(r["evidence_file"].startswith(REENRICH_EVIDENCE) for r in rows), rows
+
+
+def test_a_reenrich_pass_that_breaks_off_calls_no_host_gone_and_keeps_what_it_had(authed, tools, monkeypatch):      # #401
+    import json
+    import asm.scan_run.stages.bbot_light as bl
+    real_pass = bl._bbot_pass
+    broke = []
+
+    async def pass_that_breaks_off(c, name, *a, **kw):
+        if name != "reenrich":
+            return await real_pass(c, name, *a, **kw)
+        out = c.run_dir / "bbot" / "reenrich" / "output.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        host = "new.acme.com" if broke else "old.acme.com"
+        events = [{"type": "FINDING", "host": host, "module": "http", "data_json": {"severity": "LOW", "description": f"found on {host}"}}]
+        if broke:
+            c.partial_passes.add(name)
+            events.append({"type": "DNS_NAME", "data": "gone.acme.com", "host": "gone.acme.com", "resolved_hosts": ["93.184.216.34"]})
+        out.write_text("".join(json.dumps(e) + "\n" for e in events))
+        return out
+
+    first = ["gone.acme.com", "new.acme.com", "old.acme.com"]
+    monkeypatch.setattr(bl, "_new_inscope_hosts", lambda c, cap=300: first + (["unreached.acme.com"] if broke else []))
+    monkeypatch.setattr(bl, "_bbot_pass", pass_that_breaks_off)
+    client, h, sid = _run_both(authed, tools)
+    assert _count_by_tool(sid, "reenrich") == 3 and _bbot_rows(sid, reenrich=True) == 1
+    broke.append(True)
+    assert client.post(f"/api/scans/{sid}/stages/reenrich/retry", headers=h).status_code == 202
+    assert wait_done(client, sid)
+    # no "gone" row for the host it never reached, the one that now resolves loses its row, the others keep theirs
+    assert _count_by_tool(sid, "reenrich") == 2 and _bbot_rows(sid, reenrich=True) == 2
