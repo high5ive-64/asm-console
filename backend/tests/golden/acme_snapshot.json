@@ -18250,7 +18250,8 @@
     "default": false,
     "deps": [
      "bbot_light",
-     "reenrich"
+     "reenrich",
+     "port_check"
     ],
     "description": "OFF BY DEFAULT, and asks you to confirm before it sends anything. For each live AI-agent or MCP host (up to 25): one unauthenticated GET, then the standard MCP handshake (initialize, tools/list) on /mcp. Reports servers that open a session or list their tools without authentication. No credentials, no tool calls, redirects not followed; every request is logged in the run folder (agent/probe-log.jsonl).",
     "folder": "agent",
