@@ -661,6 +661,20 @@ def test_a_pass_that_breaks_off_replaces_only_the_findings_it_reports_again(auth
     st = wait_done(client, sid)
     assert next(s for s in st["stages"] if s["key"] == stage)["status"] == "done"
     assert titles() == before                      # kept, and not twice
+    from asm.app import state
+    db = state.db()
+    run_dir = Path(db.one("SELECT run_dir FROM scans WHERE id = ?", sid)["run_dir"])
+    try:       # each finding's raw output is still the file it was read from, also when a re-run moved that aside (#435)
+        for f in db.all("SELECT title, evidence_file FROM findings WHERE scan_id = ? AND source_tool = ?", sid, tool):
+            assert ('"ASN"' if tool == "asn" else f["title"]) in (run_dir / f["evidence_file"]).read_text()
+    finally:
+        db.close()
+    from asm.scan_view.age import stage_statuses
+    db = state.db()
+    try:
+        assert f"{stage}/{name}" in stage_statuses(db, sid)      # stored, so a later comparison knows (#434)
+    finally:
+        db.close()
     if partial:
         assert any(f["title"] == f"partial {name}" for f in client.get(f"/api/scans/{sid}/findings").json()["findings"]) == (name != "baddns")
 
@@ -984,3 +998,23 @@ def test_pause_freezes_and_resume_continues(authed, tools):
     assert client.post(f"/api/scans/{sid}/resume", headers=h).status_code == 200
     st = wait_done(client, sid)
     assert st["status"] == "completed" and _t.time() - t0 >= 6
+
+
+def test_a_broken_off_pass_records_the_hosts_it_did_not_reach(authed, tools):      # #441
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light"]}, headers=h)
+    (tools / "home" / "BBOT_PARTIAL_light").write_text("")
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    st = wait_done(client, sid)
+    bb = next(s for s in st["stages"] if s["key"] == "bbot_light")
+    assert bb["status"] == "done" and "not_reached" not in bb["summary"], bb["summary"]      # not shown with the counts
+    from asm.app import state
+    db = state.db()
+    try:
+        row = db.one("SELECT summary FROM stages WHERE scan_id = ? AND stage_key = 'bbot_light'", sid)
+        live = {r["host"] for r in db.all("SELECT host FROM assets WHERE scan_id = ? AND is_live = 1", sid)}
+    finally:
+        db.close()
+    lost = json.loads(row["summary"])["not_reached"]
+    assert lost["web"] and lost["ip"] and not live & set(lost["web"])

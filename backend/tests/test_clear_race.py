@@ -262,7 +262,7 @@ def test_a_reenrich_pass_that_breaks_off_calls_no_host_gone_and_keeps_what_it_ha
         host = "new.acme.com" if broke else "old.acme.com"
         events = [{"type": "FINDING", "host": host, "module": "http", "data_json": {"severity": "LOW", "description": f"found on {host}"}}]
         if broke:
-            c.partial_passes.add(name)
+            c.partial_passes.setdefault("reenrich", set()).add(name)
             events.append({"type": "DNS_NAME", "data": "gone.acme.com", "host": "gone.acme.com", "resolved_hosts": ["93.184.216.34"]})
         out.write_text("".join(json.dumps(e) + "\n" for e in events))
         return out
@@ -277,3 +277,52 @@ def test_a_reenrich_pass_that_breaks_off_calls_no_host_gone_and_keeps_what_it_ha
     assert wait_done(client, sid)
     # no "gone" row for the host it never reached, the one that now resolves loses its row, the others keep theirs
     assert _count_by_tool(sid, "reenrich") == 2 and _bbot_rows(sid, reenrich=True) == 2
+
+
+def test_a_reenrich_retry_keeps_the_findings_of_hosts_it_added_before(authed, tools, monkeypatch):      # #433
+    import json
+    import asm.scan_run.stages.bbot_light as bl
+    real_pass = bl._bbot_pass
+    new = ["old.acme.com"]
+
+    async def pass_per_host(c, name, hosts, *a, **kw):
+        if name != "reenrich":
+            return await real_pass(c, name, hosts, *a, **kw)
+        out = c.run_dir / "bbot" / "reenrich" / "output.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text("".join(json.dumps({"type": "FINDING", "host": h, "module": "http",
+                                           "data_json": {"severity": "LOW", "description": f"found on {h}"}}) + "\n" for h in hosts))
+        return out
+
+    monkeypatch.setattr(bl, "_new_inscope_hosts", lambda c, cap=300: list(new))
+    monkeypatch.setattr(bl, "_bbot_pass", pass_per_host)
+    client, h, sid = _run_both(authed, tools)
+    assert _bbot_rows(sid, reenrich=True) == 1
+    new[:] = ["other.acme.com"]                      # old.acme.com is an asset now, so this run doesn't ask it
+    assert client.post(f"/api/scans/{sid}/stages/reenrich/retry", headers=h).status_code == 202
+    assert wait_done(client, sid)
+    assert _bbot_rows(sid, reenrich=True) == 2 and _count_by_tool(sid, "reenrich") == 2
+
+
+def test_moved_aside_output_still_belongs_to_its_pass(tmp_path):      # #435
+    from asm.db import DB, migrate
+    from asm.findings import record
+    from asm.scan_run.intake import REENRICH_EVIDENCE, _clear_prefix, _repoint
+    from asm.stages import stage_of_finding
+
+    migrate(tmp_path / "x.db")
+    db = DB(tmp_path / "x.db")
+    try:
+        db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) VALUES ('s1', 'acme.com', 'completed', 'now', '/tmp')")
+        for host, name in (("a", "light"), ("b", "reenrich")):
+            record(db, "s1", "web", "info", host, host, "bbot:http", efile=f"bbot/{name}/output.json")
+            _repoint(db, "s1", name, f"{name}.prev.20260101000000")
+        rows = db.all("SELECT * FROM findings ORDER BY id")
+        assert rows[1]["evidence_file"] == "bbot/reenrich.prev.20260101000000/output.json"
+        assert [stage_of_finding(r).key for r in rows] == ["bbot_light", "reenrich"]
+        _clear_prefix(db, "s1", "bbot:", except_efile=REENRICH_EVIDENCE)
+        assert [r["host"] for r in db.all("SELECT host FROM findings")] == ["b"]
+        _clear_prefix(db, "s1", "bbot:", only_efile=REENRICH_EVIDENCE)
+        assert db.all("SELECT host FROM findings") == []
+    finally:
+        db.close()

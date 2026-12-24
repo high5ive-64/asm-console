@@ -3,12 +3,14 @@ from pathlib import Path
 
 import pytest
 
+from asm import ai, reports
 from asm import findings as fmod
 from asm.attackpaths import simulate
 from asm.db import MIGRATIONS_DIR, _split_sql
 from asm.graph import build_graph
+from asm.redaction import for_scan
 from asm.scan_run.stages import js_keys as jk
-from asm.scan_view import ScanView, build_brief, build_findings_view
+from asm.scan_view import ScanView, build_brief, build_findings_view, build_ticket_context
 from asm.scan_view.serialise import build_assets_view, build_finding_view, host_work, overview_summary
 from test_how_fixed import HOST, OTHER, db, scan, ticket  # noqa: F401 (db is a fixture)
 
@@ -211,3 +213,23 @@ def test_homes_copy_of_the_counts_follows_a_resolved_host_and_the_upgrade(db):
     for statement in _split_sql((MIGRATIONS_DIR / "036_count_again.sql").read_text()):
         db.run(statement)
     assert overview_summary(db, "a")["values"]["takeover_risks"] == 1
+
+
+def test_lists_and_counts_leave_out_a_resolved_host(db, tmp_path):              # #430
+    fid, = scan(db, "a", "01", [ENV], BOTH)
+    cve = fmod.record(db, "a", "cve", "high", "CVE-2024-0001 on a service", list(BOTH), "intel-cve", cves=["CVE-2024-0001"])
+    for f in (fid, cve):
+        fmod.set_host_resolved(db, "a", f, HOST, True)
+    view = ScanView.load(db, "a")
+    assert [(i["hosts"], i["count"], i["hosts_resolved"]) for i in view.issues] == [([OTHER], 1, [HOST])] * 2
+    assert all(t["hosts"] == [OTHER] for t in view.overview["top_risks"])
+
+    d = reports.collect(db, "a")
+    assert d["cves"]["CVE-2024-0001"]["hosts"] == {OTHER}
+    assert all(f["host"] == OTHER for f in d["findings"])
+    assert f"Most-affected hosts: {OTHER} (2)" in ai._board_input(d)
+    assert OTHER in ai._appendix_input(d) and HOST not in ai._appendix_input(d)
+    assert f"Affected hosts (1): {OTHER}" in ai._finding_input(db, "a", fid)
+    assert build_ticket_context(db, "a", OTHER)["issues"][0]["other_hosts"] == []
+    report = reports._sec_findings(d, for_scan(False, d))
+    assert "2 host-instance(s)" in report and f"resolved on* 1 of 2 host(s): #text(size: 8.5pt)[#\"{HOST}\"]" in report
