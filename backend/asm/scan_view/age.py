@@ -95,6 +95,7 @@ def unvisited(stages: Mapping) -> set[tuple[str, str]]:
     out |= {("agent_probe", h) for h in said.get("agent_probe", {}).get("no_answer") or []}
     out |= {("service_auth", f"greeting:{t}") for t in said.get("service_auth", {}).get("no_answer") or []}
     out |= {(st, h) for st, s in said.items() for h in s.get("unreached") or []}      # noted before a re-run (#445)
+    out |= {(st, h) for st, s in said.items() for h in s.get("not_targeted") or []}      # an active probe's (#467): a host, or "greeting:ip:port"
     out |= {(st, h) for st, h in _not_reached(said) if "unreached" not in said.get(st, {})}
     if "ports" in stages:
         out |= not_asked(stages["ports"]["summary"])

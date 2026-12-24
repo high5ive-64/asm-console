@@ -64,6 +64,20 @@ def _censys_listed(db, scan_id: str) -> dict[int, list[str]]:
     return {p: sorted(ips) for p, ips in listed.items()}
 
 
+def _closed(c: Ctx, ip: str, port: int) -> bool:
+    """Whether this scan's port scan shows nothing listening at ip:port. Only where another port there answered:
+    a host that is down looks closed all over."""
+    report = c.run_dir / "services" / "port_check.json"
+    found = json.loads(report.read_text()).get(ip, {}).get("open") if report.exists() else None
+    if not found or port in found:
+        return False
+    db = c.db()
+    try:      # what the port scan tried: see st_port_check
+        return port in TOP_100_PORTS or any(port in json.loads(r["ports"]) for r in db.all("SELECT ports FROM assets WHERE scan_id = ?", c.scan_id))
+    finally:
+        db.close()
+
+
 async def st_port_check(c: Ctx) -> dict:
     ips = _own_ips(c)
     if not ips:

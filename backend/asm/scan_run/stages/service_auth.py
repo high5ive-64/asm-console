@@ -21,7 +21,8 @@ from ...runner import StageCancelled
 from ...safe_http import pinned_opener as _opener
 from ..context import Ctx, StageSkip
 from ..intake import RISKY_PORTS, _busy, _clear, _finding
-from ._common import _own_ips
+from ._common import _addresses, _earlier, _own_ips
+from .port_check import _closed
 
 STAGE = "service_auth"
 TOOL = "service-auth"
@@ -123,6 +124,21 @@ def targets(c: Ctx) -> list[tuple[str, int, list[str], str]]:
     return c.first(STAGE, [(ip, p, own[ip], mark) for (ip, p), mark in sorted(seen.items())], MAX_TARGETS, "open ports in the data-service check")
 
 
+def _not_targeted(c: Ctx, asked: set[str]) -> dict[str, list[int]]:
+    """"ip:port" -> finding ids, for earlier findings on ports this run didn't greet (not reported open, or over the cap) that may
+    still stand (#467). Not one whose host has left that address or the scan, or whose port the port scan found closed."""
+    addresses = _addresses(c)
+    out: dict[str, list[int]] = {}
+    for r in _earlier(c, TOOL):
+        target = greeted(r["evidence_ref"])
+        ip, _, port = target.rpartition(":")
+        now = addresses.get(r["host"])
+        if target in asked or now is None or now and ip not in now or _closed(c, ip, int(port)):
+            continue
+        out.setdefault(target, []).append(r["id"])
+    return out
+
+
 async def st_service_auth(c: Ctx) -> dict:
     found = targets(c)
     if not found:
@@ -143,11 +159,13 @@ async def st_service_auth(c: Ctx) -> dict:
         c.runner.event(STAGE, f"{ip}:{port}: auth_required {auth}")
         results.append((ip, port, hosts, auth, said, mark))
     silent = [f"{ip}:{port}" for ip, port, _, _, said, _ in results if _unanswered(said)]
+    missed = _not_targeted(c, {f"{ip}:{port}" for ip, port, *_ in results})
+    kept = {i for ids in missed.values() for i in ids}
     db = c.db()
     try:
         with db.tx():
             _clear(db, c.scan_id, TOOL, keep=[r["id"] for r in db.all("SELECT id, evidence_ref FROM findings WHERE scan_id = ? AND source_tool = ?",
-                                                                      c.scan_id, TOOL) if greeted(r["evidence_ref"]) in silent])
+                                                                      c.scan_id, TOOL) if greeted(r["evidence_ref"]) in silent or r["id"] in kept])
             for ip, port, hosts, auth, said, mark in results:
                 if auth == "no":
                     label = RISKY_PORTS[port][1]
@@ -157,4 +175,5 @@ async def st_service_auth(c: Ctx) -> dict:
     finally:
         db.close()
     count = lambda a: sum(1 for r in results if r[3] == a)   # noqa: E731
-    return {"checked": len(results), "unauthenticated": count("no"), "auth_required": count("yes"), "unknown": count("unknown"), **({"no_answer": silent} if silent else {})}
+    return {"checked": len(results), "unauthenticated": count("no"), "auth_required": count("yes"), "unknown": count("unknown"), **({"no_answer": silent} if silent else {}),
+            **({"not_targeted": [f"greeting:{t}" for t in sorted(missed)]} if missed else {})}

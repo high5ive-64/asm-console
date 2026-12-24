@@ -15,7 +15,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, UTC
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 
 from ...findings import CLOSED_STATUSES
 from ...runner import StageCancelled
@@ -23,6 +23,8 @@ from ...safe_http import pinned_opener as _opener, public_ip as _public_ip
 from ...surface import is_agent_surface
 from ..context import Ctx, StageSkip
 from ..intake import _busy, _clear, _finding
+from ._common import _addresses, _earlier
+from .port_check import _closed
 
 STAGE = "agent_probe"
 TOOL = "agent-probe"
@@ -163,14 +165,30 @@ def agent_targets(c: Ctx) -> list[tuple[str, str]]:
     return c.first(STAGE, out, MAX_HOSTS, "hosts in the AI-agent check")
 
 
-def _record(c: Ctx, results: list[dict]) -> None:
+def _not_targeted(c: Ctx, asked: set[str]) -> dict[str, list[int]]:
+    """host -> finding ids, for earlier findings on hosts this run didn't ask (down, or over the cap) that may still stand (#467).
+    Not one the scan no longer has, or whose web port the port scan found closed on every address."""
+    addresses = _addresses(c)
+    out: dict[str, list[int]] = {}
+    for r in _earlier(c, TOOL):
+        host = r["host"]
+        if host in asked or host not in addresses:
+            continue
+        u = urllib.parse.urlsplit(str(r["web_url"] or ""))
+        port = u.port or (80 if u.scheme == "http" else 443)
+        if not (addresses[host] and all(_closed(c, ip, port) for ip in addresses[host])):
+            out.setdefault(host, []).append(r["id"])
+    return out
+
+
+def _record(c: Ctx, results: list[dict], not_targeted: Collection[int] = ()) -> None:
     db = c.db()
     try:
         with db.tx():
             earlier: dict[str, list] = {}
             for f in db.all("SELECT id, host, title, status FROM findings WHERE scan_id = ? AND source_tool = ?", c.scan_id, TOOL):
                 earlier.setdefault(f["host"], []).append(f)
-            keep, held = [], set()
+            keep, held = list(not_targeted), set()
             for r in results:
                 # what couldn't be asked again stays: everything, or just the tool list when only that went unanswered
                 found = [f for f in earlier.get(r["host"], []) if r["auth"] == "no answer"
@@ -225,9 +243,11 @@ async def st_agent_probe(c: Ctx) -> dict:
         r = await asyncio.to_thread(probe_host, host, base, ip, c.settings.user_agent, log)
         c.runner.event(STAGE, f"{host}: {r['auth']}" + (f", {len(r['tools'])} tools listed" if r["tools"] is not None else ""))
         results.append(r)
-    _record(c, results + [{"host": h, "auth": "no answer", "tools": None} for h in unreached])
+    missed = _not_targeted(c, {h for h, _ in targets})
+    _record(c, results + [{"host": h, "auth": "no answer", "tools": None} for h in unreached], [i for ids in missed.values() for i in ids])
     silent = sorted(unreached + [r["host"] for r in results if r["auth"] == "no answer" or r.get("unlisted")])
     count = lambda a: sum(1 for r in results if r["auth"] == a)   # noqa: E731
     return {"hosts": len(results), "open": count("open"), "auth_required": count("required"),
             "no_mcp": count("no MCP endpoint"), "tools_listed": sum(1 for r in results if r["tools"] is not None),
-            **({"no_answer": silent} if silent else {})}
+            **({"no_answer": silent} if silent else {}),
+            **({"not_targeted": sorted(missed)} if missed else {})}
