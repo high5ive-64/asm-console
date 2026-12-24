@@ -428,7 +428,7 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     began = old.scan["created_at"]
     left: set = {h for h, a in a_new.items() if a["third_party"] and h in a_old and not a_old[h]["third_party"]}     # not visited any more (#395)
     left |= unvisited(new.stages)
-    left_before = unvisited(old.stages)
+    left_before = unvisited(old.stages) | {a["host"] for a in old.assets if a["third_party"]}
     # Dated before the older scan, on every host, and that scan's stage didn't finish: it was there all along (#339).
     # Still new: one that was resolved and is back, and any that is critical or always ranked so, as it may have been less serious when last seen.
     known = {k for k in f_new.keys() - f_old.keys()

@@ -141,12 +141,18 @@ def left_out(db: DB, sid: str) -> set[tuple[str, str]]:
     return unvisited({r["stage_key"]: r for r in db.all("SELECT stage_key, summary FROM stages WHERE scan_id = ?", sid)})
 
 
+def third_party_hosts(db: DB, sid: str) -> set[str]:
+    return {r["host"] for r in db.all("SELECT host FROM assets WHERE scan_id = ? AND third_party = 1", sid)}
+
+
 def _had_findings(db: DB, scan) -> set[tuple[str, str]]:
-    """(stage, host) for every finding of the target's earlier scans: the only hosts worth looking further back for."""
+    """(stage, host) for every finding the target's earlier scans made while the host was not a third party's: the only hosts
+    worth looking further back for. One that was always on someone else's servers never moved."""
     rows = db.all("SELECT DISTINCT f.source_tool, f.evidence_file, fh.host FROM findings f JOIN scans s ON s.id = f.scan_id "
-                  "JOIN finding_hosts fh ON fh.finding_id = f.id WHERE s.root_domain = ? AND s.rowid < (SELECT rowid FROM scans WHERE id = ?)",
+                  "JOIN finding_hosts fh ON fh.finding_id = f.id LEFT JOIN assets a ON a.scan_id = s.id AND a.host = fh.host "
+                  "WHERE s.root_domain = ? AND s.rowid < (SELECT rowid FROM scans WHERE id = ?) AND COALESCE(a.third_party, 0) = 0",
                   scan["root_domain"], scan["id"])
-    return {(st.key, r["host"]) for r in rows if (st := stage_of_finding(r))}
+    return {(st.key, r["host"]) for r in rows if (st := stage_of_finding(r)) and r["source_tool"] != "bbot:baddns"}
 
 
 def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Iterator[tuple[str, list[dict]]]:
@@ -165,7 +171,9 @@ def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Itera
                                                             and seen.isdisjoint(finding_keys(f)))]
         yield back, rows
         seen.update(k for f in rows for k in finding_keys(f))
-        statuses, gone = stage_statuses(db, back), left_out(db, back)
+        theirs = third_party_hosts(db, back)      # moved away (#398): only the DNS and takeover checks still cover them
+        statuses = stage_statuses(db, back)
+        gone = left_out(db, back) | {(st, h) for st, h in had if h in theirs and st not in ("dns", "takeover")}
         finished = {w for w in stages if "/" not in w and statuses.get(w) == "done"}
         hosts = {(st, h) for st, h in hosts if statuses.get(st) != "done" or (st, h) in gone} | {(st, h) for st, h in gone & had if st in finished}
         stages = {k for w in stages for k in _still_wanted(w, statuses)}

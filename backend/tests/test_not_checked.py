@@ -5,7 +5,7 @@ import pytest
 
 from asm import findings as fmod
 from asm.db import DB, migrate
-from asm.scan_run.intake import REENRICH_EVIDENCE, _upsert_asset
+from asm.scan_run.intake import REENRICH_EVIDENCE, _clear, _clear_prefix, _upsert_asset
 from asm.scan_view import compute_changes, scan_history, scan_row, stamp_first_seen
 from asm.scan_view.model import ScanView
 from asm.scan_view.serialise import _outcomes
@@ -267,3 +267,48 @@ def test_the_look_back_still_stops_at_a_scan_that_checked_the_host(db):
     _left_out_scan(db, "c", "03", {"not_reached": {"web": [HOST], "ip": []}})
     _left_out_scan(db, "d", "04", found=True)
     assert db.one("SELECT first_seen FROM findings WHERE scan_id = 'd'")["first_seen"].startswith("2026-04")
+
+
+def test_a_host_that_moved_away_and_back_keeps_its_verdict_and_date(db):      # #398
+    def go(sid, month, theirs, found=False):
+        scan(db, sid, month, "done", found=found)
+        with db.tx():
+            _upsert_asset(db, sid, HOST, third_party=theirs)
+        stamp_first_seen(db, sid)
+    go("a", "01", False, found=True)
+    db.run("UPDATE findings SET status = 'false_positive' WHERE scan_id = 'a'")
+    go("b", "02", True)
+    go("c", "03", True)
+    assert _outcomes(db, ScanView.load(db, "c"), {HOST: {"ticket_state": "closed"}}, [HOST]) == {HOST: None}
+    go("d", "04", False, found=True)
+    row = db.one("SELECT first_seen, status FROM findings WHERE scan_id = 'd'")
+    assert row["first_seen"].startswith("2026-01") and row["status"] == "false_positive"
+
+
+def test_findings_back_from_a_moved_host_are_not_new(db):      # #398
+    for sid, month, theirs in (("a", "01", False), ("b", "02", True), ("c", "03", False)):
+        scan(db, sid, month, "done", found=not theirs)
+        with db.tx():
+            _upsert_asset(db, sid, HOST, third_party=theirs)
+        stamp_first_seen(db, sid)
+    ch = compute_changes(db, "c", "b")["findings"]
+    assert ch["new"] == [] and [f["title"] for f in ch["seen_before"]] == [TITLE]
+
+
+@pytest.mark.parametrize("tool,efile,kept", [("testssl", None, True), ("zap", None, True), ("tlsx", None, True), ("intel-cve", None, False),
+                                             ("baddns-live", None, False), ("bbot:nuclei", "bbot/light/output.json", True),
+                                             ("bbot:baddns", "bbot/dnsonly/output.json", False), ("bbot:http", "bbot/dnsonly/output.json", False)])
+def test_clearing_a_stage_keeps_what_it_found_on_a_host_that_has_since_moved(db, tool, efile, kept):      # #398
+    scan(db, "a", "01", None)
+    with db.tx():
+        _upsert_asset(db, "a", HOST, third_party=True)
+        _upsert_asset(db, "a", "b.acme.com")
+    for host in (HOST, "b.acme.com"):
+        fmod.record(db, "a", "web", "high", "Problem", host, tool, efile=efile)
+    fmod.record(db, "a", "web", "high", "Shared", [HOST, "b.acme.com"], tool, efile=efile)      # still partly ours: replaced
+    with db.tx():
+        if tool.startswith("bbot:"):
+            _clear_prefix(db, "a", "bbot:")
+        else:
+            _clear(db, "a", tool)
+    assert [f["hosts"] for f in fmod.load(db, "a")] == ([[HOST]] if kept else [])
