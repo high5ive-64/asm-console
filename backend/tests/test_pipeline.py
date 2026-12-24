@@ -1031,3 +1031,38 @@ def test_a_light_pass_that_fails_outright_records_the_hosts_it_did_not_reach(aut
         db.close()
     lost = json.loads(row["summary"]).get("not_reached", {})
     assert lost.get("web") and lost.get("ip"), row["summary"]
+
+
+def test_retrying_a_bbot_stage_keeps_what_the_later_stages_never_checked(authed, tools):      # #445
+    from asm.app import state
+    from asm.scan_view.age import left_out
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light"]}, headers=h)
+    (tools / "home" / "BBOT_PARTIAL_light").write_text("")
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    wait_done(client, sid)
+    db = state.db()
+    try:      # as if the web files stage had then run, with no way to check the hosts that pass never reached
+        db.run("UPDATE stages SET status = 'done', summary = '{}' WHERE scan_id = ? AND stage_key = 'webfiles'", sid)
+    finally:
+        db.close()
+
+    def unchecked():
+        db = state.db()
+        try:
+            return {u for u in left_out(db, sid) if u[0] == "webfiles"}
+        finally:
+            db.close()
+
+    before = unchecked()
+    assert before
+    (tools / "home" / "BBOT_PARTIAL_light").unlink()
+    for _ in range(2):      # nor does a second retry, once the stage's own summary no longer lists them
+        client.post(f"/api/scans/{sid}/stages/bbot_light/retry", headers=h)
+        st = wait_done(client, sid)
+        assert unchecked() == before
+    assert all("unreached" not in s["summary"] for s in st["stages"])      # not shown with the counts
+    client.post(f"/api/scans/{sid}/stages/webfiles/retry", headers=h)       # it has now run against them
+    wait_done(client, sid)
+    assert not unchecked()
