@@ -83,11 +83,13 @@ def is_ip(value: str) -> bool:
 
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")          # carries an IPv4 address in its last 32 bits
 _GLOBAL_V6 = ipaddress.ip_network("2000::/3")           # global unicast
-_AZURE_PLATFORM = ipaddress.ip_address("168.63.129.16")  # reaches internal services from an Azure VM
+_PLATFORM = {ipaddress.ip_address(a) for a in (          # cloud services reachable only from inside the cloud
+    "168.63.129.16", "192.0.0.192")}                    # Azure; Oracle Cloud's classic metadata
+_6TO4 = ipaddress.ip_network("2002::/16")               # carries an IPv4 address; 3.11 before 3.11.9 calls it global
 
 
 def is_public_ip(value: str) -> bool:
-    """A public host's address. `is_global` alone also takes the Azure platform address, multicast, and IPv6 forms
+    """A public host's address. `is_global` alone also takes cloud platform addresses, multicast, and IPv6 forms
     that lead to a private IPv4 address (#357)."""
     try:
         ip = ipaddress.ip_address(value)
@@ -98,9 +100,9 @@ def is_public_ip(value: str) -> bool:
             ip = ip.ipv4_mapped
         elif ip in _NAT64:
             ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
-        elif ip not in _GLOBAL_V6:
+        elif ip not in _GLOBAL_V6 or ip in _6TO4:
             return False
-    return ip.is_global and not ip.is_multicast and ip != _AZURE_PLATFORM
+    return ip.is_global and not ip.is_multicast and ip not in _PLATFORM
 
 
 _INTERNAL_NETS = [ipaddress.ip_network(n) for n in

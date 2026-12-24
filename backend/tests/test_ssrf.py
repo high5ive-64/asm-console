@@ -309,6 +309,7 @@ INTERNAL_ANYWAY = [
     "64:ff9b::a83f:8110", "::ffff:168.63.129.16",      # the Azure address, translated and mapped
     "::a00:1", "::7f00:1",                             # outside global unicast
     "224.0.0.1", "ff02::1",                            # multicast
+    "192.0.0.192", "2002:a00:1::1",                    # Oracle metadata and 6to4, global on older 3.11
 ]
 
 
