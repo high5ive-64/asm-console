@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from asm import browser_proxy
 from asm import findings as fmod
 from asm.db import DB, migrate
 from asm.runner import StageFailed
@@ -25,12 +26,13 @@ def go(tmp_path, monkeypatch):
         return PUBLIC.get(host)
     monkeypatch.setattr(zap, "public_ip", look_up)
 
-    def run_stage(hosts, listening=True, proxy=True, db=None, sites=()):
+    def run_stage(hosts, listening=True, proxy=True, db=None, sites=(), lookups_failed=0):
         monkeypatch.setattr(zap, "zap_targets", lambda c: [f"https://{h}/" for h in hosts])
         seen = SimpleNamespace(argv=None, plan="", events=[], port=0, error=None, summary=None)
 
         async def run(stage, argv, timeout, **kw):
             seen.argv, seen.plan = argv, (tmp_path / "zap/plan.yaml").read_text()
+            browser_proxy.refused["lookup"] += lookups_failed
             (tmp_path / "zap/zap-estate.json").write_text(json.dumps({"site": list(sites)}))
 
         def file(name):
@@ -81,6 +83,12 @@ def test_a_host_the_proxy_would_refuse_is_left_out_and_named(go):
     r = go(["www.acme.com", "intranet.acme.com", "a..acme.com"])
     assert "www.acme.com" in r.plan and "intranet.acme.com" not in r.plan and any("intranet.acme.com" in e for e in r.events)
     assert r.summary["not_crawled"] == ["intranet.acme.com", "a..acme.com"] and r.limits[0].startswith("2 of 3 hosts")
+
+
+def test_names_the_proxy_could_not_look_up_are_warned_about(go):
+    browser_proxy.refused["lookup"] += 7          # from before this stage
+    assert any("3 requests" in e and "looked up" in e for e in go(["www.acme.com"], lookups_failed=3).events)
+    assert not any("requests" in e for e in go(["www.acme.com"]).events)
 
 
 @pytest.fixture

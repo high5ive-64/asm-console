@@ -300,6 +300,12 @@ export function findingsOn(findings: Finding[], hosts: string[]): { open: Findin
 export const RESOLVED_BY: Record<string, string> = { ticket: "by ticket", manual: "by hand" };
 
 /** The Findings tab's status filter (#402): a status, "all", "open", or one of those split by whether a ticket covers or closed it. */
+/** The hosts to name on a finding's row: those still open, or all of them once none is (#430). */
+export function openHostsOf(f: Finding): string[] {
+  const all = hostsOf(f), open = all.filter((h) => !f.hosts_resolved?.includes(h));
+  return open.length ? open : all;
+}
+
 export function matchesStatus(f: Finding, want: string): boolean {
   const open = openOnly([f]).length > 0;
   if (want === "all") return true;
