@@ -21,6 +21,7 @@ import urllib.error
 import urllib.request
 
 from ...allowlist import TRUFFLEHOG_DETECTORS
+from ...leaked_secrets import secret_tag
 from ...runner import LOW_DISK, StageFailed
 from ...safe_http import pinned_opener, public_ip
 from ...tools import TRUFFLEHOG
@@ -71,7 +72,7 @@ def mask(raw: str) -> str:
 
 
 def redact(d: dict) -> dict:
-    """The stored form of one trufflehog result. Nothing of the key survives but its mask."""
+    """The stored form of one trufflehog result. Nothing of the key survives but its mask and a keyed tag (#461)."""
     gh = d.get("SourceMetadata")
     for k in ("Data", "Github"):
         gh = gh.get(k) if isinstance(gh, dict) else None
@@ -87,7 +88,8 @@ def redact(d: dict) -> dict:
         return v[:size]
     return {"detector": str(d.get("DetectorName") or "unknown")[:60],
             "repo": field("repository", 200).removeprefix("https://github.com/").removesuffix(".git") or "unknown",
-            "file": field("file", 200), "line": field("line", 10), "commit": field("commit", 12), "hint": mask(raw)}
+            "file": field("file", 200), "line": field("line", 10), "commit": field("commit", 12), "hint": mask(raw),
+            "tag": secret_tag(str(d.get("RawV2") or raw))}        # RawV2 has both halves of a two-part key
 
 
 class Report:
@@ -198,7 +200,7 @@ async def st_code_secrets(c: Ctx) -> dict:
                             f"The value is not stored (hint: {f['hint']}). Revoke and rotate it, then remove it from the history.")
                 if (title, evidence) not in before:
                     _finding(db, c.scan_id, "exposure", "critical", title, c.roots[0], "trufflehog", evidence,
-                             efile=f"{STAGE}/findings.json", confidence="confirmed")
+                             efile=f"{STAGE}/findings.json", confidence="confirmed", secret_tag=f["tag"])
     finally:
         db.close()
     return {"organisation": org, "repositories": report.repos or 0, "verified": len(report.found), "unchecked": report.unchecked,
