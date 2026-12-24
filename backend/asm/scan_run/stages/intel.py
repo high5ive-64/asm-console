@@ -291,16 +291,14 @@ async def _nvd(c: Ctx, cves: list[str]) -> dict[str, dict]:
                 pass
         pending.append(v)
     pending.sort(key=lambda v: v in out)      # the cap goes to CVEs with nothing to show first
-    key = c.secrets.get("nvd")
-    headers = {"apiKey": key} if key else None
-    interval = NVD_INTERVAL_KEY if key else NVD_INTERVAL_NOKEY
     failures = 0
     todo = c.first("intel", pending, NVD_MAX_LOOKUPS, "new CVEs in the NVD detail lookup (later scans fill them in)")
     for i, v in enumerate(todo):
         if i:
-            await asyncio.sleep(interval)
+            await asyncio.sleep(NVD_INTERVAL_KEY if c.secrets.get("nvd") else NVD_INTERVAL_NOKEY)
+        key = c.secrets.get("nvd")
         try:
-            data = await c.providers.http_json(f"{NVD_URL}?cveId={v}", headers=headers, timeout=40) or {}
+            data = await c.providers.http_json(f"{NVD_URL}?cveId={v}", headers={"apiKey": key} if key else None, timeout=40) or {}
         except Exception as exc:
             c.runner.event("intel", f"NVD lookup for {v} failed: {exc}", "warn")
             failures += 1
@@ -365,6 +363,8 @@ async def st_intel(c: Ctx) -> dict:
     if shodan_key and c.settings.shodan_lookups:
         # host lookups are free on a free account; 1 request/second
         for ip in c.first("intel", [ip for ip in targets if per_ip[ip]["ports"]], 100, "public IPs in the Shodan lookup"):
+            if not (shodan_key := c.secrets.get("shodan")):
+                break
             try:
                 d = await c.providers.http_json(f"https://api.shodan.io/shodan/host/{ip}?key={urllib.parse.quote(shodan_key)}",
                                                 timeout=30) or {}
