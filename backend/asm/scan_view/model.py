@@ -8,7 +8,7 @@ from ..db import DB
 from ..surface import MANAGEMENT_PORTS, is_agent_surface
 import json
 from .work import fixed_text
-from .age import checked, stage_results, fixed_between, gone_since, is_latest, unchecked_hosts, previous_scan, scan_row, ticketed_hosts, unvisited, with_tickets
+from .age import checked, hosted_unvisited, stage_results, fixed_between, gone_since, is_latest, unchecked_hosts, previous_scan, scan_row, ticketed_hosts, unvisited, with_tickets
 from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
 
@@ -59,7 +59,7 @@ class ScanView:
         # None: a later scan exists, so this one can't say what is left to do on a host
         unchecked = None
         if is_latest(db, scan):
-            has_ticket = db.one("SELECT 1 FROM triage t JOIN scans s ON s.id = t.scan_id WHERE s.root_domain = ? AND t.ticket != ''", scan["root_domain"])
+            has_ticket = db.one("SELECT 1 FROM triage t JOIN scans s ON s.id = t.scan_id WHERE s.root_domain = ? AND t.ticket != '' AND COALESCE(t.ticket_state, '') != 'closed'", scan["root_domain"])
             unchecked = unchecked_hosts(db, scan, stage_results(stages), findings) if has_ticket else set()
         return cls(dict(scan), stages, findings, assets, triage, in_scope, dns, joined, ticketed_hosts(db, sid), unchecked)
 
@@ -434,7 +434,7 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     ran, ran_old = (stage_results(v.stages) for v in (new, old))
     began = old.scan["created_at"]
     left: set = {h for h, a in a_new.items() if a["third_party"] and h in a_old and not a_old[h]["third_party"]}     # not visited any more (#395)
-    left |= unvisited(new.stages)
+    left |= unvisited(new.stages) | hosted_unvisited([h for h, a in a_new.items() if a["third_party"]])
     left_before = unvisited(old.stages) | {a["host"] for a in old.assets if a["third_party"]}
     # Dated before the older scan, on every host, and that scan's stage didn't finish: it was there all along (#339).
     # Still new: one that was resolved and is back, and any that is critical or always ranked so, as it may have been less serious when last seen.

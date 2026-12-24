@@ -347,3 +347,11 @@ def test_a_finding_neither_compared_scan_checked_holds_the_ticket_open(db):     
     for sid in ("b", "c"):
         ticket(db, sid, state="open")
     assert resolved(db, "c", "b") == {"A": ("ticket", False)}
+
+
+def test_a_closed_ticket_alone_does_not_cost_a_look_back(db, monkeypatch):      # #414
+    from asm.scan_view import model
+    monkeypatch.setattr(model, "unchecked_hosts", lambda *a: pytest.fail("looked back"))
+    scan(db, "a", "01", ["A"])
+    ticket(db, "a", state="closed")
+    compute_changes(db, "a", "a")

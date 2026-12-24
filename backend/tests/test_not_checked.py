@@ -196,9 +196,10 @@ def test_the_netblock_count_survives_a_first_stage_that_fails_after_saving(db):
     assert (values["netblocks_own"], values["netblocks_all"]) == (1, 2)
 
 
-@pytest.mark.parametrize("before,kept", [(False, True), (True, False)])
-def test_a_host_that_moved_to_someone_elses_servers_was_not_checked(db, before, kept):
-    """#395: the stage finished, but it left out a host now hosted by a third party. One that always was is judged as before."""
+@pytest.mark.parametrize("before,moved", [(False, True), (True, False)])
+def test_a_host_that_moved_to_someone_elses_servers_was_not_checked(db, before, moved):
+    """#395: the stage finished, but it left out a host now hosted by a third party. It never visits one, however long it has
+    been theirs (#398); the ports of one that always was are judged as before."""
     a = scan(db, "a", "01", "done", found=True)
     with db.tx():
         _upsert_asset(db, "a", HOST, third_party=before, ports=[8443])
@@ -206,9 +207,9 @@ def test_a_host_that_moved_to_someone_elses_servers_was_not_checked(db, before, 
     with db.tx():
         _upsert_asset(db, "b", HOST, third_party=True)
     ch = compute_changes(db, "b", "a")
-    assert a and len(ch["findings"]["not_checked"]) == kept and len(ch["findings"]["resolved"]) == (not kept)
-    assert len(ch["ports"]["not_checked"]) == kept and len(ch["ports"]["closed"]) == (not kept)
-    assert scan_history(db, dict(scan_row(db, "b")))[-1]["fixed"] == (not kept)
+    assert a and len(ch["findings"]["not_checked"]) == 1 and ch["findings"]["resolved"] == []
+    assert len(ch["ports"]["not_checked"]) == moved and len(ch["ports"]["closed"]) == (not moved)
+    assert scan_history(db, dict(scan_row(db, "b")))[-1]["fixed"] == 0
 
 
 @pytest.mark.parametrize("tool,stage,kept", [("intel-cve", "intel", True), ("attacker-ips", "attacker_ips", True), ("bbot:nuclei", "bbot_light", True),
@@ -312,3 +313,41 @@ def test_clearing_a_stage_keeps_what_it_found_on_a_host_that_has_since_moved(db,
         else:
             _clear(db, "a", tool)
     assert [f["hosts"] for f in fmod.load(db, "a")] == ([[HOST]] if kept else [])
+
+
+def _theirs_scan(db, sid, month, theirs, tool="webfiles", found=True, efile=None):
+    scan(db, sid, month, "done")
+    with db.tx():
+        _upsert_asset(db, sid, HOST, third_party=theirs)
+    if found:
+        fmod.record(db, sid, "exposure", "high", TITLE, HOST, tool, efile=efile)
+    stamp_first_seen(db, sid)
+
+
+def test_a_finding_kept_on_a_host_already_third_party_in_that_scan_is_not_fixed(db):      # #398
+    """A re-run or resume kept it there, so the host is third_party in both scans."""
+    _theirs_scan(db, "a", "01", True)
+    _theirs_scan(db, "b", "02", True, found=False)
+    ch = compute_changes(db, "b", "a")["findings"]
+    assert ch["resolved"] == [] and [f["title"] for f in ch["not_checked"]] == [TITLE]
+    assert scan_history(db, dict(scan_row(db, "b")))[-1]["fixed"] == 0
+    assert _outcomes(db, ScanView.load(db, "b"), {HOST: {"ticket_state": "closed"}}, [HOST]) == {HOST: None}
+
+
+def test_it_keeps_its_date_and_verdict_when_the_host_comes_back(db):      # #398
+    _theirs_scan(db, "a", "01", True)
+    db.run("UPDATE findings SET status = 'false_positive' WHERE scan_id = 'a'")
+    _theirs_scan(db, "b", "02", True, found=False)
+    _theirs_scan(db, "c", "03", False)
+    row = db.one("SELECT first_seen, status FROM findings WHERE scan_id = 'c'")
+    assert row["first_seen"].startswith("2026-01") and row["status"] == "false_positive"
+
+
+@pytest.mark.parametrize("tool,efile", [("urlscan", None), ("internetdb", None), ("bbot:http", "bbot/dnsonly/output.json")])
+def test_what_still_looks_at_a_third_partys_host_can_see_a_fix_there(db, tool, efile):
+    _theirs_scan(db, "a", "01", True, tool=tool, efile=efile)
+    _theirs_scan(db, "b", "02", True, found=False)
+    for stage in ("urlscan", "ports", "bbot_light"):
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES ('b', ?, 'done')", stage)
+    ch = compute_changes(db, "b", "a")["findings"]
+    assert len(ch["resolved"]) == 1 and ch["not_checked"] == []
