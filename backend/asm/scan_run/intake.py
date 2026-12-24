@@ -195,4 +195,4 @@ def _rotate(path: Path) -> str | None:
     """Move an earlier run's output aside; the name it now has, if there was one."""
     if not path.exists():
         return None
-    return path.rename(path.with_name(path.name + ".prev." + datetime.now(UTC).strftime("%Y%m%d%H%M%S"))).name
+    return path.rename(path.with_name(path.name + ".prev." + datetime.now(UTC).strftime("%Y%m%d%H%M%S%f"))).name
