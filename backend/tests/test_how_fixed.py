@@ -215,12 +215,11 @@ def test_a_closed_finding_shows_its_own_hosts_not_its_issues_open_ones(db, statu
     from asm.scan_view import build_finding_view
     scan(db, "a", "01")
     closed, _ = (fmod.record(db, "a", "exposure", "high", "Exposed Git repository config", [h], "webfiles") for h in (HOST, OTHER))
-    risk = build_finding_view(db, "a", closed, lambda s: None)["risk"]
     by_hand(db, "a", closed, status)
     v = build_finding_view(db, "a", closed, lambda s: None)
     done = [HOST] if status == "resolved" else []
     assert (v["status"], v["hosts"], v["hosts_resolved"], [m["id"] for m in v["members"]]) == (status, [HOST], done, [closed])
-    assert v["risk"] == risk                      # still the issue's, as its row in the list shows
+    assert v["risk"] == 30                        # its own, with no floor: not the open sibling's 70 (#439)
     assert f"Affected hosts (1): {HOST}" in _finding_input(db, "a", closed)
 
 

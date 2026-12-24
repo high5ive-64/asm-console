@@ -445,6 +445,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **A resolved or false-positive finding is scored on its own** (#439). While other findings of its issue were open, its risk score and "why" still came from them, so they could name hosts and factors that weren't its own. Both the Findings list and the finding's page now score it from itself, with no score floor, as a closed finding with nothing else open already was. Open findings, issues, hosts and tickets score as before.
 - **Settings describes Censys correctly** (#413). It moved from the discovery sources to exposure and threat intel, asks for a personal access token and links to sign-up. A saved token is unaffected.
 - **A Linux Docker host now has steps to make `data/` and `secrets/` writable** (#164). The README gives the one-time `chown`, `make up` no longer fails on `chmod` afterwards, and `make smoke` creates the folders too.
 - **A failed AI, ticket or SpiderFoot call now keeps its real cause in the traceback** (#156), and lint refuses a new `raise` inside `except` that drops it.

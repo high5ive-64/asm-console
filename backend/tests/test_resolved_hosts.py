@@ -10,9 +10,9 @@ from asm.db import MIGRATIONS_DIR, _split_sql
 from asm.graph import build_graph
 from asm.redaction import for_scan
 from asm.scan_run.stages import js_keys as jk
-from asm.scan_view import ScanView, build_brief, build_findings_view, build_ticket_context
+from asm.scan_view import ScanView, build_brief, build_findings_view, build_ticket_context, stamp_first_seen
 from asm.scan_view.serialise import build_assets_view, build_finding_view, host_work, overview_summary
-from test_how_fixed import HOST, OTHER, db, scan, ticket  # noqa: F401 (db is a fixture)
+from test_how_fixed import HOST, OTHER, by_hand, db, scan, ticket  # noqa: F401 (db is a fixture)
 
 ENV = "Exposed environment file (.env)"        # always scores at least 70
 BOTH = (HOST, OTHER)
@@ -162,6 +162,20 @@ def test_an_issues_risk_follows_the_hosts_it_is_still_open_on(db):              
     assert before[0] == before[1] > after[0] == after[1]
     fmod.set_host_resolved(db, "a", fid, OTHER, True)             # closed: nothing is open, so every host counts again
     assert issue(db, fid)[0] == before[0]
+
+
+@pytest.mark.parametrize("status", ["resolved", "false_positive"])
+def test_a_closed_finding_is_scored_on_its_own(db, status):                      # #439
+    closed, = scan(db, "a", "01", ["Internal page exposed"])
+    lone = issue(db, closed)
+    other = fmod.record(db, "a", "exposure", "high", "Internal page exposed", [OTHER], "webfiles")
+    stamp_first_seen(db, "a")
+    db.run("INSERT INTO triage (scan_id, host, criticality) VALUES ('a', ?, 'crown_jewel')", OTHER)
+    shared = issue(db, other)
+    assert issue(db, closed) == shared and shared[0] > lone[0]     # open: the issue's score
+    by_hand(db, "a", closed, status)
+    assert issue(db, closed) == lone and issue(db, other) == shared
+    assert "crown-jewel asset" not in build_finding_view(db, "a", closed, lambda _scan: Path("/nonexistent"))["risk_reasons"]
 
 
 def test_an_issue_with_a_floor_keeps_it(db):
