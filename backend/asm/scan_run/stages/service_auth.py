@@ -16,11 +16,11 @@ import urllib.error
 import urllib.request
 from datetime import datetime, UTC
 
-from ...findings import CENSYS_MARK, DATA_SERVICE_PORTS, censys_mark
+from ...findings import CENSYS_MARK, DATA_SERVICE_PORTS, censys_mark, greeted
 from ...runner import StageCancelled
 from ...safe_http import pinned_opener as _opener
 from ..context import Ctx, StageSkip
-from ..intake import RISKY_PORTS, _clear, _finding
+from ..intake import RISKY_PORTS, _busy, _clear, _finding
 from ._common import _own_ips
 
 STAGE = "service_auth"
@@ -46,7 +46,10 @@ def _raw(ip: str, port: int, greeting: bytes) -> bytes:
     with _connect(ip, port) as s:
         s.settimeout(TIMEOUT_S)
         s.sendall(greeting)
-        return s.recv(MAX_BYTES)
+        data = s.recv(MAX_BYTES)
+        if not data:
+            raise ConnectionResetError      # hung up without a word: no answer
+        return data
 
 
 def _http(ip: str, port: int, path: str, ua: str) -> tuple[int, bytes]:
@@ -56,7 +59,10 @@ def _http(ip: str, port: int, path: str, ua: str) -> tuple[int, bytes]:
     except urllib.error.HTTPError as e:
         r = e
     with r:
-        return r.getcode(), r.read(MAX_BYTES)
+        body = r.read(MAX_BYTES)
+        if r.length and len(body) < MAX_BYTES:       # short of its Content-Length: read() doesn't raise for that
+            raise ConnectionResetError
+        return r.getcode(), body
 
 
 def probe(ip: str, port: int, ua: str) -> tuple[str, str]:
@@ -64,11 +70,15 @@ def probe(ip: str, port: int, ua: str) -> tuple[str, str]:
     try:
         if port == 6379:
             data = _raw(ip, port, b"PING\r\n")
+            if data.startswith((b"-LOADING", b"-BUSY", b"-MASTERDOWN", b"-MISCONF", b"-ERR max number of clients")):
+                return "unknown", "no answer (Redis busy)"
             return ("no", "Redis PING answered +PONG") if data.startswith(b"+PONG") else \
                    ("yes", "Redis refused PING (authentication or protected mode)") if data.startswith((b"-NOAUTH", b"-DENIED", b"-ERR")) else \
                    ("unknown", "no Redis answer")
         if port == 11211:
             data = _raw(ip, port, b"version\r\n")
+            if data.startswith(b"ERROR Too many open connections"):
+                return "unknown", "no answer (Memcached busy)"
             return ("no", "Memcached answered version") if data.startswith(b"VERSION ") else ("unknown", "no Memcached answer")
         if port == 27017:
             data = _raw(ip, port, _bson_hello())
@@ -76,12 +86,19 @@ def probe(ip: str, port: int, ua: str) -> tuple[str, str]:
             return ("unknown", "MongoDB answered hello (answered before login: auth not determinable)") \
                 if len(data) > 16 and struct.unpack("<i", data[12:16])[0] in (1, 2013) else ("unknown", "no MongoDB answer")
         code, body = _http(ip, port, "/version" if port == 2375 else "/", ua)
+        if _busy(code):
+            return "unknown", f"no answer (HTTP {code})"
         if code in (401, 403):
             return "yes", f"HTTP {code}"
         marker = b'"ApiVersion"' if port == 2375 else b'"cluster_name"'
         return ("no", f"HTTP {code} with the service's own banner") if code == 200 and marker in body else ("unknown", f"HTTP {code}")
     except Exception as e:  # noqa: BLE001 - any network failure is a result to log, not a stage failure
-        return "unknown", f"no answer ({type(e).__name__})"
+        return "unknown", f"no answer ({type(getattr(e, 'reason', e)).__name__})"
+
+
+def _unanswered(said: str) -> bool:
+    """A refused connection is an answer: nothing listens there."""
+    return said.startswith("no answer") and said != "no answer (ConnectionRefusedError)"
 
 
 def targets(c: Ctx) -> list[tuple[str, int, list[str], str]]:
@@ -125,10 +142,12 @@ async def st_service_auth(c: Ctx) -> dict:
                                 "auth_required": auth, "result": said}) + "\n")
         c.runner.event(STAGE, f"{ip}:{port}: auth_required {auth}")
         results.append((ip, port, hosts, auth, said, mark))
+    silent = [f"{ip}:{port}" for ip, port, _, _, said, _ in results if _unanswered(said)]
     db = c.db()
     try:
         with db.tx():
-            _clear(db, c.scan_id, TOOL)
+            _clear(db, c.scan_id, TOOL, keep=[r["id"] for r in db.all("SELECT id, evidence_ref FROM findings WHERE scan_id = ? AND source_tool = ?",
+                                                                      c.scan_id, TOOL) if greeted(r["evidence_ref"]) in silent])
             for ip, port, hosts, auth, said, mark in results:
                 if auth == "no":
                     label = RISKY_PORTS[port][1]
@@ -138,4 +157,4 @@ async def st_service_auth(c: Ctx) -> dict:
     finally:
         db.close()
     count = lambda a: sum(1 for r in results if r[3] == a)   # noqa: E731
-    return {"checked": len(results), "unauthenticated": count("no"), "auth_required": count("yes"), "unknown": count("unknown")}
+    return {"checked": len(results), "unauthenticated": count("no"), "auth_required": count("yes"), "unknown": count("unknown"), **({"no_answer": silent} if silent else {})}

@@ -351,3 +351,17 @@ def test_what_still_looks_at_a_third_partys_host_can_see_a_fix_there(db, tool, e
         db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES ('b', ?, 'done')", stage)
     ch = compute_changes(db, "b", "a")["findings"]
     assert len(ch["resolved"]) == 1 and ch["not_checked"] == []
+
+
+@pytest.mark.parametrize("stage,tool,evidence,unanswered,kept", [
+    ("agent_probe", "agent-probe", None, [HOST], True), ("agent_probe", "agent-probe", None, ["b.acme.com"], False),
+    ("service_auth", "service-auth", "192.0.2.1:6379 auth_required: no", ["192.0.2.1:6379"], True),
+    ("service_auth", "service-auth", "192.0.2.1:6379 auth_required: no", ["192.0.2.1:9200"], False)])
+def test_a_probe_that_got_no_answer_in_a_later_scan_checked_nothing(db, stage, tool, evidence, unanswered, kept):      # #455
+    scan(db, "a", "01", None)
+    fmod.record(db, "a", "exposure", "high", "Open", HOST, tool, evidence)
+    scan(db, "b", "02", None)
+    for sid, summary in (("a", {}), ("b", {"no_answer": unanswered})):
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, ?, 'done', ?)", sid, stage, json.dumps(summary))
+    ch = compute_changes(db, "b", "a")["findings"]
+    assert len(ch["not_checked"]) == kept and len(ch["resolved"]) == (not kept)

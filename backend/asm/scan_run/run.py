@@ -146,6 +146,8 @@ async def run_scan(state, scan_id: str, only: list[str] | None = None, providers
         secrets = {r["name"]: store.get(r["name"]) for r in db.all("SELECT name FROM secrets")}
         if use_bbot:
             _write_bbot_config(store, settings.user_agent)
+        from ..scan_view import note_unreached
+        note_unreached(db, scan_id)
         done = {r["stage_key"] for r in db.all("SELECT stage_key FROM stages WHERE scan_id = ? AND status = 'done'", scan_id)}
     finally:
         db.close()

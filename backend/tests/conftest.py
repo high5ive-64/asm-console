@@ -37,6 +37,13 @@ def fake_registry(monkeypatch):
     monkeypatch.setattr(new_certs, "_pause", 0)
 
 
+@pytest.fixture(autouse=True)
+def no_secret_tag_key():
+    """App startup sets it for the whole process; a later test must not inherit it."""
+    from asm import leaked_secrets
+    leaked_secrets.set_tag_key(None)
+
+
 @pytest.fixture
 def app_env(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))   # a saved key rewrites ~/.config/bbot/bbot.yml: never the developer's own
