@@ -192,7 +192,7 @@ redirects, 64 KB, 10 seconds. It does not judge the theme; the browser does.
 | `backend/asm/ticket_poller.py` | Background re-check of linked tickets |
 | `backend/asm/scheduler.py` | Re-scans targets on their cadence |
 | `backend/asm/web.py` | Request/response helpers (`err`, `body`, `validation_response`) shared by `app.py` and the route modules |
-| `backend/asm/runner.py` | Runs allowlisted commands, streams masked output, handles cancel and timeouts. `run(clean=…)` rewrites each output line before it is stored, for a tool whose output holds secrets |
+| `backend/asm/runner.py` | Runs allowlisted commands, streams masked output, handles cancel and timeouts. A refused signal (macOS answers one for a tool that has just exited) is logged only if the tool is still running a few seconds later. `run(clean=…)` rewrites each output line before it is stored, for a tool whose output holds secrets |
 | `backend/asm/migrations/` | Numbered schema migrations |
 | `backend/pyproject.toml` | ruff, mypy and pytest settings (dev tooling only; the app isn't packaged) |
 | `backend/requirements-dev.txt` | Test and quality tools for CI and local checks; never installed into the image |
