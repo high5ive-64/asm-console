@@ -57,6 +57,17 @@ def test_a_theme_is_returned_as_parsed_json(monkeypatch):
     assert op.urls == ["https://themes.example/x.json"]
 
 
+def test_a_body_that_breaks_off_is_a_502_not_a_crash(monkeypatch):     # the overall deadline raises here (#405)
+    class Cut(io.BytesIO):
+        def read(self, *a):
+            raise TimeoutError
+    op = _public(monkeypatch)
+    op.open = lambda req, timeout=None: Cut()
+    with pytest.raises(ThemeFetchError) as e:
+        fetch_theme_json("https://themes.example/x.json")
+    assert e.value.status == 502
+
+
 def test_redirects_are_not_followed(monkeypatch):
     _public(monkeypatch, error=urllib.error.HTTPError("u", 302, "Found", {}, None))
     with pytest.raises(ThemeFetchError) as e:
