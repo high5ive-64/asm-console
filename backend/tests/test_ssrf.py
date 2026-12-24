@@ -23,6 +23,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 from asm import discovery, safe_http
+from asm.scope import is_public_ip
 
 
 def _addr(ip):
@@ -299,3 +300,28 @@ def test_a_body_cut_at_our_own_limit_is_still_an_answer(site):
     site["routes"]["/"] = (200, {}, b"x" * 100)
     r = asyncio.run(discovery.Providers("asm-test").http_page(f"http://site.example:{site['port']}/", max_bytes=10))
     assert r and r["body"] == "x" * 10 and not r["cut"]
+
+
+# Python calls these global, but none is a public host (#357)
+INTERNAL_ANYWAY = [
+    "168.63.129.16",                                   # Azure's platform address
+    "64:ff9b::a00:1", "64:ff9b::7f00:1",               # NAT64 forms of 10.0.0.1 and 127.0.0.1
+    "64:ff9b::a83f:8110", "::ffff:168.63.129.16",      # the Azure address, translated and mapped
+    "::a00:1", "::7f00:1",                             # outside global unicast
+    "224.0.0.1", "ff02::1",                            # multicast
+    "192.0.0.192", "2002:a00:1::1",                    # Oracle metadata and 6to4, global on older 3.11
+]
+
+
+@pytest.mark.parametrize("ip", INTERNAL_ANYWAY)
+def test_internal_addresses_python_calls_global(monkeypatch, ip):
+    monkeypatch.setattr(socket, "getaddrinfo", _addr(ip))
+    assert safe_http.public_ip("target.example") is None
+    assert not is_public_ip(ip)
+
+
+@pytest.mark.parametrize("ip", ["64:ff9b::808:808", "::ffff:8.8.8.8", "168.63.129.17"])
+def test_public_addresses_in_the_same_forms_stay_allowed(monkeypatch, ip):
+    monkeypatch.setattr(socket, "getaddrinfo", _addr(ip))
+    assert safe_http.public_ip("target.example") == ip
+    assert is_public_ip(ip)
