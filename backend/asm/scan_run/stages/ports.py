@@ -117,7 +117,12 @@ async def st_ports(c: Ctx) -> dict:
     seen, counts = await _censys.lookup(c, todo)
     # and those never up for a lookup: an IP that became a pasted or cloud one since an earlier scan isn't fixed either
     counts["censys_unasked"] = sorted((set(ip_hosts) | extra) - (set(todo) - set(counts["censys_unasked"])))
-    c.file("services/censys.json").write_text(json.dumps(seen))       # st_intel reads the software
+    answers = c.file("services/censys.json")      # st_intel reads the software, port_check the ports
+    # a re-run keeps what an earlier run of this scan heard about IPs not answered for now: no finding records a port that isn't risky (#463)
+    kept = {ip: d for ip, d in (json.loads(answers.read_text()) if answers.exists() else {}).items() if ip in counts["censys_unasked"]}
+    if kept:
+        counts.setdefault("censys_lookups", 0)      # a comparison must know Censys was asked, even if the token has gone since
+    answers.write_text(json.dumps({**kept, **seen}))
     db = c.db()
     try:
         with db.tx():

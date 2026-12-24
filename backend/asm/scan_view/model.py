@@ -366,9 +366,16 @@ def compute_changes(db: DB, sid: str, against: str) -> dict:
     new, old = ScanView.load(db, sid), ScanView.load(db, against)
     if new is None or old is None:
         raise LookupError("scan not found")
-    older = [f for f in earlier_findings(db, new.scan) if f["status"] not in fmod.CLOSED_STATUSES
-             and (f["source_tool"] == "censys" or str(f["evidence_ref"] or "").startswith(fmod.CENSYS_MARK))]
-    return new.changes(old, fixed_between(db, old.scan, new.scan), older)
+    return new.changes(old, fixed_between(db, old.scan, new.scan), censys_older(db, new.scan))
+
+
+def censys_older(db: DB, scan) -> list[dict]:
+    """The earlier open findings that depend on Censys, for gone_since's `older` (#453)."""
+    if not db.one("SELECT 1 FROM findings f JOIN scans s ON s.id = f.scan_id WHERE s.root_domain = ? AND (f.source_tool = 'censys' OR f.evidence_ref LIKE ?)",
+                  scan["root_domain"], fmod.CENSYS_MARK + "%"):
+        return []      # spare a target without them the walk back: the history chart asks once per scan
+    return [f for f in earlier_findings(db, scan) if f["status"] not in fmod.CLOSED_STATUSES
+            and (f["source_tool"] == "censys" or str(f["evidence_ref"] or "").startswith(fmod.CENSYS_MARK))]
 
 
 def _own_ips(v: ScanView) -> dict[str, list[str]]:
