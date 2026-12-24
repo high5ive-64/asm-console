@@ -71,6 +71,9 @@ async def st_feeds(c: Ctx) -> dict:
     raw: dict[str, object] = {}
     if leakix:
         for d in c.roots:
+            if not (leakix := c.secrets.get("leakix")):       # removed since the last request (#464)
+                c.left_out("feeds", "root domains in the LeakIX lookup (the key was removed)")
+                break
             try:
                 data = await c.providers.http_json(f"https://leakix.net/domain/{urllib.parse.quote(d)}",
                                                    headers={"api-key": leakix, "Accept": "application/json"}, timeout=60) or {}
@@ -106,6 +109,10 @@ async def st_feeds(c: Ctx) -> dict:
                 db.close()
             await asyncio.sleep(1.5)
     netlas_cves: dict[str, list[str]] = {}
+    removed = "Netlas lookups (the key was removed)"
+    had_netlas, netlas = netlas, c.secrets.get("netlas")      # LeakIX above takes a while (#464)
+    if had_netlas and not netlas:
+        c.left_out("feeds", removed)
     if netlas:
         budget = int(c.options.get("netlas_max_requests", 5))
         more = False
@@ -113,6 +120,9 @@ async def st_feeds(c: Ctx) -> dict:
             for page in range(budget):
                 if counts["netlas_requests"] >= budget:
                     more = True
+                    break
+                if not (netlas := c.secrets.get("netlas")):
+                    c.left_out("feeds", removed)
                     break
                 q = urllib.parse.quote(f"host:*.{d} OR host:{d}")
                 try:
@@ -154,5 +164,5 @@ async def st_feeds(c: Ctx) -> dict:
         db.close()
     counts["hosts_not_in_scope"] = len(unknown)
     if not (leakix and netlas):
-        counts["no_key"] = ["Netlas" if leakix else "LeakIX"]
+        counts["no_key"] = [n for n, k in (("LeakIX", leakix), ("Netlas", netlas)) if not k]
     return counts

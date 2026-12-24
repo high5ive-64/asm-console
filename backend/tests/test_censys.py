@@ -11,7 +11,7 @@ from hypothesis import given, strategies as st
 
 from asm.runner import StageCancelled
 from asm.scan_run.stages import _censys as censys
-from asm.scan_view import compute_changes, stamp_first_seen
+from asm.scan_view import compute_changes, scan_history, scan_row, stamp_first_seen
 from asm.scan_view.age import gone_since
 from asm import findings as fmod
 from test_extras import XProviders, _run, xtools  # noqa: F401  (fixture)
@@ -356,6 +356,7 @@ def test_an_ip_unasked_since_an_older_scan_still_keeps_the_shared_finding_unchec
     _two_ips(db, "s2", [], unasked=["203.0.113.2"])
     ch = compute_changes(db, "s2", "s1")["findings"]
     assert ch["resolved"] == [] and len(ch["not_checked"]) == 1
+    assert scan_history(db, dict(scan_row(db, "s2")))[-1]["fixed"] == 0      # the overview's chart agrees (#463)
     _scan(db, "s3", "2026-04-01")
     _two_ips(db, "s3", [])                                  # both looked at now: it is fixed
     assert len(compute_changes(db, "s3", "s1")["findings"]["resolved"]) == 1
@@ -457,3 +458,30 @@ def test_a_probed_ip_that_is_listed_itself_does_not_depend_on_the_other_listed_i
     fmod.record(db, "s0", "exposure", "high", "Memcached exposed on port 11211", "h0.acme.com", "naabu", mark + "203.0.113.2:11211")
     ch = compute_changes(db, "s1", "s0")["findings"]
     assert len(ch["resolved"]) == 1 and ch["not_checked"] == []
+
+
+@pytest.mark.parametrize("token", ["", TOKEN])
+def test_a_rerun_without_an_answer_keeps_what_censys_listed_earlier(db, monkeypatch, tmp_path, token):  # noqa: F811
+    """#463: a port that isn't risky has no finding, so censys.json is the only record that Censys listed it."""
+    from asm.scan_run.stages import ports
+    db.run("INSERT INTO assets (scan_id, host, ips, ports) VALUES ('s1', 'h0.acme.com', ?, '[8443]')", json.dumps([IP]))
+    (tmp_path / "services").mkdir()
+    (tmp_path / "services" / "censys.json").write_text(json.dumps({IP: {"ports": [8443], "products": []}}))
+
+    async def smap(c, stage, ips, tag):
+        return {}
+    monkeypatch.setattr(ports, "_smap", smap)
+    monkeypatch.setattr(censys, "_fetch", lambda ip, token, ua: (429, ""))
+    monkeypatch.setattr(ports, "_own_ips", lambda c: {IP: ["h0.acme.com"]})
+    monkeypatch.setattr(ports, "_extra_ips", lambda c: [])
+    monkeypatch.setattr(db, "close", lambda: None)
+    c = Ctx(token)
+
+    def file(rel):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        return tmp_path / rel
+    c.__dict__.update(db=lambda: db, scan_id="s1", roots=["acme.com"], results={}, file=file, run_dir=tmp_path)
+    for _ in range(2):                                      # and a second re-run still knows
+        summary = asyncio.run(ports.st_ports(c))
+        assert summary["censys_lookups"] == 0
+        assert json.loads((tmp_path / "services" / "censys.json").read_text())[IP]["ports"] == [8443]

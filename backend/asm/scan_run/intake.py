@@ -95,7 +95,7 @@ BAD_CERT = " The site's TLS certificate didn't verify, so check that this server
 
 
 # added to the evidence of a finding kept because a re-run's probe got no answer (#455)
-NOT_ASKED = " Not checked on the last run: no answer, so this is kept from an earlier run."
+NOT_ASKED = " Not checked on the last run, so this is kept from an earlier run."
 
 
 def _busy(status: int) -> bool:
@@ -105,7 +105,7 @@ def _busy(status: int) -> bool:
 
 def _clear(db: DB, scan_id: str, tool: str, host: str | None = None, *, keep: Collection[int] = ()) -> None:
     """Delete the earlier findings of this stage for the exact label it records under (never a prefix), or only one host's.
-    `keep`: ids a probe got no answer about; they stay, marked NOT_ASKED."""
+    `keep`: ids a probe didn't ask about or got no answer about; they stay, marked NOT_ASKED."""
     sql, args = "DELETE FROM findings WHERE scan_id = ? AND source_tool = ? AND (? IS NULL OR host = ?)", [scan_id, tool, host, host]
     stage = stage_of_tool(tool)
     if stage and stage.traffic in ("light", "active") and stage.key != "takeover":   # it visits hosts, so it won't look at a moved one again

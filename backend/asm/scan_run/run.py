@@ -155,6 +155,7 @@ async def run_scan(state, scan_id: str, only: list[str] | None = None, providers
     options = json.loads(scan["options"])
     snap = json.loads((run_dir / "scope" / "snapshot.json").read_text())
     runner = Runner(state.cfg.db_path, scan_id, run_dir, [v for v in secrets.values() if v])
+    runner.secrets = secrets
     ACTIVE[scan_id] = runner
     c = Ctx(state=state, scan_id=scan_id, run_dir=run_dir, runner=runner, providers=providers or Providers(settings.user_agent),
             settings=settings, options=options, roots=snap["roots"], light_hosts=snap["light_hosts"],
