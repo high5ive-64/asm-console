@@ -166,8 +166,9 @@ def _last_finding(db: DB) -> int:
 def _drop_repeats(db: DB, scan_id: str, upto: int) -> None:
     """Delete the findings kept from before `upto` that have since been recorded again, where a partial pass meant not clearing them."""
     # the title too: the fingerprint ignores what follows " Confidence: [", and two such findings mustn't remove each other
-    db.run("DELETE FROM findings WHERE scan_id = ? AND id <= ? AND (fingerprint, title) IN (SELECT fingerprint, title FROM findings WHERE scan_id = ? AND id > ?)",
-           scan_id, upto, scan_id, upto)
+    db.run("DELETE FROM findings WHERE scan_id = ? AND id <= ? AND (fingerprint, title) IN (SELECT fingerprint, title FROM findings WHERE scan_id = ? AND id > ? "
+           "UNION SELECT substr(fingerprint, 1, 16), title FROM findings WHERE scan_id = ? AND id > ?)",   # a row from before secret tags (#304)
+           scan_id, upto, scan_id, upto, scan_id, upto)
 
 
 def _sev(raw: str | None) -> str:

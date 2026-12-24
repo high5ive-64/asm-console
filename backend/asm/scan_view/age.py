@@ -9,7 +9,7 @@ from ..findings import CENSYS_MARK
 from ..db import DB
 from collections.abc import Collection, Iterator, Mapping
 from datetime import datetime, UTC
-from .grouping import SEV_ORDER, aligned_keys, finding_keys
+from .grouping import SEV_ORDER, aligned_keys, finding_keys, first_match, lookup_keys
 from ..stages import STAGES, bbot_pass_of, stage_of_finding
 
 
@@ -56,35 +56,73 @@ def not_asked(summary: str | None) -> set[tuple[str, str]]:
 
 
 def _units(f, stage: str, hosts) -> set[tuple[str, str]]:
-    """What must have looked for the finding: its stage at each host, and Censys's lookup of each IP it depended on."""
+    """What must have looked for the finding: its stage at each host, Censys's lookup of each IP it depended on, and, where a
+    listing on one IP got another probed, the listed IP still being there (#453)."""
     ips: list[str] = []
+    left: list[str] = []
     if f["source_tool"] in ("censys", "naabu", "service-auth"):
         ref = str(f["evidence_ref"] or "")
         if ref.startswith(CENSYS_MARK):
-            ips = ref[len(CENSYS_MARK):].partition(")")[0].split(", ")
+            listed, _, rest = ref[len(CENSYS_MARK):].partition(") ")
+            ips = listed.split(", ")
+            probed = rest.split(" ")[0].rpartition(":")[0]     # "ip:port ..." or "ip: port, port"
+            left = [] if probed in ips else ips     # listed itself, so probed whatever becomes of the others
         elif f["source_tool"] == "censys":
             ips = [ref.rpartition(":")[0]]
     asked = {(stage, f"greeting:{fmod.greeted(f['evidence_ref'])}")} if f["source_tool"] == "service-auth" else set()
-    return {(stage, h) for h in hosts} | {(stage, f"censys:{ip}") for ip in ips} | asked
+    return {(stage, h) for h in hosts} | {(stage, f"censys:{ip}") for ip in ips} | {(stage, f"left:{ip}") for ip in left} | asked
+
+
+def _censys_units(f, stage: str) -> set[str]:
+    return {u for _, u in _units(f, stage, []) if u.startswith("censys:")}
+
+
+def own_addresses(assets) -> set[str]:
+    return {ip for a in assets if not a["cdn"] for ip in json.loads(a["ips"])}
+
+
+def departed(old_assets, new_assets) -> set[tuple[str, str]]:
+    """(stage, "left:ip") for each address the newer scan no longer has, so nothing Censys listed there was probed elsewhere."""
+    return {(st, f"left:{ip}") for ip in own_addresses(old_assets) - own_addresses(new_assets) for st in ("port_check", "service_auth")}
 
 
 def unvisited(stages: Mapping) -> set[tuple[str, str]]:
     """(stage, host) for each host a scan's stage rows say that stage had no way to check: ZAP left it out, as it can't crawl a
-    private address (#356), a broken-off BBOT pass never showed it to be live or gave its address (#441), Censys wasn't
+    private address (#356), a broken-off BBOT pass never showed it to be live or gave its address (#441), or Censys wasn't
     asked about its IP (#406), or an active probe got no answer (#455: a host, or "greeting:ip:port")."""
-    said = {k: json.loads(r["summary"] or "{}") for k, r in stages.items() if k in ("zap", "bbot_light", "reenrich", "agent_probe", "service_auth")}
+    said = {k: json.loads(r["summary"] or "{}") for k, r in stages.items()}
     out = {("zap", h) for h in said.get("zap", {}).get("not_crawled") or []}
     out |= {("agent_probe", h) for h in said.get("agent_probe", {}).get("no_answer") or []}
     out |= {("service_auth", f"greeting:{t}") for t in said.get("service_auth", {}).get("no_answer") or []}
+    out |= {(st, h) for st, s in said.items() for h in s.get("unreached") or []}      # noted before a re-run (#445)
+    out |= {(st, h) for st, h in _not_reached(said) if "unreached" not in said.get(st, {})}
+    if "ports" in stages:
+        out |= not_asked(stages["ports"]["summary"])
+    return out
+
+
+def _not_reached(said: Mapping[str, dict]) -> set[tuple[str, str]]:
+    """(stage, host) as the BBOT stages' summaries have it now."""
+    out: set[tuple[str, str]] = set()
     # what re-enrichment got to after all counts for the stages that wait for it; intel's "web" input is tech's, which doesn't
     early = {"web": ("zap", "tls_deep", "intel"), "ip": ()}
     found = said.get("reenrich", {}).get("reached") or {}
     for s in said.values():
         for need, hosts in (s.get("not_reached") or {}).items():    # per need: an address found again doesn't show the host is live
             out |= {(st, h) for st in NEEDS[need] for h in hosts if st in early[need] or h not in found.get(need, ())}
-    if "ports" in stages:
-        out |= not_asked(stages["ports"]["summary"])
     return out
+
+
+def note_unreached(db: DB, sid: str) -> None:
+    """Before a run rewrites any BBOT stage's summary, note on each finished later stage which hosts it never had a way to
+    check (#445). The note goes when that stage itself runs again."""
+    stages = {r["stage_key"]: r for r in db.all("SELECT stage_key, status, summary FROM stages WHERE scan_id = ?", sid)}
+    said = {k: json.loads(r["summary"] or "{}") for k, r in stages.items()}
+    lost = _not_reached(said)
+    for key in {st for need in NEEDS.values() for st in need}:
+        if key in stages and stages[key]["status"] == "done" and "unreached" not in said[key]:
+            note = {**said[key], "unreached": sorted(h for st, h in lost if st == key)}
+            db.run("UPDATE stages SET summary = ? WHERE scan_id = ? AND stage_key = ?", json.dumps(note), sid, key)
 
 
 # The stages that send requests to hosts. They never do to a third party's (takeover's live pass included).
@@ -101,7 +139,8 @@ def moved_hosts(db: DB, old: str, new: str) -> set[str | tuple[str, str]]:
     """The hosts that went to someone else's servers between two scans: the later one left them out of its checks (#395).
     And (stage, host) for one that only that stage left out, or that a visiting stage never looks at (see hosted_unvisited)."""
     stages = {r["stage_key"]: r for r in db.all("SELECT stage_key, summary FROM stages WHERE scan_id = ?", new)}
-    return unvisited(stages) | hosted_unvisited(third_party_hosts(db, new)) | {
+    ips = "SELECT ips, cdn FROM assets WHERE scan_id = ?"
+    return unvisited(stages) | departed(db.all(ips, old), db.all(ips, new)) | hosted_unvisited(third_party_hosts(db, new)) | {
         r["host"] for r in db.all("SELECT n.host FROM assets n JOIN assets o ON o.host = n.host AND o.scan_id = ? "
                                   "WHERE n.scan_id = ? AND n.third_party = 1 AND o.third_party = 0", old, new)}
 
@@ -152,7 +191,7 @@ def fixed_between(db: DB, old, new) -> dict:
 
 
 def gone_since(before: list[tuple[dict, tuple]], here: Collection[tuple], closed: list[dict], statuses: dict[str, str],
-               moved: Collection[str | tuple[str, str]], between: dict | None = None) -> tuple[list[tuple[dict, str]], list[dict]]:
+               moved: Collection[str | tuple[str, str]], between: dict | None = None, older: list[dict] | None = None) -> tuple[list[tuple[dict, str]], list[dict]]:
     """([(finding, how it was fixed)], [findings this scan didn't check]) since the scan before (#402).
 
     before: that scan's open findings with their keys. here: this scan's open keys. closed: its resolved and false-positive ones.
@@ -161,10 +200,12 @@ def gone_since(before: list[tuple[dict, tuple]], here: Collection[tuple], closed
     now = {k: f for k, f in sorted(zip(aligned_keys(closed, before), closed, strict=True), key=lambda p: p[1]["status"] == "resolved") if k not in here}
     fixed, unchecked = [(f, f["fixed_by"]) for f in now.values() if f["status"] == "resolved"], []
     missed = {k for f, k in before if not checked(f, statuses, moved)}      # duplicates share a key: any one unchecked counts
+    older = older or []       # earlier_findings() that depend on Censys: an IP may not have been asked about since (#453)
+    missed |= {k for f, k in zip(older, aligned_keys(older, before), strict=True) if not checked(f, statuses, f["moved"])}
     for k, f in old.items():
         if k in here or k in now:
             continue
-        by = next((between[kk] for kk in finding_keys(f) if kk in between), f["fixed_by"]) if between else f["fixed_by"]
+        by = next((between[kk] for kk in lookup_keys(f) if kk in between), f["fixed_by"]) if between else f["fixed_by"]
         if k in missed:
             unchecked.append(f)
         elif by:
@@ -206,7 +247,7 @@ def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Itera
     """(scan id, findings) for the scan before `scan`, then for older ones as long as a stage in `want` hasn't finished in a
     later one, or one of its BBOT passes broke off there, or it finished but left a host out (#444): from those, only that stage's,
     pass's or host's findings, and none that a later scan also holds, so the latest verdict wins."""
-    seen: set = set()
+    seen: dict = {}      # key -> the Censys lookups a later scan's copies depended on; None: it closed them, so that stands
     stages: set[str] = set(want)
     hosts: set[tuple[str, str]] = set()      # (stage, host): the stage finished, but hasn't checked this host since
     had = _had_findings(db, scan)
@@ -215,12 +256,20 @@ def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Itera
         rows = [f for f in fmod.load(db, back) if first or ((st := stage_of_finding(f))
                                                             and (not stages.isdisjoint((st.key, f"{st.key}/{bbot_pass_of(f)}"))
                                                                  or not hosts.isdisjoint(_units(f, st.key, f["hosts"])))
-                                                            and seen.isdisjoint(finding_keys(f)))]
+                                                            # another IP's copy shares the key, and still counts (#453)
+                                                            and not any(k in seen and (seen[k] is None or _censys_units(f, st.key) <= seen[k])
+                                                                        for k in finding_keys(f)))]
         yield back, rows
-        seen.update(k for f in rows for k in finding_keys(f))
+        for f in rows:
+            st = stage_of_finding(f)
+            for k in lookup_keys(f):
+                was = seen.get(k, set())
+                seen[k] = None if was is None or f["status"] in fmod.CLOSED_STATUSES else was | (_censys_units(f, st.key) if st else set())
         theirs = third_party_hosts(db, back)      # moved away (#398): only the DNS and takeover checks still cover them
         statuses = stage_statuses(db, back)
         gone = left_out(db, back) | {(st, h) for st, h in had if h in theirs and st not in ("dns", "takeover")}
+        here = own_addresses(db.all("SELECT ips, cdn FROM assets WHERE scan_id = ?", back))
+        gone |= {(st, h) for st, h in had if h.startswith("left:") and h[5:] not in here}
         if statuses.get("ports") != "done":
             gone |= {(st, h) for st, h in had if h.startswith("censys:")}
         finished = {w for w in stages if "/" not in w and statuses.get(w) == "done"}
@@ -283,6 +332,8 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
         key_of: dict = {}
         scan_f: dict = {}
         scan_fh: dict = {}
+        # an older copy, kept for another IP (#453), never overrides a newer scan's verdict
+        rows = [f for f in rows if prev_f.keys().isdisjoint(finding_keys(f))]
         for f in rows:
             pr = {**f, "first_seen": f["first_seen"] or date}
             ks = finding_keys(pr)
@@ -303,9 +354,10 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
     if prev_id:
         for r in db.all("SELECT host, first_seen FROM assets WHERE scan_id = ?", prev_id):
             prev_a[r["host"]] = r["first_seen"] or _scan_date(db, prev_id)
+    taken: dict = {}
     with db.tx():
-        for r in db.all("SELECT id, area, title, host, fingerprint FROM findings WHERE scan_id = ?", scan_id):
-            k = next((k for k in finding_keys(r) if k in prev_f), ())   # the fingerprint first, then the old title key
+        for r in db.all("SELECT id, area, title, host, fingerprint FROM findings WHERE scan_id = ? ORDER BY id", scan_id):
+            k = first_match(r, prev_f, taken, lambda p: p["id"]) or ()   # the fingerprint first, then the old title key
             hit = prev_f.get(k)
             db.run("UPDATE findings SET first_seen = ? WHERE id = ?", hit["first_seen"] if hit else now_date, r["id"])
             for fh in db.all("SELECT host FROM finding_hosts WHERE finding_id = ?", r["id"]):
