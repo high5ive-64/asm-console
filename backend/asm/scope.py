@@ -81,12 +81,26 @@ def is_ip(value: str) -> bool:
         return False
 
 
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")          # carries an IPv4 address in its last 32 bits
+_GLOBAL_V6 = ipaddress.ip_network("2000::/3")           # global unicast
+_AZURE_PLATFORM = ipaddress.ip_address("168.63.129.16")  # reaches internal services from an Azure VM
+
+
 def is_public_ip(value: str) -> bool:
+    """A public host's address. `is_global` alone also takes the Azure platform address, multicast, and IPv6 forms
+    that lead to a private IPv4 address (#357)."""
     try:
         ip = ipaddress.ip_address(value)
     except ValueError:
         return False
-    return ip.is_global
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        elif ip in _NAT64:
+            ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+        elif ip not in _GLOBAL_V6:
+            return False
+    return ip.is_global and not ip.is_multicast and ip != _AZURE_PLATFORM
 
 
 _INTERNAL_NETS = [ipaddress.ip_network(n) for n in
