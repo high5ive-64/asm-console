@@ -277,3 +277,28 @@ def test_a_reenrich_pass_that_breaks_off_calls_no_host_gone_and_keeps_what_it_ha
     assert wait_done(client, sid)
     # no "gone" row for the host it never reached, the one that now resolves loses its row, the others keep theirs
     assert _count_by_tool(sid, "reenrich") == 2 and _bbot_rows(sid, reenrich=True) == 2
+
+
+def test_a_reenrich_retry_keeps_the_findings_of_hosts_it_added_before(authed, tools, monkeypatch):      # #433
+    import json
+    import asm.scan_run.stages.bbot_light as bl
+    real_pass = bl._bbot_pass
+    new = ["old.acme.com"]
+
+    async def pass_per_host(c, name, hosts, *a, **kw):
+        if name != "reenrich":
+            return await real_pass(c, name, hosts, *a, **kw)
+        out = c.run_dir / "bbot" / "reenrich" / "output.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text("".join(json.dumps({"type": "FINDING", "host": h, "module": "http",
+                                           "data_json": {"severity": "LOW", "description": f"found on {h}"}}) + "\n" for h in hosts))
+        return out
+
+    monkeypatch.setattr(bl, "_new_inscope_hosts", lambda c, cap=300: list(new))
+    monkeypatch.setattr(bl, "_bbot_pass", pass_per_host)
+    client, h, sid = _run_both(authed, tools)
+    assert _bbot_rows(sid, reenrich=True) == 1
+    new[:] = ["other.acme.com"]                      # old.acme.com is an asset now, so this run doesn't ask it
+    assert client.post(f"/api/scans/{sid}/stages/reenrich/retry", headers=h).status_code == 202
+    assert wait_done(client, sid)
+    assert _bbot_rows(sid, reenrich=True) == 2 and _count_by_tool(sid, "reenrich") == 2

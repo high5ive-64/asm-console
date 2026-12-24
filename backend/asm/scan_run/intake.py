@@ -103,14 +103,17 @@ REENRICH_EVIDENCE = f"bbot/{REENRICH_PASS}/"
 
 
 def _clear_prefix(db: DB, scan_id: str, tool_prefix: str, *, only_efile: str | None = None,
-                  except_efile: str | tuple[str, ...] | None = None) -> None:
+                  except_efile: str | tuple[str, ...] | None = None, host: str | None = None) -> None:
     """Delete a family of labels one stage owns but cannot enumerate (BBOT bbot:* labels), optionally only the
-    rows whose evidence file starts with `only_efile`, or all but those (rows with no evidence file count as "all but")."""
+    rows whose evidence file starts with `only_efile`, or all but those (rows with no evidence file count as "all but"),
+    or only one host's."""
     sql, args = "DELETE FROM findings WHERE scan_id = ? AND source_tool LIKE ?", [scan_id, tool_prefix + "%"]
     if only_efile:
         sql += " AND evidence_file LIKE ?"; args.append(only_efile + "%")
     for kept in (except_efile,) if isinstance(except_efile, str) else except_efile or ():
         sql += " AND (evidence_file IS NULL OR evidence_file NOT LIKE ?)"; args.append(kept + "%")
+    if host:
+        sql += " AND host = ?"; args.append(host)
     db.run(sql, *args)
 
 

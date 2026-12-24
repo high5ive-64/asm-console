@@ -350,9 +350,9 @@ async def st_reenrich(c: Ctx) -> dict:
         rel = str(out.relative_to(c.run_dir)) if out and out.exists() else None
         with db.tx():
             partial = REENRICH_PASS in c.partial_passes      # the hosts it didn't reach aren't gone, and keep their findings (#401)
-            if not partial:
-                _clear(db, c.scan_id, "reenrich")
-                _clear_prefix(db, c.scan_id, "bbot:", only_efile=REENRICH_EVIDENCE)
+            for h in () if partial else probe:   # only what this run asked: a host added earlier is an asset now, so isn't asked again (#433)
+                _clear(db, c.scan_id, "reenrich", h)
+                _clear_prefix(db, c.scan_id, "bbot:", only_efile=REENRICH_EVIDENCE, host=h)
             last = _last_finding(db)
             for ev in (parse_bbot_events(out) if out and out.exists() else []):
                 t = ev.get("type")
