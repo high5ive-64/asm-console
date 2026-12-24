@@ -13,6 +13,7 @@ from pathlib import Path
 import yaml
 
 from ..context import Ctx, StageSkip
+from ... import browser_proxy
 from ...db import DB
 from ...leaked_secrets import hide
 from ...runner import StageFailed, ZAP_PROGRESS
@@ -364,11 +365,15 @@ async def st_zap(c: Ctx) -> dict:
             c.runner.event("zap", f"ZAP still working: {words.get(prog['job'], prog['job'])}{where}, {mins} min on this step")
 
     hb = asyncio.create_task(heartbeat())
+    lookups_failed = browser_proxy.refused["lookup"]
     try:
         await c.runner.run("zap", argv, limit * 60, line_filter=watch)
     finally:
         hb.cancel()
         prog["job"] = "done"
+        if missed := browser_proxy.refused["lookup"] - lookups_failed:       # the screenshot browser's count too, if it ran meanwhile
+            c.runner.event("zap", f"The filtering proxy didn't load {missed} requests while ZAP ran, because a name couldn't be looked up. "
+                                  "Some checks may be incomplete.", "warn")
         try:
             for name in clean_reports(c.run_dir / "zap"):
                 c.runner.event("zap", f"Deleted {name}: it was incomplete, so page contents that can hold a secret couldn't be removed from it.", "warn")
