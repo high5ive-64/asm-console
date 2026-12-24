@@ -9,6 +9,7 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Security
+- **A key you remove or replace reaches a running scan's other stages too** (#464). Those stages read a copy of the keys taken when the scan started, so a removed or old key kept being sent until the scan ended. Apart from cloud account keys (below), they now use the key saved at the time of each request, and stop using a removed one; so does a running discovery's WHOIS lookup. A key added while a scan runs is used by what hasn't run yet, except cloud account keys: a running scan keeps the ones it started with, minus any you remove, so another account's addresses can't reach the active port check. A LeakIX, Netlas or HIBP lookup cut short this way is listed as not checked. A tool already running keeps the key it was started with. The log masks both old and new values.
 - **A new scan that gets no probe answer says so** (#466). The coverage card counts the hosts (agent probe) and ports
   (data-service check) that gave none, and the comparison names that as why their earlier findings weren't checked,
   instead of an unfinished stage. No rating changes.

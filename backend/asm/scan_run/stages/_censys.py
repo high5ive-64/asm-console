@@ -66,6 +66,10 @@ async def lookup(c: Ctx, ips: list[str]) -> tuple[dict[str, dict], dict]:
         await c.runner.wait_while_paused()
         if c.runner.cancelled:
             raise StageCancelled()
+        token = c.secrets.get("censys") or ""
+        if not token or ":" in token:       # removed or replaced since the last lookup (#464)
+            c.left_out("ports", f"{len(todo) - i} public IPs in the Censys lookup (no usable token is saved any more)")
+            break
         status, body = await asyncio.to_thread(_fetch, ip, token, c.settings.user_agent)     # one at a time: a free account's limit
         host = read(body) if status == 200 else None
         if host is None and status != 404:

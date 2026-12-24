@@ -69,6 +69,7 @@ class Runner:
         self.scan_id = scan_id
         self.run_dir = run_dir
         self.secret_values = secret_values
+        self.secrets: dict[str, str] = {}      # the keys this run reads, by name; a change in Settings updates them (#464)
         self.procs: set[asyncio.subprocess.Process] = set()
         self.cancelled = False
         self.paused = False
