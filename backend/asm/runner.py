@@ -32,6 +32,7 @@ class StageCancelled(Exception):
 
 
 LOW_DISK = "low disk space"
+STOP_CHECK_S = 5      # after a refused signal, how long a tool has to turn out to have exited
 
 
 class StageFailed(Exception):
@@ -144,7 +145,7 @@ class Runner:
                     raise StageFailed("timeout")
                 if min_free and shutil.disk_usage(self.run_dir).free < min_free:
                     pump.cancel()
-                    self._force_kill(proc.pid)      # at once: it could write gigabytes more while it shuts down
+                    self._force_kill(proc)          # at once: it could write gigabytes more while it shuts down
                     self.event(stage, f"Stopped: less than {min_free / 1e9:.0f} GB of disk space is left.", "error")
                     raise StageFailed(LOW_DISK)
                 if idle_timeout_s and (now - activity[0]) > idle_timeout_s:
@@ -188,18 +189,26 @@ class Runner:
     def _kill(self, p: asyncio.subprocess.Process) -> None:
         if not p or p.returncode is not None:
             return
-        try:
-            os.killpg(p.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            return
-        asyncio.get_event_loop().call_later(10, self._force_kill, p.pid)
+        if self._killpg(p, signal.SIGTERM):
+            asyncio.get_event_loop().call_later(10, self._force_kill, p)
 
-    @staticmethod
-    def _force_kill(pid: int) -> None:
+    def _force_kill(self, p: asyncio.subprocess.Process) -> None:
+        self._killpg(p, signal.SIGKILL)
+
+    def _killpg(self, p: asyncio.subprocess.Process, sig: int) -> bool:
+        """Signal the tool's process group. False if there is no such group any more."""
         try:
-            os.killpg(pid, signal.SIGKILL)
+            os.killpg(p.pid, sig)
         except ProcessLookupError:
-            pass
+            return False
+        except PermissionError:
+            # macOS also says this for a group that has exited but isn't reaped yet, so look again before reporting it
+            asyncio.get_event_loop().call_later(STOP_CHECK_S, self._check_stopped, p)
+        return True
+
+    def _check_stopped(self, p: asyncio.subprocess.Process) -> None:
+        if p.returncode is None:
+            self.event(None, f"Couldn't stop or pause a tool (process {p.pid}: operation not permitted). It may still be running.", "error")
 
     def cancel(self) -> None:
         self.cancelled = True
@@ -229,14 +238,9 @@ class Runner:
             self._signal(p, signal.SIGCONT)
         self.event(None, "Scan resumed.", "info")
 
-    @staticmethod
-    def _signal(p, sig) -> None:
-        if p.returncode is not None:
-            return
-        try:
-            os.killpg(p.pid, sig)
-        except ProcessLookupError:
-            pass
+    def _signal(self, p, sig) -> None:
+        if p.returncode is None:
+            self._killpg(p, sig)
 
     async def await_confirmation(self, stage: str, prompt: str, timeout: float | None = None) -> None:
         """Hold `stage` at a checkpoint until the operator confirms it. Other stages carry on meanwhile.

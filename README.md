@@ -241,7 +241,7 @@ flowchart LR
 
 ### Traffic tiers
 
-Every one of the 36 stages carries a traffic tier, so you always know what it sends:
+Every stage carries a traffic tier, so you always know what it sends:
 
 - **no traffic** — API lookups or fully offline (Shodan InternetDB, KEV/EPSS, breach feeds, cdncheck).
 - **DNS only** — resolver queries (DNS snapshot, takeover checks, email posture, lookalikes).
