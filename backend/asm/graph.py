@@ -15,7 +15,7 @@ import json
 from dataclasses import dataclass, field
 
 from .db import DB
-from .findings import OPEN_SQL, hosts_by_finding
+from . import findings as fmod
 from .surface import classify_host, dedup_tech, is_agent_surface
 from .scope import is_inventory_ip as is_pub
 
@@ -120,11 +120,10 @@ def build_graph(db: DB, sid: str) -> Graph:
             tgt = node("host", r["value"], r["value"], external=True) if f"host:{r['value']}" not in nodes else f"host:{r['value']}"
             edge(src, tgt, "cname_to")
 
-    # findings attached to every host they affect (finding_hosts), not just the first
-    hosts_of = hosts_by_finding(db, sid)
-    for r in db.all(f"SELECT id, area, severity, title, host, source_tool FROM findings WHERE scan_id = ? AND {OPEN_SQL}", sid):
+    # findings attached to every host they are still open on (finding_hosts), not just the first
+    for r in fmod.load(db, sid, include_closed=False):
         fid = node("finding", str(r["id"]), r["title"][:120], severity=r["severity"], area=r["area"], tool=r["source_tool"])
-        for h in hosts_of.get(r["id"]) or ([r["host"]] if r["host"] else []):
+        for h in fmod.open_hosts(r):
             if f"host:{h}" in nodes:
                 edge(f"host:{h}", fid, "has_finding")
         if r["area"] == "brand":           # lookalike domains

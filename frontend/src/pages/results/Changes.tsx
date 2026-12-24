@@ -1,8 +1,9 @@
 // The Changes tab (Work): what's new, resolved or regressed since the previous scan.
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { api, ChangeFinding, Changes, NavLink } from "../../api";
 import { toolLabel } from "../../stages";
 import { Chip, Card, Empty, fmtDate, LoadError } from "../../components/ui";
+import { FIXED_BY } from "../../transforms";
 import { Capped, SEV_TONE } from "./shared";
 
 export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) {
@@ -33,6 +34,7 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
                 <span className="muted small">
                   {f.host ?? ""} · {toolLabel(f.tool)}
                 </span>
+                {f.ticket_open && <span className="tag tag-warn" title="Nothing else is open on this host: check the fix, then close the ticket">ticket still open</span>}
               </button>
             </li>
           ))}
@@ -107,7 +109,11 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
       </Card>
       {c.findings?.new.some((f) => f.regression) && list("Regressions: resolved before, found again", c.findings.new.filter((f) => f.regression), "new")}
       {list("New findings", (c.findings?.new ?? []).filter((f) => !f.regression), "new")}
-      {list("Resolved findings", c.findings?.resolved ?? [], "gone")}
+      {FIXED_BY.map(([how, label]) => {
+        const fs = (c.findings?.resolved ?? []).filter((f) => (f.fixed_by ?? "none") === how);
+        return fs.length > 0 && <Fragment key={how}>{list(`Resolved ${label}`, fs, "gone")}</Fragment>;
+      })}
+      {!c.findings?.resolved.length && list("Resolved findings", [], "gone")}
       {(c.findings?.not_checked?.length ?? 0) > 0 && list("Not checked: their stage didn't finish, or had to leave their host out", c.findings!.not_checked!, "gone")}
       {(c.findings?.seen_before?.length ?? 0) > 0 && list("Seen before: the earlier scan didn't finish their stage", c.findings!.seen_before!, "moved")}
       {(c.findings?.changed.length ?? 0) > 0 && list("Severity changed", c.findings!.changed, "moved")}

@@ -185,3 +185,63 @@ def test_a_ticket_is_not_offered_for_closing_while_something_there_was_not_check
     ticket(db, "a", state="open")
     scan(db, "b", "02")
     assert resolved(db, "b", "a") == {"A": ("ticket", False)}
+
+
+def test_the_drawer_says_how_each_host_was_resolved(db):
+    from asm.scan_view import build_finding_view
+    fid = scan(db, "a", "01", ["A"], hosts=(HOST, OTHER))[0]
+    ticket(db, "a", state="closed")
+    fmod.set_host_resolved(db, "a", fid, OTHER, True)
+    assert build_finding_view(db, "a", fid, lambda s: None)["hosts_resolved_by"] == {HOST: "ticket", OTHER: "manual"}
+
+
+def test_the_report_lists_resolved_findings_escaped_and_redacted(db):
+    from asm import reports
+    from asm.redaction import for_scan
+    scan(db, "a", "01", ['Bad #eval("x")'])
+    ticket(db, "a", state="open")
+    scan(db, "b", "02")
+    d = reports.collect(db, "b")
+    plain, hidden = (reports._sec_exec(d, for_scan(on, d)) for on in (False, True))
+    assert "with a ticket (still open)" in plain and HOST in plain and HOST not in hidden
+    assert '#"Bad #eval(\\"x\\")"' in plain
+
+
+def test_a_resolved_finding_never_makes_an_open_host_of_its_issue_look_resolved(db):
+    from asm.scan_view import build_finding_view
+    scan(db, "a", "01")
+    closed, _ = (fmod.record(db, "a", "exposure", "high", "Exposed Git repository config", [h], "webfiles") for h in (HOST, OTHER))
+    by_hand(db, "a", closed)
+    v = build_finding_view(db, "a", closed, lambda s: None)      # opened on the resolved one: its hosts are the open ones'
+    assert (v["status"], v["hosts"], v["hosts_resolved"], v["hosts_resolved_by"]) == ("resolved", [OTHER], [], {})
+
+
+@pytest.mark.parametrize("ticket_first", [True, False])
+def test_a_reopened_ticket_reopens_a_finding_a_person_resolved_on_its_other_host(db, ticket_first):
+    """#417: whoever resolved the last host, the finding is open again on one of them."""
+    fid = scan(db, "a", "01", ["A"], hosts=(HOST, OTHER))[0]
+    fmod.set_host_resolved(db, "a", fid, OTHER, not ticket_first)
+    ticket(db, "a", state="closed")
+    fmod.set_host_resolved(db, "a", fid, OTHER, True)
+    assert fmod.load(db, "a")[0]["status"] == "resolved"
+    assert fmod.apply_ticket_state(db, "a", HOST, "open")["reopened"] == 1
+    f = fmod.load(db, "a")[0]
+    assert (f["status"], f["resolved_by"], f["hosts_resolved"]) == ("observation", None, [OTHER])
+    assert fmod.p0_floor({**f, "kev": True, "confidence": "confirmed"}) and len(fmod.load(db, "a", include_closed=False)) == 1
+
+
+def test_a_reopened_ticket_leaves_what_a_person_resolved_on_its_host(db):
+    """The other host's ticket resolved the last one; this host was done by hand, so its own ticket changes nothing."""
+    fid = scan(db, "a", "01", ["A"], hosts=(HOST, OTHER))[0]
+    fmod.set_host_resolved(db, "a", fid, HOST, True)
+    for h in (HOST, OTHER):
+        ticket(db, "a", host=h, state="closed")
+    assert fmod.apply_ticket_state(db, "a", HOST, "open")["reopened"] == 0
+    assert fmod.load(db, "a")[0]["status"] == "resolved"
+
+
+def test_a_reopened_ticket_never_touches_a_false_positive(db):
+    fid = scan(db, "a", "01", ["A"], hosts=(HOST, OTHER))[0]
+    ticket(db, "a", state="closed")
+    by_hand(db, "a", fid, status="false_positive")
+    assert fmod.apply_ticket_state(db, "a", HOST, "open")["reopened"] == 0 and fmod.load(db, "a")[0]["status"] == "false_positive"

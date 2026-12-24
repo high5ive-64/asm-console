@@ -40,7 +40,8 @@ def _path(pid: str, title: str, category: str, severity: str, likelihood: str, s
 
 
 def _findings(db: DB, sid: str) -> list[dict]:
-    return findings.load(db, sid, include_closed=False)
+    # a path is built on a finding's host: the first it is still open on, not one it is already resolved on (#428)
+    return [{**f, "host": next(iter(findings.open_hosts(f)), f["host"])} for f in findings.load(db, sid, include_closed=False)]
 
 
 # ---- scenario evaluators ----------------------------------------------------------------

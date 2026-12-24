@@ -27,7 +27,7 @@ from .cvefacts import load_kev as _load_kev_cache, load_nvd as _load_nvd
 from .db import DB
 from .hunts import HARDENING, HUNTS, SOURCES
 from .redaction import Redactor, SHARE_PACK, for_scan
-from .scan_view import SEV_ORDER, fixed_between, group_title, load_with_previous
+from .scan_view import FIXED_BY, SEV_ORDER, fixed_between, group_title, load_with_previous
 from .stages import tool_folder, tool_label
 from .graph import build_graph, graph_summary
 from .attackpaths import simulate, CATEGORIES
@@ -356,6 +356,9 @@ def _run_ref(tool: str) -> str:
 
 # --------------------------------------------------------------------------- sections
 
+RESOLVED_SHOWN = 30
+
+
 def _sec_exec(d: dict, R: Redactor) -> str:
     ov, ch = d["overview"], d["changes"]
     out = ["= Executive summary\n", _rag_box(d, R)]
@@ -372,6 +375,16 @@ def _sec_exec(d: dict, R: Redactor) -> str:
     if ch:
         for line in ch["headline"]:
             out.append(f'{_t(R.text(line))}\n\n')
+        gone = ch["findings"]["resolved"]
+        if gone:
+            cells = ["[*Sev*], [*Resolved finding*], [*Host*], [*How*],"]
+            for f in gone[:RESOLVED_SHOWN]:
+                cells.append(f'[{_t(f["severity"])}], [{_t(R.text(f["title"]))}], [#text(size: 8pt)[{_t(", ".join(R.hosts([f["host"]])) if f["host"] else "—")}]], '
+                             f'[{_t(FIXED_BY[f["fixed_by"]] + (" (still open)" if f["ticket_open"] else ""))}],')
+            out.append(f'#table(columns: (auto, 1.7fr, 1.2fr, 0.9fr), stroke: 0.5pt + rgb("#dfe4ea"), inset: 6pt, '
+                       f'align: (left, left, left, left), {" ".join(cells)})\n')
+            if len(gone) > RESOLVED_SHOWN:
+                out.append(f"{len(gone) - RESOLVED_SHOWN} more are in the Changes tab.\n\n")
     else:
         out.append("This is the first scan on record; there is no previous baseline to compare against.\n\n")
     out.append("== Top risks\n")

@@ -94,14 +94,10 @@ def with_tickets(db: DB, sid: str) -> list[dict]:
     isn't closed. fixed_by: how it counts once it is gone: "ticket" if one closed it or was open on it, "hand" if a person resolved
     it, else "none"."""
     linked = ticketed_hosts(db, sid)
-    by: dict[int, set] = {}
-    for r in db.all("SELECT fh.finding_id, fh.resolved_by FROM finding_hosts fh JOIN findings f ON f.id = fh.finding_id "
-                    "WHERE f.scan_id = ? AND fh.resolved_by IS NOT NULL", sid):
-        by.setdefault(r["finding_id"], set()).add(r["resolved_by"])
     rows = fmod.load(db, sid)
     for f in rows:
-        who = by.get(f["id"], set()) | {f["resolved_by"]}
-        f["on_ticket"] = f["status"] not in fmod.CLOSED_STATUSES and not linked.isdisjoint(set(f["hosts"]) - set(f["hosts_resolved"]))
+        who = {*f["hosts_resolved_by"].values(), f["resolved_by"]}
+        f["on_ticket"] = f["status"] not in fmod.CLOSED_STATUSES and not linked.isdisjoint(fmod.open_hosts(f))
         f["fixed_by"] = "ticket" if f["on_ticket"] or "ticket" in who else "hand" if "manual" in who else "none"
     return rows
 

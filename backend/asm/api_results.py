@@ -301,12 +301,12 @@ def routes(state) -> list[Route]:
             with db.tx():
                 if status is not None:
                     was_resolved = [r["id"] for r in db.all(f"SELECT id FROM findings WHERE scan_id = ? AND id IN ({marks}) "
-                                                            "AND status = 'resolved'", sid, *ids)]
+                                                            f"AND (status = 'resolved' OR {fmod.EVERY_HOST_RESOLVED})", sid, *ids)]
                     # a manual status clears any ticket link, so a reopened ticket never overrides a person's call
                     db.run(f"UPDATE findings SET status = ?, status_at = ?, resolved_by = ?, resolved_from = NULL "
                            f"WHERE scan_id = ? AND id IN ({marks})", status, now(), "manual" if status == "resolved" else None, sid, *ids)
                     # keep the per-host marks in step (#139): resolved resolves every host; a resolved finding set back to
-                    # open reopens them; any other change (verified, false positive) keeps the progress made so far
+                    # open reopens them, even by way of false positive (#423); any other change (verified, false positive) keeps the progress made so far
                     if status == "resolved":
                         fmod.set_all_hosts_resolved(db, sid, ids, True)
                     elif status not in fmod.CLOSED_STATUSES and was_resolved:
@@ -388,6 +388,7 @@ def routes(state) -> list[Route]:
                 if not present:
                     return cur_val
                 return (raw.strip() or None) if isinstance(raw, str) else (None if raw is None else raw)
+            reopened = 0
             with db.tx():
                 for h in hosts:
                     cur = db.one("SELECT decision, note, owner, team, ticket, criticality, actions FROM triage WHERE scan_id = ? AND host = ?", sid, h)
@@ -404,9 +405,11 @@ def routes(state) -> list[Route]:
                            "ticket_state = CASE WHEN triage.ticket IS excluded.ticket THEN triage.ticket_state END, "
                            "criticality = excluded.criticality, actions = excluded.actions, decided_at = excluded.decided_at",
                            sid, h, dec, nt, ow, tm, tk, cv, ac, now())
+                    if cur and cur["ticket"] != tk:      # another ticket, or none: the old one's fixes no longer stand (#424)
+                        reopened += fmod.reopen_ticket_resolved(db, sid, h)
         finally:
             db.close()
-        return JSONResponse({"updated": len(hosts)})
+        return JSONResponse({"updated": len(hosts), "reopened": reopened})
 
     async def triage_cmdb(request: Request) -> Response:
         """Record hosts as known assets in the CMDB (and mark them so in this scan)."""
@@ -557,9 +560,13 @@ def routes(state) -> list[Route]:
             creating.discard((sid, host))
         db = state.db()
         try:
-            db.run("INSERT INTO triage (scan_id, host, ticket, decided_at) VALUES (?, ?, ?, ?) "
-                   "ON CONFLICT(scan_id, host) DO UPDATE SET ticket = excluded.ticket, ticket_state = NULL",
-                   sid, host, res["url"], now())
+            with db.tx():
+                old = db.one("SELECT ticket FROM triage WHERE scan_id = ? AND host = ?", sid, host)
+                db.run("INSERT INTO triage (scan_id, host, ticket, decided_at) VALUES (?, ?, ?, ?) "
+                       "ON CONFLICT(scan_id, host) DO UPDATE SET ticket = excluded.ticket, ticket_state = NULL",
+                       sid, host, res["url"], now())
+                if old:      # linked meanwhile, or unlinked before #424: whatever that resolved no longer stands
+                    fmod.reopen_ticket_resolved(db, sid, host)
         finally:
             db.close()
         return JSONResponse({"ticket": res["url"], "ref": res["ref"], "provider": res["provider"]}, status_code=201)
@@ -816,6 +823,14 @@ def routes(state) -> list[Route]:
             db.close()
         return JSONResponse(cov)
 
+    NOT_COMPARABLE = "can only compare with another finished scan of the same domain"
+
+    def _comparable(db, scan) -> list[dict]:
+        """The scans this one can be compared with: finished ones of the same domain, never another client's."""
+        return [dict(r) for r in db.all(
+            "SELECT s.id, s.finished_at, s.status FROM scans s JOIN metrics m ON m.scan_id = s.id "
+            "WHERE s.root_domain = ? AND s.id != ? ORDER BY s.rowid DESC", scan["root_domain"], scan["id"])]
+
     async def changes(request: Request) -> Response:
         sid = request.path_params["id"]
         db = state.db()
@@ -823,12 +838,10 @@ def routes(state) -> list[Route]:
             scan = scan_row(db, sid)
             if not scan:
                 return err(404, "scan not found")
-            options = [dict(r) for r in db.all(
-                "SELECT s.id, s.finished_at, s.status FROM scans s JOIN metrics m ON m.scan_id = s.id "
-                "WHERE s.root_domain = ? AND s.id != ? ORDER BY s.rowid DESC", scan["root_domain"], sid)]
+            options = _comparable(db, scan)
             against = request.query_params.get("against") or previous_scan(db, scan)
             if against and against not in {o["id"] for o in options}:
-                return err(422, "can only compare with another finished scan of the same domain")
+                return err(422, NOT_COMPARABLE)
             if not against:
                 return JSONResponse({"against": None, "options": options})
             out = compute_changes(db, sid, against)
@@ -882,8 +895,11 @@ def routes(state) -> list[Route]:
             return err(422, f"unknown report kind: {kind}")
         db = state.db()
         try:
-            if not scan_row(db, sid):
+            scan = scan_row(db, sid)
+            if not scan:
                 return err(404, "scan not found")
+            if against and against not in {o["id"] for o in _comparable(db, scan)}:
+                return err(422, NOT_COMPARABLE)
             body = reports.preview(db, sid, kind, against, data_dir=state.cfg.data_dir)
         finally:
             db.close()
@@ -902,6 +918,8 @@ def routes(state) -> list[Route]:
             scan = scan_row(db, sid)
             if not scan:
                 return err(404, "scan not found")
+            if against and against not in {o["id"] for o in _comparable(db, scan)}:
+                return err(422, NOT_COMPARABLE)
             out_dir = _run_dir(scan) / "reports"
             try:
                 path = reports.build(db, sid, kind, redacted=redacted, against=against, out_dir=out_dir,

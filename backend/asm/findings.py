@@ -98,7 +98,16 @@ def load(db: DB, scan_id: str, *, include_closed: bool = True) -> list[dict]:
     sql = "SELECT * FROM findings WHERE scan_id = ?" + ("" if include_closed else f" AND {OPEN_SQL}")
     hosts = hosts_by_finding(db, scan_id)
     done = resolved_hosts(db, scan_id)
-    return [{**as_dict(r, hosts), "hosts_resolved": done.get(r["id"], [])} for r in db.all(sql, scan_id)]
+    by: dict[int, dict[str, str]] = {}
+    for r in db.all("SELECT fh.finding_id, fh.host, fh.resolved_by FROM finding_hosts fh JOIN findings f ON f.id = fh.finding_id "
+                    "WHERE f.scan_id = ? AND fh.resolved_by IS NOT NULL", scan_id):
+        by.setdefault(r["finding_id"], {})[r["host"]] = r["resolved_by"]
+    return [{**as_dict(r, hosts), "hosts_resolved": done.get(r["id"], []), "hosts_resolved_by": by.get(r["id"], {})} for r in db.all(sql, scan_id)]
+
+
+def open_hosts(f: dict) -> list[str]:
+    """The hosts an open finding is still open on: the ones it names, less those already resolved within it (#423)."""
+    return [h for h in f["hosts"] if h not in f.get("hosts_resolved", ())]
 
 
 def resolved_hosts(db: DB, scan_id: str) -> dict[int, list[str]]:
@@ -111,12 +120,12 @@ def resolved_hosts(db: DB, scan_id: str) -> dict[int, list[str]]:
 
 
 # A finding resolves once every host it covers is resolved (#139); `by` is who resolved the last one.
-_EVERY_HOST_RESOLVED = "NOT EXISTS (SELECT 1 FROM finding_hosts fh WHERE fh.finding_id = findings.id AND fh.resolved_at IS NULL)"
+EVERY_HOST_RESOLVED = "NOT EXISTS (SELECT 1 FROM finding_hosts fh WHERE fh.finding_id = findings.id AND fh.resolved_at IS NULL)"
 
 
 def _resolve_complete(db: DB, scan_id: str, where: str, args: tuple, by: str) -> int:
     return db.run(f"UPDATE findings SET resolved_from = status, status = 'resolved', resolved_by = ?, status_at = ? "
-                  f"WHERE scan_id = ? AND {OPEN_SQL} AND {_EVERY_HOST_RESOLVED} AND {where}", by, now(), scan_id, *args).rowcount
+                  f"WHERE scan_id = ? AND {OPEN_SQL} AND {EVERY_HOST_RESOLVED} AND {where}", by, now(), scan_id, *args).rowcount
 
 
 def set_host_resolved(db: DB, scan_id: str, finding_id: int, host: str, resolved: bool) -> dict | None:
@@ -128,7 +137,8 @@ def set_host_resolved(db: DB, scan_id: str, finding_id: int, host: str, resolved
         if row is None:
             return None
         if resolved:
-            db.run("UPDATE finding_hosts SET resolved_at = COALESCE(resolved_at, ?), resolved_by = COALESCE(resolved_by, 'manual') "
+            # a person's resolve is theirs even where a ticket got there first, so reopening the ticket doesn't undo it (#424)
+            db.run("UPDATE finding_hosts SET resolved_at = COALESCE(resolved_at, ?), resolved_by = 'manual' "
                    "WHERE finding_id = ? AND host = ?", now(), finding_id, host)
             _resolve_complete(db, scan_id, "id = ?", (finding_id,), "manual")
         else:
@@ -137,6 +147,16 @@ def set_host_resolved(db: DB, scan_id: str, finding_id: int, host: str, resolved
                    "status_at = ? WHERE scan_id = ? AND id = ? AND status = 'resolved'", now(), scan_id, finding_id)
         f = db.one("SELECT status FROM findings WHERE id = ?", finding_id)
     return {"status": f["status"], "hosts_resolved": resolved_hosts(db, scan_id).get(finding_id, [])}
+
+
+def reopen_ticket_resolved(db: DB, scan_id: str, host: str) -> int:
+    """Take back what a ticket resolved on this host: its mark goes, and so does any finding it left resolved that now has an
+    open host, whoever resolved the last one (#417). What a person resolved stays. Run inside the caller's transaction."""
+    db.run("UPDATE finding_hosts SET resolved_at = NULL, resolved_by = NULL WHERE host = ? AND resolved_by = 'ticket' "
+           "AND finding_id IN (SELECT id FROM findings WHERE scan_id = ?)", host, scan_id)
+    return db.run(f"UPDATE findings SET status = COALESCE(resolved_from, 'observation'), resolved_from = NULL, resolved_by = NULL, "
+                  f"status_at = ? WHERE scan_id = ? AND id IN (SELECT finding_id FROM finding_hosts WHERE host = ?) "
+                  f"AND status = 'resolved' AND NOT ({EVERY_HOST_RESOLVED})", now(), scan_id, host).rowcount
 
 
 def set_all_hosts_resolved(db: DB, scan_id: str, ids: list[int], resolved: bool) -> None:
@@ -255,8 +275,9 @@ def apply_ticket_state(db: DB, scan_id: str, host: str, state: str, expect_ticke
 
     closed: the open findings naming the host become resolved (resolved_by 'ticket', earlier status kept),
     but a finding that names several hosts only once every one of them is resolved, by its ticket or by hand (#139).
-    open after closed: the ticket-resolved findings naming the host go back; a manual resolve stays. 'unknown'
-    and 'none' change nothing. Findings are the ones the ticket listed: this scan's, naming `host`.
+    open after closed: the host is open again in the findings its ticket resolved it in, and so are those findings,
+    whoever resolved their last host (#417); a host or a whole finding resolved by hand stays. 'unknown' and 'none'
+    change nothing. Findings are the ones the ticket listed: this scan's, naming `host`.
     expect_ticket: the ticket `state` was read from; if the host has been re-linked since, nothing changes.
     """
     names_host = "id IN (SELECT finding_id FROM finding_hosts WHERE host = ?)"
@@ -273,9 +294,5 @@ def apply_ticket_state(db: DB, scan_id: str, host: str, state: str, expect_ticke
                    f"AND finding_id IN (SELECT id FROM findings WHERE scan_id = ? AND {OPEN_SQL})", now(), host, scan_id)
             out["resolved"] = _resolve_complete(db, scan_id, names_host, (host,), "ticket")
         elif row["ticket_state"] == "closed":
-            db.run("UPDATE finding_hosts SET resolved_at = NULL, resolved_by = NULL WHERE host = ? AND resolved_by = 'ticket' "
-                   "AND finding_id IN (SELECT id FROM findings WHERE scan_id = ?)", host, scan_id)
-            out["reopened"] = db.run(f"UPDATE findings SET status = COALESCE(resolved_from, 'observation'), resolved_from = NULL, "
-                                     f"resolved_by = NULL, status_at = ? WHERE scan_id = ? AND {names_host} AND status = 'resolved' "
-                                     "AND resolved_by = 'ticket'", now(), scan_id, host).rowcount
+            out["reopened"] = reopen_ticket_resolved(db, scan_id, host)
     return out

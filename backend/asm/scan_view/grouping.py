@@ -134,6 +134,8 @@ TAGS: dict[str, Callable[[dict], bool]] = {
     "js_key": lambda f: f["source_tool"] == "js-keys" and f["severity"] != "info",
     "cert_expired": lambda f: f["area"] == "tls" and f["title"].startswith("Expired"),
     "cert_expiring": lambda f: f["area"] == "tls" and "expires within 30 days" in f["title"],
+    "domain_expired": lambda f: f["source_tool"] == "rdap" and f["title"] == "Domain registration has expired",
+    "domain_expiring": lambda f: f["source_tool"] == "rdap" and f["title"] == "Domain registration expires within 30 days",
     "spf_broken": lambda f: f["area"] == "email" and f["title"].startswith("SPF needs"),
     "dmarc_weak": lambda f: f["area"] == "email" and (f["title"].startswith("No DMARC record") or "p=none" in f["title"]
                                                       or "quarantine, not reject" in f["title"]),
@@ -144,6 +146,9 @@ TAGS: dict[str, Callable[[dict], bool]] = {
     "netblock_own": lambda f: f["source_tool"] == "asn" and "org-owned" in f["title"],
     "regression": lambda f: bool(f.get("regression")),   # resolved before, seen again (#88)
 }
+# floored at critical whatever the asset (#422): a public secret or repository, an open data service, a KEV CVE on a version that
+# was read... A confirmed takeover is too, but has its own rating rule
+TAGS["always_critical"] = lambda f: (fmod.p0_floor(f) or (0,))[0] >= fmod.CRITICAL_FLOOR and not TAGS["takeover"](f)
 TAGS["cert_expiry"] = lambda f: TAGS["cert_expired"](f) or TAGS["cert_expiring"](f)
 
 

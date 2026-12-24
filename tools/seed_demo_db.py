@@ -155,6 +155,7 @@ FINDINGS = [
 TICKET_OPEN = "https://tickets.acme.example/browse/ACME-497"
 TICKET_CLOSED = "https://tickets.acme.example/browse/ACME-502"
 TICKET_STATES = {TICKET_OPEN: "open", TICKET_CLOSED: "closed"}
+TICKET_REFOUND = "https://tickets.acme.example/browse/ACME-479"      # closed in the scan before last; the last one still finds what it covered (#423)
 TRIAGE = [  # last scan only: (host, decision, criticality, owner, team, ticket, note)
     ("billing.acme.com", None, "crown_jewel", "Priya Shah", "Payments Platform", "ACME-482",
      "Patch Spring and take the database port off the internet."),
@@ -166,6 +167,7 @@ TRIAGE = [  # last scan only: (host, decision, criticality, owner, team, ticket,
      "Remove the .git and .env files and restrict SSH."),
     ("api.acme.com", "investigating", None, "Ana Costa", "API Platform", TICKET_CLOSED,
      "Upgrade nginx on the API gateway."),
+    ("www.acme.com", None, None, "Marcus Webb", "Web Engineering", TICKET_REFOUND, "Add a Content Security Policy header."),
 ]
 
 
@@ -323,6 +325,8 @@ def seed_scan(db, fmod, stamp, out: Path, co: Company, n: int) -> str:
                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", sid, host, decision, note, finished, owner, team, ticket, crit)
             if ticket in TICKET_STATES:
                 fmod.apply_ticket_state(db, sid, host, TICKET_STATES[ticket])
+            elif ticket == TICKET_REFOUND:      # already closed when this scan ran, so nothing here is resolved by it
+                db.run("UPDATE triage SET ticket_state = 'closed' WHERE scan_id = ? AND host = ?", sid, host)
     counts = {"n": n, "hosts": len(hosts), "live": sum(1 for h in hosts if h["live"]), "ips": len({i for h in hosts for i in h["ips"]}),
               "uncmdb": sum(1 for h in hosts if not h["cmdb"]), "techs": sum(len(h["tech"]) for h in hosts),
               "web": sum(1 for f in findings if f["area"] == "web"),
@@ -342,6 +346,10 @@ def seed_scan(db, fmod, stamp, out: Path, co: Company, n: int) -> str:
     if co.regress and n == last - 1:   # fixed here, back in the next scan: the latest scan shows a regression (#88)
         db.run("UPDATE findings SET status = 'resolved', resolved_by = 'manual', status_at = ?, note = ? "
                "WHERE scan_id = ? AND title LIKE ?", finished, co.regress[1], sid, co.regress[0])
+    for host, *_, ticket, _note in co.triage if n == last - 1 else ():
+        if ticket == TICKET_REFOUND:
+            db.run("INSERT INTO triage (scan_id, host, ticket) VALUES (?, ?, ?)", sid, host, ticket)
+            fmod.apply_ticket_state(db, sid, host, "closed")
     if n == 1:        # a few findings and hosts predate the first retained scan: the age logic carries them forward
         for f in co.findings:
             if f["seen"]:
