@@ -297,13 +297,17 @@ def _bbot_config_path() -> Path:
 
 
 def apply_key_change(store: SecretStore, name: str, user_agent: str) -> None:
-    """A key saved or removed in Settings leaves BBOT's file at once, not at the next scan (#456). A running
-    scan's next BBOT pass reads that file, so its log masking learns the new key first and keeps the old one."""
-    if name not in BBOT_KEY_PREFIXES:
-        return
-    values = store.all_values()
+    """A key saved or removed in Settings applies to running scans at once (#464) and leaves BBOT's file (#456).
+    A running scan's log masking learns the new key first and keeps the old one."""
+    values, value = store.all_values(), store.get(name)
     for runner in ACTIVE.values():
         runner.secret_values.extend(v for v in values if v not in runner.secret_values)
+        if value:
+            runner.secrets[name] = value
+        else:
+            runner.secrets.pop(name, None)
+    if name not in BBOT_KEY_PREFIXES:
+        return
     path = _bbot_config_path()
     if path.exists():
         try:
@@ -388,6 +392,8 @@ async def run_discovery(state, scan_id: str, sources: set[str], expand: str | No
     run_dir = Path(scan["run_dir"])
     providers = providers or Providers(settings.user_agent)
     runner = Runner(state.cfg.db_path, scan_id, run_dir, secret_values)
+    if whois_key:
+        runner.secrets["whoisxml"] = whois_key
     ACTIVE[scan_id] = runner
     stage = "discovery"
     _set_scan(state, scan_id, "discovering")
@@ -412,7 +418,7 @@ async def run_discovery(state, scan_id: str, sources: set[str], expand: str | No
 
         # 4. WHOIS / reverse WHOIS
         if "whois" in sources:
-            if whois_key:
+            if whois_key := runner.secrets.get("whoisxml"):
                 await _whois(runner, providers, col, target, whois_key)
             else:
                 runner.event(stage, "Registration details (WHOIS) skipped: no WhoisXML key saved.", "warn")
