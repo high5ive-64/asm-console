@@ -21,7 +21,7 @@ from ...runner import StageCancelled
 from ...safe_http import pinned_opener as _opener, public_ip as _public_ip
 from ...surface import is_agent_surface
 from ..context import Ctx, StageSkip
-from ..intake import _clear, _finding
+from ..intake import _busy, _clear, _finding
 
 STAGE = "agent_probe"
 TOOL = "agent-probe"
@@ -82,7 +82,7 @@ def _read_message(r) -> tuple[dict | None, bool]:
         except Exception:  # noqa: BLE001 - a timeout mid-body leaves what we have
             break
         if not chunk:
-            cut = False
+            cut = bool(getattr(src, "length", None))      # short of its Content-Length: read1 doesn't raise for that
             break
         buf += chunk
         msg = jsonrpc_message(buf.decode("utf-8", "replace"))
@@ -109,10 +109,10 @@ def _outcome(r: dict) -> str:
 
 
 def _unanswered(r: dict) -> bool:
-    """Nothing to go on: no reply, or one that broke off. A refused connection is an answer: nothing listens there."""
+    """Nothing to go on: no reply, one that broke off, or a busy or broken server. A refused connection is an answer."""
     if r["status"] is None:
         return r.get("error") != "ConnectionRefusedError"
-    return bool(r.get("cut")) and r["status"] < 300
+    return _busy(r["status"]) or bool(r.get("cut")) and r["status"] < 300
 
 
 def probe_host(host: str, base: str, ip: str, ua: str, log: Callable[[dict], None]) -> dict:
@@ -142,7 +142,7 @@ def probe_host(host: str, base: str, ip: str, ua: str, log: Callable[[dict], Non
     tools = ((listed["message"] or {}).get("result") or {}).get("tools")
     if isinstance(tools, list):
         out["tools"] = [n for n in (_clean(t.get("name")) for t in tools if isinstance(t, dict)) if n]
-    return out | {"auth": "open", "unlisted": _unanswered(listed)}
+    return out | {"auth": "open", "unlisted": out["tools"] is None and _unanswered(listed)}
 
 
 def agent_targets(c: Ctx) -> list[tuple[str, str]]:
@@ -167,15 +167,15 @@ def _record(c: Ctx, results: list[dict]) -> None:
     try:
         with db.tx():
             earlier: dict[str, list] = {}
-            for f in db.all("SELECT id, host, title FROM findings WHERE scan_id = ? AND source_tool = ?", c.scan_id, TOOL):
+            for f in db.all("SELECT id, host, title, status FROM findings WHERE scan_id = ? AND source_tool = ?", c.scan_id, TOOL):
                 earlier.setdefault(f["host"], []).append(f)
             keep, held = [], set()
             for r in results:
                 # what couldn't be asked again stays: everything, or just the tool list when only that went unanswered
-                found = [f["id"] for f in earlier.get(r["host"], []) if r["auth"] == "no answer"
+                found = [f for f in earlier.get(r["host"], []) if r["auth"] == "no answer"
                          or r.get("unlisted") and f["title"].startswith(LISTS_TOOLS)]
-                keep += found
-                if found:
+                keep += [f["id"] for f in found]
+                if any(f["status"] != "resolved" for f in found):      # a resolved one says nothing about what's open now
                     held.add(r["host"])
             _clear(db, c.scan_id, TOOL, keep=keep)
             for r in results:

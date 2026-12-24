@@ -20,7 +20,7 @@ from ...findings import CENSYS_MARK, DATA_SERVICE_PORTS, censys_mark, greeted
 from ...runner import StageCancelled
 from ...safe_http import pinned_opener as _opener
 from ..context import Ctx, StageSkip
-from ..intake import RISKY_PORTS, _clear, _finding
+from ..intake import RISKY_PORTS, _busy, _clear, _finding
 from ._common import _own_ips
 
 STAGE = "service_auth"
@@ -59,7 +59,10 @@ def _http(ip: str, port: int, path: str, ua: str) -> tuple[int, bytes]:
     except urllib.error.HTTPError as e:
         r = e
     with r:
-        return r.getcode(), r.read(MAX_BYTES)
+        body = r.read(MAX_BYTES)
+        if r.length and len(body) < MAX_BYTES:       # short of its Content-Length: read() doesn't raise for that
+            raise ConnectionResetError
+        return r.getcode(), body
 
 
 def probe(ip: str, port: int, ua: str) -> tuple[str, str]:
@@ -67,6 +70,8 @@ def probe(ip: str, port: int, ua: str) -> tuple[str, str]:
     try:
         if port == 6379:
             data = _raw(ip, port, b"PING\r\n")
+            if data.startswith((b"-LOADING", b"-BUSY", b"-MASTERDOWN")):
+                return "unknown", "no answer (Redis busy)"
             return ("no", "Redis PING answered +PONG") if data.startswith(b"+PONG") else \
                    ("yes", "Redis refused PING (authentication or protected mode)") if data.startswith((b"-NOAUTH", b"-DENIED", b"-ERR")) else \
                    ("unknown", "no Redis answer")
@@ -79,6 +84,8 @@ def probe(ip: str, port: int, ua: str) -> tuple[str, str]:
             return ("unknown", "MongoDB answered hello (answered before login: auth not determinable)") \
                 if len(data) > 16 and struct.unpack("<i", data[12:16])[0] in (1, 2013) else ("unknown", "no MongoDB answer")
         code, body = _http(ip, port, "/version" if port == 2375 else "/", ua)
+        if _busy(code):
+            return "unknown", f"no answer (HTTP {code})"
         if code in (401, 403):
             return "yes", f"HTTP {code}"
         marker = b'"ApiVersion"' if port == 2375 else b'"cluster_name"'

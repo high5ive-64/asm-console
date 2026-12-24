@@ -98,6 +98,11 @@ BAD_CERT = " The site's TLS certificate didn't verify, so check that this server
 NOT_ASKED = " Not checked on the last run: no answer, so this is kept from an earlier run."
 
 
+def _busy(status: int) -> bool:
+    """An HTTP status that says the server couldn't deal with the question, not what the answer is (#455)."""
+    return status in (408, 429) or status >= 500
+
+
 def _clear(db: DB, scan_id: str, tool: str, host: str | None = None, *, keep: Collection[int] = ()) -> None:
     """Delete the earlier findings of this stage for the exact label it records under (never a prefix), or only one host's.
     `keep`: ids a probe got no answer about; they stay, marked NOT_ASKED."""

@@ -1,5 +1,7 @@
 """#33: the opt-in agent / MCP probe. Run only against local fake MCP servers (tests/fake_mcp.py)."""
 import asyncio
+import http.client
+import io
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -285,3 +287,39 @@ def test_no_answer_on_a_rerun_keeps_the_finding_as_not_checked(ctx, monkeypatch)
         assert kept["evidence_ref"] == first["evidence_ref"] + NOT_ASKED
     say.update({"initialize": gone})                              # a real answer clears it
     assert "no_answer" not in _run(ctx) and _findings(ctx) == []
+
+
+def test_a_resolved_tools_finding_doesnt_hide_an_open_session_finding(ctx, monkeypatch):      # #455
+    _assets(ctx, mcp_acme_com="https://mcp.acme.com/")
+    ok = {"status": 200, "message": {"jsonrpc": "2.0", "result": {}}, "session": None}
+    listed = {"status": 200, "message": {"jsonrpc": "2.0", "result": {"tools": []}}, "session": None}
+    say = {"initialize": ok, "tools/list": listed}
+    gone = {"status": 404, "message": None, "session": None}
+    monkeypatch.setattr(ap, "_send", lambda url, ip, ua, body=None, session=None: say.get((body or {}).get("method"), gone))
+    _run(ctx)
+    db = ctx.db()
+    try:
+        db.run("UPDATE findings SET status = 'resolved'")
+    finally:
+        db.close()
+    say["tools/list"] = {"status": None, "error": "TimeoutError", "message": None, "session": None}
+    _run(ctx)
+    assert sorted(f["severity"] for f in _findings(ctx)) == ["high", "medium"]
+
+
+@pytest.mark.parametrize("status", [408, 429, 500, 503])
+def test_a_busy_or_broken_server_is_no_answer(ctx, monkeypatch, status):      # #455
+    monkeypatch.setattr(ap, "_send", lambda *a, **k: {"status": status, "message": None, "session": None})
+    assert ap.probe_host("h", "https://h/", "127.0.0.1", "ua", lambda e: None)["auth"] == "no answer"
+
+
+def _real_response(raw: bytes) -> http.client.HTTPResponse:
+    r = http.client.HTTPResponse(SimpleNamespace(makefile=lambda *a, **k: io.BytesIO(raw)))
+    r.begin()
+    return r
+
+
+@pytest.mark.parametrize("length,cut", [(100, True), (5, False)])
+def test_a_reply_shorter_than_its_content_length_is_cut(length, cut):      # #455
+    r = _real_response(f"HTTP/1.1 200 OK\r\nContent-Length: {length}\r\n\r\nhello".encode())
+    assert ap._read_message(r) == (None, cut)

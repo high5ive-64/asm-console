@@ -1,5 +1,7 @@
 """#261: the opt-in data-service auth check. Sockets and the pinned opener are faked: nothing leaves the machine."""
 import asyncio
+import http.client
+import io
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -40,6 +42,8 @@ class FakeSock:
 
 
 class FakeResp:
+    length = None
+
     def __init__(self, code, body):
         self._code, self._body = code, body
 
@@ -199,3 +203,20 @@ def test_no_answer_on_a_rerun_keeps_the_finding_as_not_checked(ctx, monkeypatch)
         [kept] = rows()
         assert kept == {**first[1], "evidence_ref": first[1]["evidence_ref"] + NOT_ASKED}
     assert "no_answer" not in run({6379: b"-NOAUTH x\r\n", 9200: (401, b"")}) and rows() == []
+
+
+@pytest.mark.parametrize("port,reply", [(6379, b"-LOADING Redis is loading\r\n"), (6379, b"-BUSY x\r\n"), (6379, b"-MASTERDOWN x\r\n"),
+                                        (9200, (408, b"")), (9200, (429, b"")), (2375, (500, b"")), (9200, (503, b""))])
+def test_a_busy_or_broken_service_is_no_answer(monkeypatch, port, reply):      # #455
+    fake_net(monkeypatch, {port: reply})
+    auth, said = sa.probe(IP, port, "ua")
+    assert auth == "unknown" and sa._unanswered(said)
+
+
+@pytest.mark.parametrize("length,cut", [(100, True), (5, False)])
+def test_a_reply_shorter_than_its_content_length_is_no_answer(monkeypatch, length, cut):      # #455
+    r = http.client.HTTPResponse(SimpleNamespace(makefile=lambda *a, **k: io.BytesIO(
+        f"HTTP/1.1 200 OK\r\nContent-Length: {length}\r\n\r\nhello".encode())))
+    r.begin()
+    monkeypatch.setattr(sa, "_opener", lambda ip: SimpleNamespace(open=lambda req, timeout: r))
+    assert sa._unanswered(sa.probe(IP, 9200, "ua")[1]) is cut
