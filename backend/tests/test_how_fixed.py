@@ -303,3 +303,27 @@ def test_re_enrichment_records_what_its_broken_off_pass_did_not_reach_too(db):  
         db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'reenrich', 'done', ?)", sid, json.dumps(summary))
     fmod.record(db, "a", "web", "medium", "A", HOST, "webfiles")
     assert [f["title"] for f in compute_changes(db, "b", "a")["findings"]["not_checked"]] == ["A"]
+
+
+@pytest.mark.parametrize("stage, name, unchecked", [("bbot_light", "light", True), ("bbot_light", "active", True),
+                                                    ("reenrich", "reenrich", True), ("bbot_light", "dnsonly", False)])
+def test_ports_a_broken_off_pass_never_reached_are_not_called_closed(db, stage, name, unchecked):      # #442
+    for sid, month, ports, summary in (("a", "01", "[443]", {}), ("b", "02", "[]", {"partial_passes": [name]})):
+        scan(db, sid, month)
+        db.run("UPDATE assets SET ports = ? WHERE scan_id = ? AND host = ?", ports, sid, HOST)
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, ?, 'done', ?)", sid, stage, json.dumps(summary))
+    ch = compute_changes(db, "b", "a")
+    port = [{"host": HOST, "port": 443}]
+    assert (ch["ports"]["closed"], ch["ports"]["not_checked"]) == (([], port) if unchecked else (port, []))
+    assert any("its BBOT pass broke off" in x for x in ch["headline"]) == unchecked
+
+
+def test_a_broken_off_pass_is_on_the_coverage_card_and_leaves_the_rating(db):      # #442
+    from asm.scan_view import compute_overview
+    line = "what a BBOT pass that broke off didn't reach"
+    for sid, month, summary in (("a", "01", "{}"), ("b", "02", '{"partial_passes": ["light"]}')):
+        scan(db, sid, month)
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'bbot_light', 'done', ?)", sid, summary)
+    whole, broken = compute_overview(db, "a"), compute_overview(db, "b")
+    assert line in broken["not_collected"] and line not in whole["not_collected"] and broken["rag"] == whole["rag"]
+    assert not any("its BBOT pass broke off" in x for x in compute_changes(db, "a", "a")["headline"])

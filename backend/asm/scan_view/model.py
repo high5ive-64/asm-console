@@ -178,6 +178,7 @@ def coverage_gaps(stages: dict) -> list[str]:
             *(["the expiry dates of domain registrations (no registry gave one)"] if summaries.get("registration", {}).get("reason", "").startswith("no registry gave") else []),
             *([f"the expiry date{'s' if unread != 1 else ''} of {unread} domain registration{'s' if unread != 1 else ''} ({'their registries' if unread != 1 else 'its registry'} gave none)"] if unread else []),
             *([f"checks by BBOT modules that didn't load: {', '.join(sorted(dropped))}"] if dropped else []),
+            *(["what a BBOT pass that broke off didn't reach"] if any(s.get("partial_passes") for s in summaries.values()) else []),
             *([f"what this scan's limits left out: {', '.join(limited)}"] if limited else [])]
 
 
@@ -387,6 +388,7 @@ def _ip_changes(new: ScanView, old: ScanView) -> dict:
 
 
 PORT_STAGES = ("ports", "cloud", "bbot_light", "reenrich")      # the stages that record an asset's ports
+PORT_PASSES = ("bbot_light/light", "bbot_light/active", "reenrich/reenrich")    # and their BBOT passes that do: dnsonly records none
 
 
 def _cert_changes(new: ScanView, old: ScanView) -> tuple[list[dict], dict]:
@@ -446,7 +448,9 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     opened = [{"host": h, "port": p} for h, p in sorted(p_new - p_old)]
     closed = [{"host": h, "port": p} for h, p in sorted(p_old - p_new)]
     closed, ports_unchecked = [p for p in closed if p["host"] not in left], [p for p in closed if p["host"] in left]
-    if any(ran_old.get(s) == "done" and ran.get(s) != "done" for s in PORT_STAGES):      # a port doesn't say which stage found it (#339)
+    broke_off = [k for k, status in ran.items() if status == "partial"]
+    # a port doesn't say which stage or pass found it (#339, #442)
+    if any(ran_old.get(s) == "done" and ran.get(s) != "done" for s in PORT_STAGES) or any(k in PORT_PASSES for k in broke_off):
         closed, ports_unchecked = [], [{"host": h, "port": p} for h, p in sorted(p_old - p_new)]
     management = [{**o, "service": MANAGEMENT_PORTS[o["port"]]} for o in opened if o["port"] in MANAGEMENT_PORTS]
     ips, (certs, ct) = _ip_changes(new, old), _cert_changes(new, old)
@@ -465,11 +469,11 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
         headline.append(f"{regressed} of them {'is a regression' if regressed == 1 else 'are regressions'}: resolved before, found again.")
     if not_checked:
         headline.append(f"{len(not_checked)} earlier finding{' wasn' if len(not_checked) == 1 else 's weren'}'t checked, because the stage that reports "
-                        f"{'it' if len(not_checked) == 1 else 'them'} didn't finish in this scan or had to leave a host out.")
+                        f"{'it' if len(not_checked) == 1 else 'them'} didn't finish in this scan{', its BBOT pass broke off,' if broke_off else ''} or had to leave a host out.")
     if seen_before:
         headline.append(f"{len(seen_before)} finding{' was' if len(seen_before) == 1 else 's were'} seen before, in a scan older than the one compared with.")
     if ports_unchecked:
-        headline.append(f"{len(ports_unchecked)} earlier port{' wasn' if len(ports_unchecked) == 1 else 's weren'}'t checked, because a stage that finds ports didn't finish in this scan or the host is now on someone else's servers.")
+        headline.append(f"{len(ports_unchecked)} earlier port{' wasn' if len(ports_unchecked) == 1 else 's weren'}'t checked, because a stage that finds ports didn't finish in this scan{', its BBOT pass broke off,' if broke_off else ''} or the host is now on someone else's servers.")
     if hosts_added or hosts_removed:
         headline.append(f"{len(hosts_added)} host{'s' if len(hosts_added) != 1 else ''} appeared and {len(hosts_removed)} disappeared.")
     dns_old, dns_new = old.dns, new.dns
