@@ -37,7 +37,7 @@ async def st_hibp(c: Ctx) -> dict:
     """Breach exposure. Free by default via XposedOrNot (known breaches per domain, no key); richer
     per-domain account exposure with a free XposedOrNot domain key or a paid HIBP key. Best-effort —
     an unreachable provider warns and the scan carries on."""
-    asked_hibp = False
+    had_hibp, asked_hibp = bool(c.secrets.get("hibp")), False
     per: dict[str, dict] = {}
     catalog_total = 0
     exposed_total = 0
@@ -94,6 +94,8 @@ async def st_hibp(c: Ctx) -> dict:
         # (3) HIBP (paid) — kept unchanged for those who have it
         for d in c.roots:
             if not (hibp_key := c.secrets.get("hibp")):
+                if had_hibp:
+                    c.left_out("hibp", "root domains in the HIBP lookup (the key was removed)")
                 break
             asked_hibp = True
             try:

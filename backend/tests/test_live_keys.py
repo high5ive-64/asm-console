@@ -3,6 +3,9 @@ import asyncio
 import json
 from types import SimpleNamespace
 
+import pytest
+
+import asm.discovery
 import asm.scan_run.run as runmod
 from asm.db import DB, migrate
 from asm.runner import ACTIVE, Runner
@@ -50,7 +53,7 @@ def _ctx(tmp_path, secrets, reply):
     db = DB(tmp_path / "asm.db")
     db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) VALUES ('s', 'a.com', 'running', '2026-01-01', ?)", str(tmp_path))
     db.close()
-    sent = []
+    sent, left = [], []
 
     async def http_json(url, headers=None, **kw):
         sent.append((url, dict(headers or {})))
@@ -62,8 +65,9 @@ def _ctx(tmp_path, secrets, reply):
         return p
     c = SimpleNamespace(scan_id="s", secrets=secrets, roots=["a.com", "b.com"], all_hosts=set(), options={}, run_dir=tmp_path,
                         db=lambda: DB(tmp_path / "asm.db"), file=file, providers=SimpleNamespace(http_json=http_json),
-                        runner=Runner(tmp_path / "asm.db", "s", tmp_path, []), left_out=lambda *a: None,
+                        runner=Runner(tmp_path / "asm.db", "s", tmp_path, []), left_out=lambda *a: left.append(a),
                         first=lambda stage, items, limit, what: items[:limit])
+    c.left = left
     return c, sent
 
 
@@ -99,6 +103,20 @@ def test_feeds_stop_using_a_removed_key(tmp_path, monkeypatch):
     c, sent = _ctx(tmp_path, {"leakix": "old"}, reply)
     counts = asyncio.run(feeds.st_feeds(c))
     assert len(sent) == 1 and counts["no_key"] == ["LeakIX", "Netlas"]
+    assert [what for _, what in c.left] == ["root domains in the LeakIX lookup (the key was removed)"]
+
+
+@pytest.mark.parametrize("keys", [{"netlas": "old"}, {"leakix": "l", "netlas": "old"}])
+def test_netlas_removed_is_noted_as_left_out(tmp_path, monkeypatch, keys):
+    _no_sleep(monkeypatch)
+
+    def reply(url, secrets):
+        secrets.pop("netlas", None)         # during the first request of the stage
+        return {"items": [{}] * 20}
+    c, sent = _ctx(tmp_path, dict(keys), reply)
+    counts = asyncio.run(feeds.st_feeds(c))
+    assert sum("netlas" in u for u, _ in sent) == (0 if "leakix" in keys else 1) and "Netlas" in counts["no_key"]
+    assert any("Netlas" in what for _, what in c.left)
 
 
 def test_hibp_stops_using_a_removed_key(tmp_path, monkeypatch):
@@ -110,7 +128,45 @@ def test_hibp_stops_using_a_removed_key(tmp_path, monkeypatch):
         return {}
     c, sent = _ctx(tmp_path, {"hibp": "old"}, reply)
     asyncio.run(hibp.st_hibp(c))
-    assert sum("haveibeenpwned" in u for u, _ in sent) == 1
+    assert sum("haveibeenpwned" in u for u, _ in sent) == 1 and any("HIBP" in what for _, what in c.left)
+
+
+def test_hibp_without_a_key_leaves_nothing_out(tmp_path, monkeypatch):
+    _no_sleep(monkeypatch)
+    c, _ = _ctx(tmp_path, {}, lambda url, secrets: {})
+    asyncio.run(hibp.st_hibp(c))
+    assert c.left == []
+
+
+@pytest.mark.parametrize("second", ["new", None])
+def test_whois_reads_the_key_again_before_the_reverse_lookup(second):
+    runner = SimpleNamespace(secrets={"whoisxml": "old"}, event=lambda *a: None)
+    sent = []
+
+    async def http_json(url, data=None, **kw):
+        sent.append(url if data is None else json.loads(data)["apiKey"])
+        runner.secrets.clear()
+        if second:
+            runner.secrets["whoisxml"] = second
+        return {"WhoisRecord": {"registrant": {"organization": "Acme Inc"}}}
+    asyncio.run(asm.discovery._whois(runner, SimpleNamespace(http_json=http_json), None, "a.com", "old"))
+    assert sent[1:] == ([second] if second else [])
+
+
+def test_a_cloud_key_change_can_only_narrow_a_running_scan(authed, monkeypatch):
+    """A new cloud account's addresses would reach the active port check nobody confirmed them for."""
+    client, h, tmp = authed
+    running = Runner(tmp / "data" / "x.db", "s", tmp, [])
+    running.secrets = {"cloud_do": "OLD-KEY-111111"}
+    monkeypatch.setitem(ACTIVE, "s", running)
+
+    for name in ("cloud_do", "cloud_cloudflare"):
+        assert client.put(f"/api/secrets/{name}", json={"value": f"NEW-{name}"}, headers=h).status_code == 200
+    assert running.secrets == {"cloud_do": "OLD-KEY-111111"}
+    assert {"NEW-cloud_do", "NEW-cloud_cloudflare"} <= set(running.secret_values)
+
+    assert client.delete("/api/secrets/cloud_do", headers=h).status_code == 200
+    assert running.secrets == {}
 
 
 def test_censys_uses_the_replaced_token_and_stops_when_it_is_removed(tmp_path, monkeypatch):

@@ -298,14 +298,15 @@ def _bbot_config_path() -> Path:
 
 def apply_key_change(store: SecretStore, name: str, user_agent: str) -> None:
     """A key saved or removed in Settings applies to running scans at once (#464) and leaves BBOT's file (#456).
-    A running scan's log masking learns the new key first and keeps the old one."""
+    A running scan's log masking learns the new key first and keeps the old one. A cloud key can only be taken
+    away from a running scan: another account's addresses would reach the active port check unconfirmed."""
     values, value = store.all_values(), store.get(name)
     for runner in ACTIVE.values():
         runner.secret_values.extend(v for v in values if v not in runner.secret_values)
-        if value:
-            runner.secrets[name] = value
-        else:
+        if not value:
             runner.secrets.pop(name, None)
+        elif not name.startswith("cloud_"):
+            runner.secrets[name] = value
     if name not in BBOT_KEY_PREFIXES:
         return
     path = _bbot_config_path()
@@ -554,6 +555,9 @@ async def _whois(runner, providers, col: Collector, target: str, key: str) -> No
                or (rec.get("registryData", {}).get("registrant") or {}).get("organization") or "").strip()
         if not org or any(p in org.lower() for p in ("privacy", "redacted", "proxy", "withheld", "not disclosed")):
             runner.event("discovery", "WHOIS: registrant organisation is private or missing; reverse lookup skipped.", "warn")
+            return
+        if not (key := runner.secrets.get("whoisxml")):       # removed during the first request (#464)
+            runner.event("discovery", "Reverse WHOIS skipped: the WhoisXML key was removed.", "warn")
             return
         body = json.dumps({"apiKey": key, "searchType": "current", "mode": "purchase",
                            "basicSearchTerms": {"include": [org]}}).encode()

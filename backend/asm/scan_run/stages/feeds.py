@@ -72,6 +72,7 @@ async def st_feeds(c: Ctx) -> dict:
     if leakix:
         for d in c.roots:
             if not (leakix := c.secrets.get("leakix")):       # removed since the last request (#464)
+                c.left_out("feeds", "root domains in the LeakIX lookup (the key was removed)")
                 break
             try:
                 data = await c.providers.http_json(f"https://leakix.net/domain/{urllib.parse.quote(d)}",
@@ -108,6 +109,10 @@ async def st_feeds(c: Ctx) -> dict:
                 db.close()
             await asyncio.sleep(1.5)
     netlas_cves: dict[str, list[str]] = {}
+    removed = "Netlas lookups (the key was removed)"
+    had_netlas, netlas = netlas, c.secrets.get("netlas")      # LeakIX above takes a while (#464)
+    if had_netlas and not netlas:
+        c.left_out("feeds", removed)
     if netlas:
         budget = int(c.options.get("netlas_max_requests", 5))
         more = False
@@ -117,6 +122,7 @@ async def st_feeds(c: Ctx) -> dict:
                     more = True
                     break
                 if not (netlas := c.secrets.get("netlas")):
+                    c.left_out("feeds", removed)
                     break
                 q = urllib.parse.quote(f"host:*.{d} OR host:{d}")
                 try:
