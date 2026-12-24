@@ -12,7 +12,7 @@ async function openTriage(page: Page) {
   await page.goto(`/scans/${LATEST}`);
   await page.locator("nav button.section", { hasText: "Work" }).click();
   await page.getByRole("tab", { name: "Findings" }).click();
-  await page.locator("button.fgroup-head", { hasText: /pan-os/i }).click();   // the PAN-OS critical: its host has issues, so every step has content
+  await page.locator("button.fgroup-toggle", { hasText: /pan-os/i }).click();   // the PAN-OS critical: its host has issues, so every step has content
   await page.locator(".fgroup.open tbody tr").first().getByRole("button", { name: /Details, references/ }).click();
   await expect(page).toHaveURL(/tab=finding&id=\d+/);
   await page.getByRole("tab", { name: "Triage" }).click();

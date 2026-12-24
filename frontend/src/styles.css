@@ -442,6 +442,12 @@ fieldset.plain[disabled] .cand input { cursor: not-allowed; }
 .fstatus { color: var(--muted); }
 /* a Findings row: the title keeps a readable width, and the facts wrap beside it instead of squeezing it (#446) */
 .fgroup-head.fissue-head { grid-template-columns: auto minmax(16em, 1fr) minmax(0, auto) 14px; }
+.fissue-head { position: relative; }
+.fissue-head .fgroup-toggle { all: unset; font-weight: 600; cursor: pointer; }
+.fgroup-toggle::after { content: ""; position: absolute; inset: 0; }   /* the whole row toggles */
+.fgroup-toggle:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fissue-head button.step-pill, .fissue-head [title] { position: relative; z-index: 1; }   /* above that, for clicks and tooltips */
+button.step-pill { font-family: inherit; line-height: inherit; cursor: pointer; }
 .fgroup-facts { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 12px; min-width: 0; }
 .fgroup.open { background: color-mix(in srgb, var(--panel-2) 50%, transparent); }
 .fgroup-body { padding: 4px 14px 14px; display: grid; gap: 10px; }

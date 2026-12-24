@@ -12,7 +12,7 @@ test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
  */
 async function openHsts(page: Page) {
   await page.goto(`/scans/${LATEST}?tab=findings`);
-  await page.locator("button.fgroup-head", { hasText: "TLS (HSTS): not offered" }).click();
+  await page.locator("button.fgroup-toggle", { hasText: "TLS (HSTS): not offered" }).click();
   return page.locator(".fgroup.open tbody tr").first();
 }
 
@@ -59,7 +59,7 @@ test("the Findings list updates as soon as a host is resolved on the finding's p
   await row.getByRole("button", { name: /Details, references/ }).click();
   await page.locator(".host-states li", { hasText: "portal.acme.com" }).getByRole("button", { name: "Mark resolved" }).click();
   await page.getByRole("button", { name: "‹ Back to Findings" }).click();
-  await page.locator("button.fgroup-head", { hasText: "TLS (HSTS): not offered" }).click();
+  await page.locator("button.fgroup-toggle", { hasText: "TLS (HSTS): not offered" }).click();
   await expect(page.locator(".fgroup.open tbody tr").first().locator(".host-progress")).toHaveText("2 of 4 hosts resolved");   // no reload
 });
 
