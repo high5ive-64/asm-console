@@ -32,14 +32,14 @@ def without_active(opts: dict) -> dict:
     return out
 
 def added_since_chosen(db: DB, scan_id: str, opts: dict) -> list[str]:
-    """The default, non-active stages the app gained after this scan's stages were chosen (#475)."""
+    """The default stages that send nothing to the hosts, gained after this scan's stages were chosen (#475)."""
     known = set(opts.get("stages_offered") or ())
     if not known:   # no record: every launch stored a row for each stage there was then, so one with no row came later
         known = {r["stage_key"] for r in db.all("SELECT stage_key FROM stages WHERE scan_id = ?", scan_id)} & set(STAGE_KEYS)
     have = set((opts.get("run") or {}).get("stages") or opts.get("stages") or [])
     if not known or not have:   # nothing to go by, or no list to add to
         return []
-    return [s.key for s in STAGES if s.default and s.key not in known | have | _ACTIVE_STAGES | {"consolidate"}]
+    return [s.key for s in STAGES if s.default and s.traffic in ("none", "dns") and s.key not in known | have | {"consolidate"}]
 
 
 POLL_SECONDS = 60

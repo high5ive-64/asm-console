@@ -86,3 +86,11 @@ def test_saving_the_options_records_what_was_offered(authed, tools):  # noqa: F8
     assert json.loads(_one("SELECT options FROM scans WHERE id = ?", sid)["options"])["stages_offered"] == STAGE_KEYS
     _, rows, _, _ = clone(sid)
     assert {rows[k] for k in LATER} == {"skipped"}                  # shown unticked and saved: that is a choice
+
+
+def test_a_later_stage_that_reaches_the_hosts_waits_for_a_tick(authed, tools):  # noqa: F811
+    """webfiles sends requests to the hosts, so no schedule starts it by itself (the user's decision on #475)."""
+    _, _, sid = old_scan(authed, tools, absent=["webfiles", "new_certs"])
+    _, rows, opts, _ = clone(sid)
+    assert rows["webfiles"] == "skipped" and rows["new_certs"] == "pending"
+    assert opts["stages_added"] == ["new_certs"]
