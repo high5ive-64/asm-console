@@ -1,4 +1,4 @@
-"""#475: a stage added after a scan's stages were chosen runs in its scheduled clones, if it is default-on and not active."""
+"""#475: a stage added after a scan's stages were chosen runs in its scheduled clones, if it is default-on and sends nothing to the hosts."""
 import json
 
 from test_pipeline import tools  # noqa: F401  (tools is a fixture)
@@ -90,7 +90,7 @@ def test_saving_the_options_records_what_was_offered(authed, tools):  # noqa: F8
 
 def test_a_later_stage_that_reaches_the_hosts_waits_for_a_tick(authed, tools):  # noqa: F811
     """webfiles sends requests to the hosts, so no schedule starts it by itself (the user's decision on #475)."""
-    _, _, sid = old_scan(authed, tools, absent=["webfiles", "new_certs"])
+    _, _, sid = old_scan(authed, tools, absent=["webfiles", "email", "new_certs"])     # email fetches the MTA-STS file from the target
     _, rows, opts, _ = clone(sid)
-    assert rows["webfiles"] == "skipped" and rows["new_certs"] == "pending"
+    assert rows["webfiles"] == rows["email"] == "skipped" and rows["new_certs"] == "pending"
     assert opts["stages_added"] == ["new_certs"]

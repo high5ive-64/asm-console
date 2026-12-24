@@ -39,7 +39,7 @@ def added_since_chosen(db: DB, scan_id: str, opts: dict) -> list[str]:
     have = set((opts.get("run") or {}).get("stages") or opts.get("stages") or [])
     if not known or not have:   # nothing to go by, or no list to add to
         return []
-    return [s.key for s in STAGES if s.default and s.traffic in ("none", "dns") and s.key not in known | have | {"consolidate"}]
+    return [s.key for s in STAGES if s.default and (s.traffic == "none" or s.key == "new_hosts") and     # other dns stages can reach a host s.key not in known | have | {"consolidate"}]
 
 
 POLL_SECONDS = 60
