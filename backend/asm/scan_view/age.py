@@ -94,6 +94,7 @@ def unvisited(stages: Mapping) -> set[tuple[str, str]]:
     out = {("zap", h) for h in said.get("zap", {}).get("not_crawled") or []}
     out |= unanswered(said)
     out |= {(st, h) for st, s in said.items() for h in s.get("unreached") or []}      # noted before a re-run (#445)
+    out |= {(st, h) for st, s in said.items() for h in s.get("not_targeted") or []}      # an active probe's (#467): a host, or "greeting:ip:port"
     out |= {(st, h) for st, h in _not_reached(said) if "unreached" not in said.get(st, {})}
     if "ports" in stages:
         out |= not_asked(stages["ports"]["summary"])
