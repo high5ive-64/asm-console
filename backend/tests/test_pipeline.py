@@ -1095,12 +1095,13 @@ def test_a_cancelled_retry_keeps_the_hosts_the_broken_off_pass_did_not_reach(aut
     assert wait_done(client, sid)["status"] == "cancelled"
     assert _summary(sid, "bbot_light")["not_reached"] == lost
     (tools / "home" / "BBOT_HANG").unlink()
+    time.sleep(1)      # #478: two moves of a pass's old output within one second collide
     client.post(f"/api/scans/{sid}/stages/bbot_light/retry", headers=h)     # a run that finishes replaces the list
     wait_done(client, sid)
     assert "not_reached" not in _summary(sid, "bbot_light")
 
 
-def test_retrying_only_reenrich_keeps_what_it_reached_and_missed_before(authed, tools):      # #465
+def test_retrying_only_reenrich_keeps_what_it_reached_and_missed_before(authed, tools, monkeypatch):      # #465
     from asm.app import state
     client, h, sid = ready_scan(authed, tools)
     client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
@@ -1117,6 +1118,11 @@ def test_retrying_only_reenrich_keeps_what_it_reached_and_missed_before(authed, 
     wait_done(client, sid)
     after = _summary(sid, "reenrich")
     assert "a.acme.com" in after["reached"]["web"] and after["not_reached"]["web"] == ["b.acme.com"]
+    from asm.scan_run.stages import bbot_light
+    monkeypatch.setattr(bbot_light, "_new_inscope_hosts", lambda c, cap=300: ["b.acme.com"])
+    client.post(f"/api/scans/{sid}/stages/reenrich/retry", headers=h)
+    wait_done(client, sid)
+    assert _summary(sid, "reenrich")["not_reached"]["web"] == []
 
 
 def test_a_stage_that_stores_no_result_keeps_the_reach_lists(authed, tools, tmp_path):      # #465
@@ -1135,4 +1141,25 @@ def test_a_stage_that_stores_no_result_keeps_the_reach_lists(authed, tools, tmp_
     r.set_stage("reenrich", "running")
     r.set_stage("reenrich", "done", summary=json.dumps({"reached": {"web": ["a"]}}))
     assert lists() == {"not_reached": {"web": ["b"]}, "reached": {"web": ["a", "c"]}}
+    r.set_stage("reenrich", "running")      # a complete run asked b and found it dead: nothing is left to check
+    r.set_stage("reenrich", "done", summary=json.dumps({"asked": ["b"]}))
+    assert lists() == {"not_reached": {"web": []}, "reached": {"web": ["a", "c"]}}
+    assert "asked" not in _summary(sid, "reenrich")
     db.close()
+
+
+def test_a_finished_light_pass_clears_the_list_even_if_a_later_pass_fails(authed, tools, monkeypatch):      # #465
+    _limit(monkeypatch, "dnsonly", 2)
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light"]}, headers=h)
+    (tools / "home" / "BBOT_PARTIAL_light").write_text("")
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    wait_done(client, sid)
+    assert _summary(sid, "bbot_light")["not_reached"]
+    (tools / "home" / "BBOT_PARTIAL_light").unlink()
+    (tools / "home" / "BBOT_STUCK_dnsonly").write_text("")
+    client.post(f"/api/scans/{sid}/stages/bbot_light/retry", headers=h)
+    st = wait_done(client, sid)
+    assert next(s for s in st["stages"] if s["key"] == "bbot_light")["status"] == "failed"
+    assert not _summary(sid, "bbot_light").get("not_reached")

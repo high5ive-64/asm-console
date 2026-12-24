@@ -35,12 +35,13 @@ def reach_lists(summary: str | None) -> dict:
 
 def _carry_reach(stage: str, status: str, old: dict, new: dict) -> dict:
     """The summary to store at the end of a stage, given the lists kept from the runs before."""
+    asked = new.pop("asked", ())    # the hosts a complete re-enrichment run asked: dead ones are settled too
     if stage != "reenrich":         # a run that finished, or lists its own misses, says it all
         return new if status == "done" else {**old, **new}
     # re-enrichment only asks hosts that aren't assets yet, so its new lists add to the old ones
     # shortcut: a host only another stage reaches later stays listed (shown as not checked), until that matters
     out, got = {**old, **new}, new.get("reached", {})
-    for key, drop in (("reached", {}), ("not_reached", got)):
+    for key, drop in (("reached", {}), ("not_reached", {n: {*got.get(n, ()), *asked} for n in old.get("not_reached", {})})):
         was, now_ = old.get(key, {}), new.get(key, {})
         if was or now_:
             out[key] = {need: sorted(set(was.get(need, ())) - set(drop.get(need, ())) | set(now_.get(need, ())))
