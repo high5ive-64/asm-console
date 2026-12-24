@@ -5,7 +5,7 @@ import pytest
 
 from asm import findings as fmod
 from asm.db import DB, migrate
-from asm.scan_view import build_findings_view, compute_changes, scan_history, scan_row, stamp_first_seen
+from asm.scan_view import build_findings_view, compute_changes, compute_overview, scan_history, scan_row, stamp_first_seen
 
 HOST, OTHER = "www.acme.com", "api.acme.com"
 TICKET = "https://tickets.acme.example/browse/ACME-1"
@@ -375,3 +375,22 @@ def test_hosts_re_enrichment_reached_are_checked_by_the_stages_that_run_after_it
     # zap and tls_deep don't wait for re-enrichment, and intel reads what tech fetched, which doesn't either
     assert sorted(f["title"] for f in ch["not_checked"]) == ["intel-cve", "testssl", "zap"]
     assert sorted(f["title"] for f in ch["resolved"]) == ["internetdb", "webfiles"]
+
+
+def test_a_probe_with_no_answer_is_counted_and_named_as_the_cause(db):      # #466
+    scan(db, "a", "01", ["gone"])
+    fmod.record(db, "a", "exposure", "high", "MCP open", [HOST], "agent-probe")
+    fmod.record(db, "a", "exposure", "high", "Redis open", [HOST], "service-auth", "203.0.113.1:6379 auth_required: no")
+    for sid in ("a", "b"):
+        if sid == "b":
+            scan(db, "b", "02", status="failed")
+        for key, silent in (("agent_probe", [HOST]), ("service_auth", ["203.0.113.1:6379"])):
+            db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, ?, 'done', ?)",
+                   sid, key, json.dumps({"no_answer": silent} if sid == "b" else {}))
+    ch = compute_changes(db, "b", "a")
+    assert len(ch["findings"]["not_checked"]) == 3
+    said = [h for h in ch["headline"] if "checked" in h]
+    assert said == ["2 earlier findings weren't checked, because the host or port gave no answer in this scan.",
+                    "1 earlier finding wasn't checked, because the stage that reports it didn't finish in this scan or had to leave a host out."]
+    gaps = compute_overview(db, "b")["not_collected"]
+    assert "the AI-agent check of 1 host (no answer)" in gaps and "the data-service check of 1 port (no answer)" in gaps

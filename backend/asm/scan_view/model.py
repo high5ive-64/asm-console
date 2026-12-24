@@ -8,7 +8,7 @@ from ..db import DB
 from ..surface import MANAGEMENT_PORTS, is_agent_surface
 import json
 from .work import fixed_text
-from .age import checked, departed, earlier_findings, hosted_unvisited, stage_results, fixed_between, gone_since, is_latest, unchecked_hosts, previous_scan, scan_row, ticketed_hosts, unvisited, with_tickets
+from .age import checked, departed, got_no_answer, unanswered, earlier_findings, hosted_unvisited, stage_results, fixed_between, gone_since, is_latest, unchecked_hosts, previous_scan, scan_row, ticketed_hosts, unvisited, with_tickets
 from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
 
@@ -173,6 +173,8 @@ def coverage_gaps(stages: dict) -> list[str]:
         no_key.add("XposedOrNot domain key or HIBP")
     no_certs = summaries.get("new_certs", {}).get("not_checked", 0)
     unread = summaries.get("registration", {}).get("not_checked", 0)
+    silent = [(what, unit, len(summaries.get(key, {}).get("no_answer", []))) for key, what, unit in
+              (("agent_probe", "AI-agent", "host"), ("service_auth", "data-service", "port"))]
     dropped = {m for s in summaries.values() for m in s.get("modules_dropped", [])}
     limited = [w for k, s in summaries.items() if stages[k]["status"] != "skipped" for w in s.get("over_limit", [])]     # a declined stage checked nothing
     return [*([f"{', '.join(sorted(no_key))} (skipped: no key)"] if no_key else []),
@@ -182,6 +184,7 @@ def coverage_gaps(stages: dict) -> list[str]:
               if "expired" in summaries.get("attacker_ips", {}).get("reason", "") else []),
             *(["new certificates (crt.sh didn't answer)"] if summaries.get("new_certs", {}).get("reason", "").startswith("crt.sh") else []),
             *([f"new certificates for {no_certs} root domain{'s' if no_certs != 1 else ''} (crt.sh didn't answer in time)"] if no_certs else []),
+            *(f"the {what} check of {n} {unit}{'s' if n != 1 else ''} (no answer)" for what, unit, n in silent if n),
             *(["the expiry dates of domain registrations (no registry gave one)"] if summaries.get("registration", {}).get("reason", "").startswith("no registry gave") else []),
             *([f"the expiry date{'s' if unread != 1 else ''} of {unread} domain registration{'s' if unread != 1 else ''} ({'their registries' if unread != 1 else 'its registry'} gave none)"] if unread else []),
             *([f"checks by BBOT modules that didn't load: {', '.join(sorted(dropped))}"] if dropped else []),
@@ -483,9 +486,12 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None, older: l
     regressed = sum(1 for r in new_f if r["regression"])   # counted within "new": they're back since the last scan
     if regressed:
         headline.append(f"{regressed} of them {'is a regression' if regressed == 1 else 'are regressions'}: resolved before, found again.")
-    if not_checked:
-        headline.append(f"{len(not_checked)} earlier finding{' wasn' if len(not_checked) == 1 else 's weren'}'t checked, because the stage that reports "
-                        f"{'it' if len(not_checked) == 1 else 'them'} didn't finish in this scan{', its BBOT pass broke off,' if broke_off else ''} or had to leave a host out.")
+    silent = unanswered({k: json.loads(r["summary"] or "{}") for k, r in new.stages.items()})
+    if quiet_n := sum(got_no_answer(f, silent) for f in unchecked):
+        headline.append(f"{quiet_n} earlier finding{' wasn' if quiet_n == 1 else 's weren'}'t checked, because the host or port gave no answer in this scan.")
+    if other := len(not_checked) - quiet_n:
+        headline.append(f"{other} earlier finding{' wasn' if other == 1 else 's weren'}'t checked, because the stage that reports "
+                        f"{'it' if other == 1 else 'them'} didn't finish in this scan{', its BBOT pass broke off,' if broke_off else ''} or had to leave a host out.")
     if seen_before:
         headline.append(f"{len(seen_before)} finding{' was' if len(seen_before) == 1 else 's were'} seen before, in a scan older than the one compared with.")
     if ports_unchecked:
