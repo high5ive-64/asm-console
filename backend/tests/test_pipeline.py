@@ -1095,7 +1095,6 @@ def test_a_cancelled_retry_keeps_the_hosts_the_broken_off_pass_did_not_reach(aut
     assert wait_done(client, sid)["status"] == "cancelled"
     assert _summary(sid, "bbot_light")["not_reached"] == lost
     (tools / "home" / "BBOT_HANG").unlink()
-    time.sleep(1)      # #478: two moves of a pass's old output within one second collide
     client.post(f"/api/scans/{sid}/stages/bbot_light/retry", headers=h)     # a run that finishes replaces the list
     wait_done(client, sid)
     assert "not_reached" not in _summary(sid, "bbot_light")
