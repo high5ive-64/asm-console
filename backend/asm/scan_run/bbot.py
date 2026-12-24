@@ -64,7 +64,7 @@ def _keep_partial(c: Ctx, stage: str, name: str, out: Path, why: str) -> Path:
     if not any(_is_result(ev) for ev in parse_bbot_events(out)):               # (#374)
         out.unlink(missing_ok=True)                         # so re-reading saved output can't take it for one either
         raise StageFailed(f"BBOT pass {name} {why} before it found anything, so this is not a clean result")
-    c.partial_passes.add(name)
+    c.partial_passes.setdefault(stage, set()).add(name)
     c.runner.event(stage, f"BBOT pass {name} stopped early; keeping the results gathered so far, and earlier findings it didn't reach.", "warn")
     return out
 

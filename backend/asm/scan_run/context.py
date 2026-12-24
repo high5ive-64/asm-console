@@ -42,7 +42,7 @@ class Ctx:
     scope_rechecked: bool = False       # the confirmed hosts have been looked up again in this run
     late_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     dropped_modules: dict[str, set[str]] = field(default_factory=dict)   # stage -> BBOT modules it asked for that didn't load
-    partial_passes: set[str] = field(default_factory=set)   # BBOT passes that broke off: their silence about a finding says nothing
+    partial_passes: dict[str, set[str]] = field(default_factory=dict)   # stage -> BBOT passes that broke off: their silence about a finding says nothing
     over_limit: dict[str, dict[str, None]] = field(default_factory=dict)  # stage -> what its caps left out, in our own words (it goes in reports)
 
     @property

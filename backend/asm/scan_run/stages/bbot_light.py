@@ -145,7 +145,7 @@ async def st_bbot_light(c: Ctx) -> dict:
     counts = {"live_hosts": 0, "findings": 0, "technologies": 0, "netblocks": 0, "own_netblocks": 0}
     urls: set[str] = set()
     seen_asn: set[str] = set()
-    partial = c.partial_passes & {"light", "dnsonly", "active"}
+    partial = c.partial_passes.get("bbot_light", set())
     db = c.db()
     try:
         with db.tx():
@@ -349,7 +349,7 @@ async def st_reenrich(c: Ctx) -> dict:
     try:
         rel = str(out.relative_to(c.run_dir)) if out and out.exists() else None
         with db.tx():
-            partial = REENRICH_PASS in c.partial_passes      # the hosts it didn't reach aren't gone, and keep their findings (#401)
+            partial = bool(c.partial_passes.get("reenrich"))    # the hosts it didn't reach aren't gone, and keep their findings (#401)
             for h in () if partial else probe:   # only what this run asked: a host added earlier is an asset now, so isn't asked again (#433)
                 _clear(db, c.scan_id, "reenrich", h)
                 _clear_prefix(db, c.scan_id, "bbot:", only_efile=REENRICH_EVIDENCE, host=h)

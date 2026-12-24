@@ -262,7 +262,7 @@ def test_a_reenrich_pass_that_breaks_off_calls_no_host_gone_and_keeps_what_it_ha
         host = "new.acme.com" if broke else "old.acme.com"
         events = [{"type": "FINDING", "host": host, "module": "http", "data_json": {"severity": "LOW", "description": f"found on {host}"}}]
         if broke:
-            c.partial_passes.add(name)
+            c.partial_passes.setdefault("reenrich", set()).add(name)
             events.append({"type": "DNS_NAME", "data": "gone.acme.com", "host": "gone.acme.com", "resolved_hosts": ["93.184.216.34"]})
         out.write_text("".join(json.dumps(e) + "\n" for e in events))
         return out

@@ -6,10 +6,10 @@ import json
 
 from .. import findings as fmod
 from ..db import DB
-from collections.abc import Collection, Iterator
+from collections.abc import Collection, Iterator, Mapping
 from datetime import datetime, UTC
 from .grouping import SEV_ORDER, aligned_keys, finding_keys
-from ..stages import stage_of_finding
+from ..stages import bbot_pass_of, stage_of_finding
 
 
 def scan_row(db: DB, sid: str):
@@ -31,8 +31,15 @@ def _scan_date(db: DB, sid: str) -> str:
     return db.one("SELECT COALESCE(NULLIF(finished_at, ''), created_at) AS d FROM scans WHERE id = ?", sid)["d"]  # type: ignore[index]
 
 
+def stage_results(stages: Mapping) -> dict[str, str]:
+    """{stage: status} from a scan's stage rows, and {"stage/pass": "partial"} for each BBOT pass of one that broke off (#434)."""
+    out = {k: r["status"] for k, r in stages.items()}
+    out |= {f"{k}/{p}": "partial" for k, r in stages.items() for p in json.loads(r["summary"] or "{}").get("partial_passes") or []}
+    return out
+
+
 def stage_statuses(db: DB, sid: str) -> dict[str, str]:
-    return {r["stage_key"]: r["status"] for r in db.all("SELECT stage_key, status FROM stages WHERE scan_id = ?", sid)}
+    return stage_results({r["stage_key"]: r for r in db.all("SELECT stage_key, status, summary FROM stages WHERE scan_id = ?", sid)})
 
 
 def not_crawled(summary: str | None) -> set[tuple[str, str]]:
@@ -59,7 +66,7 @@ def checked(f, statuses: dict[str, str], moved: Collection[str | tuple[str, str]
         return True
     hosts = f["hosts"] or [f["host"]]
     covered = st.key in ("dns", "takeover") or f["source_tool"] == "bbot:baddns" or not set(moved).intersection([*hosts, *((st.key, h) for h in hosts)])
-    return covered and statuses.get(st.key) == "done"
+    return covered and statuses.get(st.key) == "done" and f"{st.key}/{bbot_pass_of(f)}" not in statuses
 
 
 def ticketed_hosts(db: DB, sid: str) -> set[str]:
@@ -112,17 +119,28 @@ def gone_since(before: list[tuple[dict, tuple]], here: Collection[tuple], closed
     return fixed, unchecked
 
 
+def _still_wanted(want: str, statuses: dict[str, str]) -> list[str]:
+    """What of `want` (a stage, or "stage/pass") a scan with these results didn't check, so is looked for further back."""
+    if statuses.get(want.split("/")[0]) != "done":
+        return [want]
+    if "/" in want:
+        return [want] if want in statuses else []
+    return [k for k in statuses if k.startswith(want + "/")]
+
+
 def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Iterator[tuple[str, list[dict]]]:
     """(scan id, findings) for the scan before `scan`, then for older ones as long as a stage in `want` hasn't finished in a
-    later one: from those, only that stage's findings, and none that a later scan also holds, so the latest verdict wins."""
+    later one, or one of its BBOT passes broke off there: from those, only that stage's or pass's findings, and none that a later scan also holds, so the latest verdict wins."""
     seen: set = set()
     back, first = previous_scan(db, scan, completed), True
     while back:
-        rows = [f for f in fmod.load(db, back) if first or ((st := stage_of_finding(f)) and st.key in want and seen.isdisjoint(finding_keys(f)))]
+        rows = [f for f in fmod.load(db, back) if first or ((st := stage_of_finding(f))
+                                                                    and not want.isdisjoint((st.key, f"{st.key}/{bbot_pass_of(f)}"))
+                                                                    and seen.isdisjoint(finding_keys(f)))]
         yield back, rows
         seen.update(k for f in rows for k in finding_keys(f))
         statuses = stage_statuses(db, back)
-        want = {k for k in want if statuses.get(k) != "done"}
+        want = {k for w in want for k in _still_wanted(w, statuses)}
         back, first = previous_scan(db, {"id": back, "root_domain": scan["root_domain"]}, completed) if want else None, False
 
 

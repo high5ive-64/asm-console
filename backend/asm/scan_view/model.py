@@ -8,7 +8,7 @@ from ..db import DB
 from ..surface import MANAGEMENT_PORTS, is_agent_surface
 import json
 from .work import fixed_text
-from .age import checked, fixed_between, gone_since, not_crawled, previous_scan, scan_row, ticketed_hosts, with_tickets
+from .age import checked, stage_results, fixed_between, gone_since, not_crawled, previous_scan, scan_row, ticketed_hosts, with_tickets
 from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
 
@@ -422,7 +422,7 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     row = lambda r: {"area": r["area"], "severity": r["severity"], "title": r["title"], "host": r["host"], "tool": r["source_tool"],
                      "regression": bool(r.get("regression"))}
     sevkey = lambda r: (SEV_ORDER[r["severity"]], r["title"], r["host"] or "")
-    ran, ran_old = ({k: s["status"] for k, s in v.stages.items()} for v in (new, old))
+    ran, ran_old = (stage_results(v.stages) for v in (new, old))
     began = old.scan["created_at"]
     left: set = {h for h, a in a_new.items() if a["third_party"] and h in a_old and not a_old[h]["third_party"]}     # not visited any more (#395)
     left |= not_crawled(new.stages["zap"]["summary"] if "zap" in new.stages else None)

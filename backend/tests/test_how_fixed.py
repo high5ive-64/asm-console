@@ -1,4 +1,6 @@
 """#402: how each finding that is gone was fixed (with a ticket, by hand, or with no ticket), and which open ones a ticket covers."""
+import json
+
 import pytest
 
 from asm import findings as fmod
@@ -245,3 +247,34 @@ def test_a_reopened_ticket_never_touches_a_false_positive(db):
     ticket(db, "a", state="closed")
     by_hand(db, "a", fid, status="false_positive")
     assert fmod.apply_ticket_state(db, "a", HOST, "open")["reopened"] == 0 and fmod.load(db, "a")[0]["status"] == "false_positive"
+
+
+def test_findings_of_a_bbot_pass_that_broke_off_are_not_checked_and_keep_their_verdict(db):      # #434
+    def bbot_scan(sid, month, passes=(), partial=()):
+        scan(db, sid, month)
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'bbot_light', 'done', ?)", sid,
+               json.dumps({"partial_passes": list(partial)} if partial else {}))
+        ids = {p: fmod.record(db, sid, "web", "medium", f"found by {p}", HOST, "bbot:http", efile=f"bbot/{p}/output.json") for p in passes}
+        stamp_first_seen(db, sid)
+        return ids
+
+    first = bbot_scan("a", "01", ["light", "dnsonly"])
+    by_hand(db, "a", first["light"], status="false_positive")
+    bbot_scan("b", "02", partial=["light"])
+    ch = compute_changes(db, "b", "a")["findings"]
+    assert [f["title"] for f in ch["resolved"]] == ["found by dnsonly"]      # that pass finished, so this one is gone
+    assert compute_changes(db, "b", "a")["findings"]["not_checked"] == []    # a false positive is neither
+    assert scan_history(db, dict(scan_row(db, "b")))[-1]["fixed"] == 1
+    bbot_scan("c", "03", ["light", "dnsonly"])
+    rows = {f["title"]: f for f in fmod.load(db, "c")}
+    assert rows["found by light"]["status"] == "false_positive" and rows["found by light"]["first_seen"].startswith("2026-01")
+    assert rows["found by dnsonly"]["first_seen"].startswith("2026-03")      # gone from a pass that finished: new again
+
+
+def test_an_open_finding_of_a_broken_off_pass_is_listed_as_not_checked(db):      # #434
+    for sid, month, summary in (("a", "01", "{}"), ("b", "02", '{"partial_passes": ["light"]}')):
+        scan(db, sid, month)
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'bbot_light', 'done', ?)", sid, summary)
+    fmod.record(db, "a", "web", "medium", "found by light", HOST, "bbot:http", efile="bbot/light/output.json")
+    ch = compute_changes(db, "b", "a")["findings"]
+    assert ch["resolved"] == [] and [f["title"] for f in ch["not_checked"]] == ["found by light"]

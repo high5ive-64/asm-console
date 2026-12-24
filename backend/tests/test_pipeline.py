@@ -640,6 +640,13 @@ def test_a_pass_that_breaks_off_replaces_only_the_findings_it_reports_again(auth
     st = wait_done(client, sid)
     assert next(s for s in st["stages"] if s["key"] == stage)["status"] == "done"
     assert titles() == before                      # kept, and not twice
+    from asm.app import state
+    from asm.scan_view.age import stage_statuses
+    db = state.db()
+    try:
+        assert f"{stage}/{name}" in stage_statuses(db, sid)      # stored, so a later comparison knows (#434)
+    finally:
+        db.close()
     if partial:
         assert any(f["title"] == f"partial {name}" for f in client.get(f"/api/scans/{sid}/findings").json()["findings"]) == (name != "baddns")
 
