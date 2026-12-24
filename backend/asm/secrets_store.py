@@ -22,6 +22,9 @@ SECRET_INFO: dict[str, dict] = {
     "netlas": {"label": "Netlas", "tier": "freemium", "group": "intel",
                "note": "Free key: 50 requests a day, used sparingly (5 per scan by default). Paid plans from ~$49/month raise the quota.",
                "signup": "https://app.netlas.io/registration/"},
+    "censys": {"label": "Censys (personal access token)", "tier": "freemium", "group": "intel",
+               "note": "Free account: open ports and software seen on up to 5 of your public IPs per scan. Uses one credit per lookup.",
+               "signup": "https://platform.censys.io/"},
     "nvd": {"label": "NVD API key (NIST)", "tier": "free", "group": "intel",
             "note": "Optional. Raises the NVD CVE-enrichment rate limit (CVSS, CWE, affected versions) from ~5 to ~50 "
                     "requests/30s. CVE enrichment works without a key, just slower on the first scan.",
@@ -39,9 +42,6 @@ SECRET_INFO: dict[str, dict] = {
     "opensquat": {"label": "openSquat premium", "tier": "paid", "group": "intel",
                   "note": "Optional premium feed/API key. The free community feed is used without it.",
                   "signup": "https://opensquat.com"},
-    # censys, cloud_aws and cloud_azure are stored as their parts joined with ':' (the Settings page has a field per part)
-    "censys": {"label": "Censys", "tier": "freemium", "group": "discovery",
-               "note": "Certificate and host search for discovery."},
     "securitytrails": {"label": "SecurityTrails", "tier": "freemium", "group": "discovery",
                        "note": "Historical DNS for subdomain discovery."},
     "virustotal": {"label": "VirusTotal", "tier": "free", "group": "discovery", "note": "Passive DNS for subdomain discovery."},
@@ -51,6 +51,7 @@ SECRET_INFO: dict[str, dict] = {
                "note": "Finds your organisation's public code repositories and leaked references."},
     "whoisxml": {"label": "WhoisXML (reverse WHOIS)", "tier": "paid", "group": "discovery",
                  "note": "Reverse WHOIS for the related-domains source."},
+    # cloud_aws and cloud_azure are stored as their parts joined with ':' (the Settings page has a field per part)
     # Read-only cloud credentials for cloudlist (and dnsReaper's Cloudflare zone check). Optional: you can upload
     # cloudlist output instead and store nothing here.
     "cloud_aws": {"label": "AWS", "tier": "free", "group": "cloud",
