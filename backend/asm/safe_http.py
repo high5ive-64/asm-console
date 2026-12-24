@@ -9,26 +9,24 @@ from __future__ import annotations
 import contextlib
 import functools
 import http.client
-import ipaddress
 import socket
 import ssl
 import threading
 import urllib.request
 
+from .scope import is_public_ip
+
 
 def public_ip(host: str) -> str | None:
     """The one address to use for `host`, or None if it doesn't resolve or any answer isn't public (loopback,
-    private, link-local including 169.254.169.254 cloud metadata, reserved)."""
+    private, link-local including 169.254.169.254 cloud metadata, reserved, or one `scope.is_public_ip` refuses)."""
     if not host:
         return None
     try:
         ips = [str(i[4][0]) for i in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)]
     except OSError:
         return None
-    try:
-        if not ips or not all(ipaddress.ip_address(ip).is_global for ip in ips):
-            return None
-    except ValueError:                # e.g. a scoped IPv6 address
+    if not ips or not all(is_public_ip(ip) for ip in ips):
         return None
     return ips[0]
 
