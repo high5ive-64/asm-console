@@ -176,6 +176,9 @@ def test_a_closed_finding_is_scored_on_its_own(db, status):                     
     by_hand(db, "a", closed, status)
     assert issue(db, closed) == lone and issue(db, other) == shared
     assert "crown-jewel asset" not in build_finding_view(db, "a", closed, lambda _scan: Path("/nonexistent"))["risk_reasons"]
+    fmod.set_all_hosts_resolved(db, "a", [closed], False)             # reopened: the issue's score again
+    by_hand(db, "a", closed, "observation")
+    assert issue(db, closed) == shared
 
 
 def test_an_issue_with_a_floor_keeps_it(db):
