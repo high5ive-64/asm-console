@@ -55,7 +55,7 @@ def get(url: str, ua: str, max_bytes: int, timeout: float, deadline: float, head
         if ip is None:
             return None, ""
         req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept": "application/rdap+json, application/json", **(headers or {})})
-        with pinned_opener(ip).open(req, timeout=timeout) as r:
+        with pinned_opener(ip, deadline=deadline).open(req, timeout=timeout) as r:
             body = bytearray()
             while chunk := r.read1(65536):
                 body += chunk
