@@ -1066,3 +1066,73 @@ def test_retrying_a_bbot_stage_keeps_what_the_later_stages_never_checked(authed,
     client.post(f"/api/scans/{sid}/stages/webfiles/retry", headers=h)       # it has now run against them
     wait_done(client, sid)
     assert not unchecked()
+
+
+def _summary(sid, key):
+    from asm.app import state
+    db = state.db()
+    try:
+        return json.loads(db.one("SELECT summary FROM stages WHERE scan_id = ? AND stage_key = ?", sid, key)["summary"] or "{}")
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("url", ["stages/bbot_light/retry", "rerun"])
+def test_a_cancelled_retry_keeps_the_hosts_the_broken_off_pass_did_not_reach(authed, tools, url):      # #465
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light"]}, headers=h)
+    (tools / "home" / "BBOT_PARTIAL_light").write_text("")
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    wait_done(client, sid)
+    lost = _summary(sid, "bbot_light")["not_reached"]
+    (tools / "home" / "BBOT_PARTIAL_light").unlink()
+    (tools / "home" / "BBOT_HANG").write_text("30")
+    assert client.post(f"/api/scans/{sid}/{url}", headers=h).status_code == 202
+    assert pump(client, lambda: any(s["key"] == "bbot_light" and s["status"] == "running"
+                                    for s in client.get(f"/api/scans/{sid}/stages").json()["stages"]), timeout=20)
+    client.post(f"/api/scans/{sid}/cancel", headers=h)
+    assert wait_done(client, sid)["status"] == "cancelled"
+    assert _summary(sid, "bbot_light")["not_reached"] == lost
+    (tools / "home" / "BBOT_HANG").unlink()
+    client.post(f"/api/scans/{sid}/stages/bbot_light/retry", headers=h)     # a run that finishes replaces the list
+    wait_done(client, sid)
+    assert "not_reached" not in _summary(sid, "bbot_light")
+
+
+def test_retrying_only_reenrich_keeps_what_it_reached_and_missed_before(authed, tools):      # #465
+    from asm.app import state
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light", "reenrich"]}, headers=h)
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    wait_done(client, sid)
+    before = {"reached": {"web": ["a.acme.com"], "ip": []}, "not_reached": {"web": ["b.acme.com"], "ip": []}}
+    db = state.db()
+    try:
+        db.run("UPDATE stages SET summary = ? WHERE scan_id = ? AND stage_key = 'reenrich'", json.dumps(before), sid)
+    finally:
+        db.close()
+    client.post(f"/api/scans/{sid}/stages/reenrich/retry", headers=h)
+    wait_done(client, sid)
+    after = _summary(sid, "reenrich")
+    assert "a.acme.com" in after["reached"]["web"] and after["not_reached"]["web"] == ["b.acme.com"]
+
+
+def test_a_stage_that_stores_no_result_keeps_the_reach_lists(authed, tools, tmp_path):      # #465
+    from asm.app import state
+    from asm.runner import Runner
+    _client, _h, sid = ready_scan(authed, tools)
+    r = Runner(state.cfg.db_path, sid, tmp_path, [])
+    lists = lambda: {k: v for k, v in json.loads(db.one("SELECT summary FROM stages WHERE stage_key = 'reenrich'")["summary"]).items()
+                     if k.endswith("reached")}
+    db = state.db()
+    r.set_stage("reenrich", "done", summary=json.dumps({"not_reached": {"web": ["a", "b"]}, "reached": {"web": ["c"]}}))
+    for status in ("skipped", "failed"):
+        r.set_stage("reenrich", "running")
+        r.set_stage("reenrich", status, summary=json.dumps({"reason": "x"}))
+        assert lists() == {"not_reached": {"web": ["a", "b"]}, "reached": {"web": ["c"]}}
+    r.set_stage("reenrich", "running")
+    r.set_stage("reenrich", "done", summary=json.dumps({"reached": {"web": ["a"]}}))
+    assert lists() == {"not_reached": {"web": ["b"]}, "reached": {"web": ["a", "c"]}}
+    db.close()
