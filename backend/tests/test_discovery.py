@@ -321,3 +321,20 @@ def test_a_key_changed_in_settings_leaves_the_bbot_file_at_once(authed, monkeypa
     assert client.delete("/api/secrets/shodan", headers=h).status_code == 200
     assert "KEY-" not in cfg.read_text()
     assert "NEW-KEY-222222" in running.secret_values
+
+
+def test_a_bbot_file_that_cannot_be_rewritten_is_deleted(authed, monkeypatch, caplog):
+    import asm.discovery
+    client, h, tmp = authed
+    cfg = tmp / "home" / ".config" / "bbot" / "bbot.yml"
+    client.put("/api/secrets/shodan", json={"value": "OLD-KEY-111111"}, headers=h)
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text("modules: {shodan_dns: {api_key: OLD-KEY-111111}}\n")
+
+    def full_disk(*a):
+        raise OSError("No space left: OLD-KEY-111111")
+
+    monkeypatch.setattr(asm.discovery, "_write_bbot_config", full_disk)
+    assert client.delete("/api/secrets/shodan", headers=h).status_code == 200
+    assert not cfg.exists()
+    assert "OSError" in caplog.text and "OLD-KEY" not in caplog.text

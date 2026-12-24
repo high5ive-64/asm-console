@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import http.client
 import json
+import logging
 import os
 import secrets as pysecrets
 import ssl
@@ -303,8 +304,13 @@ def apply_key_change(store: SecretStore, name: str, user_agent: str) -> None:
     values = store.all_values()
     for runner in ACTIVE.values():
         runner.secret_values.extend(v for v in values if v not in runner.secret_values)
-    if _bbot_config_path().exists():
-        _write_bbot_config(store, user_agent)
+    path = _bbot_config_path()
+    if path.exists():
+        try:
+            _write_bbot_config(store, user_agent)
+        except OSError as exc:
+            path.unlink(missing_ok=True)   # no file is better than one still holding a removed key
+            logging.getLogger("asm").error("Could not rewrite BBOT's settings file, so it was deleted: %s", type(exc).__name__)
 
 
 def _write_bbot_config(store: SecretStore, user_agent: str) -> list[str]:
