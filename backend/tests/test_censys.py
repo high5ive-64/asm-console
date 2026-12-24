@@ -12,6 +12,7 @@ from hypothesis import given, strategies as st
 from asm.runner import StageCancelled
 from asm.scan_run.stages import _censys as censys
 from asm.scan_view import compute_changes, stamp_first_seen
+from asm.scan_view.age import gone_since
 from asm import findings as fmod
 from test_extras import XProviders, _run, xtools  # noqa: F401  (fixture)
 from test_pipeline import ready_scan, tools  # noqa: F401  (fixture)
@@ -244,3 +245,14 @@ def test_a_rerun_keeps_a_finding_only_while_nobody_can_answer_for_it(db, monkeyp
     summary = asyncio.run(ports.st_ports(c))
     assert (IP in summary["censys_unasked"]) == bool(extra or shodan)
     assert [r["evidence_ref"] for r in db.all("SELECT evidence_ref FROM findings WHERE scan_id = 's1' AND source_tool = 'censys'")] == kept
+
+
+def test_one_unasked_ip_keeps_findings_that_share_a_key_unchecked():
+    """A host with two IPs has two findings under one key: not asking about either one isn't a fix."""
+    def on(ip):
+        return {"source_tool": "censys", "evidence_file": "services/censys.json", "evidence_ref": f"{ip}:6379", "hosts": ["a.acme.com"],
+                "host": "a.acme.com", "severity": "high", "title": "Redis", "area": "services", "fixed_by": "none"}
+    before = [(on("192.0.2.1"), "k"), (on("192.0.2.2"), "k")]
+    for unasked in ("192.0.2.1", "192.0.2.2"):
+        fixed, unchecked = gone_since(before, set(), [], {"ports": "done"}, {("censys", unasked)})
+        assert not fixed and len(unchecked) == 1

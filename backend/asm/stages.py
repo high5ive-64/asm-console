@@ -126,8 +126,8 @@ STAGES: list[StageDef] = [
              deps=("bbot_light", "cdn"), tools={"internetdb": "Shodan InternetDB", "censys": "Censys"}, folder="services", coverage=("Shodan InternetDB", "Shodan", "Open ports and service exposure from Shodan's free InternetDB — read-only, no direct probing.")),
     StageDef("port_check", "Confirm open ports (naabu, active)", "active",
              "OFF BY DEFAULT. Plain TCP connect checks from this machine to your own non-CDN IPs, on the ports Shodan "
-             "reports plus the 100 most common, at ~100 packets/second. Confirms what's really open and what Shodan "
-             "lists that has since closed. This is port scanning: only turn it on if your authorisation covers it.",
+             "and Censys report plus the 100 most common, at ~100 packets/second. Confirms what's really open and what they "
+             "list that has since closed. This is port scanning: only turn it on if your authorisation covers it.",
              default=False, service="Free, open source",
              deps=("ports", "cloud"), tools={"naabu": "naabu (active port check)"}, folder="services", coverage=("Active port probe (naabu)", "Probe", "Active, opt-in port probe (naabu) — sends traffic to confirm open ports. Off by default (passive mode).")),
     StageDef("agent_probe", "Agent / MCP endpoint probe (active)", "active",
@@ -227,7 +227,7 @@ ACTIVE_LABELS = {"bbot_active": "BBOT active modules", "zap_active": "ZAP active
                  "testssl_vuln_checks": "testssl.sh vulnerability probes", "spiderfoot_usecase": "modules that contact your hosts",
                  "opensquat_portcheck": "port checks of suspect domains", "lookalike_probe": "probes of lookalike domains"}
 # in a stage's summary for later comparisons: too long for the log line and for the page that polls
-UNSHOWN = {"recent", "left_out", "not_crawled", "censys_unasked"}
+UNSHOWN = {"recent", "left_out", "not_crawled", "partial_passes", "not_reached", "reached", "censys_unasked"}
 SWITCH_KEYS: set[str] = {k for s in STAGES for k in s.switches}
 
 
@@ -259,9 +259,17 @@ def stage_of_tool(tool: str) -> StageDef | None:
     return None
 
 
+def bbot_pass_of(f) -> str | None:
+    """The BBOT pass a finding came from, by its output file. Re-enrichment's "no longer resolves" rows have none but are its."""
+    efile = f["evidence_file"] or ""
+    if efile.startswith("bbot/"):
+        return efile.split("/")[1].split(".prev.")[0]      # a re-run moves an earlier run's folder aside
+    return "reenrich" if f["source_tool"] == "reenrich" else None
+
+
 def stage_of_finding(f) -> StageDef | None:
     """The stage that recorded a finding: re-enrichment files BBOT's findings under the same names as the BBOT stage does."""
-    if (f["source_tool"] or "").startswith("bbot:") and (f["evidence_file"] or "").startswith("bbot/reenrich/"):
+    if (f["source_tool"] or "").startswith("bbot:") and bbot_pass_of(f) == "reenrich":
         return _TOOL_STAGE["reenrich"]
     return stage_of_tool(f["source_tool"])
 

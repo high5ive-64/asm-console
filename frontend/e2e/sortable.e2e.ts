@@ -31,7 +31,7 @@ test("hosts inside a finding sort by risk (#109)", async ({ page }) => {
   await page.goto(`/scans/${LATEST}`);
   await page.locator("nav button.section", { hasText: "Work" }).click();
   await page.getByRole("tab", { name: "Findings" }).click();
-  await page.locator(".fgroup-head", { hasText: /\d+ hosts · / }).first().click();
+  await page.locator(".fgroup-head", { hasText: /\d+ hosts · / }).first().locator("button.fgroup-toggle").click();
   const table = page.locator(".fgroup.open table").first();
   const riskTh = table.locator("th", { hasText: "Risk" });
   await riskTh.getByRole("button").click();

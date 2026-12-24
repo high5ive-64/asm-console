@@ -180,7 +180,10 @@ def readiness(state) -> dict[str, dict]:
     clouds = [k.removeprefix("cloud_") for k in sorted(have) if k.startswith("cloud_")]
     note("cloudlist", imp or bool(clouds), ", ".join(filter(None, ["uploaded export" if imp else "", ("keys: " + ", ".join(clouds)) if clouds else ""]))
          or "Upload a cloudlist export or save read-only cloud keys (Settings › Sources)")
-    note("hibp", "hibp" in have, "HIBP key saved" if "hibp" in have else "Needs a paid HIBP key")
+    xon = "xposedornot" in have    # runs with no key at all, so it is always ready (#410)
+    note("hibp", True, ("Using your HIBP key" + (" and XposedOrNot domain key" if xon else ", plus XposedOrNot")) if "hibp" in have
+         else "Using your XposedOrNot domain key" if xon
+         else "No key: XposedOrNot's known breaches per domain only")
     note("intel", True, "Shodan host lookups on (free key)" if "shodan" in have else "InternetDB only (add a free Shodan key for more)")
     note("ports", True, "Also asking Censys (up to 5 lookups a scan)" if "censys" in have else "Shodan InternetDB only (add a free Censys token for a second source)")
     note("urlscan", True, "Using your free key" if "urlscan" in have else "No key: works at a lower rate limit")

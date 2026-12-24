@@ -15,6 +15,7 @@ from pathlib import Path
 
 from ..db import DB
 from .. import findings
+from ..stages import stage_of_tool
 
 # Ports whose mere reachability is worth a person's time, with the severity and label a finding carries.
 RISKY_PORTS = {
@@ -94,7 +95,17 @@ BAD_CERT = " The site's TLS certificate didn't verify, so check that this server
 
 def _clear(db: DB, scan_id: str, tool: str, host: str | None = None) -> None:
     """Delete the earlier findings of this stage for the exact label it records under (never a prefix), or only one host's."""
-    db.run("DELETE FROM findings WHERE scan_id = ? AND source_tool = ? AND (? IS NULL OR host = ?)", scan_id, tool, host, host)
+    sql, args = "DELETE FROM findings WHERE scan_id = ? AND source_tool = ? AND (? IS NULL OR host = ?)", [scan_id, tool, host, host]
+    stage = stage_of_tool(tool)
+    if stage and stage.traffic in ("light", "active") and stage.key != "takeover":   # it visits hosts, so it won't look at a moved one again
+        sql, args = sql + _NOT_ALL_MOVED, [*args, scan_id]
+    db.run(sql, *args)
+
+
+# A finding stays when every host it names is now on someone else's servers: a re-run has no way to check it again (#398).
+_NOT_ALL_MOVED = (" AND NOT (EXISTS (SELECT 1 FROM finding_hosts fh WHERE fh.finding_id = findings.id) AND NOT EXISTS (SELECT 1 "
+                  "FROM finding_hosts fh WHERE fh.finding_id = findings.id AND fh.host NOT IN "
+                  "(SELECT host FROM assets WHERE scan_id = ? AND third_party = 1)))")
 
 # st_reenrich and st_bbot_light both record under bbot:{mod}; only the evidence file (relative to the run folder)
 # tells them apart. shortcut: POSIX separators, upgrade if the run folder ever lives on Windows.
@@ -102,16 +113,46 @@ REENRICH_PASS = "reenrich"   # noqa: S105 -- a stage pass name, not a password
 REENRICH_EVIDENCE = f"bbot/{REENRICH_PASS}/"
 
 
+def _in_pass(folder: str) -> tuple[str, str]:
+    """LIKE patterns for a pass's output, "bbot/<pass>/": the current folder's and the moved-aside ones'."""
+    return folder + "%", folder.rstrip("/") + ".prev.%"
+
+
+def _repoint(db: DB, scan_id: str, name: str, folder: str) -> None:
+    """Pass `name`'s output was moved aside to bbot/`folder`: the findings read from it follow (#435)."""
+    old = f"bbot/{name}/"
+    db.run("UPDATE findings SET evidence_file = ? || substr(evidence_file, ?) WHERE scan_id = ? AND substr(evidence_file, 1, ?) = ?",
+           f"bbot/{folder}/", len(old) + 1, scan_id, len(old), old)
+
+
 def _clear_prefix(db: DB, scan_id: str, tool_prefix: str, *, only_efile: str | None = None,
-                  except_efile: str | None = None) -> None:
+                  except_efile: str | tuple[str, ...] | None = None, host: str | None = None) -> None:
     """Delete a family of labels one stage owns but cannot enumerate (BBOT bbot:* labels), optionally only the
-    rows whose evidence file starts with `only_efile`, or all but those (rows with no evidence file count as "all but")."""
+    rows whose evidence file is from the pass folder `only_efile`, or all but those (rows with no evidence file count as "all but"),
+    or only one host's."""
     sql, args = "DELETE FROM findings WHERE scan_id = ? AND source_tool LIKE ?", [scan_id, tool_prefix + "%"]
     if only_efile:
-        sql += " AND evidence_file LIKE ?"; args.append(only_efile + "%")
-    if except_efile:
-        sql += " AND (evidence_file IS NULL OR evidence_file NOT LIKE ?)"; args.append(except_efile + "%")
+        sql += " AND (evidence_file LIKE ? OR evidence_file LIKE ?)"; args += _in_pass(only_efile)
+    for kept in (except_efile,) if isinstance(except_efile, str) else except_efile or ():
+        sql += " AND (evidence_file IS NULL OR (evidence_file NOT LIKE ? AND evidence_file NOT LIKE ?))"; args += _in_pass(kept)
+    if host:
+        sql += " AND host = ?"; args.append(host)
+    if tool_prefix == "bbot:":    # as in _clear; the takeover check and the DNS-only pass still cover a moved host
+        sql += (" AND (source_tool = 'bbot:baddns' OR COALESCE(evidence_file, '') LIKE 'bbot/dnsonly%' OR (1=1" + _NOT_ALL_MOVED + "))")
+        args.append(scan_id)
     db.run(sql, *args)
+
+
+def _last_finding(db: DB) -> int:
+    """Read it after any clearing: what's recorded from here on has a higher id, for _drop_repeats."""
+    return db.one("SELECT COALESCE(MAX(id), 0) AS n FROM findings")["n"]
+
+
+def _drop_repeats(db: DB, scan_id: str, upto: int) -> None:
+    """Delete the findings kept from before `upto` that have since been recorded again, where a partial pass meant not clearing them."""
+    # the title too: the fingerprint ignores what follows " Confidence: [", and two such findings mustn't remove each other
+    db.run("DELETE FROM findings WHERE scan_id = ? AND id <= ? AND (fingerprint, title) IN (SELECT fingerprint, title FROM findings WHERE scan_id = ? AND id > ?)",
+           scan_id, upto, scan_id, upto)
 
 
 def _sev(raw: str | None) -> str:
@@ -133,6 +174,8 @@ def bbot_confidence(d: dict, desc: str) -> str:
     return "confirmed" if raw == "CONFIRMED" else "probable" if raw in ("HIGH", "PROBABLE") else "unconfirmed"
 
 
-def _rotate(path: Path) -> None:
-    if path.exists():
-        path.rename(path.with_name(path.name + ".prev." + datetime.now(UTC).strftime("%Y%m%d%H%M%S")))
+def _rotate(path: Path) -> str | None:
+    """Move an earlier run's output aside; the name it now has, if there was one."""
+    if not path.exists():
+        return None
+    return path.rename(path.with_name(path.name + ".prev." + datetime.now(UTC).strftime("%Y%m%d%H%M%S"))).name

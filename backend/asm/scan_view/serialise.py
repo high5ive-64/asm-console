@@ -15,14 +15,14 @@ from pathlib import Path
 import json
 import re
 from .age import _age_days
-from .grouping import SEV_ORDER, member_facts
+from .grouping import SEV_ORDER, affected_hosts, member_facts
 from .model import compute_overview
 from ..db import now
 from ..evidence import build_evidence
 from ..findings import CLOSED_STATUSES, exploit_tag, open_hosts, p0_floor
 from ..findings import STATUSES as FINDING_STATUSES
 from ..surface import classify_host, peripheral_role
-from .age import _priority_sla, checked, gone_since, last_checked, moved_hosts, scan_row, sources_of, stage_statuses, with_tickets
+from .age import _priority_sla, checked, earlier_findings, gone_since, moved_hosts, scan_row, stage_results, stage_statuses, with_tickets
 from .grouping import aligned_keys
 from . import work as wk
 from .model import ScanView
@@ -382,7 +382,7 @@ def _issue_risk(members: list[dict], crit: dict, abh: dict, risky: dict, takeove
     them is still open on (#428; every host it names, once closed), and the earliest first-seen. The Findings list and the finding drawer both score through here, so
     a row's risk chip matches the drawer it opens (#114)."""
     facts = member_facts(members)
-    hosts = {h for m in members for h in (m["hosts"] if m["status"] in CLOSED_STATUSES else open_hosts(m))}
+    hosts = affected_hosts(members)
     ep, er = max((_exposure(abh, risky, takeover, h, w) for h in hosts), key=lambda e: e[0], default=(0, []))
     severity = min((m["severity"] for m in members), key=lambda s: SEV_ORDER.get(s, 9))
     criticality = max((crit.get(h) or "standard" for h in hosts), key=lambda v: _CRIT_ORDER.get(v, 1), default="standard")
@@ -411,7 +411,8 @@ def build_finding_view(db: DB, sid: str, fid: int, run_dir_of, data_dir=None) ->
     hosts, cves, kev, epss = facts["hosts"], facts["cves"], facts["kev"], facts["epss"]
     guide = refs.guidance_for(group, row["area"], row["source_tool"])
     references = refs.finding_references(guide, cves=cves, kev=kev, epss=epss)
-    _rk = _issue_risk(members, criticality_by_host, {a["host"]: a for a in view.assets},
+    # a closed finding's score stays its issue's, as its row in the list shows (the same members as build_findings_view)
+    _rk = _issue_risk([f for f in view.open if f["issue"] == row["issue"]] or members, criticality_by_host, {a["host"]: a for a in view.assets},
                       view.risky_ports_by_host(), view.hosts_tagged("takeover"), weights)
     # raw-output pointer: prefer the exact artifact file the pipeline recorded for this finding
     # (verified to exist); else the tool's run-folder subdir; else the run-folder root.
@@ -546,7 +547,7 @@ def build_findings_view(db: DB, sid: str) -> dict:
     out = []
     for r in view.findings:
         ex = exploit_tag(r)
-        members = open_by_issue.get(r["issue"])      # the same members ScanView.issue_of gives the drawer
+        members = open_by_issue.get(r["issue"])      # the same members the drawer scores
         if members:
             if r["issue"] not in issue_rk:
                 issue_rk[r["issue"]] = _issue_risk(members, crit, abh, risky, takeover, weights)
@@ -678,9 +679,7 @@ def _outcomes(db: DB, view: ScanView, tri: dict, hosts: list[str]) -> dict[str, 
     closed = [h for h in hosts if tri.get(h) and tri[h]["ticket_state"] == "closed"]
     if not closed:
         return {}
-    want = sources_of(db.all("SELECT DISTINCT f.source_tool, f.evidence_file, f.evidence_ref FROM findings f JOIN scans s ON s.id = f.scan_id WHERE s.root_domain = ? "
-                                   "AND s.rowid < (SELECT rowid FROM scans WHERE id = ?)", view.scan["root_domain"], view.scan["id"]))
-    past = [{**f, "moved": moved} for back, rows in last_checked(db, view.scan, want) for moved in [moved_hosts(db, back, view.scan["id"])] for f in rows]
+    past = earlier_findings(db, view.scan)
     def on_ticket(f: dict, h: str) -> bool:      # its ticket's to fix there: still open on the host, or resolved there by the ticket (#423)
         is_open = f["status"] not in CLOSED_STATUSES
         if h not in f["hosts"] or not (is_open or f["status"] == "resolved"):
@@ -693,7 +692,7 @@ def _outcomes(db: DB, view: ScanView, tri: dict, hosts: list[str]) -> dict[str, 
     here = [f for f in view.findings if f["status"] not in CLOSED_STATUSES or f["status"] == "resolved"]
     ck = aligned_keys(covered)
     ok = aligned_keys(here, zip(covered, ck, strict=True))
-    ran = {k: s["status"] for k, s in view.stages.items()}
+    ran = stage_results(view.stages)
     out = {}
     for h in closed:
         mine = {k for f, k in zip(covered, ck, strict=True) if on_ticket(f, h)}

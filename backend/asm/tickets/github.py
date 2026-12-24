@@ -51,7 +51,7 @@ def create_issue(creds: dict, *, title: str, body: str) -> dict:
         out = common.request(f"{GITHUB_API}/repos/{repo}/issues", method="POST", headers=_headers(token),
                              body={"title": title, "body": fit(body, LIMITS[key], MORE)})
     except ConnectorError as e:
-        raise ConnectorError(502, _friendly(e.message, repo))
+        raise ConnectorError(502, _friendly(e.message, repo)) from e
     return {"url": out.get("html_url"), "ref": str(out.get("number")), "provider": key}
 
 
@@ -79,7 +79,7 @@ def add_comment(creds: dict, url: str, body: str) -> None:
         common.request(f"{GITHUB_API}/repos/{repo}/issues/{num}/comments", method="POST", headers=_headers(token),
                        body={"body": fit(body, LIMITS[key], MORE)})
     except ConnectorError as e:
-        raise ConnectorError(502, _friendly(e.message, repo))
+        raise ConnectorError(502, _friendly(e.message, repo)) from e
 
 
 def set_status(creds: dict, url: str, status: str, note: str = "") -> str:
@@ -93,7 +93,7 @@ def set_status(creds: dict, url: str, status: str, note: str = "") -> str:
     try:
         out = common.request(f"{GITHUB_API}/repos/{repo}/issues/{num}", method="PATCH", headers=_headers(token), body=body)
     except ConnectorError as e:
-        raise ConnectorError(502, _friendly(e.message, repo))
+        raise ConnectorError(502, _friendly(e.message, repo)) from e
     return "closed" if out.get("state") == "closed" else "open"
 
 
@@ -103,7 +103,7 @@ def check(creds: dict) -> str:
     try:
         out = common.request(f"{GITHUB_API}/repos/{repo}", method="GET", headers=_headers(creds.get("github_token") or ""))
     except ConnectorError as e:
-        raise ConnectorError(502, _friendly(e.message, repo))
+        raise ConnectorError(502, _friendly(e.message, repo)) from e
     return f"Connected: {out.get('full_name') or repo} is reachable"
 
 

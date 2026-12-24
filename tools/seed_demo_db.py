@@ -359,6 +359,10 @@ def seed_scan(db, fmod, stamp, out: Path, co: Company, n: int) -> str:
         for h in co.hosts:
             if h["seen"]:
                 db.run("UPDATE assets SET first_seen = ? WHERE scan_id = ? AND host = ?", h["seen"], sid, h["host"])
+    # a ticket's resolve is stamped with the real clock; date it to the scan so a re-export is identical (#342)
+    for table, column, where in (("findings", "status_at", "scan_id = ?"),
+                                 ("finding_hosts", "resolved_at", "finding_id IN (SELECT id FROM findings WHERE scan_id = ?)")):
+        db.run(f"UPDATE {table} SET {column} = ? WHERE resolved_by = 'ticket' AND {where}", finished, sid)
     write_run_files(run_dir, co, n, hosts)
     return sid
 

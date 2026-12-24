@@ -8,7 +8,7 @@ from ..db import DB
 from ..surface import MANAGEMENT_PORTS, is_agent_surface
 import json
 from .work import fixed_text
-from .age import checked, fixed_between, gone_since, not_asked, not_crawled, previous_scan, scan_row, ticketed_hosts, with_tickets
+from .age import checked, hosted_unvisited, stage_results, fixed_between, gone_since, is_latest, unchecked_hosts, previous_scan, scan_row, ticketed_hosts, unvisited, with_tickets
 from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
 
@@ -22,7 +22,7 @@ class ScanView:
     """A scan's rows, read once, and everything derived from them. Build with ScanView.load(db, sid)."""
 
     def __init__(self, scan: dict, stages: dict, findings: list[dict], assets: list[dict], triage: dict,
-                 in_scope: set, dns: set, joined: dict | None = None, ticketed: set | None = None):
+                 in_scope: set, dns: set, joined: dict | None = None, ticketed: set | None = None, unchecked: set | None = None):
         self.scan = scan
         self.stages = stages                  # stage_key -> {status, summary}
         self.findings = findings              # every finding, closed ones included, facts decoded
@@ -37,6 +37,7 @@ class ScanView:
         self.dns = dns                        # {(host, rtype, value)}
         self.joined = joined or {}            # finding id -> when its newest host was first seen with it
         self.ticketed = ticketed or set()     # hosts with a ticket that is still open
+        self.unchecked = unchecked            # hosts with an earlier finding this scan didn\'t check; None: not the latest scan
         self._overview: dict | None = None
         self._issues: list[dict] | None = None
 
@@ -54,7 +55,13 @@ class ScanView:
         dns = {(r["host"], r["rtype"], r["value"]) for r in db.all("SELECT host, rtype, value FROM dns_records WHERE scan_id = ?", sid)}
         joined = {r["id"]: r["at"] for r in db.all("SELECT f.id, max(coalesce(fh.first_seen, f.first_seen)) AS at FROM findings f "
                                                    "JOIN finding_hosts fh ON fh.finding_id = f.id WHERE f.scan_id = ? GROUP BY f.id", sid)}
-        return cls(dict(scan), stages, with_tickets(db, sid), assets, triage, in_scope, dns, joined, ticketed_hosts(db, sid))
+        findings = with_tickets(db, sid)
+        # None: a later scan exists, so this one can't say what is left to do on a host
+        unchecked = None
+        if is_latest(db, scan):
+            has_ticket = db.one("SELECT 1 FROM triage t JOIN scans s ON s.id = t.scan_id WHERE s.root_domain = ? AND t.ticket != '' AND COALESCE(t.ticket_state, '') != 'closed'", scan["root_domain"])
+            unchecked = unchecked_hosts(db, scan, stage_results(stages), findings) if has_ticket else set()
+        return cls(dict(scan), stages, findings, assets, triage, in_scope, dns, joined, ticketed_hosts(db, sid), unchecked)
 
     @property
     def issues(self) -> list[dict]:
@@ -115,11 +122,11 @@ class ScanView:
                 "previous": {"id": prev.scan["id"], "rag": pv["rag"], "finished_at": prev.scan["finished_at"]} if prev and pv else None}
 
     def issue_of(self, fid: int) -> tuple[dict, list[dict]] | None:
-        """A finding and the open findings in its issue (itself alone if it is a false positive)."""
+        """A finding and the open findings in its issue; itself alone once it is closed, so its own hosts show (#416)."""
         row = next((f for f in self.findings if f["id"] == int(fid)), None)
         if row is None:
             return None
-        members = [f for f in self.open if f["issue"] == row["issue"]] or [row]
+        members = [row] if row["status"] in fmod.CLOSED_STATUSES else [f for f in self.open if f["issue"] == row["issue"]]
         return row, members
 
 
@@ -178,6 +185,7 @@ def coverage_gaps(stages: dict) -> list[str]:
             *(["the expiry dates of domain registrations (no registry gave one)"] if summaries.get("registration", {}).get("reason", "").startswith("no registry gave") else []),
             *([f"the expiry date{'s' if unread != 1 else ''} of {unread} domain registration{'s' if unread != 1 else ''} ({'their registries' if unread != 1 else 'its registry'} gave none)"] if unread else []),
             *([f"checks by BBOT modules that didn't load: {', '.join(sorted(dropped))}"] if dropped else []),
+            *(["what a BBOT pass that broke off didn't reach"] if any(s.get("partial_passes") for s in summaries.values()) else []),
             *([f"what this scan's limits left out: {', '.join(limited)}"] if limited else [])]
 
 
@@ -387,6 +395,7 @@ def _ip_changes(new: ScanView, old: ScanView) -> dict:
 
 
 PORT_STAGES = ("ports", "cloud", "bbot_light", "reenrich")      # the stages that record an asset's ports
+PORT_PASSES = ("bbot_light/light", "bbot_light/active", "reenrich/reenrich")    # and their BBOT passes that do: dnsonly records none
 
 
 def _cert_changes(new: ScanView, old: ScanView) -> tuple[list[dict], dict]:
@@ -422,23 +431,23 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     row = lambda r: {"area": r["area"], "severity": r["severity"], "title": r["title"], "host": r["host"], "tool": r["source_tool"],
                      "regression": bool(r.get("regression"))}
     sevkey = lambda r: (SEV_ORDER[r["severity"]], r["title"], r["host"] or "")
-    ran, ran_old = ({k: s["status"] for k, s in v.stages.items()} for v in (new, old))
+    ran, ran_old = (stage_results(v.stages) for v in (new, old))
     began = old.scan["created_at"]
     left: set = {h for h, a in a_new.items() if a["third_party"] and h in a_old and not a_old[h]["third_party"]}     # not visited any more (#395)
-    left |= not_crawled(new.stages["zap"]["summary"] if "zap" in new.stages else None)
-    unasked = not_asked(new.stages["ports"]["summary"] if "ports" in new.stages else None)
-    left |= unasked
+    left |= unvisited(new.stages) | hosted_unvisited([h for h, a in a_new.items() if a["third_party"]])
+    left_before = unvisited(old.stages) | {a["host"] for a in old.assets if a["third_party"]}
     # Dated before the older scan, on every host, and that scan's stage didn't finish: it was there all along (#339).
     # Still new: one that was resolved and is back, and any that is critical or always ranked so, as it may have been less serious when last seen.
     known = {k for k in f_new.keys() - f_old.keys()
              if (new.joined.get(f_new[k]["id"]) or f_new[k]["first_seen"] or began) < began
              and not f_new[k]["regression"] and f_new[k]["severity"] != "critical"
-             and (fmod.p0_floor(f_new[k]) or (0,))[0] < fmod.CRITICAL_FLOOR and not checked(f_new[k], ran_old, not_asked(old.stages["ports"]["summary"] if "ports" in old.stages else None))}
+             and (fmod.p0_floor(f_new[k]) or (0,))[0] < fmod.CRITICAL_FLOOR and not checked(f_new[k], ran_old, left_before)}
     seen_before = sorted((row(f_new[k]) for k in known), key=sevkey)
     new_f = sorted((row(f_new[k]) for k in f_new.keys() - f_old.keys() - known), key=sevkey)
     fixed, unchecked = gone_since(pairs_old, f_new, [f for f in new.findings if f["status"] in fmod.CLOSED_STATUSES], ran, left, between)
     # A ticket covers its whole host, and closing it resolves everything open there: only point out one with nothing left to fix (#402)
-    done_with = (new.ticketed | ((old.ticketed - a_new.keys()) & new.in_scope)) - {h for f in [*new.open, *unchecked] for h in f["hosts"]}
+    done_with = set() if new.unchecked is None else ((new.ticketed | ((old.ticketed - a_new.keys()) & new.in_scope))
+                                                     - new.unchecked - {h for f in [*new.open, *unchecked] for h in f["hosts"]})
     resolved = sorted(({**row(f), "fixed_by": by, "ticket_open": by == "ticket" and not done_with.isdisjoint(f["hosts"])} for f, by in fixed), key=sevkey)
     not_checked = sorted((row(f) for f in unchecked), key=sevkey)
     changed = sorted(({**row(f_new[k]), "was": f_old[k]["severity"]} for k in f_new.keys() & f_old.keys()
@@ -448,10 +457,13 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     opened = [{"host": h, "port": p} for h, p in sorted(p_new - p_old)]
     closed = [{"host": h, "port": p} for h, p in sorted(p_old - p_new)]
     closed, ports_unchecked = [p for p in closed if p["host"] not in left], [p for p in closed if p["host"] in left]
+    quiet: set = set()
     if any(f["source_tool"] == "censys" for f in old.findings) or ("ports" in old.stages and json.loads(old.stages["ports"]["summary"] or "{}").get("censys_lookups")):      # those may have come from Censys (#406)
-        quiet = {h for h, a in a_new.items() if any(("censys", ip) in unasked for ip in json.loads(a["ips"]))}
+        quiet = {h for h, a in a_new.items() if any(("censys", ip) in left for ip in json.loads(a["ips"]))}
         closed, ports_unchecked = [p for p in closed if p["host"] not in quiet], ports_unchecked + [p for p in closed if p["host"] in quiet]
-    if any(ran_old.get(s) == "done" and ran.get(s) != "done" for s in PORT_STAGES):      # a port doesn't say which stage found it (#339)
+    broke_off = [k for k, status in ran.items() if status == "partial"]
+    # a port doesn't say which stage or pass found it (#339, #442)
+    if any(ran_old.get(s) == "done" and ran.get(s) != "done" for s in PORT_STAGES) or any(k in PORT_PASSES for k in broke_off):
         closed, ports_unchecked = [], [{"host": h, "port": p} for h, p in sorted(p_old - p_new)]
     management = [{**o, "service": MANAGEMENT_PORTS[o["port"]]} for o in opened if o["port"] in MANAGEMENT_PORTS]
     ips, (certs, ct) = _ip_changes(new, old), _cert_changes(new, old)
@@ -470,11 +482,11 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
         headline.append(f"{regressed} of them {'is a regression' if regressed == 1 else 'are regressions'}: resolved before, found again.")
     if not_checked:
         headline.append(f"{len(not_checked)} earlier finding{' wasn' if len(not_checked) == 1 else 's weren'}'t checked, because the stage that reports "
-                        f"{'it' if len(not_checked) == 1 else 'them'} didn't finish in this scan or had to leave a host out.")
+                        f"{'it' if len(not_checked) == 1 else 'them'} didn't finish in this scan{', its BBOT pass broke off,' if broke_off else ''} or had to leave a host out.")
     if seen_before:
         headline.append(f"{len(seen_before)} finding{' was' if len(seen_before) == 1 else 's were'} seen before, in a scan older than the one compared with.")
     if ports_unchecked:
-        headline.append(f"{len(ports_unchecked)} earlier port{' wasn' if len(ports_unchecked) == 1 else 's weren'}'t checked, because a stage that finds ports didn't finish in this scan, Censys wasn't asked about the host's address, or the host is now on someone else's servers.")
+        headline.append(f"{len(ports_unchecked)} earlier port{' wasn' if len(ports_unchecked) == 1 else 's weren'}'t checked, because a stage that finds ports didn't finish in this scan{', its BBOT pass broke off,' if broke_off else ''}{', Censys was not asked about its address,' if quiet else ''} or the host is now on someone else's servers.")
     if hosts_added or hosts_removed:
         headline.append(f"{len(hosts_added)} host{'s' if len(hosts_added) != 1 else ''} appeared and {len(hosts_removed)} disappeared.")
     dns_old, dns_new = old.dns, new.dns

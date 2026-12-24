@@ -431,6 +431,16 @@ export interface CveFact {
   fixed_in: string[];
   /** How many references NVD tags as an exploit; null when it was not looked up. */
   exploits?: number | null;
+  /** Who said which versions are affected: NVD's own product match, or the vendor's text when NVD has none. */
+  affected_by?: "nvd" | "vendor" | null;
+  /** The CVSS v4 score. Shown only; the risk score uses `cvss`. */
+  cvss4?: { score: number; severity: string | null; vector: string | null } | null;
+  /** CISA's SSVC assessment. */
+  ssvc?: { exploitation?: "none" | "poc" | "active"; automatable?: "no" | "yes"; technicalImpact?: "partial" | "total" } | null;
+  /** The patch, advisory and workaround pages NVD lists. */
+  links?: { kind: string; url: string }[];
+  /** NVD's analysis status, "No record" when NVD doesn't have the CVE; null when cached before it was kept. */
+  status?: string | null;
   kev: { name: string | null; vendor: string | null; product: string | null; added: string | null; due: string | null; action: string | null; ransomware: boolean } | null;
 }
 

@@ -25,6 +25,7 @@ from pathlib import Path
 
 from .cvefacts import load_kev as _load_kev_cache, load_nvd as _load_nvd
 from .db import DB
+from .findings import open_hosts
 from .hunts import HARDENING, HUNTS, SOURCES
 from .redaction import Redactor, SHARE_PACK, for_scan
 from .scan_view import FIXED_BY, SEV_ORDER, fixed_between, group_title, load_with_previous
@@ -72,7 +73,7 @@ def _cve_register(findings: list[dict], kev_cache: dict, data_dir=None) -> dict:
             r = reg.setdefault(cve, {"cve": cve, "hosts": set(), "kev": False, "epss": None,
                                      "product": "", "vuln_name": "", "kev_meta": None,
                                      "cvss": None, "severity": None, "cwes": []})
-            r["hosts"].update(f["hosts"])
+            r["hosts"].update(open_hosts(f))
             r["kev"] = r["kev"] or f["kev"]
             if f["epss"] is not None and r["epss"] is None:
                 r["epss"] = f["epss"]
@@ -109,7 +110,8 @@ def collect(db: DB, sid: str, against: str | None = None, data_dir=None) -> dict
         gsummary = graph_summary(build_graph(db, sid))
     except Exception:
         gsummary = {"nodes": {}, "edges": 0}
-    findings = view.open
+    # `host` is what the tables name: the first still open, not one already resolved (#430)
+    findings = [{**f, "host": next(iter(open_hosts(f)), f["host"])} for f in view.open]
     assets = view.assets
     assets_by_host = {a["host"]: a for a in assets}
     dns = {}
@@ -435,12 +437,8 @@ def _sec_scope(d: dict, R: Redactor) -> str:
 
 def _sec_findings(d: dict, R: Redactor) -> str:
     by_id = {x["id"]: x for x in d["findings"]}
-    def resolved_in(i: dict) -> set[str]:   # hosts already resolved in every open finding of the issue naming them (#139)
-        fs = [f for f in d["findings"] if f.get("issue") == i["key"]]
-        return {h for h in i["hosts"] if all(h in f.get("hosts_resolved", []) for f in fs if h in f["hosts"])
-                and any(h in f["hosts"] for f in fs)}
     order = [{"severity": i["severity"], "area": i["area"], "group": i["title"], "tool": i["tool"],
-              "hosts": set(i["hosts"]), "done": resolved_in(i), "ev": (by_id.get(i["fid"]) or {}).get("evidence_ref")}
+              "hosts": set(i["hosts"]), "done": set(i["hosts_resolved"]), "ev": (by_id.get(i["fid"]) or {}).get("evidence_ref")}
              for i in d["issues"] if i["severity"] in ("critical", "high", "medium")]
     out = ["= Detailed findings\n",
            f'{len(order)} distinct issue(s) across {sum(len(g["hosts"]) for g in order)} host-instance(s), '
@@ -454,8 +452,8 @@ def _sec_findings(d: dict, R: Redactor) -> str:
             out.append(f'== {cur.capitalize()} severity\n')
         n += 1
         gd = kb.guidance_for(g["group"], g["area"], g["tool"])
-        hosts = sorted(R.hosts(g["hosts"]))
-        still = sorted(R.hosts(g["hosts"] - g["done"]))
+        hosts = sorted(R.hosts(g["hosts"] | g["done"]))
+        still = sorted(R.hosts(g["hosts"]))
         shown = ", ".join(still[:30]) + (f" … (+{len(still) - 30})" if len(still) > 30 else "")
         done = sorted(R.hosts(g["done"]))
         tooln = tool_label(g["tool"])

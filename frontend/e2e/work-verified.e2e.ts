@@ -51,7 +51,7 @@ test("the finding page's rail reads Reopened and the host row shows the outcome"
   const d = await (await page.request.get(`/api/scans/${LATEST}/findings/${issue.fid}`)).json();
   expect(d.work.rows.find((r: { host: string }) => r.host === "www.acme.com").outcome).toBe("reopened");
   await page.goto(`/scans/${LATEST}?tab=findings`);
-  await page.locator("button.fgroup-head", { hasText: issue.title }).first().click();
+  await page.locator("button.fgroup-toggle", { hasText: issue.title }).first().click();
   await page.locator(".fgroup.open tbody tr").first().getByRole("button", { name: /Details, references/ }).click();
   await page.getByRole("tab", { name: "Triage" }).click();
   const rail = page.locator(".work-rail");

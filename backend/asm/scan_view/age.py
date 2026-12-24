@@ -6,10 +6,10 @@ import json
 
 from .. import findings as fmod
 from ..db import DB
-from collections.abc import Collection, Iterator
+from collections.abc import Collection, Iterator, Mapping
 from datetime import datetime, UTC
 from .grouping import SEV_ORDER, aligned_keys, finding_keys
-from ..stages import stage_of_finding
+from ..stages import STAGES, bbot_pass_of, stage_of_finding
 
 
 def scan_row(db: DB, sid: str):
@@ -31,13 +31,20 @@ def _scan_date(db: DB, sid: str) -> str:
     return db.one("SELECT COALESCE(NULLIF(finished_at, ''), created_at) AS d FROM scans WHERE id = ?", sid)["d"]  # type: ignore[index]
 
 
+def stage_results(stages: Mapping) -> dict[str, str]:
+    """{stage: status} from a scan's stage rows, and {"stage/pass": "partial"} for each BBOT pass of one that broke off (#434)."""
+    out = {k: r["status"] for k, r in stages.items()}
+    out |= {f"{k}/{p}": "partial" for k, r in stages.items() for p in json.loads(r["summary"] or "{}").get("partial_passes") or []}
+    return out
+
+
 def stage_statuses(db: DB, sid: str) -> dict[str, str]:
-    return {r["stage_key"]: r["status"] for r in db.all("SELECT stage_key, status FROM stages WHERE scan_id = ?", sid)}
+    return stage_results({r["stage_key"]: r for r in db.all("SELECT stage_key, status, summary FROM stages WHERE scan_id = ?", sid)})
 
 
-def not_crawled(summary: str | None) -> set[tuple[str, str]]:
-    """("zap", host) for each host ZAP left out, from its stage's summary: it can't crawl a private address (#356)."""
-    return {("zap", h) for h in json.loads(summary or "{}").get("not_crawled") or []}
+# The stages that only visit hosts BBOT showed to be live, and those that work from the addresses it resolved. intel does both (#441).
+NEEDS = {"web": ("tls_deep", "zap", "webfiles", "admin_pages", "api_docs", "js_keys", "agent_probe", "intel"),
+         "ip": ("ports", "port_check", "service_auth", "attacker_ips", "intel")}
 
 
 def not_asked(summary: str | None) -> set[tuple[str, str]]:
@@ -45,24 +52,48 @@ def not_asked(summary: str | None) -> set[tuple[str, str]]:
     return {("censys", ip) for ip in json.loads(summary or "{}").get("censys_unasked") or []}
 
 
-def _source(f) -> str | tuple[str, str] | None:
-    """What must have looked for the finding to say it's gone: its stage, or Censys's lookup of that one IP."""
-    if f["source_tool"] == "censys":
-        return "censys", str(f["evidence_ref"] or "").rpartition(":")[0]
-    st = stage_of_finding(f)
-    return st.key if st else None
+def _units(f, stage: str, hosts) -> set[tuple[str, str]]:
+    """What must have looked for the finding: its stage at each host, and for a Censys one, Censys's lookup of that IP."""
+    ip = {("censys", str(f["evidence_ref"] or "").rpartition(":")[0])} if f["source_tool"] == "censys" else set()
+    return ip | {(stage, h) for h in hosts}
 
 
-def sources_of(rows) -> set[str | tuple[str, str]]:
-    """The sources that must be asked about `rows` (see last_checked)."""
-    return {s for f in rows if (s := _source(f))}
+def _stage_behind(unit: str) -> str:
+    return "ports" if unit == "censys" else unit
+
+
+def unvisited(stages: Mapping) -> set[tuple[str, str]]:
+    """(stage, host) for each host a scan's stage rows say that stage had no way to check: ZAP left it out, as it can't crawl a
+    private address (#356), a broken-off BBOT pass never showed it to be live or gave its address (#441), or Censys wasn't
+    asked about its IP (#406)."""
+    said = {k: json.loads(r["summary"] or "{}") for k, r in stages.items() if k in ("zap", "bbot_light", "reenrich")}
+    out = {("zap", h) for h in said.get("zap", {}).get("not_crawled") or []}
+    # what re-enrichment got to after all counts for the stages that wait for it; intel's "web" input is tech's, which doesn't
+    early = {"web": ("zap", "tls_deep", "intel"), "ip": ()}
+    found = said.get("reenrich", {}).get("reached") or {}
+    for s in said.values():
+        for need, hosts in (s.get("not_reached") or {}).items():    # per need: an address found again doesn't show the host is live
+            out |= {(st, h) for st in NEEDS[need] for h in hosts if st in early[need] or h not in found.get(need, ())}
+    if "ports" in stages:
+        out |= not_asked(stages["ports"]["summary"])
+    return out
+
+
+# The stages that send requests to hosts. They never do to a third party's (takeover's live pass included).
+VISITING = frozenset(s.key for s in STAGES if s.traffic in ("light", "active") and s.key != "takeover")
+
+
+def hosted_unvisited(hosts: Collection[str]) -> set[tuple[str, str]]:
+    """(stage, host) for hosts a scan has on someone else's servers, however long they have been there (#398): a re-run or
+    resume keeps what was found before the move, so the scan before can hold it too."""
+    return {(st, h) for st in VISITING for h in hosts}
 
 
 def moved_hosts(db: DB, old: str, new: str) -> set[str | tuple[str, str]]:
     """The hosts that went to someone else's servers between two scans: the later one left them out of its checks (#395).
-    And (stage, host) for one that only that stage left out, or ("censys", ip)."""
-    summary = {r["stage_key"]: r["summary"] for r in db.all("SELECT stage_key, summary FROM stages WHERE scan_id = ? AND stage_key IN ('zap', 'ports')", new)}
-    return not_crawled(summary.get("zap")) | not_asked(summary.get("ports")) | {
+    And (stage, host) for one that only that stage left out, or that a visiting stage never looks at (see hosted_unvisited)."""
+    stages = {r["stage_key"]: r for r in db.all("SELECT stage_key, summary FROM stages WHERE scan_id = ?", new)}
+    return unvisited(stages) | hosted_unvisited(third_party_hosts(db, new)) | {
         r["host"] for r in db.all("SELECT n.host FROM assets n JOIN assets o ON o.host = n.host AND o.scan_id = ? "
                                   "WHERE n.scan_id = ? AND n.third_party = 1 AND o.third_party = 0", old, new)}
 
@@ -76,8 +107,8 @@ def checked(f, statuses: dict[str, str], moved: Collection[str | tuple[str, str]
     if st is None:
         return True
     hosts = f["hosts"] or [f["host"]]
-    covered = st.key in ("dns", "takeover") or f["source_tool"] == "bbot:baddns" or not set(moved).intersection([*hosts, _source(f), *((st.key, h) for h in hosts)])
-    return covered and statuses.get(st.key) == "done"
+    covered = st.key in ("dns", "takeover") or f["source_tool"] == "bbot:baddns" or bbot_pass_of(f) == "dnsonly" or not any(x in moved for x in (*hosts, *_units(f, st.key, hosts)))
+    return covered and statuses.get(st.key) == "done" and f"{st.key}/{bbot_pass_of(f)}" not in statuses
 
 
 def ticketed_hosts(db: DB, sid: str) -> set[str]:
@@ -119,31 +150,93 @@ def gone_since(before: list[tuple[dict, tuple]], here: Collection[tuple], closed
     old = {k: f for f, k in sorted(before, key=lambda p: -SEV_ORDER[p[0]["severity"]])}      # duplicates: the most severe
     now = {k: f for k, f in sorted(zip(aligned_keys(closed, before), closed, strict=True), key=lambda p: p[1]["status"] == "resolved") if k not in here}
     fixed, unchecked = [(f, f["fixed_by"]) for f in now.values() if f["status"] == "resolved"], []
+    missed = {k for f, k in before if not checked(f, statuses, moved)}      # duplicates share a key: any one unchecked counts
     for k, f in old.items():
         if k in here or k in now:
             continue
         by = next((between[kk] for kk in finding_keys(f) if kk in between), f["fixed_by"]) if between else f["fixed_by"]
-        if not checked(f, statuses, moved):
+        if k in missed:
             unchecked.append(f)
         elif by:
             fixed.append((f, by))
     return fixed, unchecked
 
 
-def last_checked(db: DB, scan, want: set[str | tuple[str, str]], completed: bool = False) -> Iterator[tuple[str, list[dict]]]:
-    """(scan id, findings) for the scan before `scan`, then for older ones as long as a source in `want` (see sources_of)
-    wasn't asked in a later one: from those, only that source's findings, and none that a later scan also holds, so the latest verdict wins."""
+def _still_wanted(want: str, statuses: dict[str, str]) -> list[str]:
+    """What of `want` (a stage, or "stage/pass") a scan with these results didn't check, so is looked for further back."""
+    if statuses.get(want.split("/")[0]) != "done":
+        return [want]
+    if "/" in want:
+        return [want] if want in statuses else []
+    return [k for k in statuses if k.startswith(want + "/")]
+
+
+def left_out(db: DB, sid: str) -> set[tuple[str, str]]:
+    """unvisited() for a scan that is already saved."""
+    return unvisited({r["stage_key"]: r for r in db.all("SELECT stage_key, summary FROM stages WHERE scan_id = ?", sid)})
+
+
+def third_party_hosts(db: DB, sid: str) -> set[str]:
+    return {r["host"] for r in db.all("SELECT host FROM assets WHERE scan_id = ? AND third_party = 1", sid)}
+
+
+def _had_findings(db: DB, scan) -> set[tuple[str, str]]:
+    """(stage, host) for the earlier findings worth looking further back for: a visiting stage's, and any other stage's made
+    while the host was not a third party's (one that was always theirs never moved, and passive checks still cover it)."""
+    rows = db.all("SELECT DISTINCT f.source_tool, f.evidence_file, f.evidence_ref, fh.host, COALESCE(a.third_party, 0) AS theirs FROM findings f JOIN scans s ON s.id = f.scan_id "
+                  "JOIN finding_hosts fh ON fh.finding_id = f.id LEFT JOIN assets a ON a.scan_id = s.id AND a.host = fh.host "
+                  "WHERE s.root_domain = ? AND s.rowid < (SELECT rowid FROM scans WHERE id = ?)",
+                  scan["root_domain"], scan["id"])
+    return {u for r in rows if (st := stage_of_finding(r)) and r["source_tool"] != "bbot:baddns" and bbot_pass_of(r) != "dnsonly"
+            and (st.key in VISITING or not r["theirs"])
+            for u in _units(r, st.key, [r["host"]])}
+
+
+def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Iterator[tuple[str, list[dict]]]:
+    """(scan id, findings) for the scan before `scan`, then for older ones as long as a stage in `want` hasn't finished in a
+    later one, or one of its BBOT passes broke off there, or it finished but left a host out (#444): from those, only that stage's,
+    pass's or host's findings, and none that a later scan also holds, so the latest verdict wins."""
     seen: set = set()
+    stages: set[str] = set(want)
+    hosts: set[tuple[str, str]] = set()      # (stage, host): the stage finished, but hasn't checked this host since
+    had = _had_findings(db, scan)
     back, first = previous_scan(db, scan, completed), True
     while back:
-        rows = [f for f in fmod.load(db, back) if first or (_source(f) in want and seen.isdisjoint(finding_keys(f)))]
+        rows = [f for f in fmod.load(db, back) if first or ((st := stage_of_finding(f))
+                                                            and (not stages.isdisjoint((st.key, f"{st.key}/{bbot_pass_of(f)}"))
+                                                                 or not hosts.isdisjoint(_units(f, st.key, f["hosts"])))
+                                                            and seen.isdisjoint(finding_keys(f)))]
         yield back, rows
         seen.update(k for f in rows for k in finding_keys(f))
+        theirs = third_party_hosts(db, back)      # moved away (#398): only the DNS and takeover checks still cover them
         statuses = stage_statuses(db, back)
-        ports = db.one("SELECT summary FROM stages WHERE scan_id = ? AND stage_key = 'ports'", back)
-        unasked = not_asked(ports["summary"] if ports else None)
-        want = {k for k in want if k in unasked or statuses.get("ports" if isinstance(k, tuple) else k) != "done"}
-        back, first = previous_scan(db, {"id": back, "root_domain": scan["root_domain"]}, completed) if want else None, False
+        gone = left_out(db, back) | {(st, h) for st, h in had if h in theirs and st not in ("dns", "takeover")}
+        finished = {w for w in stages if "/" not in w and statuses.get(w) == "done"}
+        hosts = ({(st, h) for st, h in hosts if statuses.get(_stage_behind(st)) != "done" or (st, h) in gone}
+                 | {(st, h) for st, h in gone & had if _stage_behind(st) in finished})
+        stages = {k for w in stages for k in _still_wanted(w, statuses)}
+        back, first = previous_scan(db, {"id": back, "root_domain": scan["root_domain"]}, completed) if stages or hosts else None, False
+
+
+def earlier_findings(db: DB, scan) -> list[dict]:
+    """The findings of the target's earlier scans, each from the last scan that checked for it, with what has moved since (`moved`)."""
+    want = {st.key for r in db.all("SELECT DISTINCT f.source_tool, f.evidence_file FROM findings f JOIN scans s ON s.id = f.scan_id WHERE s.root_domain = ? "
+                                   "AND s.rowid < (SELECT rowid FROM scans WHERE id = ?)", scan["root_domain"], scan["id"]) if (st := stage_of_finding(r))}
+    return [{**f, "moved": moved} for back, rows in last_checked(db, scan, want) for moved in [moved_hosts(db, back, scan["id"])] for f in rows]
+
+
+def is_latest(db: DB, scan) -> bool:
+    return not db.one("SELECT 1 FROM scans s JOIN metrics m ON m.scan_id = s.id WHERE s.root_domain = ? "
+                      "AND s.rowid > (SELECT rowid FROM scans WHERE id = ?)", scan["root_domain"], scan["id"])
+
+
+def unchecked_hosts(db: DB, scan, ran: dict[str, str], findings: list[dict]) -> set[str]:
+    """Hosts with an earlier finding, still open, that this scan neither has nor checked for (#414)."""
+    past = earlier_findings(db, scan)
+    keys = aligned_keys(past)
+    here = set(aligned_keys(findings, zip(past, keys, strict=True)))
+    return {h for f, k in zip(past, keys, strict=True)
+            if k not in here and f["status"] not in fmod.CLOSED_STATUSES and not checked(f, ran, f["moved"]) for h in fmod.open_hosts(f)}
 
 
 # Verdicts a rescan keeps (#88). A false positive is a judgement about the finding itself; a resolve is a claim
@@ -173,7 +266,7 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
     prev_a: dict = {}
     # A stage that didn't finish in the previous scan says nothing about its findings: take them from the last scan where it
     # did, so a skipped or failed stage can't reset first-seen dates (the SLA clock) or drop verdicts.
-    want = sources_of(db.all("SELECT source_tool, evidence_file, evidence_ref FROM findings WHERE scan_id = ?", scan_id))
+    want = {st.key for r in db.all("SELECT source_tool, evidence_file FROM findings WHERE scan_id = ?", scan_id) if (st := stage_of_finding(r))}
     for back, rows in last_checked(db, scan, want, completed=True):
         date = _scan_date(db, back)
         key_of: dict = {}

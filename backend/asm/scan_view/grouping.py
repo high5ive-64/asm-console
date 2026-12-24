@@ -163,18 +163,20 @@ def issue_key(f: dict) -> str:
 
 def build_issues(findings: list[dict]) -> list[dict]:
     """Group findings (closed ones excluded: false positives and resolved) into issues: one per (area, group), at its worst severity,
-    with the count of distinct hosts, a per-severity breakdown and a representative finding for the detail pane."""
+    with the count of distinct hosts, a per-severity breakdown and a representative finding for the detail pane. `hosts`
+    and `count` are the ones still open (#430); `hosts_resolved` are those the issue names that no longer are."""
     groups: dict[str, dict] = {}
     for f in findings:
         if f.get("status") in fmod.CLOSED_STATUSES:
             continue
         k = issue_key(f)
         g = groups.setdefault(k, {"key": k, "title": group_title(f["title"]), "area": f["area"], "severity": f["severity"],
-                                  "tool": f["source_tool"], "hosts": set(), "fid": f["id"], "findings": 0,
+                                  "tool": f["source_tool"], "hosts": set(), "named": set(), "fid": f["id"], "findings": 0,
                                   "by_severity": {}, "kev": False, "tags": set()})
         if SEV_ORDER.get(f["severity"], 9) < SEV_ORDER.get(g["severity"], 9):
             g["severity"] = f["severity"]
-        g["hosts"].update(f.get("hosts") or ([f["host"]] if f.get("host") else []))
+        g["hosts"].update(fmod.open_hosts(f))
+        g["named"].update(f["hosts"])
         g["fid"] = min(g["fid"], f["id"])
         g["findings"] += 1
         g["by_severity"][f["severity"]] = g["by_severity"].get(f["severity"], 0) + 1
@@ -182,9 +184,15 @@ def build_issues(findings: list[dict]) -> list[dict]:
         g["tags"].update(tags_for(f))
     out = []
     for g in groups.values():
-        out.append({**g, "hosts": sorted(g["hosts"]), "count": max(len(g["hosts"]), 1), "tags": sorted(g["tags"])})
+        done = sorted(g.pop("named") - g["hosts"])
+        out.append({**g, "hosts": sorted(g["hosts"]), "hosts_resolved": done, "count": max(len(g["hosts"]), 1), "tags": sorted(g["tags"])})
     out.sort(key=lambda g: (SEV_ORDER.get(g["severity"], 9), g["area"], g["title"]))
     return out
+
+
+def affected_hosts(members: list[dict]) -> set[str]:
+    """The hosts these findings mean: those each is still open on (#428), or every one it names once closed."""
+    return {h for m in members for h in (m["hosts"] if m.get("status") in fmod.CLOSED_STATUSES else fmod.open_hosts(m))}
 
 
 def member_facts(members: list[dict]) -> dict:

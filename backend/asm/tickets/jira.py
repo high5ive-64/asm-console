@@ -70,7 +70,7 @@ def add_comment(creds: dict, url: str, body: str) -> None:
         common.request(f"{base}/rest/api/3/issue/{issue_key}/comment", method="POST", headers=headers,
                        body={"body": to_adf(fit(body, LIMITS[key], MORE))})
     except ConnectorError as e:
-        raise ConnectorError(502, _friendly(e.message))
+        raise ConnectorError(502, _friendly(e.message)) from e
 
 
 def set_status(creds: dict, url: str, status: str, note: str = "") -> str:
@@ -95,7 +95,9 @@ def set_status(creds: dict, url: str, status: str, note: str = "") -> str:
             common.request(f"{base}/rest/api/3/issue/{issue_key}/transitions", method="POST", headers=headers,
                            body={"transition": {"id": str(pick["id"])}})
     except ConnectorError as e:
-        raise e if e.status == 409 else ConnectorError(502, _friendly(e.message))
+        if e.status == 409:
+            raise
+        raise ConnectorError(502, _friendly(e.message)) from e
     return "closed" if want == "done" else "open"
 
 
@@ -107,10 +109,10 @@ def check(creds: dict) -> str:
                              headers=_headers(creds.get("jira_email") or "", creds.get("jira_token") or ""))
     except ConnectorError as e:
         if e.message.startswith(("401", "403")):
-            raise ConnectorError(502, "Jira rejected the email or API token")
+            raise ConnectorError(502, "Jira rejected the email or API token") from e
         if e.message.startswith("404"):
-            raise ConnectorError(502, f"Jira project not found or no access: {project}")
-        raise ConnectorError(502, f"Jira error {e.message}")
+            raise ConnectorError(502, f"Jira project not found or no access: {project}") from e
+        raise ConnectorError(502, f"Jira error {e.message}") from e
     return f"Connected: project {out.get('key') or project} is reachable"
 
 
