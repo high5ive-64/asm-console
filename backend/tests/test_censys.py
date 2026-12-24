@@ -430,3 +430,30 @@ def test_the_evidence_line_shows_the_censys_mark_once(tmp_path):
     from asm.evidence import evidence_summary
     ref = MARK + "203.0.113.1:6379 auth_required: no"
     assert evidence_summary({"source_tool": "naabu", "evidence_ref": ref, "host": "h0.acme.com", "title": "x"}, tmp_path) == ref
+
+
+def test_an_older_copy_kept_for_another_ip_does_not_override_a_newer_verdict(db):  # noqa: F811
+    """s0: a false positive on two IPs. s1: reopened, with a host joined, on one IP. s2: the host has gone again."""
+    def rec(sid, ip, hosts):
+        fmod.record(db, sid, "exposure", "high", "Redis exposed on port 6379", hosts, "censys", f"{ip}:6379")
+    for sid, unasked in (("s0", []), ("s1", ["203.0.113.2"])):
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'ports', 'done', ?)", sid, json.dumps({"censys_unasked": unasked}))
+    rec("s0", "203.0.113.1", ["h0.acme.com"])
+    rec("s0", "203.0.113.2", ["h0.acme.com"])
+    db.run("UPDATE findings SET status = 'false_positive' WHERE scan_id = 's0'")
+    rec("s1", "203.0.113.1", ["h0.acme.com", "h1.acme.com"])
+    _scan(db, "s2", "2026-03-01")
+    rec("s2", "203.0.113.1", ["h0.acme.com"])
+    stamp_first_seen(db, "s2")
+    assert db.one("SELECT status FROM findings WHERE scan_id = 's2'")["status"] != "false_positive"
+
+
+def test_a_probed_ip_that_is_listed_itself_does_not_depend_on_the_other_listed_ips(db):  # noqa: F811
+    mark = "(checked because Censys listed the port on 203.0.113.1, 203.0.113.2) "
+    for sid, ips in (("s0", ["203.0.113.1", "203.0.113.2"]), ("s1", ["203.0.113.2"])):
+        for stage in ("ports", "port_check"):
+            db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, ?, 'done', '{}')", sid, stage)
+        db.run("INSERT INTO assets (scan_id, host, ips) VALUES (?, 'h0.acme.com', ?)", sid, json.dumps(ips))
+    fmod.record(db, "s0", "exposure", "high", "Memcached exposed on port 11211", "h0.acme.com", "naabu", mark + "203.0.113.2:11211")
+    ch = compute_changes(db, "s1", "s0")["findings"]
+    assert len(ch["resolved"]) == 1 and ch["not_checked"] == []

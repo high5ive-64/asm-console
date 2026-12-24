@@ -66,7 +66,7 @@ def _units(f, stage: str, hosts) -> set[tuple[str, str]]:
             listed, _, rest = ref[len(CENSYS_MARK):].partition(") ")
             ips = listed.split(", ")
             probed = rest.split(" ")[0].rpartition(":")[0]     # "ip:port ..." or "ip: port, port"
-            left = [ip for ip in ips if ip != probed]
+            left = [] if probed in ips else ips     # listed itself, so probed whatever becomes of the others
         elif f["source_tool"] == "censys":
             ips = [ref.rpartition(":")[0]]
     return {(stage, h) for h in hosts} | {(stage, f"censys:{ip}") for ip in ips} | {(stage, f"left:{ip}") for ip in left}
@@ -309,6 +309,8 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
         key_of: dict = {}
         scan_f: dict = {}
         scan_fh: dict = {}
+        # an older copy, kept for another IP (#453), never overrides a newer scan's verdict
+        rows = [f for f in rows if prev_f.keys().isdisjoint(finding_keys(f))]
         for f in rows:
             pr = {**f, "first_seen": f["first_seen"] or date}
             ks = finding_keys(pr)
