@@ -290,8 +290,8 @@ def test_only_detectors_that_ask_the_issuer_are_allowed():
 
 def test_allowlist_has_nothing_left_for_bbots_own_secret_scan(tmp_path):     # the stage runs TruffleHog itself (#308)
     ctx = allowlist.Ctx(allowed_dirs=[tmp_path])
-    for argv in (["bbot", "-t", "ORG:acme-corp"], ["bbot", "-c", "modules.trufflehog.only_verified=false"],
-                 ["bbot", "-c", "modules.github_org.include_members=true"]):
+    for argv in (["bbot", "-t", "ORG:acme-corp"], ["bbot", "-t", "example.com", "-c", "modules.trufflehog.only_verified=false"],
+                 ["bbot", "-t", "example.com", "-c", "modules.github_org.include_members=true"]):
         with pytest.raises(allowlist.CommandRejected):
             allowlist.validate(argv, ctx)
 
