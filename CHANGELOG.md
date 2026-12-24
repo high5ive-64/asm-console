@@ -445,6 +445,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **Fewer false "resolved" results around Censys** (#453). A finding shared by two addresses of one host stays "not checked" until Censys has been asked about both again. A port that was only probed because Censys listed it on an address that has since gone is "not checked", and so are the port check's two summary findings when only Censys led to them. A port only Censys saw is no longer "closed" after a re-run that got no answer. The closed-ports finding is now titled "listed as open are closed now" whether or not a token is set; saved findings under the old titles keep their dates and verdicts. The one-line evidence no longer repeats the Censys note.
 - **Settings describes Censys correctly** (#413). It moved from the discovery sources to exposure and threat intel, asks for a personal access token and links to sign-up. A saved token is unaffected.
 - **A Linux Docker host now has steps to make `data/` and `secrets/` writable** (#164). The README gives the one-time `chown`, `make up` no longer fails on `chmod` afterwards, and `make smoke` creates the folders too.
 - **A failed AI, ticket or SpiderFoot call now keeps its real cause in the traceback** (#156), and lint refuses a new `raise` inside `except` that drops it.

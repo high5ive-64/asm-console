@@ -56,15 +56,33 @@ def not_asked(summary: str | None) -> set[tuple[str, str]]:
 
 
 def _units(f, stage: str, hosts) -> set[tuple[str, str]]:
-    """What must have looked for the finding: its stage at each host, and Censys's lookup of each IP it depended on."""
+    """What must have looked for the finding: its stage at each host, Censys's lookup of each IP it depended on, and, where a
+    listing on one IP got another probed, the listed IP still being there (#453)."""
     ips: list[str] = []
+    left: list[str] = []
     if f["source_tool"] in ("censys", "naabu", "service-auth"):
         ref = str(f["evidence_ref"] or "")
         if ref.startswith(CENSYS_MARK):
-            ips = ref[len(CENSYS_MARK):].partition(")")[0].split(", ")
+            listed, _, rest = ref[len(CENSYS_MARK):].partition(") ")
+            ips = listed.split(", ")
+            probed = rest.split(" ")[0].rpartition(":")[0]     # "ip:port ..." or "ip: port, port"
+            left = [ip for ip in ips if ip != probed]
         elif f["source_tool"] == "censys":
             ips = [ref.rpartition(":")[0]]
-    return {(stage, h) for h in hosts} | {(stage, f"censys:{ip}") for ip in ips}
+    return {(stage, h) for h in hosts} | {(stage, f"censys:{ip}") for ip in ips} | {(stage, f"left:{ip}") for ip in left}
+
+
+def _censys_units(f, stage: str) -> set[str]:
+    return {u for _, u in _units(f, stage, []) if u.startswith("censys:")}
+
+
+def own_addresses(assets) -> set[str]:
+    return {ip for a in assets if not a["cdn"] for ip in json.loads(a["ips"])}
+
+
+def departed(old_assets, new_assets) -> set[tuple[str, str]]:
+    """(stage, "left:ip") for each address the newer scan no longer has, so nothing Censys listed there was probed elsewhere."""
+    return {(st, f"left:{ip}") for ip in own_addresses(old_assets) - own_addresses(new_assets) for st in ("port_check", "service_auth")}
 
 
 def unvisited(stages: Mapping) -> set[tuple[str, str]]:
@@ -98,7 +116,8 @@ def moved_hosts(db: DB, old: str, new: str) -> set[str | tuple[str, str]]:
     """The hosts that went to someone else's servers between two scans: the later one left them out of its checks (#395).
     And (stage, host) for one that only that stage left out, or that a visiting stage never looks at (see hosted_unvisited)."""
     stages = {r["stage_key"]: r for r in db.all("SELECT stage_key, summary FROM stages WHERE scan_id = ?", new)}
-    return unvisited(stages) | hosted_unvisited(third_party_hosts(db, new)) | {
+    ips = "SELECT ips, cdn FROM assets WHERE scan_id = ?"
+    return unvisited(stages) | departed(db.all(ips, old), db.all(ips, new)) | hosted_unvisited(third_party_hosts(db, new)) | {
         r["host"] for r in db.all("SELECT n.host FROM assets n JOIN assets o ON o.host = n.host AND o.scan_id = ? "
                                   "WHERE n.scan_id = ? AND n.third_party = 1 AND o.third_party = 0", old, new)}
 
@@ -149,7 +168,7 @@ def fixed_between(db: DB, old, new) -> dict:
 
 
 def gone_since(before: list[tuple[dict, tuple]], here: Collection[tuple], closed: list[dict], statuses: dict[str, str],
-               moved: Collection[str | tuple[str, str]], between: dict | None = None) -> tuple[list[tuple[dict, str]], list[dict]]:
+               moved: Collection[str | tuple[str, str]], between: dict | None = None, older: list[dict] | None = None) -> tuple[list[tuple[dict, str]], list[dict]]:
     """([(finding, how it was fixed)], [findings this scan didn't check]) since the scan before (#402).
 
     before: that scan's open findings with their keys. here: this scan's open keys. closed: its resolved and false-positive ones.
@@ -158,6 +177,8 @@ def gone_since(before: list[tuple[dict, tuple]], here: Collection[tuple], closed
     now = {k: f for k, f in sorted(zip(aligned_keys(closed, before), closed, strict=True), key=lambda p: p[1]["status"] == "resolved") if k not in here}
     fixed, unchecked = [(f, f["fixed_by"]) for f in now.values() if f["status"] == "resolved"], []
     missed = {k for f, k in before if not checked(f, statuses, moved)}      # duplicates share a key: any one unchecked counts
+    older = older or []       # earlier_findings() that depend on Censys: an IP may not have been asked about since (#453)
+    missed |= {k for f, k in zip(older, aligned_keys(older, before), strict=True) if not checked(f, statuses, f["moved"])}
     for k, f in old.items():
         if k in here or k in now:
             continue
@@ -203,7 +224,7 @@ def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Itera
     """(scan id, findings) for the scan before `scan`, then for older ones as long as a stage in `want` hasn't finished in a
     later one, or one of its BBOT passes broke off there, or it finished but left a host out (#444): from those, only that stage's,
     pass's or host's findings, and none that a later scan also holds, so the latest verdict wins."""
-    seen: set = set()
+    seen: dict = {}      # key -> the Censys lookups a later scan's copies depended on; None: it closed them, so that stands
     stages: set[str] = set(want)
     hosts: set[tuple[str, str]] = set()      # (stage, host): the stage finished, but hasn't checked this host since
     had = _had_findings(db, scan)
@@ -212,12 +233,20 @@ def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Itera
         rows = [f for f in fmod.load(db, back) if first or ((st := stage_of_finding(f))
                                                             and (not stages.isdisjoint((st.key, f"{st.key}/{bbot_pass_of(f)}"))
                                                                  or not hosts.isdisjoint(_units(f, st.key, f["hosts"])))
-                                                            and seen.isdisjoint(finding_keys(f)))]
+                                                            # another IP's copy shares the key, and still counts (#453)
+                                                            and not any(k in seen and (seen[k] is None or _censys_units(f, st.key) <= seen[k])
+                                                                        for k in finding_keys(f)))]
         yield back, rows
-        seen.update(k for f in rows for k in finding_keys(f))
+        for f in rows:
+            st = stage_of_finding(f)
+            for k in finding_keys(f):
+                was = seen.get(k, set())
+                seen[k] = None if was is None or f["status"] in fmod.CLOSED_STATUSES else was | (_censys_units(f, st.key) if st else set())
         theirs = third_party_hosts(db, back)      # moved away (#398): only the DNS and takeover checks still cover them
         statuses = stage_statuses(db, back)
         gone = left_out(db, back) | {(st, h) for st, h in had if h in theirs and st not in ("dns", "takeover")}
+        here = own_addresses(db.all("SELECT ips, cdn FROM assets WHERE scan_id = ?", back))
+        gone |= {(st, h) for st, h in had if h.startswith("left:") and h[5:] not in here}
         if statuses.get("ports") != "done":
             gone |= {(st, h) for st, h in had if h.startswith("censys:")}
         finished = {w for w in stages if "/" not in w and statuses.get(w) == "done"}

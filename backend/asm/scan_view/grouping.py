@@ -90,8 +90,12 @@ def group_title(title: str) -> str:
     return "Weak or legacy TLS cipher configuration" if TLS_CIPHER_SUITE_RE.search(t) else t
 
 
+# saved titles named the sources, so a token added or removed renamed the finding (#453)
+_CLOSED_PORTS_RE = re.compile(r"^\d+ ports? (?:Shodan (?:or Censys )?lists|listed) as open are closed now$")
+
+
 def _ident(title: str) -> str:
-    t = INSTANCES_RE.sub("", title)
+    t = _CLOSED_PORTS_RE.sub("ports listed as open are closed now", INSTANCES_RE.sub("", title))
     return t.split(" Confidence: [", 1)[0].rstrip(" .")
 
 

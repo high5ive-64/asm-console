@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from ... import findings
 from ..context import Ctx, StageSkip
@@ -45,6 +46,15 @@ def censys_mark(listed: dict[int, list[str]], port: int) -> str:
     return "" if port in TOP_100_PORTS else findings.censys_mark(listed.get(port, []))
 
 
+def _with_lookups(listed: dict[int, list[str]], answers: Path) -> dict[int, list[str]]:
+    """`listed` plus what this run's lookups returned: a port that isn't risky has no finding to say Censys listed it."""
+    out = {p: set(ips) for p, ips in listed.items()}
+    for ip, d in (json.loads(answers.read_text()) if answers.exists() else {}).items():
+        for p in d["ports"]:
+            out.setdefault(int(p), set()).add(ip)
+    return {p: sorted(ips) for p, ips in out.items()}
+
+
 def _censys_listed(db, scan_id: str) -> dict[int, list[str]]:
     """port -> the IPs Censys listed it on, from its findings: a re-run keeps those for addresses it got no answer about."""
     listed: dict[int, list[str]] = {}
@@ -85,6 +95,7 @@ async def st_port_check(c: Ctx) -> dict:
     db = c.db()
     try:
         listed = _censys_listed(db, c.scan_id)
+        any_listed = _with_lookups(listed, c.run_dir / "services" / "censys.json")
         with db.tx():
             _clear(db, c.scan_id, "naabu")
             for ip in targets:
@@ -107,14 +118,18 @@ async def st_port_check(c: Ctx) -> dict:
                         counts["new_risky"] += 1
                         _finding(db, c.scan_id, "exposure", sev, f"{label} exposed on port {p} (confirmed, not in Shodan's data)",
                                  where, "naabu", f"{censys_mark(listed, p)}{ip}:{p}", efile="services/port_check.json")
+                # the info findings are marked only when Censys alone led to every port in them (#453)
                 if new:
+                    marks = [censys_mark(any_listed, p) for p in new]
+                    mark = findings.censys_mark(sorted({i for p in new for i in any_listed[p]})) if all(marks) else ""
                     _finding(db, c.scan_id, "exposure", "info", f"{len(new)} open port{'s' if len(new) != 1 else ''} not in Shodan's data",
-                             where, "naabu", f"{ip}: " + ", ".join(map(str, sorted(new))), efile="services/port_check.json")
+                             where, "naabu", f"{mark}{ip}: " + ", ".join(map(str, sorted(new))), efile="services/port_check.json")
                 if stale:
-                    source = "Shodan or Censys lists" if c.secrets.get("censys") else "Shodan lists"
+                    # shortcut: a port Shodan lists too is marked all the same, which only errs towards "not checked"
+                    mark = findings.censys_mark([ip]) if all(ip in any_listed.get(p, []) for p in stale) else ""
                     _finding(db, c.scan_id, "exposure", "info",
-                             f"{len(stale)} port{'s' if len(stale) != 1 else ''} {source} as open are closed now",
-                             where, "naabu", f"{ip}: " + ", ".join(map(str, sorted(stale))), efile="services/port_check.json")
+                             f"{len(stale)} port{'s' if len(stale) != 1 else ''} listed as open are closed now",
+                             where, "naabu", f"{mark}{ip}: " + ", ".join(map(str, sorted(stale))), efile="services/port_check.json")
     finally:
         db.close()
     c.file("services/port_check.json").write_text(json.dumps(report, indent=2))
