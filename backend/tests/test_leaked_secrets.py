@@ -286,11 +286,14 @@ def test_a_restart_cleans_the_scans_it_interrupted(env):
     from asm.scan_run.run import mark_interrupted
     write_bbot(env.run_dir / "bbot/active")
     write_bbot(env.run_dir / "code_secrets/scan")
+    session = env.run_dir / "zap/home/session/untitled1.data"          # ZAP's own database of what it fetched (#316)
+    session.parent.mkdir(parents=True)
+    session.write_text(PLANTED)
     db = DB(env.db_path)
     db.run("UPDATE scans SET status = 'running'")
     assert mark_interrupted(db) == 1
     db.close()
-    assert holding(env.data, PLANTED) == []
+    assert holding(env.data, PLANTED) == [] and not (env.run_dir / "zap/home").exists()
 
 
 def test_a_file_that_cannot_be_cleaned_does_not_keep_the_copied_repositories(env, monkeypatch):

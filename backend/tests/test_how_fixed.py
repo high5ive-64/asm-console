@@ -209,13 +209,19 @@ def test_the_report_lists_resolved_findings_escaped_and_redacted(db):
     assert '#"Bad #eval(\\"x\\")"' in plain
 
 
-def test_a_resolved_finding_never_makes_an_open_host_of_its_issue_look_resolved(db):
+@pytest.mark.parametrize("status", ["resolved", "false_positive"])
+def test_a_closed_finding_shows_its_own_hosts_not_its_issues_open_ones(db, status):    # #416
+    from asm.ai import _finding_input
     from asm.scan_view import build_finding_view
     scan(db, "a", "01")
     closed, _ = (fmod.record(db, "a", "exposure", "high", "Exposed Git repository config", [h], "webfiles") for h in (HOST, OTHER))
-    by_hand(db, "a", closed)
-    v = build_finding_view(db, "a", closed, lambda s: None)      # opened on the resolved one: its hosts are the open ones'
-    assert (v["status"], v["hosts"], v["hosts_resolved"], v["hosts_resolved_by"]) == ("resolved", [OTHER], [], {})
+    risk = build_finding_view(db, "a", closed, lambda s: None)["risk"]
+    by_hand(db, "a", closed, status)
+    v = build_finding_view(db, "a", closed, lambda s: None)
+    done = [HOST] if status == "resolved" else []
+    assert (v["status"], v["hosts"], v["hosts_resolved"], [m["id"] for m in v["members"]]) == (status, [HOST], done, [closed])
+    assert v["risk"] == risk                      # still the issue's, as its row in the list shows
+    assert f"Affected hosts (1): {HOST}" in _finding_input(db, "a", closed)
 
 
 @pytest.mark.parametrize("ticket_first", [True, False])
@@ -355,3 +361,18 @@ def test_a_closed_ticket_alone_does_not_cost_a_look_back(db, monkeypatch):      
     scan(db, "a", "01", ["A"])
     ticket(db, "a", state="closed")
     compute_changes(db, "a", "a")
+
+
+def test_hosts_re_enrichment_reached_are_checked_by_the_stages_that_run_after_it(db):      # #441
+    light = {"not_reached": {"web": [HOST], "ip": [HOST]}}
+    again = {"reached": {"web": [HOST], "ip": [HOST]}}
+    for sid, month, summaries in (("a", "01", {}), ("b", "02", {"bbot_light": light, "reenrich": again})):
+        scan(db, sid, month)
+        for stage in ("bbot_light", "reenrich", "zap", "tls_deep", "intel", "ports"):
+            db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, ?, 'done', ?)", sid, stage, json.dumps(summaries.get(stage, {})))
+    for tool in ("webfiles", "internetdb", "zap", "testssl", "intel-cve"):
+        fmod.record(db, "a", "web", "medium", tool, HOST, tool)
+    ch = compute_changes(db, "b", "a")["findings"]
+    # zap and tls_deep don't wait for re-enrichment, and intel reads what tech fetched, which doesn't either
+    assert sorted(f["title"] for f in ch["not_checked"]) == ["intel-cve", "testssl", "zap"]
+    assert sorted(f["title"] for f in ch["resolved"]) == ["internetdb", "webfiles"]

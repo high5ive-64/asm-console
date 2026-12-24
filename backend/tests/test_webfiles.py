@@ -253,3 +253,56 @@ def test_a_hostile_page_cannot_hold_up_the_app(body):
 ])
 def test_only_a_real_looking_value_counts(path, body, real):
     assert next(d for p, _s, _t, d in wf.EXPOSED_FILES if p == path)(body) is real
+
+
+# ---- #313: a leak closes only on the address that served it ---------------------------------------
+OVER_HTTP = {"http://app.acme.com/.env": ENV}
+
+
+def _set_web_url(stage, url):
+    db = DB(stage.db_path)
+    try:
+        db.run("UPDATE assets SET web_url = ? WHERE host = 'app.acme.com'", url)
+    finally:
+        db.close()
+
+
+def _found_over_http(stage):
+    _set_web_url(stage, "http://app.acme.com/")
+    assert stage.go(OVER_HTTP)[1] == [APP_ENV]
+    _set_web_url(stage, "https://app.acme.com/")            # intake upgrades it
+    stage.follows.clear()
+
+
+def _evidence(stage):
+    db = DB(stage.db_path)
+    try:
+        return db.one("SELECT evidence_ref FROM findings")["evidence_ref"]
+    finally:
+        db.close()
+
+
+def test_a_leak_found_over_http_stays_open_while_http_serves_it(stage):
+    _found_over_http(stage)
+    assert stage.go(OVER_HTTP)[1] == [APP_ENV]              # https answers 404
+    assert "http://app.acme.com/.env" in _evidence(stage)
+    assert stage.go({})[1] == []                            # http answers without it
+
+
+@pytest.mark.parametrize("reply", [None, {**MISSING, "status": 503}, {**MISSING, "bad_cert": True}, {**MISSING, "cut": True}])
+def test_a_leak_stays_open_until_the_address_that_served_it_answers(stage, reply):
+    _found_over_http(stage)
+    assert stage.go({"http://app.acme.com/.env": reply})[1] == [APP_ENV]
+    assert "http://app.acme.com/.env" in _evidence(stage)
+
+
+def test_a_leak_that_moved_to_https_is_recorded_there(stage):
+    _found_over_http(stage)
+    assert stage.go({"https://app.acme.com/.env": ENV})[1] == [APP_ENV]
+    assert "https://app.acme.com/.env" in _evidence(stage)
+
+
+def test_only_the_file_that_served_a_leak_is_asked_for_over_its_old_address(stage):
+    _found_over_http(stage)
+    stage.go(OVER_HTTP)
+    assert [u for u in stage.follows if u.startswith("http://")] == ["http://app.acme.com/.env"]

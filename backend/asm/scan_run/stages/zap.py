@@ -6,6 +6,7 @@ import html
 import json
 import os
 import re
+import shutil
 import time
 import urllib.parse
 from pathlib import Path
@@ -275,6 +276,12 @@ def clean_reports(folder: Path) -> list[str]:
     return deleted
 
 
+def zap_home(run_dir: Path) -> Path:
+    """ZAP's home folder for this scan's run. Its session database holds every request and response, secrets included (#316),
+    so the stage deletes it when it ends, and a restart does for one that never got to."""
+    return run_dir / "zap" / "home"
+
+
 def _reachable(url: str) -> bool:
     try:
         return public_ip(urllib.parse.urlsplit(url).hostname or "") is not None
@@ -335,7 +342,8 @@ async def st_zap(c: Ctx) -> dict:
     limit = zap_minutes(c, len(targets))
     c.runner.event("zap", f"ZAP passive plan: {len(targets)} hosts, one at a time (time limit {limit} min)"
                           + (f"; skipped {skipped} hosts that only answer 403/404/5xx at the root" if skipped else ""))
-    argv = ["zap.sh", "-cmd", "-autorun", str(path),
+    home = zap_home(c.run_dir)
+    argv = ["zap.sh", "-cmd", "-autorun", str(path), "-dir", str(home),
             "-config", f"network.connection.defaultUserAgent={c.settings.user_agent}",
             "-config", f"selenium.firefoxDriver={GECKODRIVER}"]
     if port:            # everything ZAP and its browser send: a page can load a .js or .css file from any host
@@ -379,6 +387,12 @@ async def st_zap(c: Ctx) -> dict:
                 c.runner.event("zap", f"Deleted {name}: it was incomplete, so page contents that can hold a secret couldn't be removed from it.", "warn")
         except OSError as exc:                          # must not hide how the stage ended
             c.runner.event("zap", f"Couldn't remove page contents, which can hold secrets, from ZAP's saved reports ({type(exc).__name__}). "
+                                  "Delete the scan if they matter.", "warn")
+        try:
+            if home.exists():
+                shutil.rmtree(home)
+        except OSError as exc:
+            c.runner.event("zap", f"Couldn't delete ZAP's session database, which can hold secrets ({type(exc).__name__}). "
                                   "Delete the scan if they matter.", "warn")
     report = c.run_dir / "zap" / "zap-estate.json"
     if not report.exists():

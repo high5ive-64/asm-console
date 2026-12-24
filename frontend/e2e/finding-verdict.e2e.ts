@@ -77,3 +77,25 @@ test("the Triage tab opens with the actions required, who does each and when, an
     await expect(view.locator(".wk-step").first()).toBeVisible();
   }
 });
+
+test("a CVE scored only with CVSS v4 shows that score, the vendor's versions, CISA's assessment and the fix links (#407)", async ({ page }) => {
+  await page.route(/\/api\/scans\/[^/]+\/findings\/\d+$/, async (route) => {
+    const r = await route.fetch();
+    const body = await r.json();
+    const fact = {
+      cve: "CVE-2026-1234", cvss: null, severity: null, vector: null, cwes: [], published: null, summary: null, exploits: 0, kev: null, fixed_in: [],
+      affected: [{ product: "Gateway", range: "from 1.0, before 2.0" }], affected_by: "vendor", cvss4: { score: 8.7, severity: "HIGH", vector: null },
+      ssvc: { exploitation: "poc", automatable: "yes", technicalImpact: "total" }, links: [{ kind: "Patch", url: "https://acme.example/patch" }], status: "Awaiting Analysis",
+    };
+    return route.fulfill({ response: r, json: { ...body, cvss: null, cves: [fact.cve], cve_facts: [fact] } });
+  });
+  const view = await openFinding(page);
+  const bad = view.getByRole("region", { name: "How bad is it?" });
+  await expect(bad.locator(".fv-tile").first()).toHaveText(/CVSS v48\.7high, not in the risk score/);
+  await expect(bad.getByText("public exploit code, can be automated, full control")).toBeVisible();
+  await expect(bad.getByText(/hasn't fully analysed/)).toBeVisible();
+  await expect(bad.getByRole("link", { name: "Patch (acme.example)" })).toHaveAttribute("href", "https://acme.example/patch");
+  await expect(view.getByRole("region", { name: "Is it real here?" }).getByText(/from the vendor/)).toBeVisible();
+  await view.screenshot({ path: "e2e/screenshots/finding-nvd-details.png" });
+  await page.unrouteAll({ behavior: "wait" });
+});

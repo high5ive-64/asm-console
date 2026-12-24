@@ -70,11 +70,20 @@ def _keep_partial(c: Ctx, stage: str, name: str, out: Path, why: str) -> Path:
     return out
 
 
+def _web_and_ip(c: Ctx, db: DB, targets: list[str]) -> dict[str, set[str]]:
+    """Which of `targets` are now assets shown to be live ("web"), and which have an address ("ip")."""
+    rows = [r for r in db.all("SELECT host, is_live, ips FROM assets WHERE scan_id = ?", c.scan_id) if r["host"] in set(targets)]
+    return {"web": {r["host"] for r in rows if r["is_live"]}, "ip": {r["host"] for r in rows if json.loads(r["ips"])}}
+
+
 def _note_not_reached(c: Ctx, db: DB, stage: str, targets: list[str]) -> None:
     """Which of a broken-off pass's targets it never showed to be live, or gave an address: later stages can't check those (#441)."""
-    rows = {r["host"]: r for r in db.all("SELECT host, is_live, ips FROM assets WHERE scan_id = ?", c.scan_id)}
-    c.not_reached[stage] = {"web": sorted(h for h in targets if h not in rows or not rows[h]["is_live"]),
-                            "ip": sorted(h for h in targets if h not in rows or not json.loads(rows[h]["ips"]))}
+    c.not_reached[stage] = {need: sorted(set(targets) - got) for need, got in _web_and_ip(c, db, targets).items()}
+
+
+def _note_reached(c: Ctx, db: DB, stage: str, targets: list[str]) -> None:
+    """The other side: what a later pass got to, so an earlier broken-off one no longer counts against it."""
+    c.reached[stage] = {need: sorted(got) for need, got in _web_and_ip(c, db, targets).items()}
 
 
 async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], active: bool = False,

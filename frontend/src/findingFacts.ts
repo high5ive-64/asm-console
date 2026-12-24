@@ -1,6 +1,6 @@
 // What a finding's page decides from the facts the server sent: how urgent it is (four lights and a verdict) and which actions a
 // host still needs. Pure: no fetching, no React. The server owns every fact; this only reads them.
-import type { Brief, FindingDetail, HostWork, WorkStage } from "./api";
+import type { Brief, CveFact, FindingDetail, HostWork, WorkStage } from "./api";
 import { slaText } from "./transforms";
 
 export type Tone = "bad" | "warn" | "good" | "muted";
@@ -34,6 +34,24 @@ export function exploitRefs(d: Pick<FindingDetail, "cves" | "cve_facts">): numbe
   return n || (known.length === d.cves.length ? 0 : null);
 }
 export const exploitRefsText = (n: number): string => `NVD lists ${n} exploit reference${n === 1 ? "" : "s"}`;
+
+/** CISA's SSVC assessment in words; "" when there is none. */
+export function ssvcText(s: CveFact["ssvc"]): string {
+  if (!s) return "";
+  return [
+    s.exploitation && { none: "no exploitation known", poc: "public exploit code", active: "exploited in the wild" }[s.exploitation],
+    s.automatable && { no: "hard to automate", yes: "can be automated" }[s.automatable],
+    s.technicalImpact && { partial: "partial control", total: "full control" }[s.technicalImpact],
+  ].filter(Boolean).join(", ");
+}
+
+/** Why an NVD record is thin, when it is; "" once NVD has analysed the CVE, or when the status isn't known. */
+export function nvdStatusText(status: string | null | undefined): string {
+  if (!status || status === "Analyzed" || status === "Modified") return "";
+  if (status === "No record") return "NVD has no record of this CVE yet.";
+  if (status === "Rejected") return "This CVE was withdrawn.";
+  return "NVD hasn't fully analysed this CVE, so its score or versions may be missing.";
+}
 
 function realLight(status: string, confidence: GateInput["confidence"]): Light {
   if (status === "false_positive") return { tone: "muted", label: "Not affected", detail: "marked as a false positive" };
