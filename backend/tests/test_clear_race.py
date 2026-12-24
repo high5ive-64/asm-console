@@ -302,3 +302,27 @@ def test_a_reenrich_retry_keeps_the_findings_of_hosts_it_added_before(authed, to
     assert client.post(f"/api/scans/{sid}/stages/reenrich/retry", headers=h).status_code == 202
     assert wait_done(client, sid)
     assert _bbot_rows(sid, reenrich=True) == 2 and _count_by_tool(sid, "reenrich") == 2
+
+
+def test_moved_aside_output_still_belongs_to_its_pass(tmp_path):      # #435
+    from asm.db import DB, migrate
+    from asm.findings import record
+    from asm.scan_run.intake import REENRICH_EVIDENCE, _clear_prefix, _repoint
+    from asm.stages import stage_of_finding
+
+    migrate(tmp_path / "x.db")
+    db = DB(tmp_path / "x.db")
+    try:
+        db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) VALUES ('s1', 'acme.com', 'completed', 'now', '/tmp')")
+        for host, name in (("a", "light"), ("b", "reenrich")):
+            record(db, "s1", "web", "info", host, host, "bbot:http", efile=f"bbot/{name}/output.json")
+            _repoint(db, "s1", name, f"{name}.prev.20260101000000")
+        rows = db.all("SELECT * FROM findings ORDER BY id")
+        assert rows[1]["evidence_file"] == "bbot/reenrich.prev.20260101000000/output.json"
+        assert [stage_of_finding(r).key for r in rows] == ["bbot_light", "reenrich"]
+        _clear_prefix(db, "s1", "bbot:", except_efile=REENRICH_EVIDENCE)
+        assert [r["host"] for r in db.all("SELECT host FROM findings")] == ["b"]
+        _clear_prefix(db, "s1", "bbot:", only_efile=REENRICH_EVIDENCE)
+        assert db.all("SELECT host FROM findings") == []
+    finally:
+        db.close()

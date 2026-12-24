@@ -12,7 +12,7 @@ from ..discovery import BBOT_EXCLUDE_FLAGS, bbot_finished, parse_bbot_events
 from ..runner import StageFailed
 from .context import Ctx
 from .events import ev_data
-from .intake import _rotate, _sev, bbot_confidence
+from .intake import _repoint, _rotate, _sev, bbot_confidence
 
 DNS_ONLY_MODULES = ["baddns"]
 
@@ -94,7 +94,12 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
     tfile = c.file(f"scope/{name}_targets.txt")
     tfile.write_text("\n".join(hosts) + "\n")
     out_root = c.run_dir / "bbot"
-    _rotate(out_root / name)
+    if moved := _rotate(out_root / name):
+        db = c.db()
+        try:
+            _repoint(db, c.scan_id, name, moved)
+        finally:
+            db.close()
     record.unlink(missing_ok=True)
 
     def _build(mods: list[str]) -> list[str]:

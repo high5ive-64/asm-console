@@ -102,16 +102,28 @@ REENRICH_PASS = "reenrich"   # noqa: S105 -- a stage pass name, not a password
 REENRICH_EVIDENCE = f"bbot/{REENRICH_PASS}/"
 
 
+def _in_pass(folder: str) -> tuple[str, str]:
+    """LIKE patterns for a pass's output, "bbot/<pass>/": the current folder's and the moved-aside ones'."""
+    return folder + "%", folder.rstrip("/") + ".prev.%"
+
+
+def _repoint(db: DB, scan_id: str, name: str, folder: str) -> None:
+    """Pass `name`'s output was moved aside to bbot/`folder`: the findings read from it follow (#435)."""
+    old = f"bbot/{name}/"
+    db.run("UPDATE findings SET evidence_file = ? || substr(evidence_file, ?) WHERE scan_id = ? AND substr(evidence_file, 1, ?) = ?",
+           f"bbot/{folder}/", len(old) + 1, scan_id, len(old), old)
+
+
 def _clear_prefix(db: DB, scan_id: str, tool_prefix: str, *, only_efile: str | None = None,
                   except_efile: str | tuple[str, ...] | None = None, host: str | None = None) -> None:
     """Delete a family of labels one stage owns but cannot enumerate (BBOT bbot:* labels), optionally only the
-    rows whose evidence file starts with `only_efile`, or all but those (rows with no evidence file count as "all but"),
+    rows whose evidence file is from the pass folder `only_efile`, or all but those (rows with no evidence file count as "all but"),
     or only one host's."""
     sql, args = "DELETE FROM findings WHERE scan_id = ? AND source_tool LIKE ?", [scan_id, tool_prefix + "%"]
     if only_efile:
-        sql += " AND evidence_file LIKE ?"; args.append(only_efile + "%")
+        sql += " AND (evidence_file LIKE ? OR evidence_file LIKE ?)"; args += _in_pass(only_efile)
     for kept in (except_efile,) if isinstance(except_efile, str) else except_efile or ():
-        sql += " AND (evidence_file IS NULL OR evidence_file NOT LIKE ?)"; args.append(kept + "%")
+        sql += " AND (evidence_file IS NULL OR (evidence_file NOT LIKE ? AND evidence_file NOT LIKE ?))"; args += _in_pass(kept)
     if host:
         sql += " AND host = ?"; args.append(host)
     db.run(sql, *args)
@@ -148,6 +160,8 @@ def bbot_confidence(d: dict, desc: str) -> str:
     return "confirmed" if raw == "CONFIRMED" else "probable" if raw in ("HIGH", "PROBABLE") else "unconfirmed"
 
 
-def _rotate(path: Path) -> None:
-    if path.exists():
-        path.rename(path.with_name(path.name + ".prev." + datetime.now(UTC).strftime("%Y%m%d%H%M%S")))
+def _rotate(path: Path) -> str | None:
+    """Move an earlier run's output aside; the name it now has, if there was one."""
+    if not path.exists():
+        return None
+    return path.rename(path.with_name(path.name + ".prev." + datetime.now(UTC).strftime("%Y%m%d%H%M%S"))).name

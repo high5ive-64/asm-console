@@ -641,6 +641,13 @@ def test_a_pass_that_breaks_off_replaces_only_the_findings_it_reports_again(auth
     assert next(s for s in st["stages"] if s["key"] == stage)["status"] == "done"
     assert titles() == before                      # kept, and not twice
     from asm.app import state
+    db = state.db()
+    run_dir = Path(db.one("SELECT run_dir FROM scans WHERE id = ?", sid)["run_dir"])
+    try:       # each finding's raw output is still the file it was read from, also when a re-run moved that aside (#435)
+        for f in db.all("SELECT title, evidence_file FROM findings WHERE scan_id = ? AND source_tool = ?", sid, tool):
+            assert ('"ASN"' if tool == "asn" else f["title"]) in (run_dir / f["evidence_file"]).read_text()
+    finally:
+        db.close()
     from asm.scan_view.age import stage_statuses
     db = state.db()
     try:
