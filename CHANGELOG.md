@@ -438,6 +438,10 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **`export_demo_snapshot.py --allow-real` redacts host names used as keys** (#418). The public demo is synthetic and was not affected.
+- **Re-exporting the demo data gives the same result** (#342). Two findings a ticket had resolved carried the time the data was seeded; they now carry the scan's finish time.
+- **The README no longer gives a stale number of stages** (#290).
+- **Breach exposure no longer says it needs a paid HIBP key** (#410). It runs without one, through XposedOrNot. The note in scan options now says which source is in use.
 - **Stopping a tool as it exits no longer fails the stage on macOS** (#425). macOS refuses the signal with "operation not permitted", which lost the stage's partial results. A tool that is still running a few seconds after a refused signal is reported in the scan log.
 - **The browsers' filtering proxy tries a host's other addresses, and says when a lookup failed** (#403). It only tried the first address, so one dead address made the host fail. It now tries up to four, all from the same lookup and only when every one is public. If names couldn't be looked up while ZAP ran, the stage log warns that some checks may be incomplete.
 - **A BBOT pass that breaks off keeps what earlier runs found** (#401). Re-running a stage deleted the earlier findings even when the pass stopped partway, so checks it never reached looked fixed. Now only the findings it reports again are replaced, and re-enrichment marks no host as gone unless its pass finished.

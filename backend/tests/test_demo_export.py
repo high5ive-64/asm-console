@@ -72,3 +72,26 @@ def test_demo_companies_are_invented_and_export_all(tmp_path, monkeypatch):
         assert snap["root"] == c.domain and "endpoints" in snap
     # each company tells a different story: the final ratings are not all the same
     assert len({e["series"][-1]["rag"] for e in index["companies"]}) >= 3
+
+
+def test_re_export_is_identical(tmp_path, monkeypatch):
+    """The seed must not leave the time of the run in anything the export serves (#342)."""
+    import time_machine
+
+    snaps = []
+    for n, seeded_at in enumerate(("2027-01-01T00:00:00Z", "2027-03-01T00:00:00Z")):
+        data_dir, secrets_dir, static_dir = tmp_path / f"data{n}", tmp_path / f"secrets{n}", tmp_path / f"static{n}"
+        secrets_dir.mkdir()
+        static_dir.mkdir()
+        monkeypatch.setenv("ASM_DATA_DIR", str(data_dir))
+        monkeypatch.setenv("ASM_SECRETS_DIR", str(secrets_dir))
+        monkeypatch.setenv("ASM_STATIC_DIR", str(static_dir))
+        with time_machine.travel(seeded_at, tick=False):
+            monkeypatch.setattr(sys, "argv", ["seed_demo_db.py", "--out", str(data_dir), "--only", "acme"])
+            assert runpy.run_path(str(ROOT / "tools" / "seed_demo_db.py"))["main"]() == 0
+        output = tmp_path / f"snap{n}.json"
+        monkeypatch.setattr(sys, "argv", ["export_demo_snapshot.py", "--out", str(output)])
+        assert runpy.run_path(str(ROOT / "tools" / "export_demo_snapshot.py"))["main"]() == 0
+        snaps.append(json.loads(output.read_text(encoding="utf-8"))["endpoints"])
+    for endpoint in snaps[0]:
+        assert snaps[0][endpoint] == snaps[1][endpoint], f"{endpoint} depends on when the data was seeded"
