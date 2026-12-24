@@ -204,3 +204,9 @@ def test_an_empty_reply_does_not_replace_a_real_record(tmp_path):
     n = Nvd(tmp_path, {})
     n.cached(OLD)
     assert n.run()["cvss"] == 6.1 and json.loads((n.dir / f"{CVE}.json").read_text()) == OLD
+
+
+def test_a_v4_score_is_labelled_in_the_evidence():
+    record = intel._parse_nvd({"metrics": {"cvssMetricV40": [v4(5.1, "MEDIUM")]}})
+    assert intel._cvss_tail(CVE, {CVE: record}) == " · CVSS 5.1 (MEDIUM) v4"
+    assert intel._cvss_tail(CVE, {CVE: intel._parse_nvd({"metrics": {"cvssMetricV31": [v3(5.1, severity="MEDIUM")]}})}) == " · CVSS 5.1 (MEDIUM)"

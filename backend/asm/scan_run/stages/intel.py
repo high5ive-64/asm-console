@@ -327,7 +327,8 @@ def _cvss_tail(v: str, nvd: dict) -> str:
     bits = []
     if e.get("cvss") is not None:
         sev = f" ({e['severity']})" if e.get("severity") else ""
-        bits.append(f"CVSS {e['cvss']}{sev}")
+        v4 = " v4" if str(e.get("vector") or "").startswith("CVSS:4") else ""
+        bits.append(f"CVSS {e['cvss']}{sev}{v4}")
     if e.get("cwes"):
         bits.append(", ".join(e["cwes"][:2]))
     return (" · " + " · ".join(bits)) if bits else ""
