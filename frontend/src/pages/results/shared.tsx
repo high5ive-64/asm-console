@@ -250,7 +250,7 @@ export function EmailPostureCard({ scanId, go }: { scanId: string; go: (l: NavLi
   );
 }
 
-export type SeriesPoint = { finished_at: string | null; high_critical: number; medium: number; low: number; hosts_in_scope: number; rag: string; severity?: Record<string, number> };
+export type SeriesPoint = { id: string; finished_at: string | null; high_critical: number; medium: number; low: number; hosts_in_scope: number; rag: string; severity?: Record<string, number> };
 
 /** A long list rendered `step` rows at a time, with "Show more (N left)" instead of a silent cut-off (#108). */
 export function Capped<T>({ items, step, children }: { items: T[]; step: number; children: (shown: T[]) => React.ReactNode }) {

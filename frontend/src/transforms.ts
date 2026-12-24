@@ -400,3 +400,14 @@ export function openLine(history: ScanHistoryPoint[], w = 640, h = 160, pad = 24
   const pts = history.map((p, i) => ({ x: pad + (i * (w - 2 * pad)) / (history.length - 1), y: pad + ((hi - p.open) / span) * (h - 2 * pad), p }));
   return { pts, path: pts.map((q, i) => `${i ? "L" : "M"}${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(" ") };
 }
+
+/** The Findings card's comparison (#477): the net change in low-and-above findings from the scan before the viewed one. */
+export function findingsNetChange(series: { id: string; high_critical: number; medium: number; low: number }[] | null, scanId: string): { tone: "up" | "dn" | "muted"; arrow: string; text: string } {
+  const i = series?.findIndex((s) => s.id === scanId) ?? -1;
+  if (!series) return { tone: "muted", arrow: "", text: "" };     // still loading
+  if (i < 1) return { tone: "muted", arrow: "", text: "no comparison available" };     // /series holds only the newest 12
+  const total = (s: (typeof series)[number]) => s.high_critical + s.medium + s.low;
+  const diff = total(series[i]) - total(series[i - 1]);
+  if (diff === 0) return { tone: "muted", arrow: "", text: "no net change (excl. info) vs previous scan" };
+  return { tone: diff > 0 ? "dn" : "up", arrow: diff > 0 ? "▲" : "▼", text: `net ${Math.abs(diff).toLocaleString()} ${diff > 0 ? "more" : "fewer"} (excl. info) vs previous scan` };
+}
