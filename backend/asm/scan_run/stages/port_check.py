@@ -99,8 +99,8 @@ def not_targeted(c: Ctx, tool: str, asked: set[str], port: int | None = None,
             continue
         number = port
         if number is None:
-            u = urllib.parse.urlsplit(str(r["web_url"] or ""))
             try:
+                u = urllib.parse.urlsplit(str(r["web_url"] or ""))
                 number = u.port or (80 if u.scheme == "http" else 443)
             except ValueError:
                 pass      # unreadable, so it can't be shown closed

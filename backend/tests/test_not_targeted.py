@@ -362,3 +362,9 @@ def test_a_naabu_that_exits_non_zero_fails_the_stage_and_records_nothing(service
     assert report.exists() is not bool(code)
     if not code:
         assert 3389 in json.loads(report.read_text())[IP]["tried"]
+
+
+def test_a_stored_web_url_that_cannot_be_split_is_not_fatal(tmp_path):
+    c = web_ctx(tmp_path)
+    f = earlier(c, "zap", "x", HOST, ips=[IP], web_url="https://[abc/")
+    assert not_targeted(c, "zap", set()) == {HOST: [f["id"]]}

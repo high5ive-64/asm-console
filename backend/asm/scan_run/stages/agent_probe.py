@@ -160,7 +160,7 @@ def agent_targets(c: Ctx) -> list[tuple[str, str]]:
             u = urllib.parse.urlsplit(str(r["web_url"]))
             port = u.port
         except ValueError:
-            continue      # unreadable, so not asked: _not_targeted keeps its findings
+            continue      # unreadable, so not asked: not_targeted keeps its findings
         name = (u.hostname or "").lower()
         # contact only the name we'll check, and only if it's in scope; the front page only (no path, query or user:pw@)
         if is_agent_surface(r["host"]) and u.scheme in ("http", "https") and name in scope:
