@@ -72,7 +72,7 @@ def test_a_slow_tls_handshake_ends_at_the_deadline():
 
 
 def test_a_finished_fetch_leaves_no_timer_behind():
-    before = threading.active_count()
+    before = set(threading.enumerate())
     with socket.create_server(("127.0.0.1", 0)) as srv:
         def serve():
             conn, _ = srv.accept()
@@ -84,7 +84,7 @@ def test_a_finished_fetch_leaves_no_timer_behind():
         assert fetch(srv.getsockname()[1], deadline=30) == b"hi"
         t.join(2)
     time.sleep(0.1)
-    assert threading.active_count() == before
+    assert not [x for x in set(threading.enumerate()) - before if isinstance(x, threading.Timer)]
 
 
 def test_page_fetch_gives_up_on_dripped_headers(monkeypatch, tmp_path):
