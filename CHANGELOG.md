@@ -440,6 +440,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **A Linux Docker host now has steps to make `data/` and `secrets/` writable** (#164). The README gives the one-time `chown`, `make up` no longer fails on `chmod` afterwards, and `make smoke` creates the folders too.
 - **A failed AI, ticket or SpiderFoot call now keeps its real cause in the traceback** (#156), and lint refuses a new `raise` inside `except` that drops it.
 - **A Findings row with many chips no longer squeezes its title to one word a line** (#446). The title keeps a readable width and the facts wrap beside it, or below it on a phone.
 - **A CVE that NVD didn't have yet is asked about again the next day** (#407), not after 14 days. Lookups also stop after three failures in a row, instead of waiting on NVD for every CVE.

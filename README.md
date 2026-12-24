@@ -58,6 +58,14 @@ Open <http://localhost:8443> and paste the token. Lost it? `make token` issues a
 | `make smoke` | Check every tool runs |
 | `make shell` | Shell into the container |
 
+**Linux Docker host:** the container runs as uid 10001 and Linux keeps the host's owner on the mounted `data/` and `secrets/` folders, so give them to that user before the first `make up` or `make smoke`:
+
+```bash
+mkdir -p data secrets && chmod 700 secrets && sudo chown 10001:10001 data secrets
+```
+
+After that, reading or backing up those folders on the host needs `sudo`. Docker Desktop on macOS needs none of this.
+
 Back up `secrets/master.key` together with `data/`: without the key, saved API keys can't be decrypted.
 
 ## Running a scan

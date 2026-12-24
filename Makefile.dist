@@ -1,12 +1,14 @@
 COMPOSE = docker compose --env-file docker/versions.env
 
-.PHONY: build up down logs token versions smoke test frontend shell
+.PHONY: build dirs up down logs token versions smoke test frontend shell
 
 build:            ## Build the image (all tools pinned in docker/versions.env)
 	$(COMPOSE) build
 
-up:               ## Start in the background, then print the access token if this is the first start
-	mkdir -p data secrets && chmod 700 secrets
+dirs:             ## The bind-mounted folders; chmod only if they're yours (a Linux host gives them to uid 10001, README)
+	mkdir -p data secrets && { [ ! -O secrets ] || chmod 700 secrets; }
+
+up: dirs          ## Start in the background, then print the access token if this is the first start
 	$(COMPOSE) up -d --force-recreate
 	@echo "Waiting for startup..."; sleep 8
 	@$(COMPOSE) logs asm | grep -A3 "access token" || echo "(token already issued; use 'make token' to reset)"
@@ -24,7 +26,7 @@ token:            ## Issue a new access token (signs out all sessions)
 versions:         ## Show the tool versions inside the image
 	$(COMPOSE) exec asm python -m asm versions
 
-smoke:            ## Check every tool runs inside the image
+smoke: dirs       ## Check every tool runs inside the image
 	$(COMPOSE) run --rm --no-deps asm python -m asm versions
 	$(COMPOSE) run --rm --no-deps asm bash -lc 'bbot --version && zap.sh -cmd -version && tlsx -version && gau --version && dnstwist --version && typst --version && geckodriver --version | head -1 && firefox-esr --version'
 
