@@ -31,6 +31,17 @@ def without_active(opts: dict) -> dict:
             layer["stages"] = [k for k in layer["stages"] if k not in _ACTIVE_STAGES]
     return out
 
+def added_since_chosen(db: DB, scan_id: str, opts: dict) -> list[str]:
+    """The default, non-active stages the app gained after this scan's stages were chosen (#475)."""
+    known = set(opts.get("stages_offered") or ())
+    if not known:   # no record: every launch stored a row for each stage there was then, so one with no row came later
+        known = {r["stage_key"] for r in db.all("SELECT stage_key FROM stages WHERE scan_id = ?", scan_id)} & set(STAGE_KEYS)
+    have = set((opts.get("run") or {}).get("stages") or opts.get("stages") or [])
+    if not known or not have:   # nothing to go by, or no list to add to
+        return []
+    return [s.key for s in STAGES if s.default and s.key not in known | have | _ACTIVE_STAGES | {"consolidate"}]
+
+
 POLL_SECONDS = 60
 log = logging.getLogger("asm.scheduler")
 BUSY_REASON = "scan already in progress"   # frontend/src/scheduleText.ts matches on this exact text
@@ -117,6 +128,14 @@ def clone_scan(state, db: DB, template_id: str, origin: str | None = None) -> st
     if not tmpl:
         raise ValueError("template scan not found")
     opts = without_active(json.loads(tmpl["options"] or "{}"))
+    added = added_since_chosen(db, template_id, opts)
+    opts.pop("stages_added", None)
+    if added:
+        for layer in (opts, opts.get("run") or {}):
+            if layer.get("stages"):
+                layer["stages"] = [k for k in STAGE_KEYS if k in {*layer["stages"], *added}]
+        opts["stages_added"] = added
+    opts["stages_offered"] = STAGE_KEYS   # the clone's list now speaks for every stage there is
     chosen = (set(opts.get("stages") or STAGE_KEYS) - _ACTIVE_STAGES) | {"consolidate"}   # no stage list = every stage
     new_sid = pysecrets.token_hex(8)
     day = datetime.now(UTC).strftime("%Y-%m-%d")
@@ -136,6 +155,10 @@ def clone_scan(state, db: DB, template_id: str, origin: str | None = None) -> st
             if hosts:
                 db.run("INSERT INTO events (scan_id, stage_key, ts, level, message) VALUES (?, NULL, ?, 'info', ?)", new_sid, now(),
                        f"{outcome}, going by the New hosts list and the confirmed scope: {', '.join(hosts[:50])}{f' and {len(hosts) - 50} more' if len(hosts) > 50 else ''}")
+        if added:
+            titles = ", ".join(s.title for s in STAGES if s.key in added)
+            db.run("INSERT INTO events (scan_id, stage_key, ts, level, message) VALUES (?, NULL, ?, 'info', ?)", new_sid, now(),
+                   f"Turned on because the app gained them after this scan's stages were chosen: {titles}")
         a = db.one("SELECT * FROM authorisations WHERE scan_id = ?", template_id)
         if a:
             db.run("INSERT INTO authorisations (scan_id, approved_by, role, approved_on, scope_reference, "
