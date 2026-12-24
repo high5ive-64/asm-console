@@ -438,6 +438,8 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **Opening a resolved or false-positive finding shows its own hosts** (#416). When other findings of its issue were still open, the drawer, the finding's page and the AI explainer showed their hosts and facts beside the closed finding's title and status, and *Reopen* acted on them. They now show the finding itself. Its risk score is unchanged.
+- **Lists and counts leave out hosts a finding is already resolved on** (#430). Issues (and so Top risks, the surface map and the report's host lists), the CVE register, the AI prompts and a ticket's *Also on* line still named hosts that were done. They now name the hosts still open; the report's detailed findings keep listing the resolved ones separately. Top risks can change order, since they break ties by host count. No score or rating changes.
 - **`export_demo_snapshot.py --allow-real` redacts host names used as keys** (#418). The public demo is synthetic and was not affected.
 - **Re-exporting the demo data gives the same result** (#342). Two findings a ticket had resolved carried the time the data was seeded; they now carry the scan's finish time.
 - **The README no longer gives a stale number of stages** (#290).

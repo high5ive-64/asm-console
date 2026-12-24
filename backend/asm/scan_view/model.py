@@ -115,11 +115,11 @@ class ScanView:
                 "previous": {"id": prev.scan["id"], "rag": pv["rag"], "finished_at": prev.scan["finished_at"]} if prev and pv else None}
 
     def issue_of(self, fid: int) -> tuple[dict, list[dict]] | None:
-        """A finding and the open findings in its issue (itself alone if it is a false positive)."""
+        """A finding and the open findings in its issue; itself alone once it is closed, so its own hosts show (#416)."""
         row = next((f for f in self.findings if f["id"] == int(fid)), None)
         if row is None:
             return None
-        members = [f for f in self.open if f["issue"] == row["issue"]] or [row]
+        members = [row] if row["status"] in fmod.CLOSED_STATUSES else [f for f in self.open if f["issue"] == row["issue"]]
         return row, members
 
 

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError, Finding, FindingsResponse, Issue as ScanIssue, NavLink } from "../../api";
 import { toolLabel } from "../../stages";
 import { invalidateScan, useScan } from "../../scanData";
-import { fmtHosts, hostsOf, matchesStatus, overdueText } from "../../transforms";
+import { fmtHosts, hostsOf, matchesStatus, openHostsOf, overdueText } from "../../transforms";
 import { Chip, Button, Empty, fmtDate, LoadError, SortTh, useToast } from "../../components/ui";
 import { Sort, sortRows } from "../../tableSort";
 import { WorkChips } from "./WorkState";
@@ -190,7 +190,7 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
                 <Chip tone={SEV_TONE[g.severity]}>{g.severity}</Chip>
                 <span className="fgroup-title">{g.title}</span>
                 <span className="muted small nowrap">
-                  {g.items.length === 1 ? fmtHosts(hostsOf(g.items[0])) : `${g.items.length} hosts`} · {AREA_LABEL[g.area] ?? g.area} · {toolLabel(g.tool)}
+                  {g.items.length === 1 ? fmtHosts(openHostsOf(g.items[0])) : `${g.items.length} hosts`} · {AREA_LABEL[g.area] ?? g.area} · {toolLabel(g.tool)}
                 </span>
                 <WorkChips work={issues.get(g.key)?.work} />
                 <span className="small nowrap fstatus">
