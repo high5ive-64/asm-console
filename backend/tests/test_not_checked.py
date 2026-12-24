@@ -1,4 +1,6 @@
 """#327: a stage that didn't run says nothing about the problems it reports, so they are neither fixed nor new."""
+import json
+
 import pytest
 
 from asm import findings as fmod
@@ -222,3 +224,46 @@ def test_only_dns_and_takeover_checks_still_cover_a_moved_host(db, tool, stage, 
             _upsert_asset(db, sid, HOST, third_party=theirs)
     ch = compute_changes(db, "b", "a")["findings"]
     assert len(ch["not_checked"]) == kept and len(ch["resolved"]) == (not kept)
+
+
+def _left_out_scan(db, sid, month, summary=None, found=False, ran=("zap",)):
+    scan(db, sid, month, None)
+    db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'bbot_light', 'done', ?)", sid, json.dumps(summary or {}))
+    for stage in ran:
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, ?, 'done')", sid, stage)
+    fid = fmod.record(db, sid, "web", "medium", "ZAP found", HOST, "zap") if found else None
+    stamp_first_seen(db, sid)
+    return fid
+
+
+@pytest.mark.parametrize("lost", [{"not_crawled": [HOST]}, {"not_reached": {"web": [HOST], "ip": []}}])
+def test_the_look_back_passes_every_scan_that_left_the_host_out(db, lost):      # #444
+    def go(sid, month, found=False, left=False):
+        fid = _left_out_scan(db, sid, month, found=found)
+        if left:
+            stage = "zap" if "not_crawled" in lost else "bbot_light"
+            db.run("UPDATE stages SET summary = ? WHERE scan_id = ? AND stage_key = ?", json.dumps(lost), sid, stage)
+        return fid
+    db.run("UPDATE findings SET status = 'false_positive' WHERE id = ?", go("a", "01", found=True))
+    go("b", "02", left=True)
+    go("c", "03", left=True)
+    assert _outcomes(db, ScanView.load(db, "c"), {HOST: {"ticket_state": "closed"}}, [HOST]) == {HOST: None}
+    go("d", "04", found=True)
+    row = db.one("SELECT first_seen, status FROM findings WHERE scan_id = 'd'")
+    assert row["first_seen"].startswith("2026-01") and row["status"] == "false_positive"
+
+
+def test_a_host_left_out_of_the_older_scan_does_not_make_its_findings_new(db):      # #414
+    _left_out_scan(db, "a", "01", found=True)
+    _left_out_scan(db, "b", "02", {"not_reached": {"web": [HOST], "ip": []}})
+    _left_out_scan(db, "c", "03", found=True)
+    ch = compute_changes(db, "c", "b")["findings"]
+    assert ch["new"] == [] and [f["title"] for f in ch["seen_before"]] == ["ZAP found"]
+
+
+def test_the_look_back_still_stops_at_a_scan_that_checked_the_host(db):
+    _left_out_scan(db, "a", "01", found=True)
+    _left_out_scan(db, "b", "02")                                       # visited and gone
+    _left_out_scan(db, "c", "03", {"not_reached": {"web": [HOST], "ip": []}})
+    _left_out_scan(db, "d", "04", found=True)
+    assert db.one("SELECT first_seen FROM findings WHERE scan_id = 'd'")["first_seen"].startswith("2026-04")

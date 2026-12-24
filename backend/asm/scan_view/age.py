@@ -136,20 +136,40 @@ def _still_wanted(want: str, statuses: dict[str, str]) -> list[str]:
     return [k for k in statuses if k.startswith(want + "/")]
 
 
+def left_out(db: DB, sid: str) -> set[tuple[str, str]]:
+    """unvisited() for a scan that is already saved."""
+    return unvisited({r["stage_key"]: r for r in db.all("SELECT stage_key, summary FROM stages WHERE scan_id = ?", sid)})
+
+
+def _had_findings(db: DB, scan) -> set[tuple[str, str]]:
+    """(stage, host) for every finding of the target's earlier scans: the only hosts worth looking further back for."""
+    rows = db.all("SELECT DISTINCT f.source_tool, f.evidence_file, fh.host FROM findings f JOIN scans s ON s.id = f.scan_id "
+                  "JOIN finding_hosts fh ON fh.finding_id = f.id WHERE s.root_domain = ? AND s.rowid < (SELECT rowid FROM scans WHERE id = ?)",
+                  scan["root_domain"], scan["id"])
+    return {(st.key, r["host"]) for r in rows if (st := stage_of_finding(r))}
+
+
 def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Iterator[tuple[str, list[dict]]]:
     """(scan id, findings) for the scan before `scan`, then for older ones as long as a stage in `want` hasn't finished in a
-    later one, or one of its BBOT passes broke off there: from those, only that stage's or pass's findings, and none that a later scan also holds, so the latest verdict wins."""
+    later one, or one of its BBOT passes broke off there, or it finished but left a host out (#444): from those, only that stage's,
+    pass's or host's findings, and none that a later scan also holds, so the latest verdict wins."""
     seen: set = set()
+    stages: set[str] = set(want)
+    hosts: set[tuple[str, str]] = set()      # (stage, host): the stage finished, but hasn't checked this host since
+    had = _had_findings(db, scan)
     back, first = previous_scan(db, scan, completed), True
     while back:
         rows = [f for f in fmod.load(db, back) if first or ((st := stage_of_finding(f))
-                                                                    and not want.isdisjoint((st.key, f"{st.key}/{bbot_pass_of(f)}"))
-                                                                    and seen.isdisjoint(finding_keys(f)))]
+                                                            and (not stages.isdisjoint((st.key, f"{st.key}/{bbot_pass_of(f)}"))
+                                                                 or not hosts.isdisjoint((st.key, h) for h in f["hosts"]))
+                                                            and seen.isdisjoint(finding_keys(f)))]
         yield back, rows
         seen.update(k for f in rows for k in finding_keys(f))
-        statuses = stage_statuses(db, back)
-        want = {k for w in want for k in _still_wanted(w, statuses)}
-        back, first = previous_scan(db, {"id": back, "root_domain": scan["root_domain"]}, completed) if want else None, False
+        statuses, gone = stage_statuses(db, back), left_out(db, back)
+        finished = {w for w in stages if "/" not in w and statuses.get(w) == "done"}
+        hosts = {(st, h) for st, h in hosts if statuses.get(st) != "done" or (st, h) in gone} | {(st, h) for st, h in gone & had if st in finished}
+        stages = {k for w in stages for k in _still_wanted(w, statuses)}
+        back, first = previous_scan(db, {"id": back, "root_domain": scan["root_domain"]}, completed) if stages or hosts else None, False
 
 
 # Verdicts a rescan keeps (#88). A false positive is a judgement about the finding itself; a resolve is a claim

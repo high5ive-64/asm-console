@@ -112,13 +112,26 @@ async def _tenant_lookup(c: Ctx) -> None:
         c.runner.event("bbot_light", f"The Microsoft tenant lookup didn't finish: {exc}", "warn")
 
 
+def _record_not_reached(c: Ctx, stage: str, targets: list[str]) -> None:
+    """A pass that failed outright: later stages can't check what it never showed them either (#444)."""
+    db = c.db()
+    try:
+        _note_not_reached(c, db, stage, targets)
+    finally:
+        db.close()
+
+
 async def st_bbot_light(c: Ctx) -> dict:
     if not c.use_bbot:
         raise StageSkip("BBOT disabled")
     light_mods = list(LIGHT_MODULES)
     if c.options.get("asn_lookup", True):
         light_mods.append("asn")        # passive: maps resolved IPs to their ASN and netblock from public data
-    a = await _bbot_pass(c, "light", c.light_hosts, light_mods)
+    try:
+        a = await _bbot_pass(c, "light", c.light_hosts, light_mods)
+    except StageFailed:
+        _record_not_reached(c, "bbot_light", c.light_hosts)
+        raise
     if c.reuse_output and c.light_hosts and a is None:
         raise StageFailed("there is no saved output to read again; re-run the stage instead")
     passes = [a]
@@ -343,7 +356,12 @@ async def st_reenrich(c: Ctx) -> dict:
     if unknown:
         c.runner.event("reenrich", f"{len(unknown)} host(s) left out because their DNS lookup failed; re-run this stage to try again.", "warn")
     # A failure fails the stage: carrying on would report every host as gone when none was asked. Partial results are kept.
-    out = await _bbot_pass(c, REENRICH_PASS, probe, LIGHT_MODULES + ["gowitness"], stage="reenrich") or c.run_dir / "bbot" / REENRICH_PASS / "output.json"
+    try:
+        done = await _bbot_pass(c, REENRICH_PASS, probe, LIGHT_MODULES + ["gowitness"], stage="reenrich")
+    except StageFailed:
+        _record_not_reached(c, "reenrich", probe)
+        raise
+    out = done or c.run_dir / "bbot" / REENRICH_PASS / "output.json"
     newset = set(probe)
     live = 0
     resolved: set[str] = set()      # hosts that actually resolve / answer — the only ones we persist as assets

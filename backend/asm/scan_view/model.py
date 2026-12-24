@@ -428,12 +428,13 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     began = old.scan["created_at"]
     left: set = {h for h, a in a_new.items() if a["third_party"] and h in a_old and not a_old[h]["third_party"]}     # not visited any more (#395)
     left |= unvisited(new.stages)
+    left_before = unvisited(old.stages)
     # Dated before the older scan, on every host, and that scan's stage didn't finish: it was there all along (#339).
     # Still new: one that was resolved and is back, and any that is critical or always ranked so, as it may have been less serious when last seen.
     known = {k for k in f_new.keys() - f_old.keys()
              if (new.joined.get(f_new[k]["id"]) or f_new[k]["first_seen"] or began) < began
              and not f_new[k]["regression"] and f_new[k]["severity"] != "critical"
-             and (fmod.p0_floor(f_new[k]) or (0,))[0] < fmod.CRITICAL_FLOOR and not checked(f_new[k], ran_old)}
+             and (fmod.p0_floor(f_new[k]) or (0,))[0] < fmod.CRITICAL_FLOOR and not checked(f_new[k], ran_old, left_before)}
     seen_before = sorted((row(f_new[k]) for k in known), key=sevkey)
     new_f = sorted((row(f_new[k]) for k in f_new.keys() - f_old.keys() - known), key=sevkey)
     fixed, unchecked = gone_since(pairs_old, f_new, [f for f in new.findings if f["status"] in fmod.CLOSED_STATUSES], ran, left, between)
