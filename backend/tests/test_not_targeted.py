@@ -8,7 +8,7 @@ import pytest
 from asm import findings as fmod, runner as rmod
 from asm.db import DB, migrate
 from asm.scan_run.context import Ctx
-from asm.scan_run.intake import NOT_ASKED, _upsert_asset
+from asm.scan_run.intake import NOT_ASKED, _clear, _upsert_asset
 from asm.scan_run.stages import admin_pages, agent_probe as ap, api_docs, intel, js_keys, service_auth as sa, tls, tls_deep, webfiles, zap
 from asm.scan_run.stages.port_check import _closed, not_targeted
 from asm.scan_view.age import checked, unvisited
@@ -266,3 +266,49 @@ def test_an_app_service_note_from_dns_alone_still_reads_resolved(tmp_path):
         db.close()
     f["title"] = admin_pages.APP_SERVICE
     assert reads_resolved(f, *run_stage(c, "admin-pages"))
+
+
+def test_more_kept_ids_than_sqlite_nests_expressions_deep(tmp_path):
+    c = web_ctx(tmp_path)
+    db = c.db()
+    try:
+        with db.tx():
+            ids = [fmod.record(db, "s1", "web", "medium", "open", HOST, "zap", "x") for _ in range(1500)]
+            fmod.record(db, "s1", "web", "medium", "gone", HOST, "zap", "x")
+            _clear(db, "s1", "zap", keep=ids)
+        assert [r["id"] for r in db.all("SELECT id FROM findings ORDER BY id")] == ids
+        assert {r["evidence_ref"] for r in db.all("SELECT evidence_ref FROM findings")} == {"x" + NOT_ASKED}
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("fetched,resolved", [(True, True), (False, False)])
+def test_software_cves_are_checked_only_where_the_page_was_fetched(tmp_path, fetched, resolved):
+    c = web_ctx(tmp_path)
+    f = with_cpe(c, earlier(c, "intel-cve", "x", "www.acme.com", ips=[IP]))     # live in this scan either way
+    c.file("tech/fingerprints.json").write_text(json.dumps({"www.acme.com": {}} if fetched else {}))
+    assert reads_resolved(f, *run_stage(c, "intel-cve")) is resolved
+
+
+def test_a_kept_zap_finding_the_report_has_again_is_not_listed_twice(tmp_path):
+    c = web_ctx(tmp_path)
+    earlier(c, "zap", "zap:1", HOST, ips=[IP])
+    db = c.db()
+    try:
+        for ref in ("zap:1", "zap:2"):
+            fmod.record(db, "s1", "web", "medium", f"Alert {ref} (1 instances)", HOST, "zap", ref)
+    finally:
+        db.close()
+
+    async def run(stage, argv, *a, **k):
+        c.file("zap/zap-estate.json").write_text(json.dumps({"site": [{"@name": f"https://{HOST}", "alerts": [
+            {"name": "Alert zap:1", "pluginid": "1", "count": 2, "riskdesc": "Medium"}]}]}))
+    c.runner.run = run
+    c.light_hosts.append(HOST)       # in scope but not live, so not given to ZAP
+    run_stage(c, "zap")
+    db = c.db()
+    try:
+        got = {(r["title"], r["evidence_ref"]) for r in db.all("SELECT title, evidence_ref FROM findings WHERE scan_id = 's1'")}
+    finally:
+        db.close()
+    assert got == {("Alert zap:1 (2 instances)", "zap:1"), ("Alert zap:2 (1 instances)", "zap:2" + NOT_ASKED)}

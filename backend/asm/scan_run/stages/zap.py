@@ -20,7 +20,7 @@ from ...leaked_secrets import hide
 from ...runner import StageFailed, ZAP_PROGRESS
 from ...safe_http import public_ip
 from ...scope import host_of
-from ..intake import _clear, _finding, _sev, status_rank
+from ..intake import NOT_ASKED, _clear, _finding, _sev, status_rank
 from .port_check import kept_ids, not_targeted
 
 # JS single-page-app frameworks: the only hosts where ZAP's headless AJAX spider earns its (slow) time.
@@ -422,8 +422,12 @@ async def st_zap(c: Ctx) -> dict:
                 counts["sites"] += 1
                 for al in site.get("alerts", []):
                     n = al.get("count") or len(al.get("instances") or [])
+                    ref = f"zap:{al.get('pluginid', '')}"
+                    if host in missed:      # seen after all, without being targeted: this replaces the row kept for it (#476)
+                        db.run("DELETE FROM findings WHERE scan_id = ? AND host = ? AND evidence_ref IN (?, ?) AND id IN "
+                               "(SELECT value FROM json_each(?))", c.scan_id, host, ref, ref + NOT_ASKED, json.dumps(kept))
                     _finding(db, c.scan_id, "web", _sev(al.get("riskdesc")), f"{al.get('name')} ({n} instances)",
-                             host, "zap", f"zap:{al.get('pluginid', '')}", efile="zap/zap-estate.json")
+                             host, "zap", ref, efile="zap/zap-estate.json")
                     counts["alerts"] += 1
     finally:
         db.close()

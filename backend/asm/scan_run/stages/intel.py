@@ -411,13 +411,9 @@ async def st_intel(c: Ctx) -> dict:
               "kev_fetched": _iso(kev_at), "epss_fetched": _iso(epss_at), "epss_unavailable": len(epss_failed)}
     if c.settings.shodan_lookups and not shodan_key:
         counts["no_key"] = ["Shodan"]
-    # the tech stage only fetches live hosts, so a CVE read from a page's software says nothing about any other (#476)
-    db = c.db()
-    try:
-        live = {r["host"] for r in db.all("SELECT host FROM assets WHERE scan_id = ? AND is_live = 1", c.scan_id)} if cpef.exists() else set()
-    finally:
-        db.close()
-    missed = not_targeted(c, "intel-cve", live, wanted=lambda r: r["cpe"])
+    # a CVE read from a page's software says nothing about a host whose page the tech stage didn't fetch (#476)
+    seen = c.run_dir / "tech" / "fingerprints.json"
+    missed = not_targeted(c, "intel-cve", set(json.loads(seen.read_text())) if seen.exists() else set(), wanted=lambda r: r["cpe"])
     report = {}
     db = c.db()
     try:
