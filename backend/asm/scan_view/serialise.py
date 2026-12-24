@@ -15,7 +15,7 @@ from pathlib import Path
 import json
 import re
 from .age import _age_days
-from .grouping import SEV_ORDER, member_facts
+from .grouping import SEV_ORDER, affected_hosts, member_facts
 from .model import compute_overview
 from ..db import now
 from ..evidence import build_evidence
@@ -383,7 +383,7 @@ def _issue_risk(members: list[dict], crit: dict, abh: dict, risky: dict, takeove
     them is still open on (#428; every host it names, once closed), and the earliest first-seen. The Findings list and the finding drawer both score through here, so
     a row's risk chip matches the drawer it opens (#114)."""
     facts = member_facts(members)
-    hosts = {h for m in members for h in (m["hosts"] if m["status"] in CLOSED_STATUSES else open_hosts(m))}
+    hosts = affected_hosts(members)
     ep, er = max((_exposure(abh, risky, takeover, h, w) for h in hosts), key=lambda e: e[0], default=(0, []))
     severity = min((m["severity"] for m in members), key=lambda s: SEV_ORDER.get(s, 9))
     criticality = max((crit.get(h) or "standard" for h in hosts), key=lambda v: _CRIT_ORDER.get(v, 1), default="standard")

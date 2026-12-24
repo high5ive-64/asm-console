@@ -28,6 +28,7 @@ import urllib.request
 from collections import defaultdict
 
 from .db import DB, now
+from .findings import open_hosts
 from .redaction import AI_INPUT, for_scan
 from . import reports as reports_mod
 from .secrets_store import SecretStore, mask
@@ -159,7 +160,7 @@ def resolve_assigned(db: DB):
 
 
 def _finding_input(db: DB, sid: str, fid: int) -> str:
-    from .scan_view import ScanView, member_facts     # local import: avoids any import cycle
+    from .scan_view import ScanView, affected_hosts, member_facts     # local import: avoids any import cycle
     view = ScanView.load(db, sid)
     found = view.issue_of(fid) if view else None
     if not found:
@@ -169,7 +170,7 @@ def _finding_input(db: DB, sid: str, fid: int) -> str:
 
     title, area, tool, group = r["title"], r["area"], r["source_tool"], r["group"]
     facts = member_facts(members)
-    hosts, cves, kev, epss = facts["hosts"], facts["cves"], facts["kev"], facts["epss"]
+    hosts, cves, kev, epss = sorted(affected_hosts(members)), facts["cves"], facts["kev"], facts["epss"]
     guide = refs.guidance_for(group, area, tool)
     references = refs.finding_references(guide, cves=cves, kev=kev, epss=epss)
 
@@ -471,8 +472,9 @@ def _board_input(d: dict) -> str:
     lines.append(f"Attack paths modelled: {psum.get('total', 0)} ({psum.get('agent_related', 0)} agent-related).")
     counts: dict[str, int] = {}
     for f in d["findings"]:
-        if f["severity"] in ("critical", "high", "medium") and f.get("host"):
-            counts[f["host"]] = counts.get(f["host"], 0) + 1
+        if f["severity"] in ("critical", "high", "medium"):
+            for h in open_hosts(f):
+                counts[h] = counts.get(h, 0) + 1
     if counts:
         top = sorted(counts.items(), key=lambda kv: -kv[1])[:6]
         lines.append("Most-affected hosts: " + ", ".join(f"{h} ({n})" for h, n in top))
