@@ -21,6 +21,7 @@ from . import browser_proxy
 from . import config as config_mod
 from . import tickets
 from .db import DB, migrate
+from .leaked_secrets import set_tag_key
 from .secrets_store import SecretError, SecretStore, load_or_create_master_key, valid_name
 from .security import (
     CSRF_COOKIE, SESSION_COOKIE, GuardMiddleware, check_access_token, create_export_token, create_session,
@@ -323,6 +324,7 @@ def startup(cfg: config_mod.Config) -> None:
     state.cfg = cfg
     migrate(cfg.db_path)
     state.master_key = load_or_create_master_key(cfg.master_key_path)
+    set_tag_key(state.master_key)        # after migrate(), before mark_interrupted() cleans what a killed scan left
     db = state.db()
     try:
         token = ensure_access_token(db)

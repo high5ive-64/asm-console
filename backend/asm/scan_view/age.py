@@ -9,7 +9,7 @@ from ..findings import CENSYS_MARK
 from ..db import DB
 from collections.abc import Collection, Iterator, Mapping
 from datetime import datetime, UTC
-from .grouping import SEV_ORDER, aligned_keys, finding_keys
+from .grouping import SEV_ORDER, aligned_keys, finding_keys, first_match, lookup_keys
 from ..stages import STAGES, bbot_pass_of, stage_of_finding
 
 
@@ -89,17 +89,37 @@ def unvisited(stages: Mapping) -> set[tuple[str, str]]:
     """(stage, host) for each host a scan's stage rows say that stage had no way to check: ZAP left it out, as it can't crawl a
     private address (#356), a broken-off BBOT pass never showed it to be live or gave its address (#441), or Censys wasn't
     asked about its IP (#406)."""
-    said = {k: json.loads(r["summary"] or "{}") for k, r in stages.items() if k in ("zap", "bbot_light", "reenrich")}
+    said = {k: json.loads(r["summary"] or "{}") for k, r in stages.items()}
     out = {("zap", h) for h in said.get("zap", {}).get("not_crawled") or []}
+    out |= {(st, h) for st, s in said.items() for h in s.get("unreached") or []}      # noted before a re-run (#445)
+    out |= {(st, h) for st, h in _not_reached(said) if "unreached" not in said.get(st, {})}
+    if "ports" in stages:
+        out |= not_asked(stages["ports"]["summary"])
+    return out
+
+
+def _not_reached(said: Mapping[str, dict]) -> set[tuple[str, str]]:
+    """(stage, host) as the BBOT stages' summaries have it now."""
+    out: set[tuple[str, str]] = set()
     # what re-enrichment got to after all counts for the stages that wait for it; intel's "web" input is tech's, which doesn't
     early = {"web": ("zap", "tls_deep", "intel"), "ip": ()}
     found = said.get("reenrich", {}).get("reached") or {}
     for s in said.values():
         for need, hosts in (s.get("not_reached") or {}).items():    # per need: an address found again doesn't show the host is live
             out |= {(st, h) for st in NEEDS[need] for h in hosts if st in early[need] or h not in found.get(need, ())}
-    if "ports" in stages:
-        out |= not_asked(stages["ports"]["summary"])
     return out
+
+
+def note_unreached(db: DB, sid: str) -> None:
+    """Before a run rewrites any BBOT stage's summary, note on each finished later stage which hosts it never had a way to
+    check (#445). The note goes when that stage itself runs again."""
+    stages = {r["stage_key"]: r for r in db.all("SELECT stage_key, status, summary FROM stages WHERE scan_id = ?", sid)}
+    said = {k: json.loads(r["summary"] or "{}") for k, r in stages.items()}
+    lost = _not_reached(said)
+    for key in {st for need in NEEDS.values() for st in need}:
+        if key in stages and stages[key]["status"] == "done" and "unreached" not in said[key]:
+            note = {**said[key], "unreached": sorted(h for st, h in lost if st == key)}
+            db.run("UPDATE stages SET summary = ? WHERE scan_id = ? AND stage_key = ?", json.dumps(note), sid, key)
 
 
 # The stages that send requests to hosts. They never do to a third party's (takeover's live pass included).
@@ -182,7 +202,7 @@ def gone_since(before: list[tuple[dict, tuple]], here: Collection[tuple], closed
     for k, f in old.items():
         if k in here or k in now:
             continue
-        by = next((between[kk] for kk in finding_keys(f) if kk in between), f["fixed_by"]) if between else f["fixed_by"]
+        by = next((between[kk] for kk in lookup_keys(f) if kk in between), f["fixed_by"]) if between else f["fixed_by"]
         if k in missed:
             unchecked.append(f)
         elif by:
@@ -239,7 +259,7 @@ def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Itera
         yield back, rows
         for f in rows:
             st = stage_of_finding(f)
-            for k in finding_keys(f):
+            for k in lookup_keys(f):
                 was = seen.get(k, set())
                 seen[k] = None if was is None or f["status"] in fmod.CLOSED_STATUSES else was | (_censys_units(f, st.key) if st else set())
         theirs = third_party_hosts(db, back)      # moved away (#398): only the DNS and takeover checks still cover them
@@ -331,9 +351,10 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
     if prev_id:
         for r in db.all("SELECT host, first_seen FROM assets WHERE scan_id = ?", prev_id):
             prev_a[r["host"]] = r["first_seen"] or _scan_date(db, prev_id)
+    taken: dict = {}
     with db.tx():
-        for r in db.all("SELECT id, area, title, host, fingerprint FROM findings WHERE scan_id = ?", scan_id):
-            k = next((k for k in finding_keys(r) if k in prev_f), ())   # the fingerprint first, then the old title key
+        for r in db.all("SELECT id, area, title, host, fingerprint FROM findings WHERE scan_id = ? ORDER BY id", scan_id):
+            k = first_match(r, prev_f, taken, lambda p: p["id"]) or ()   # the fingerprint first, then the old title key
             hit = prev_f.get(k)
             db.run("UPDATE findings SET first_seen = ? WHERE id = ?", hit["first_seen"] if hit else now_date, r["id"])
             for fh in db.all("SELECT host FROM finding_hosts WHERE finding_id = ?", r["id"]):
