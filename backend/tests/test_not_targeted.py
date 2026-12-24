@@ -7,9 +7,10 @@ import pytest
 
 from asm import findings as fmod, runner as rmod
 from asm.db import DB, migrate
+from asm.runner import StageFailed
 from asm.scan_run.context import Ctx
 from asm.scan_run.intake import NOT_ASKED, _clear, _upsert_asset
-from asm.scan_run.stages import admin_pages, agent_probe as ap, api_docs, intel, js_keys, service_auth as sa, tls, tls_deep, webfiles, zap
+from asm.scan_run.stages import admin_pages, agent_probe as ap, api_docs, intel, js_keys, port_check as pc, service_auth as sa, tls, tls_deep, webfiles, zap
 from asm.scan_run.stages.port_check import _closed, not_targeted
 from asm.scan_view.age import checked, unvisited
 from asm.settings_model import Settings
@@ -40,13 +41,13 @@ def now(c, host, **asset):
         db.close()
 
 
-def naabu(c, ip, *ports, status="done"):
+def naabu(c, ip, *ports, status="done", tried=None):
     db = c.db()
     try:
         db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'port_check', ?)", c.scan_id, status)
     finally:
         db.close()
-    c.file("services/port_check.json").write_text(json.dumps({ip: {"open": list(ports)}}))
+    c.file("services/port_check.json").write_text(json.dumps({ip: {"open": list(ports)} | ({} if tried is None else {"tried": tried})}))
 
 
 def reads_resolved(f, stage, summary):
@@ -55,11 +56,14 @@ def reads_resolved(f, stage, summary):
 
 
 @pytest.mark.parametrize("case,resolved", [("asked", True), ("down", False), ("capped", False), ("not in the scan", True),
+                                           ("no row yet", False),     # a passing DNS failure: the name is still on the target list (#479)
                                            ("web port closed", True), ("nothing open", False)])
 def test_agent_probe(agent_ctx, monkeypatch, case, resolved):  # noqa: F811
     c = agent_ctx
     f = earlier(c, "agent-probe", "x", HOST, ips=[IP], web_url=f"https://{HOST}/", is_live=1)
-    if case != "not in the scan":
+    if case == "not in the scan":
+        c.light_hosts.discard(HOST)
+    elif case != "no row yet":
         now(c, HOST, ips=[IP])
     targets = [(HOST, f"https://{HOST}/")] if case == "asked" else [("ai.acme.com", "https://ai.acme.com/")]
     if case == "capped":
@@ -86,7 +90,7 @@ def test_service_auth(service_ctx, monkeypatch, case, resolved):  # noqa: F811
     f = earlier(c, "service-auth", f"{IP}:{port} auth_required: no", "db.acme.com", ips=[IP])
     if case == "port closed":
         now(c, "db.acme.com", ports=[11211])
-        naabu(c, IP, 22)
+        naabu(c, IP, 22, tried=[22, 11211])
     if case == "nothing open":
         now(c, "db.acme.com", ports=[11211])
         naabu(c, IP)
@@ -314,3 +318,53 @@ def test_a_kept_zap_finding_the_report_has_again_is_not_listed_twice(tmp_path):
         db.close()
     assert got == {("Alert zap:1 (2 instances)", "zap:1"), ("Alert zap:2 (1 instances)", "zap:2" + NOT_ASKED),
                    ("Another alert of the same plugin (1 instances)", "zap:1" + NOT_ASKED)}
+
+
+@pytest.mark.parametrize("tried,closed", [([22, 11211], True), ([22], False), (None, False)])
+def test_only_a_port_the_port_scan_was_given_can_read_as_closed(service_ctx, tried, closed):  # noqa: F811
+    now(service_ctx, "db.acme.com", ports=[11211])      # added to the assets after the port check ran (#479)
+    naabu(service_ctx, IP, 22, tried=tried)
+    assert _closed(service_ctx, IP, 11211) is closed
+
+
+@pytest.mark.parametrize("url", [f"https://{HOST}:99999/", f"https://{HOST}:abc/"])
+def test_a_bad_stored_web_url_is_skipped_not_fatal(agent_ctx, url):  # noqa: F811
+    c = agent_ctx
+    now(c, HOST, web_url=url, is_live=1)
+    assert ap.agent_targets(c) == []
+
+
+@pytest.mark.parametrize("code", [0, 1, -9])
+def test_a_naabu_that_exits_non_zero_fails_the_stage_and_records_nothing(service_ctx, monkeypatch, code):  # noqa: F811
+    c = service_ctx
+    db = c.db()
+    try:
+        fmod.record(db, "s1", "exposure", "info", "open", "db.acme.com", "naabu", f"{IP}: 8443")
+    finally:
+        db.close()
+
+    async def run(*a, **k):
+        return code
+    monkeypatch.setattr(c.runner, "run", run)
+    monkeypatch.setattr(pc, "_own_ips", lambda _: {IP: ["db.acme.com"]})
+    c.timeout = lambda *a: 1
+    if code:
+        with pytest.raises(StageFailed):
+            asyncio.run(pc.st_port_check(c))
+    else:
+        asyncio.run(pc.st_port_check(c))
+    db = c.db()
+    try:
+        assert len(db.all("SELECT 1 FROM findings WHERE source_tool = 'naabu' AND title = 'open'")) == bool(code)
+    finally:
+        db.close()
+    report = c.run_dir / "services" / "port_check.json"
+    assert report.exists() is not bool(code)
+    if not code:
+        assert 3389 in json.loads(report.read_text())[IP]["tried"]
+
+
+def test_a_stored_web_url_that_cannot_be_split_is_not_fatal(tmp_path):
+    c = web_ctx(tmp_path)
+    f = earlier(c, "zap", "x", HOST, ips=[IP], web_url="https://[abc/")
+    assert not_targeted(c, "zap", set()) == {HOST: [f["id"]]}

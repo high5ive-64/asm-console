@@ -156,11 +156,15 @@ def agent_targets(c: Ctx) -> list[tuple[str, str]]:
         db.close()
     scope, out = {h.lower() for h in c.light_hosts}, []
     for r in rows:
-        u = urllib.parse.urlsplit(str(r["web_url"]))
+        try:
+            u = urllib.parse.urlsplit(str(r["web_url"]))
+            port = u.port
+        except ValueError:
+            continue      # unreadable, so not asked: not_targeted keeps its findings
         name = (u.hostname or "").lower()
         # contact only the name we'll check, and only if it's in scope; the front page only (no path, query or user:pw@)
         if is_agent_surface(r["host"]) and u.scheme in ("http", "https") and name in scope:
-            out.append((r["host"], f"{u.scheme}://{name}{f':{u.port}' if u.port else ''}/"))
+            out.append((r["host"], f"{u.scheme}://{name}{f':{port}' if port else ''}/"))
     return c.first(STAGE, out, MAX_HOSTS, "hosts in the AI-agent check")
 
 
@@ -226,7 +230,7 @@ async def st_agent_probe(c: Ctx) -> dict:
         r = await asyncio.to_thread(probe_host, host, base, ip, c.settings.user_agent, log)
         c.runner.event(STAGE, f"{host}: {r['auth']}" + (f", {len(r['tools'])} tools listed" if r["tools"] is not None else ""))
         results.append(r)
-    missed = not_targeted(c, TOOL, {h for h, _ in targets})
+    missed = not_targeted(c, TOOL, {h for h, _ in targets}, listed={h.lower() for h in c.light_hosts})
     _record(c, results + [{"host": h, "auth": "no answer", "tools": None} for h in unreached], kept_ids(missed))
     silent = sorted(unreached + [r["host"] for r in results if r["auth"] == "no answer" or r.get("unlisted")])
     count = lambda a: sum(1 for r in results if r["auth"] == a)   # noqa: E731
