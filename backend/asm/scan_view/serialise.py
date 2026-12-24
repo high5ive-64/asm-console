@@ -21,9 +21,8 @@ from ..db import now
 from ..evidence import build_evidence
 from ..findings import CLOSED_STATUSES, exploit_tag, open_hosts, p0_floor
 from ..findings import STATUSES as FINDING_STATUSES
-from ..stages import stage_of_finding
 from ..surface import classify_host, peripheral_role
-from .age import _priority_sla, checked, gone_since, last_checked, moved_hosts, scan_row, stage_results, stage_statuses, with_tickets
+from .age import _priority_sla, checked, earlier_findings, gone_since, moved_hosts, scan_row, stage_results, stage_statuses, with_tickets
 from .grouping import aligned_keys
 from . import work as wk
 from .model import ScanView
@@ -680,9 +679,7 @@ def _outcomes(db: DB, view: ScanView, tri: dict, hosts: list[str]) -> dict[str, 
     closed = [h for h in hosts if tri.get(h) and tri[h]["ticket_state"] == "closed"]
     if not closed:
         return {}
-    want = {st.key for r in db.all("SELECT DISTINCT f.source_tool, f.evidence_file FROM findings f JOIN scans s ON s.id = f.scan_id WHERE s.root_domain = ? "
-                                   "AND s.rowid < (SELECT rowid FROM scans WHERE id = ?)", view.scan["root_domain"], view.scan["id"]) if (st := stage_of_finding(r))}
-    past = [{**f, "moved": moved} for back, rows in last_checked(db, view.scan, want) for moved in [moved_hosts(db, back, view.scan["id"])] for f in rows]
+    past = earlier_findings(db, view.scan)
     def on_ticket(f: dict, h: str) -> bool:      # its ticket's to fix there: still open on the host, or resolved there by the ticket (#423)
         is_open = f["status"] not in CLOSED_STATUSES
         if h not in f["hosts"] or not (is_open or f["status"] == "resolved"):

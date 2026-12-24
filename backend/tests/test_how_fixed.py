@@ -335,6 +335,34 @@ def test_a_broken_off_pass_is_on_the_coverage_card_and_leaves_the_rating(db):   
     assert not any("its BBOT pass broke off" in x for x in compute_changes(db, "a", "a")["headline"])
 
 
+def test_an_older_comparison_suggests_closing_no_ticket(db):      # #414
+    scan(db, "a", "01", ["A"])
+    ticket(db, "a", state="open")
+    scan(db, "b", "02")
+    scan(db, "c", "03", ["B"])                                    # something open on the host since
+    assert resolved(db, "b", "a") == {"A": ("ticket", False)}
+
+
+def test_a_finding_neither_compared_scan_checked_holds_the_ticket_open(db):      # #414
+    scan(db, "a", "01", ["A"])
+    db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES ('a', 'zap', 'done')")
+    fmod.record(db, "a", "web", "medium", "ZAP found", HOST, "zap")
+    for sid, month, titles in (("b", "02", ["A"]), ("c", "03", [])):
+        scan(db, sid, month, titles)
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'zap', 'failed')", sid)
+    for sid in ("b", "c"):
+        ticket(db, sid, state="open")
+    assert resolved(db, "c", "b") == {"A": ("ticket", False)}
+
+
+def test_a_closed_ticket_alone_does_not_cost_a_look_back(db, monkeypatch):      # #414
+    from asm.scan_view import model
+    monkeypatch.setattr(model, "unchecked_hosts", lambda *a: pytest.fail("looked back"))
+    scan(db, "a", "01", ["A"])
+    ticket(db, "a", state="closed")
+    compute_changes(db, "a", "a")
+
+
 def test_hosts_re_enrichment_reached_are_checked_by_the_stages_that_run_after_it(db):      # #441
     light = {"not_reached": {"web": [HOST], "ip": [HOST]}}
     again = {"reached": {"web": [HOST], "ip": [HOST]}}
