@@ -9,7 +9,7 @@ from ..findings import CENSYS_MARK
 from ..db import DB
 from collections.abc import Collection, Iterator, Mapping
 from datetime import datetime, UTC
-from .grouping import SEV_ORDER, aligned_keys, finding_keys
+from .grouping import SEV_ORDER, aligned_keys, finding_keys, first_match, lookup_keys
 from ..stages import STAGES, bbot_pass_of, stage_of_finding
 
 
@@ -181,7 +181,7 @@ def gone_since(before: list[tuple[dict, tuple]], here: Collection[tuple], closed
     for k, f in old.items():
         if k in here or k in now:
             continue
-        by = next((between[kk] for kk in finding_keys(f) if kk in between), f["fixed_by"]) if between else f["fixed_by"]
+        by = next((between[kk] for kk in lookup_keys(f) if kk in between), f["fixed_by"]) if between else f["fixed_by"]
         if k in missed:
             unchecked.append(f)
         elif by:
@@ -234,7 +234,7 @@ def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Itera
                                                                  or not hosts.isdisjoint(_units(f, st.key, f["hosts"])))
                                                             and seen.isdisjoint(finding_keys(f)))]
         yield back, rows
-        seen.update(k for f in rows for k in finding_keys(f))
+        seen.update(k for f in rows for k in lookup_keys(f))
         theirs = third_party_hosts(db, back)      # moved away (#398): only the DNS and takeover checks still cover them
         statuses = stage_statuses(db, back)
         gone = left_out(db, back) | {(st, h) for st, h in had if h in theirs and st not in ("dns", "takeover")}
@@ -320,9 +320,10 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
     if prev_id:
         for r in db.all("SELECT host, first_seen FROM assets WHERE scan_id = ?", prev_id):
             prev_a[r["host"]] = r["first_seen"] or _scan_date(db, prev_id)
+    taken: dict = {}
     with db.tx():
-        for r in db.all("SELECT id, area, title, host, fingerprint FROM findings WHERE scan_id = ?", scan_id):
-            k = next((k for k in finding_keys(r) if k in prev_f), ())   # the fingerprint first, then the old title key
+        for r in db.all("SELECT id, area, title, host, fingerprint FROM findings WHERE scan_id = ? ORDER BY id", scan_id):
+            k = first_match(r, prev_f, taken, lambda p: p["id"]) or ()   # the fingerprint first, then the old title key
             hit = prev_f.get(k)
             db.run("UPDATE findings SET first_seen = ? WHERE id = ?", hit["first_seen"] if hit else now_date, r["id"])
             for fh in db.all("SELECT host FROM finding_hosts WHERE finding_id = ?", r["id"]):

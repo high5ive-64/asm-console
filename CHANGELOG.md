@@ -9,6 +9,7 @@ An architecture pass: five places where the same fact was worked out in several 
 home each, so readers can no longer disagree. Fixes below are bugs that disagreement caused.
 
 ### Security
+- **Two weak secrets of one type on a host are two findings** (#304). The value is never stored, so both had the same title, and marking one a false positive also marked a different one found later. Each is now told apart by a tag made with a key derived from the master key (an HMAC, not a plain hash), kept in the finding's fingerprint and in BBOT's cleaned files and logs. A verdict saved before this release can't say which secret it was about: on the next scan it goes to the first one of that type found, which then keeps it.
 - **Unused command permissions removed** (#308). The allowlist no longer lets BBOT take a GitHub organisation as a target or set the TruffleHog and GitHub modules' options. The code-secrets stage runs TruffleHog itself and needs neither.
 - **A server that never finishes its headers can't hold up a scan** (#405). The time limit on a page covered its body only, so a server sending the TLS handshake, the headers or a chunk size a byte at a time kept a slot busy, even after a cancel. Every such request from the app now has an overall deadline that closes the connection, and nothing read after it counts as an answer. Cancelling still waits for that deadline, about 90 seconds at most for a page fetch.
 - **More internal addresses are refused** (#357). A scanned site's DNS could point at Azure's platform address (`168.63.129.16`), at a private address written in the standard NAT64 form or another unusual IPv6 one, or at a multicast address, and the app treated each as public. It now refuses them everywhere it checks that an address is public, including page fetches and the screenshot and ZAP browsers' proxy. Found by review; not reproduced against a live network.
@@ -445,6 +446,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **A resolved or false-positive finding is scored on its own** (#439). While other findings of its issue were open, its risk score and "why" still came from them, so they could name hosts and factors that weren't its own. Both the Findings list and the finding's page now score it from itself, with no score floor, as a closed finding with nothing else open already was. Open findings, issues, hosts and tickets score as before.
 - **Settings describes Censys correctly** (#413). It moved from the discovery sources to exposure and threat intel, asks for a personal access token and links to sign-up. A saved token is unaffected.
 - **A Linux Docker host now has steps to make `data/` and `secrets/` writable** (#164). The README gives the one-time `chown`, `make up` no longer fails on `chmod` afterwards, and `make smoke` creates the folders too.
 - **A failed AI, ticket or SpiderFoot call now keeps its real cause in the traceback** (#156), and lint refuses a new `raise` inside `except` that drops it.
