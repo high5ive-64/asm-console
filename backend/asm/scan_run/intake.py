@@ -110,10 +110,11 @@ def _clear(db: DB, scan_id: str, tool: str, host: str | None = None, *, keep: Co
     stage = stage_of_tool(tool)
     if stage and stage.traffic in ("light", "active") and stage.key != "takeover":   # it visits hosts, so it won't look at a moved one again
         sql, args = sql + _NOT_ALL_MOVED, [*args, scan_id]
-    for fid in keep:
-        sql, args = sql + " AND id != ?", [*args, fid]
-        db.run("UPDATE findings SET evidence_ref = COALESCE(evidence_ref, '') || ? WHERE id = ? AND instr(COALESCE(evidence_ref, ''), ?) = 0",
-               NOT_ASKED, fid, NOT_ASKED)
+    if keep:
+        ids = json.dumps(list(keep))      # one parameter: SQLite limits how deep an expression nests
+        sql, args = sql + " AND id NOT IN (SELECT value FROM json_each(?))", [*args, ids]
+        db.run("UPDATE findings SET evidence_ref = COALESCE(evidence_ref, '') || ? WHERE id IN (SELECT value FROM json_each(?)) "
+               "AND scan_id = ? AND instr(COALESCE(evidence_ref, ''), ?) = 0", NOT_ASKED, ids, scan_id, NOT_ASKED)      # never an earlier scan's
     db.run(sql, *args)
 
 
@@ -194,4 +195,4 @@ def _rotate(path: Path) -> str | None:
     """Move an earlier run's output aside; the name it now has, if there was one."""
     if not path.exists():
         return None
-    return path.rename(path.with_name(path.name + ".prev." + datetime.now(UTC).strftime("%Y%m%d%H%M%S"))).name
+    return path.rename(path.with_name(path.name + ".prev." + datetime.now(UTC).strftime("%Y%m%d%H%M%S%f"))).name

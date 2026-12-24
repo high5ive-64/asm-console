@@ -326,3 +326,13 @@ def test_moved_aside_output_still_belongs_to_its_pass(tmp_path):      # #435
         assert db.all("SELECT host FROM findings") == []
     finally:
         db.close()
+
+
+def test_moving_output_aside_twice_in_one_second_gives_two_names(tmp_path):      # #478
+    from asm.scan_run.intake import _rotate
+    names = []
+    for _ in range(2):
+        (tmp_path / "pass").mkdir()
+        (tmp_path / "pass" / "output.json").write_text("{}")
+        names.append(_rotate(tmp_path / "pass"))
+    assert len(set(names)) == 2

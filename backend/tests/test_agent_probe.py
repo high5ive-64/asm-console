@@ -254,6 +254,7 @@ def test_https_connects_to_the_pinned_address_but_verifies_the_hostname(monkeypa
     monkeypatch.setattr(safe_http.socket, "create_connection", lambda addr, *a, **k: seen.setdefault("addr", addr) and object())
     conn = safe_http.PinnedHTTPS("mcp.acme.com", 443, ip="93.184.216.34", context=Ctx())
     conn.connect()
+    conn._deadline.cancel()      # or its timer later shuts down the stub, and raises in its thread (#462)
     assert seen == {"addr": ("93.184.216.34", 443), "sni": "mcp.acme.com"}
 
 

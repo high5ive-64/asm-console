@@ -16,7 +16,7 @@ import json
 import re
 from .age import _age_days
 from .grouping import SEV_ORDER, affected_hosts, member_facts
-from .model import compute_overview
+from .model import censys_older, compute_overview
 from ..db import now
 from ..evidence import build_evidence
 from ..findings import CLOSED_STATUSES, exploit_tag, open_hosts, p0_floor
@@ -712,7 +712,8 @@ def scan_history(db: DB, scan: dict) -> list[dict]:
         every = with_tickets(db, r["id"])
         cur = [f for f in every if f["status"] not in CLOSED_STATUSES]
         ks = aligned_keys(cur, before)
-        fixed, _ = gone_since(before, set(ks), [f for f in every if f["status"] in CLOSED_STATUSES], stage_statuses(db, r["id"]), moved_hosts(db, prev, r["id"]))
+        fixed, _ = gone_since(before, set(ks), [f for f in every if f["status"] in CLOSED_STATUSES], stage_statuses(db, r["id"]), moved_hosts(db, prev, r["id"]),
+                              older=censys_older(db, {"id": r["id"], "root_domain": scan["root_domain"]}))
         snaps.append((r["id"], r["finished_at"] or r["created_at"], set(ks), [by for _, by in fixed],
                       len({k for f, k in zip(cur, ks, strict=True) if f["on_ticket"]})))
         before, prev = list(zip(cur, ks, strict=True)), r["id"]

@@ -155,6 +155,7 @@ async def run_scan(state, scan_id: str, only: list[str] | None = None, providers
     options = json.loads(scan["options"])
     snap = json.loads((run_dir / "scope" / "snapshot.json").read_text())
     runner = Runner(state.cfg.db_path, scan_id, run_dir, [v for v in secrets.values() if v])
+    runner.secrets = secrets
     ACTIVE[scan_id] = runner
     c = Ctx(state=state, scan_id=scan_id, run_dir=run_dir, runner=runner, providers=providers or Providers(settings.user_agent),
             settings=settings, options=options, roots=snap["roots"], light_hosts=snap["light_hosts"],
@@ -170,7 +171,7 @@ async def run_scan(state, scan_id: str, only: list[str] | None = None, providers
         partial = sorted(c.partial_passes.get(key, ()))      # a later comparison mustn't count what these didn't reach as checked (#434)
         lost, found = c.not_reached.get(key), c.reached.get(key)
         return json.dumps({**summary, **({"modules_dropped": dropped} if dropped else {}), **({"over_limit": limited} if limited else {}),
-                           **({"partial_passes": partial} if partial else {}), **({"not_reached": lost} if lost else {}),
+                           **({"partial_passes": partial} if partial else {}), **({"not_reached": lost} if lost is not None else {}),
                            **({"reached": found} if found else {})})
 
     async def run_one(key: str) -> None:

@@ -17,7 +17,7 @@ from .db import now
 from .scan_run.run import estimate_minutes, estimate_total, run_scan, start_task
 from .scan_run.stages.zap import zap_candidates
 from .stages import ACTIVE_LABELS, STAGE_DEPS, STAGE_KEYS, STAGES, UNSHOWN, active_now
-from .runner import DECLINED, GATES, ZAP_PROGRESS, ACTIVE, TASKS, waiting_stages
+from .runner import DECLINED, GATES, ZAP_PROGRESS, ACTIVE, TASKS, waiting_stages, reach_lists
 from .scope import is_public_ip, snapshot_scope
 from .settings_model import Settings
 from .tools import TRUFFLEHOG
@@ -388,6 +388,7 @@ def routes(state) -> list[Route]:
                 return err(409, f"can't change options while the scan is {scan['status']}")
             opts = json.loads(scan["options"])
             opts["run"] = o.model_dump()
+            opts["stages_offered"] = STAGE_KEYS          # what the person could tick; anything added later isn't "off" (#475)
             db.run("UPDATE scans SET options = ? WHERE id = ?", json.dumps(opts), sid)
         finally:
             db.close()
@@ -498,6 +499,7 @@ def routes(state) -> list[Route]:
             opts = json.loads(scan["options"])
             if "run" not in opts:
                 opts["run"] = OptionsIn().model_dump()
+                opts["stages_offered"] = STAGE_KEYS
             run_dir = Path(scan["run_dir"])
             resuming = scan["status"] in ("interrupted", "cancelled")
             launch_opts = {**opts, **opts["run"]}      # the pipeline reads options["stages"] etc. at the top level
@@ -637,9 +639,10 @@ def routes(state) -> list[Route]:
             if refused := _confirm_428(request, keys, opts):
                 return refused
             with db.tx():
-                for k in keys:
-                    db.run("UPDATE stages SET status = 'pending', started_at = NULL, finished_at = NULL, summary = '{}' "
-                           "WHERE scan_id = ? AND stage_key = ?", sid, k)
+                for r in db.all("SELECT stage_key, summary FROM stages WHERE scan_id = ?", sid):
+                    if r["stage_key"] in keys:
+                        db.run("UPDATE stages SET status = 'pending', started_at = NULL, finished_at = NULL, summary = ? "
+                               "WHERE scan_id = ? AND stage_key = ?", json.dumps(reach_lists(r["summary"])), sid, r["stage_key"])
         finally:
             db.close()
         _start(sid, only=keys)

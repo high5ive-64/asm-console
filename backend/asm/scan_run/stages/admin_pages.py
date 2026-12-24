@@ -25,6 +25,7 @@ from ...surface import classify_host
 from ..context import Ctx, StageSkip
 from ..intake import BAD_CERT, _finding
 from ._common import own_web_hosts
+from .port_check import not_targeted
 
 TOOL = "admin-pages"
 MAX_HOSTS = 150
@@ -191,5 +192,6 @@ async def st_admin_pages(c: Ctx) -> dict:
                     _finding(db, c.scan_id, "exposure", sev, title, host, TOOL, evidence, efile="admin_pages/probe-log.jsonl", confidence="probable")
     finally:
         db.close()
-    return {"hosts": len(results), "admin_pages": sum(len(f) for _, f, _ in results), "azure_apps": len(apps),
+    missed = not_targeted(c, TOOL, {h for h, *_ in results}, wanted=lambda r: r["title"] != APP_SERVICE)
+    return {**({"not_targeted": sorted(missed)} if missed else {}), "hosts": len(results), "admin_pages": sum(len(f) for _, f, _ in results), "azure_apps": len(apps),
             "third_party_hosts": len(web.hosted), "hosts_not_checked": len(live) + len(web.unresolved) - sum(done for *_, done in results)}

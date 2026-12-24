@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Asset, AttackPath, Finding, Issue, TriageHost, WorkFix, WorkFixHost } from "../api";
-import { findingsOn, matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst , observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary } from "../transforms";
+import { findingsOn, matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst , observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary, findingsNetChange } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -314,5 +314,21 @@ describe("risk dashboard redesign helpers", () => {
     expect(l.path.startsWith("M10.0 10.0 L50.0 40.0")).toBe(true);
     expect(openLine([h(3, 0)]).pts).toEqual([]);
     expect(openLine([h(3, 0), h(3, 1)], 100, 50, 10).pts.map((p) => p.y)).toEqual([10, 10]);
+  });
+});
+
+describe("findingsNetChange", () => {
+  const p = (id: string, high_critical: number, medium = 0, low = 0) => ({ id, high_critical, medium, low });
+  it("calls a fall a net change, marked as better, never as new (#477)", () => {
+    expect(findingsNetChange([p("a", 40, 20, 12), p("b", 5, 3, 2)], "b")).toEqual({ tone: "up", arrow: "▼", text: "net 62 fewer (excl. info) vs previous scan" });
+  });
+  it("marks a rise as worse and no movement as neutral", () => {
+    expect(findingsNetChange([p("a", 1), p("b", 3)], "b")).toEqual({ tone: "dn", arrow: "▲", text: "net 2 more (excl. info) vs previous scan" });
+    expect(findingsNetChange([p("a", 1), p("b", 1)], "b").text).toBe("no net change (excl. info) vs previous scan");
+  });
+  it("compares the viewed scan with the one before it, not the latest two", () => {
+    expect(findingsNetChange([p("a", 1), p("b", 4), p("c", 0)], "b").text).toBe("net 3 more (excl. info) vs previous scan");
+    expect(findingsNetChange([p("a", 1), p("b", 4)], "a").text).toBe("no comparison available");
+    expect(findingsNetChange(null, "a").text).toBe("");
   });
 });

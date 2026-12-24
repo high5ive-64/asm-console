@@ -7,6 +7,7 @@ from ..context import Ctx, StageSkip
 from ...runner import StageFailed
 from ..intake import _clear, _finding, _rotate, status_rank
 from ._common import _load_json_any
+from .port_check import kept_ids, not_targeted
 
 
 TESTSSL_SEV = {"CRITICAL": "high", "HIGH": "high", "MEDIUM": "medium", "LOW": "low"}
@@ -60,13 +61,7 @@ async def st_tls_deep(c: Ctx) -> dict:
                                    "(Heartbleed, CCS, ROBOT...). Make sure this is covered by your authorisation.", "warn")
     counts = {"hosts": 0, "high": 0, "medium": 0, "low": 0, "grades": {}}
     per_host = max(300, c.timeout("tls_deep", 60) // max(1, len(hosts)))
-    db = c.db()
-    try:
-        for r in db.all("SELECT DISTINCT host FROM findings WHERE scan_id = ? AND source_tool = 'testssl'", c.scan_id):
-            if r["host"] not in hosts:           # the others are cleared once there is something to replace them with
-                _clear(db, c.scan_id, "testssl", r["host"])
-    finally:
-        db.close()
+    read: set[str] = set()
     for h in hosts:
         out = c.file(f"tls/testssl/{h}.json")
         _rotate(out)
@@ -84,6 +79,7 @@ async def st_tls_deep(c: Ctx) -> dict:
             c.runner.event("tls_deep", f"{h}: testssl.sh wrote no results that can be read; earlier findings kept.", "warn")
             continue
         counts["hosts"] += 1
+        read.add(h)
         db = c.db()
         try:
             with db.tx():
@@ -103,6 +99,15 @@ async def st_tls_deep(c: Ctx) -> dict:
             db.close()
     if not counts["hosts"]:
         raise StageFailed("testssl.sh wrote no results that can be read")
+    missed = not_targeted(c, "testssl", read, port=443)     # not picked, or nothing readable came back
+    db = c.db()
+    try:
+        for r in db.all("SELECT DISTINCT host FROM findings WHERE scan_id = ? AND source_tool = 'testssl'", c.scan_id):
+            if r["host"] not in hosts:
+                _clear(db, c.scan_id, "testssl", r["host"], keep=kept_ids(missed))
+    finally:
+        db.close()
     grades = counts.pop("grades")
     return counts | {"vulnerability_probes": vuln, "tested": ", ".join(hosts),
-                     "grades": ", ".join(f"{h} {g}" for h, g in grades.items()) or "n/a"}
+                     "grades": ", ".join(f"{h} {g}" for h, g in grades.items()) or "n/a",
+                     **({"not_targeted": sorted(missed)} if missed else {})}
