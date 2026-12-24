@@ -49,6 +49,11 @@ FAKE_TOOLS = {
                 if os.path.exists(os.path.join(home, "BBOT_FAILS")):          # an error inside BBOT: it says FAILED and still exits 0
                     f.write(json.dumps({"type": "SCAN", "module": "SEED", "data_json": {"status": "FAILED"}}) + "\n"); sys.exit(0)
             _t.sleep(60)
+        if os.path.exists(os.path.join(home, "BBOT_PARTIAL_" + name)):     # one unrelated result, then it breaks off
+            with open(os.path.join(d, "output.json"), "w") as f:
+                f.write(json.dumps({"type": "FINDING", "host": hosts[-1], "module": "http", "data_json": {"severity": "LOW", "description": "partial " + name}}) + "\n")
+                f.write(json.dumps({"type": "SCAN", "module": "SEED", "data_json": {"status": "FAILED"}}) + "\n")
+            sys.exit(0)
         end = "FAILED" if os.path.exists(os.path.join(home, "BBOT_FAILS")) else "FINISHED"
         with open(os.path.join(d, "output.json"), "w") as f:
             for h in hosts:
@@ -614,6 +619,29 @@ def test_a_stuck_takeover_pass_keeps_its_own_earlier_findings(authed, tools, mon
     client.post(f"/api/scans/{sid}/stages/takeover/retry", headers=h)
     st = wait_done(client, sid)
     assert next(s for s in st["stages"] if s["key"] == "takeover")["status"] == "failed" and live() == before
+
+
+@pytest.mark.parametrize("name, stage, tool, partial", [
+    ("light", "bbot_light", "asn", True), ("dnsonly", "bbot_light", "bbot:baddns", True), ("baddns", "takeover", "baddns-live", True),
+    ("dnsonly", "bbot_light", "bbot:baddns", False)])
+def test_a_pass_that_breaks_off_replaces_only_the_findings_it_reports_again(authed, tools, name, stage, tool, partial):     # #401
+    _add_fake_dnsreaper(tools)
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light", "takeover"]}, headers=h)
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    wait_done(client, sid)
+    titles = lambda: sorted(f["title"] for f in client.get(f"/api/scans/{sid}/findings").json()["findings"] if f["source_tool"] == tool)
+    before = titles()
+    assert before
+    # either it reports something else and stops, or (partial False) it reports the same again and then says it failed
+    (tools / "home" / (f"BBOT_PARTIAL_{name}" if partial else "BBOT_FAILS")).write_text("")
+    client.post(f"/api/scans/{sid}/stages/{stage}/retry", headers=h)
+    st = wait_done(client, sid)
+    assert next(s for s in st["stages"] if s["key"] == stage)["status"] == "done"
+    assert titles() == before                      # kept, and not twice
+    if partial:
+        assert any(f["title"] == f"partial {name}" for f in client.get(f"/api/scans/{sid}/findings").json()["findings"]) == (name != "baddns")
 
 
 def test_bbot_error_fails_stage_and_zap_falls_back_to_tls(authed, tools):
