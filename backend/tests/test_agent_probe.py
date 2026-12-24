@@ -244,9 +244,9 @@ def test_https_connects_to_the_pinned_address_but_verifies_the_hostname(monkeypa
     seen: dict = {}
 
     class Ctx:
-        def wrap_socket(self, sock, server_hostname=None):
+        def wrap_socket(self, sock, server_hostname=None, do_handshake_on_connect=True):
             seen["sni"] = server_hostname
-            return sock
+            return SimpleNamespace(do_handshake=lambda: None)
     monkeypatch.setattr(safe_http.socket, "create_connection", lambda addr, *a, **k: seen.setdefault("addr", addr) and object())
     conn = safe_http.PinnedHTTPS("mcp.acme.com", 443, ip="93.184.216.34", context=Ctx())
     conn.connect()
