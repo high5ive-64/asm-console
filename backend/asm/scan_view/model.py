@@ -184,7 +184,7 @@ def coverage_gaps(stages: dict) -> list[str]:
               if "expired" in summaries.get("attacker_ips", {}).get("reason", "") else []),
             *(["new certificates (crt.sh didn't answer)"] if summaries.get("new_certs", {}).get("reason", "").startswith("crt.sh") else []),
             *([f"new certificates for {no_certs} root domain{'s' if no_certs != 1 else ''} (crt.sh didn't answer in time)"] if no_certs else []),
-            *(f"the {what} check of {n} {unit}{'s' if n != 1 else ''} (no answer)" for what, unit, n in silent if n),
+            *(f"the {what} check of {n} {unit}{'s' if n != 1 else ''} (no answer, or not asked)" for what, unit, n in silent if n),
             *(["the expiry dates of domain registrations (no registry gave one)"] if summaries.get("registration", {}).get("reason", "").startswith("no registry gave") else []),
             *([f"the expiry date{'s' if unread != 1 else ''} of {unread} domain registration{'s' if unread != 1 else ''} ({'their registries' if unread != 1 else 'its registry'} gave none)"] if unread else []),
             *([f"checks by BBOT modules that didn't load: {', '.join(sorted(dropped))}"] if dropped else []),
@@ -488,7 +488,7 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None, older: l
         headline.append(f"{regressed} of them {'is a regression' if regressed == 1 else 'are regressions'}: resolved before, found again.")
     silent = unanswered({k: json.loads(r["summary"] or "{}") for k, r in new.stages.items()})
     if quiet_n := sum(got_no_answer(f, silent) for f in unchecked):
-        headline.append(f"{quiet_n} earlier finding{' wasn' if quiet_n == 1 else 's weren'}'t checked, because the host or port gave no answer in this scan.")
+        headline.append(f"{quiet_n} earlier finding{' wasn' if quiet_n == 1 else 's weren'}'t checked, because the host or port gave no answer, or wasn't asked, in this scan.")
     if other := len(not_checked) - quiet_n:
         headline.append(f"{other} earlier finding{' wasn' if other == 1 else 's weren'}'t checked, because the stage that reports "
                         f"{'it' if other == 1 else 'them'} didn't finish in this scan{', its BBOT pass broke off,' if broke_off else ''} or had to leave a host out.")

@@ -390,7 +390,7 @@ def test_a_probe_with_no_answer_is_counted_and_named_as_the_cause(db):      # #4
     ch = compute_changes(db, "b", "a")
     assert len(ch["findings"]["not_checked"]) == 3
     said = [h for h in ch["headline"] if "checked" in h]
-    assert said == ["2 earlier findings weren't checked, because the host or port gave no answer in this scan.",
+    assert said == ["2 earlier findings weren't checked, because the host or port gave no answer, or wasn't asked, in this scan.",
                     "1 earlier finding wasn't checked, because the stage that reports it didn't finish in this scan or had to leave a host out."]
     gaps = compute_overview(db, "b")["not_collected"]
-    assert "the AI-agent check of 1 host (no answer)" in gaps and "the data-service check of 1 port (no answer)" in gaps
+    assert "the AI-agent check of 1 host (no answer, or not asked)" in gaps and "the data-service check of 1 port (no answer, or not asked)" in gaps
