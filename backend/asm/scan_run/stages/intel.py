@@ -184,12 +184,13 @@ def _text(x, cap: int = 60) -> str:
     return x.strip()[:cap] if isinstance(x, str) else ""
 
 
-def _cvss4(metrics: dict) -> dict | None:
-    """The CVSS v4 score, NVD's own first. Kept apart from `cvss`: that one decides exploit_tag, so it moves risk scores."""
-    for m in sorted(_dicts(metrics.get("cvssMetricV40")), key=lambda m: m.get("type") != "Primary"):
+def _cvss(metrics: dict, *keys: str) -> dict | None:
+    """The first usable score under these keys, NVD's own (Primary) first; otherwise in the order of the keys."""
+    for m in sorted((m for k in keys for m in _dicts(metrics.get(k))), key=lambda m: m.get("type") != "Primary"):
         d = m.get("cvssData")
         if isinstance(d, dict) and type(score := d.get("baseScore")) in (int, float) and 0 <= score <= 10:
-            return {"score": score, "severity": _text(d.get("baseSeverity")).upper() or None, "vector": _text(d.get("vectorString"), 300) or None}
+            severity = _text(m.get("baseSeverity") or d.get("baseSeverity")).upper() or None
+            return {"score": score, "severity": severity, "vector": _text(d.get("vectorString"), 300) or None}
     return None
 
 
@@ -239,15 +240,9 @@ def _fix_links(refs: list[dict]) -> list[dict]:
 
 def _parse_nvd(cve_obj: dict) -> dict:
     metrics = cve_obj.get("metrics", {}) or {}
-    cvss = severity = vector = None
-    for mk in ("cvssMetricV31", "cvssMetricV30", "cvssMetricV2"):
-        arr = metrics.get(mk) or []
-        if arr:
-            d = arr[0].get("cvssData", {}) or {}
-            cvss = d.get("baseScore")
-            severity = (arr[0].get("baseSeverity") or d.get("baseSeverity") or "").upper() or None
-            vector = d.get("vectorString")
-            break
+    cvss4 = _cvss(metrics, "cvssMetricV40")
+    # exploit_tag reads this score, so it moves risk: v4 only fills in when there is no v3 or v2 score
+    best = _cvss(metrics, "cvssMetricV31", "cvssMetricV30", "cvssMetricV2") or cvss4 or {}
     cwes: list[str] = []
     for w in cve_obj.get("weaknesses", []) or []:
         for desc in w.get("description", []) or []:
@@ -267,9 +262,9 @@ def _parse_nvd(cve_obj: dict) -> dict:
     refs = _dicts(cve_obj.get("references"))
     exploits = {str(r.get("url")) for r in refs if isinstance(r.get("tags"), list) and "Exploit" in r["tags"]}
     summary = next((d.get("value", "") for d in cve_obj.get("descriptions", []) or [] if d.get("lang") == "en"), "")
-    return {"cvss": cvss, "severity": severity, "vector": vector, "cwes": cwes[:4],
+    return {"cvss": best.get("score"), "severity": best.get("severity"), "vector": best.get("vector"), "cwes": cwes[:4],
             "published": (cve_obj.get("published") or "")[:10], "ranges": ranges[:40], "summary": summary[:700],
-            "exploits": len(exploits), "cvss4": _cvss4(metrics), "ssvc": _ssvc(metrics), "links": _fix_links(refs),
+            "exploits": len(exploits), "cvss4": cvss4, "ssvc": _ssvc(metrics), "links": _fix_links(refs),
             "vendor_ranges": [] if ranges else _vendor_ranges(cve_obj), "status": _text(cve_obj.get("vulnStatus")) or None,
             "format": NVD_FORMAT}
 

@@ -135,7 +135,7 @@ Every finding gets a **0–100 business-risk score**, built from four things:
 | Part | How it counts (defaults) |
 |---|---|
 | Severity | critical 40, high 30, medium 18, low 8, info 2 |
-| Exploitability | *act now* +30, *verify* +12, *defer* +0. A CVE that is on the KEV list, or likely to be exploited (EPSS), is *act now* when it is KEV-listed or CVSS 7+, and *verify* otherwise; a CVE with no such threat is *defer*. A finding with no CVE adds nothing |
+| Exploitability | *act now* +30, *verify* +12, *defer* +0. A CVE that is on the KEV list, or likely to be exploited (EPSS), is *act now* when it is KEV-listed or CVSS 7+, and *verify* otherwise; a CVE with no such threat is *defer*. A finding with no CVE adds nothing. The CVSS score is NVD's own v3 or v2 score, else another source's, and the v4 score only when there is neither |
 | Exposure | takeover-prone +10, risky open port +8, agent/MCP surface +6, live on the internet +5, no TLS +4 (capped at 22) |
 | Age | +5 once the finding has been open 30 days |
 

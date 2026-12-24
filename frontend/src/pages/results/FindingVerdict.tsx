@@ -166,9 +166,11 @@ export function ThreatSummary({ d }: { d: FindingDetail }) {
   const kev = facts.find((f) => f.kev)?.kev ?? null;
   const cvss = d.cvss ?? facts.find((f) => f.cvss != null)?.cvss ?? null;
   const v4 = cvss == null ? facts.find((f) => f.cvss4)?.cvss4 : null;
+  // the stored score is a v4 one when the CVE has no v3 or v2 score
+  const isV4 = !!v4 || !!facts.find((f) => f.cvss === cvss)?.vector?.startsWith("CVSS:4");
   const epss = d.epss_score ?? null;
   const tiles: { k: string; v: string; sub: string; tone?: Tone }[] = [
-    { k: v4 ? "CVSS v4" : "CVSS", v: (cvss ?? v4?.score)?.toFixed(1) ?? "n/a", sub: v4 ? `${v4.severity?.toLowerCase() ?? "base score"}, not in the risk score` : facts.find((f) => f.severity)?.severity?.toLowerCase() ?? "base score" },
+    { k: isV4 ? "CVSS v4" : "CVSS", v: (cvss ?? v4?.score)?.toFixed(1) ?? "n/a", sub: v4 ? `${v4.severity?.toLowerCase() ?? "base score"}, not in the risk score` : facts.find((f) => f.severity)?.severity?.toLowerCase() ?? "base score" },
     { k: "EPSS", v: epss != null ? `${Math.round(epss * 100)}%` : d.epss ? "scored" : "n/a", sub: "chance of exploitation in 30 days" },
     { k: "CISA KEV", v: d.kev ? "Listed" : "Not listed", sub: kev?.due ? `fix due ${kev.due}` : d.kev ? "known exploited" : "", tone: d.kev ? "bad" : undefined },
     { k: "Version match", v: d.version_confidence ?? "observed", sub: d.version_confidence ? "how well the version is known" : "seen directly" },
