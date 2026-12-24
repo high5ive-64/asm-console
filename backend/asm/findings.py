@@ -50,7 +50,7 @@ def fingerprint(tool: str, area: str, title: str, hosts: Iterable[str]) -> str:
 def record(db: DB, scan_id: str, area: str, severity: str, title: str, hosts: str | Iterable[str] | None,
            tool: str, evidence: str | None = None, efile: str | None = None, *, kev: bool = False,
            epss: float | None = None, cves: Iterable[str] | None = None, confidence: str | None = None,
-           cvss: float | None = None, cpe: str | None = None) -> int:
+           cvss: float | None = None, cpe: str | None = None, secret_tag: str | None = None) -> int:
     """Insert one finding with its facts. `hosts` is one host or a list; all are kept. CVE ids default to
     those named in the title and evidence, extracted here once at write time."""
     hl = [hosts] if isinstance(hosts, str) else [h for h in (hosts or []) if h]
@@ -64,6 +64,8 @@ def record(db: DB, scan_id: str, area: str, severity: str, title: str, hosts: st
     fp = fingerprint(tool, area, title, hl)
     if tags and tool.startswith("bbot:"):                       # elsewhere a marker is just someone's text
         fp += ":" + ".".join(tags)
+    if secret_tag:                                              # from a stage that holds the value itself (#461)
+        fp += ":" + secret_tag
     if severity not in SEVERITIES:
         raise ValueError(f"unknown severity {severity!r}")
     if confidence is not None and confidence not in CONFIDENCES:

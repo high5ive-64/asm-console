@@ -114,7 +114,7 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
         return fs.length > 0 && <Fragment key={how}>{list(`Resolved ${label}`, fs, "gone")}</Fragment>;
       })}
       {!c.findings?.resolved.length && list("Resolved findings", [], "gone")}
-      {(c.findings?.not_checked?.length ?? 0) > 0 && list("Not checked: their stage didn't finish, or had to leave their host out", c.findings!.not_checked!, "gone")}
+      {(c.findings?.not_checked?.length ?? 0) > 0 && list("Not checked: their stage didn't finish or had to leave their host out, or nothing answered", c.findings!.not_checked!, "gone")}
       {(c.findings?.seen_before?.length ?? 0) > 0 && list("Seen before: the earlier scan didn't finish their stage", c.findings!.seen_before!, "moved")}
       {(c.findings?.changed.length ?? 0) > 0 && list("Severity changed", c.findings!.changed, "moved")}
       {c.dns && c.dns.length > 0 && (
