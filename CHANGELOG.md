@@ -438,6 +438,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **`export_demo_snapshot.py --allow-real` redacts host names used as keys** (#418). The public demo is synthetic and was not affected.
 - **Re-exporting the demo data gives the same result** (#342). Two findings a ticket had resolved carried the time the data was seeded; they now carry the scan's finish time.
 - **The README no longer gives a stale number of stages** (#290).
 - **Breach exposure no longer says it needs a paid HIBP key** (#410). It runs without one, through XposedOrNot. The note in scan options now says which source is in use.

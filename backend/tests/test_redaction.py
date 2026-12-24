@@ -75,3 +75,11 @@ def test_restore_maps_pseudonyms_back():
     assert "acme" not in red
     assert R.restore(f"Patch {red}.") == "Patch api.acme.com at 203.0.113.5 for ops@acme.com."
     assert R.restore("asset-99 unknown") == "asset-99 unknown"
+
+
+def test_walk_redacts_host_and_address_keys():
+    """host_findings and hosts_resolved_by are keyed by host name (#418)."""
+    R = R2(DEMO, root="client.example")
+    out = R.walk({"host_findings": {"vpn.client.example": [1], "10.1.2.3": [2]}, "hosts": ["vpn.client.example"], "nvd.nist.gov": 1})
+    assert list(out["host_findings"]) == [out["hosts"][0], R.ip("10.1.2.3")]
+    assert out["hosts"][0].startswith("asset-") and "nvd.nist.gov" in out

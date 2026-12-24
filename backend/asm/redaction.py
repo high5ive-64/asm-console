@@ -136,7 +136,9 @@ class Redactor:
         if isinstance(o, list):
             return [self.walk(x) for x in o]
         if isinstance(o, dict):
-            return {k: self.walk(v) for k, v in o.items()}
+            # some maps are keyed by host name or address (#418); field names match none of these
+            return {self.text(k) if any(r.fullmatch(k) for r in (EMAIL_RE, IP4_RE, IP6_RE, HOST_RE)) else k: self.walk(v)
+                    for k, v in o.items()}
         return o
 
     # ---- whole documents -----------------------------------------------------------------------
