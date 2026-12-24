@@ -360,11 +360,11 @@ def chat(provider: dict, secrets: SecretStore, model: str, system: str, user: st
         if e.code in (400, 404) and (not detail or "model" in detail.lower()):
             msg += (f" (check that a model is loaded in the provider and that its id "
                     f"matches {model!r})")
-        raise AIError(msg)
+        raise AIError(msg) from e
     except urllib.error.URLError as e:
-        raise AIError(f"could not reach the AI provider at {base}: {getattr(e, 'reason', e)}")
+        raise AIError(f"could not reach the AI provider at {base}: {getattr(e, 'reason', e)}") from e
     except (ValueError, OSError) as e:
-        raise AIError(f"AI provider error: {e}")
+        raise AIError(f"AI provider error: {e}") from None
     try:
         choice = payload["choices"][0]
         msg = choice.get("message") or {}
@@ -377,8 +377,8 @@ def chat(provider: dict, secrets: SecretStore, model: str, system: str, user: st
             # separate reasoning channel and leave "content" empty. Fall back to it.
             rc = msg.get("reasoning_content") or msg.get("reasoning") or ""
             content = str(rc).strip()
-    except (KeyError, IndexError, TypeError):
-        raise AIError("unexpected response from the AI provider")
+    except (KeyError, IndexError, TypeError) as e:
+        raise AIError("unexpected response from the AI provider") from e
     if not content:
         reason = ""
         try:
@@ -413,11 +413,11 @@ def list_models(provider: dict, secrets: SecretStore) -> list[str]:
         with urllib.request.urlopen(req, timeout=15) as r:  # noqa: S310 (local, operator-configured)
             payload = json.loads(r.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as e:
-        raise AIError(f"the AI provider at {base} returned HTTP {e.code} {e.reason} for /v1/models")
+        raise AIError(f"the AI provider at {base} returned HTTP {e.code} {e.reason} for /v1/models") from e
     except urllib.error.URLError as e:
-        raise AIError(f"could not reach the AI provider at {base}: {getattr(e, 'reason', e)}")
+        raise AIError(f"could not reach the AI provider at {base}: {getattr(e, 'reason', e)}") from e
     except (ValueError, OSError) as e:
-        raise AIError(f"AI provider error: {e}")
+        raise AIError(f"AI provider error: {e}") from None
     data = payload.get("data") if isinstance(payload, dict) else None
     out: list[str] = []
     if isinstance(data, list):

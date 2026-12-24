@@ -68,7 +68,7 @@ async def st_spiderfoot(c: Ctx) -> dict:
         await c.providers.http_json(f"{base}/ping", headers=hdr, timeout=10)
     except Exception as exc:
         raise StageSkip(f"SpiderFoot sidecar not reachable at {base} ({type(exc).__name__}). "
-                        "Start it with: docker compose --profile spiderfoot up -d")
+                        "Start it with: docker compose --profile spiderfoot up -d") from exc
     usecase = c.options.get("spiderfoot_usecase", "passive")
     if usecase not in ("passive", "footprint", "investigate", "all"):
         usecase = "passive"
