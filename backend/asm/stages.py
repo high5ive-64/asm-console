@@ -227,7 +227,7 @@ ACTIVE_LABELS = {"bbot_active": "BBOT active modules", "zap_active": "ZAP active
                  "testssl_vuln_checks": "testssl.sh vulnerability probes", "spiderfoot_usecase": "modules that contact your hosts",
                  "opensquat_portcheck": "port checks of suspect domains", "lookalike_probe": "probes of lookalike domains"}
 # in a stage's summary for later comparisons: too long for the log line and for the page that polls
-UNSHOWN = {"recent", "left_out", "not_crawled", "partial_passes", "not_reached", "reached", "unreached", "censys_unasked"}
+UNSHOWN = {"recent", "left_out", "not_crawled", "partial_passes", "not_reached", "reached", "unreached", "censys_unasked", "no_answer"}
 SWITCH_KEYS: set[str] = {k for s in STAGES for k in s.switches}
 
 
