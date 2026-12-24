@@ -386,7 +386,7 @@ Outsider ASM is a thin, safety-focused orchestration layer over established open
 
 | Area | Tools & services | Traffic |
 |---|---|---|
-| **Discovery & enumeration** | [BBOT](https://github.com/blacklanternsecurity/bbot) (passive modules), [crt.sh](https://crt.sh/), domain registries over [RDAP](https://data.iana.org/rdap/), DNS resolvers; optional keyed datasets: SecurityTrails, VirusTotal, [Chaos](https://chaos.projectdiscovery.io/), GitHub, WhoisXML | passive / DNS-only |
+| **Discovery & enumeration** | [BBOT](https://github.com/blacklanternsecurity/bbot) (passive modules), [crt.sh](https://crt.sh/), domain registries over [RDAP](https://data.iana.org/rdap/), DNS resolvers; optional keyed datasets: DNSDumpster, FullHunt, LeakIX, SecurityTrails, VirusTotal, [Chaos](https://chaos.projectdiscovery.io/), GitHub, WhoisXML | passive / DNS-only |
 | **Web & TLS** | [OWASP ZAP](https://www.zaproxy.org/) (passive; active opt-in), [tlsx](https://github.com/projectdiscovery/tlsx), [testssl.sh](https://github.com/drwetter/testssl.sh), [Wappalyzer fingerprints](https://github.com/wappalyzer/wappalyzer), [gau](https://github.com/lc/gau), [uro](https://github.com/s0md3v/uro) | light-touch |
 | **DNS & takeover** | [dnsx](https://github.com/projectdiscovery/dnsx), dig, [dnsReaper](https://github.com/punk-security/dnsReaper), [cdncheck](https://github.com/projectdiscovery/cdncheck), [baddns](https://github.com/blacklanternsecurity/baddns) | DNS-only |
 | **Email & brand** | [checkdmarc](https://github.com/domainaware/checkdmarc), [dnstwist](https://github.com/elceef/dnstwist), [openSquat](https://github.com/atenreiro/opensquat) | DNS-only |

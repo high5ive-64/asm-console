@@ -46,6 +46,7 @@ CRT_BACKOFF_S = 3.0
 BBOT_KEY_PREFIXES = {
     "shodan": "shodan", "securitytrails": "securitytrails",
     "virustotal": "virustotal", "chaos": "chaos", "github": "github",
+    "leakix": "leakix", "fullhunt": "fullhunt", "dnsdumpster": "dnsdumpster",
 }
 
 
