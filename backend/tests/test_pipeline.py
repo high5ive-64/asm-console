@@ -1018,3 +1018,16 @@ def test_a_broken_off_pass_records_the_hosts_it_did_not_reach(authed, tools):   
         db.close()
     lost = json.loads(row["summary"])["not_reached"]
     assert lost["web"] and lost["ip"] and not live & set(lost["web"])
+
+
+def test_a_light_pass_that_fails_outright_records_the_hosts_it_did_not_reach(authed, tools, monkeypatch):      # #444
+    by, _client, _h, sid = _stuck(authed, tools, monkeypatch, "light")
+    assert by["bbot_light"]["status"] == "failed"
+    from asm.app import state
+    db = state.db()
+    try:
+        row = db.one("SELECT summary FROM stages WHERE scan_id = ? AND stage_key = 'bbot_light'", sid)
+    finally:
+        db.close()
+    lost = json.loads(row["summary"]).get("not_reached", {})
+    assert lost.get("web") and lost.get("ip"), row["summary"]

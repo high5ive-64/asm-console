@@ -15,6 +15,7 @@ from pathlib import Path
 
 from ..db import DB
 from .. import findings
+from ..stages import stage_of_tool
 
 # Ports whose mere reachability is worth a person's time, with the severity and label a finding carries.
 RISKY_PORTS = {
@@ -94,7 +95,17 @@ BAD_CERT = " The site's TLS certificate didn't verify, so check that this server
 
 def _clear(db: DB, scan_id: str, tool: str, host: str | None = None) -> None:
     """Delete the earlier findings of this stage for the exact label it records under (never a prefix), or only one host's."""
-    db.run("DELETE FROM findings WHERE scan_id = ? AND source_tool = ? AND (? IS NULL OR host = ?)", scan_id, tool, host, host)
+    sql, args = "DELETE FROM findings WHERE scan_id = ? AND source_tool = ? AND (? IS NULL OR host = ?)", [scan_id, tool, host, host]
+    stage = stage_of_tool(tool)
+    if stage and stage.traffic in ("light", "active") and stage.key != "takeover":   # it visits hosts, so it won't look at a moved one again
+        sql, args = sql + _NOT_ALL_MOVED, [*args, scan_id]
+    db.run(sql, *args)
+
+
+# A finding stays when every host it names is now on someone else's servers: a re-run has no way to check it again (#398).
+_NOT_ALL_MOVED = (" AND NOT (EXISTS (SELECT 1 FROM finding_hosts fh WHERE fh.finding_id = findings.id) AND NOT EXISTS (SELECT 1 "
+                  "FROM finding_hosts fh WHERE fh.finding_id = findings.id AND fh.host NOT IN "
+                  "(SELECT host FROM assets WHERE scan_id = ? AND third_party = 1)))")
 
 # st_reenrich and st_bbot_light both record under bbot:{mod}; only the evidence file (relative to the run folder)
 # tells them apart. shortcut: POSIX separators, upgrade if the run folder ever lives on Windows.
@@ -126,6 +137,9 @@ def _clear_prefix(db: DB, scan_id: str, tool_prefix: str, *, only_efile: str | N
         sql += " AND (evidence_file IS NULL OR (evidence_file NOT LIKE ? AND evidence_file NOT LIKE ?))"; args += _in_pass(kept)
     if host:
         sql += " AND host = ?"; args.append(host)
+    if tool_prefix == "bbot:":    # as in _clear; the takeover check and the DNS-only pass still cover a moved host
+        sql += (" AND (source_tool = 'bbot:baddns' OR COALESCE(evidence_file, '') LIKE 'bbot/dnsonly%' OR (1=1" + _NOT_ALL_MOVED + "))")
+        args.append(scan_id)
     db.run(sql, *args)
 
 
