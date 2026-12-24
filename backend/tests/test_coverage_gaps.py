@@ -85,7 +85,7 @@ def bbot(tmp_path):
             p = tmp_path / rel
             p.parent.mkdir(parents=True, exist_ok=True)
             return p
-        return SimpleNamespace(run_dir=tmp_path, file=file, exclusions=[], reuse_output=reuse, dropped_modules={}, timeout=lambda *a: 60,
+        return SimpleNamespace(run_dir=tmp_path, file=file, exclusions=[], reuse_output=reuse, dropped_modules={}, partial_passes=set(), timeout=lambda *a: 60,
                                runner=SimpleNamespace(run=run, event=lambda *a: None, scrub=lambda *a: None))
     return ctx
 
