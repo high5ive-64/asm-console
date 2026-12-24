@@ -457,6 +457,10 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     opened = [{"host": h, "port": p} for h, p in sorted(p_new - p_old)]
     closed = [{"host": h, "port": p} for h, p in sorted(p_old - p_new)]
     closed, ports_unchecked = [p for p in closed if p["host"] not in left], [p for p in closed if p["host"] in left]
+    quiet: set = set()
+    if any(f["source_tool"] == "censys" for f in old.findings) or ("ports" in old.stages and json.loads(old.stages["ports"]["summary"] or "{}").get("censys_lookups")):      # those may have come from Censys (#406)
+        quiet = {h for h, a in a_new.items() if any(("ports", f"censys:{ip}") in left for ip in json.loads(a["ips"]))}
+        closed, ports_unchecked = [p for p in closed if p["host"] not in quiet], ports_unchecked + [p for p in closed if p["host"] in quiet]
     broke_off = [k for k, status in ran.items() if status == "partial"]
     # a port doesn't say which stage or pass found it (#339, #442)
     if any(ran_old.get(s) == "done" and ran.get(s) != "done" for s in PORT_STAGES) or any(k in PORT_PASSES for k in broke_off):
@@ -482,7 +486,7 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     if seen_before:
         headline.append(f"{len(seen_before)} finding{' was' if len(seen_before) == 1 else 's were'} seen before, in a scan older than the one compared with.")
     if ports_unchecked:
-        headline.append(f"{len(ports_unchecked)} earlier port{' wasn' if len(ports_unchecked) == 1 else 's weren'}'t checked, because a stage that finds ports didn't finish in this scan{', its BBOT pass broke off,' if broke_off else ''} or the host is now on someone else's servers.")
+        headline.append(f"{len(ports_unchecked)} earlier port{' wasn' if len(ports_unchecked) == 1 else 's weren'}'t checked, because a stage that finds ports didn't finish in this scan{', its BBOT pass broke off,' if broke_off else ''}{', Censys was not asked about its address,' if quiet else ''} or the host is now on someone else's servers.")
     if hosts_added or hosts_removed:
         headline.append(f"{len(hosts_added)} host{'s' if len(hosts_added) != 1 else ''} appeared and {len(hosts_removed)} disappeared.")
     dns_old, dns_new = old.dns, new.dns

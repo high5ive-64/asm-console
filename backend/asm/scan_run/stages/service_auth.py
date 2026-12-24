@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, UTC
 
-from ...findings import DATA_SERVICE_PORTS
+from ...findings import CENSYS_MARK, DATA_SERVICE_PORTS, censys_mark
 from ...runner import StageCancelled
 from ...safe_http import pinned_opener as _opener
 from ..context import Ctx, StageSkip
@@ -84,22 +84,26 @@ def probe(ip: str, port: int, ua: str) -> tuple[str, str]:
         return "unknown", f"no answer ({type(e).__name__})"
 
 
-def targets(c: Ctx) -> list[tuple[str, int, list[str]]]:
-    """(ip, port, hosts) for each data-service port reported open on that very IP, which is one of your own public IPs.
+def targets(c: Ctx) -> list[tuple[str, int, list[str], str]]:
+    """(ip, port, hosts, mark) for each data-service port reported open on that very IP, which is one of your own public IPs.
+    mark: set when only Censys led here (see age.censys_mark).
     The per-IP record is the port stages' "ip:port" findings: a host's ports are pooled over its IPs, so they can't say which."""
     own = _own_ips(c)
     db = c.db()
     try:
-        rows = db.all("SELECT evidence_ref FROM findings WHERE scan_id = ? AND source_tool IN ('internetdb', 'internetdb-extra', 'naabu')",
+        rows = db.all("SELECT source_tool, evidence_ref FROM findings WHERE scan_id = ? AND source_tool IN ('internetdb', 'internetdb-extra', 'censys', 'naabu')",
                       c.scan_id)
     finally:
         db.close()
-    seen: set[tuple[str, int]] = set()
+    seen: dict[tuple[str, int], str] = {}
     for r in rows:
-        ip, _, port = str(r["evidence_ref"] or "").rpartition(":")
+        ref = str(r["evidence_ref"] or "")
+        ip, _, port = ref.rpartition(" ")[2].rpartition(":")
         if ip in own and port.isdigit() and int(port) in DATA_SERVICE_PORTS:
-            seen.add((ip, int(port)))
-    return c.first(STAGE, [(ip, p, own[ip]) for ip, p in sorted(seen)], MAX_TARGETS, "open ports in the data-service check")
+            key = (ip, int(port))
+            mark = censys_mark([ip]) if r["source_tool"] == "censys" else ref[:ref.index(") ") + 2] if ref.startswith(CENSYS_MARK) else ""
+            seen[key] = mark if seen.get(key, mark) else ""      # any other source for it: not Censys's doing
+    return c.first(STAGE, [(ip, p, own[ip], mark) for (ip, p), mark in sorted(seen.items())], MAX_TARGETS, "open ports in the data-service check")
 
 
 async def st_service_auth(c: Ctx) -> dict:
@@ -111,7 +115,7 @@ async def st_service_auth(c: Ctx) -> dict:
     c.runner.event(STAGE, "ACTIVE: one greeting per data-service port. Nothing is read or written beyond it.", "warn")
     log_path = c.file("services/service-auth-log.jsonl")
     results = []
-    for ip, port, hosts in found:        # one at a time: a check, not a scan
+    for ip, port, hosts, mark in found:        # one at a time: a check, not a scan
         await c.runner.wait_while_paused()
         if c.runner.cancelled:
             raise StageCancelled()
@@ -120,16 +124,16 @@ async def st_service_auth(c: Ctx) -> dict:
             f.write(json.dumps({"ts": datetime.now(UTC).isoformat(timespec="seconds"), "ip": ip, "port": port,
                                 "auth_required": auth, "result": said}) + "\n")
         c.runner.event(STAGE, f"{ip}:{port}: auth_required {auth}")
-        results.append((ip, port, hosts, auth, said))
+        results.append((ip, port, hosts, auth, said, mark))
     db = c.db()
     try:
         with db.tx():
             _clear(db, c.scan_id, TOOL)
-            for ip, port, hosts, auth, said in results:
+            for ip, port, hosts, auth, said, mark in results:
                 if auth == "no":
                     label = RISKY_PORTS[port][1]
                     _finding(db, c.scan_id, "exposure", "high", f"{label} on port {port} answers without authentication",
-                             hosts or ip, TOOL, f"{ip}:{port} auth_required: no ({said}). Nothing was read or written.",
+                             hosts or ip, TOOL, f"{mark}{ip}:{port} auth_required: no ({said}). Nothing was read or written.",
                              efile="services/service-auth-log.jsonl", confidence="confirmed")
     finally:
         db.close()

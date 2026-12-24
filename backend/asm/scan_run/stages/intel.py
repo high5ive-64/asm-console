@@ -385,6 +385,11 @@ async def st_intel(c: Ctx) -> dict:
         for ip, cves in json.loads(netlas.read_text()).items():
             if ip in per_ip:
                 per_ip[ip]["vulns"] |= set(cves)
+    censys = c.run_dir / "services" / "censys.json"
+    if censys.exists():
+        for ip, d in json.loads(censys.read_text()).items():
+            if ip in per_ip:
+                per_ip[ip]["products"] = sorted({*per_ip[ip]["products"], *d["products"]})[:10]
     # software versions fingerprinted on your web pages -> CVEs via Shodan's free CVEDB
     tech_cves: dict[str, dict[str, set[str]]] = {}
     if cpef.exists():

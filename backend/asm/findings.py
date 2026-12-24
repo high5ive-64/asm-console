@@ -234,9 +234,16 @@ def p0_floor(f: dict) -> tuple[int, str] | None:
     if tool == "attacker-ips":
         return HIGH_FLOOR, "IP address on a published attacker list; it may have been reassigned since"
     port = str(f.get("evidence_ref") or "").rpartition(":")[2]
-    if tool in ("internetdb", "internetdb-extra", "naabu") and port.isdigit() and int(port) in DATA_SERVICE_PORTS:
+    if tool in ("internetdb", "internetdb-extra", "censys", "naabu") and port.isdigit() and int(port) in DATA_SERVICE_PORTS:
         return HIGH_FLOOR, "data service reachable from the internet; authentication not checked"
     return None
+
+
+CENSYS_MARK = "(checked because Censys listed the port on "      # in front of the evidence, which ends in the port
+
+
+def censys_mark(ips: list[str]) -> str:
+    return f"{CENSYS_MARK}{', '.join(ips)}) " if ips else ""
 
 
 # ---- migration 010: lift facts out of the titles of findings written before they were fields ----------

@@ -47,14 +47,14 @@ def _fetch(url: str, ua: str) -> tuple[int | None, str]:
     return get(url, ua, MAX_BYTES, TIMEOUT_S, DEADLINE_S)
 
 
-def get(url: str, ua: str, max_bytes: int, timeout: float, deadline: float) -> tuple[int | None, str]:
+def get(url: str, ua: str, max_bytes: int, timeout: float, deadline: float, headers: dict[str, str] | None = None) -> tuple[int | None, str]:
     """One GET at a pinned public address, no redirects: (status, body); (None, "") if there was no answer."""
     end = time.monotonic() + deadline
     try:
         ip = public_ip(urllib.parse.urlsplit(url).hostname or "")
         if ip is None:
             return None, ""
-        req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept": "application/rdap+json, application/json"})
+        req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept": "application/rdap+json, application/json", **(headers or {})})
         with pinned_opener(ip).open(req, timeout=timeout) as r:
             body = bytearray()
             while chunk := r.read1(65536):

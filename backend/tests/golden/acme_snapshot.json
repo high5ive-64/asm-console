@@ -18207,14 +18207,15 @@
      "bbot_light",
      "cdn"
     ],
-    "description": "Open ports from Shodan's InternetDB for in-scope IPs. No packets are sent to your hosts.",
+    "description": "Open ports from Shodan's InternetDB for in-scope IPs, and from Censys for up to 5 of them if you save an access token. No packets are sent to your hosts.",
     "folder": "services",
     "key": "ports",
-    "service": "Free, no key",
+    "service": "Free, no key (Censys token optional)",
     "switches": [],
     "title": "Exposed services",
     "tool_folders": {},
     "tools": {
+     "censys": "Censys",
      "internetdb": "Shodan InternetDB"
     },
     "traffic": "none"
@@ -18231,7 +18232,7 @@
      "ports",
      "cloud"
     ],
-    "description": "OFF BY DEFAULT. Plain TCP connect checks from this machine to your own non-CDN IPs, on the ports Shodan reports plus the 100 most common, at ~100 packets/second. Confirms what's really open and what Shodan lists that has since closed. This is port scanning: only turn it on if your authorisation covers it.",
+    "description": "OFF BY DEFAULT. Plain TCP connect checks from this machine to your own non-CDN IPs, on the ports Shodan and Censys report plus the 100 most common, at ~100 packets/second. Confirms what's really open and what they list that has since closed. This is port scanning: only turn it on if your authorisation covers it.",
     "folder": "services",
     "key": "port_check",
     "service": "Free, open source",
@@ -18635,6 +18636,11 @@
     "folder": "buckets",
     "label": "Public cloud storage",
     "stage": "buckets"
+   },
+   "censys": {
+    "folder": "services",
+    "label": "Censys",
+    "stage": "ports"
    },
    "checkdmarc": {
     "folder": "email",

@@ -337,7 +337,7 @@ def _evidence_lines(g: dict, d: dict, R: Redactor) -> list[str]:
         for h in hosts[:8]:
             rec = g.get("ev") or ""
             out.append(f"{R.host(h)}  {R.text(rec) if rec else '(record in finding detail)'}")
-    elif tool in ("internetdb", "internetdb-extra", "naabu") or area == "exposure":
+    elif tool in ("internetdb", "internetdb-extra", "censys", "naabu") or area == "exposure":
         for h in hosts[:12]:
             a = abh.get(h)
             try:

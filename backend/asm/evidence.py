@@ -332,7 +332,7 @@ _MAPPERS = {
     "tlsx": _tlsx, "testssl": _testssl,
     "dnstwist": _lookalike,
     "intel-cve": _intel_cve,
-    "naabu": _port, "internetdb": _port, "internetdb-extra": _port,
+    "naabu": _port, "internetdb": _port, "internetdb-extra": _port, "censys": _port,
     "dnsx": _dnsx, "ptr": _dnsx,
     "urlscan": _urlscan,
 }

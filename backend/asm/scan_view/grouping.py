@@ -61,7 +61,7 @@ VCONF_ORDER = ("confirmed", "probable", "unconfirmed")
 VCONF_RANK = {"confirmed": 0, "probable": 1, "unconfirmed": 2}
 
 
-RISKY_TOOLS = ("internetdb", "internetdb-extra", "naabu")
+RISKY_TOOLS = ("internetdb", "internetdb-extra", "censys", "naabu")
 TAKEOVER_TOOLS = ("bbot:baddns", "baddns-live", "dnsreaper")
 
 

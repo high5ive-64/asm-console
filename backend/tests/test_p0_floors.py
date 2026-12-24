@@ -41,6 +41,13 @@ def test_floor_never_lowers_a_score():
     assert out["score"] == 84 and not any(r.startswith("P0") for r in out["reasons"])
 
 
+def test_a_data_service_gets_the_same_floor_whoever_reports_it():
+    f = {"severity": "high", "evidence_ref": "203.0.113.7:6379", "cves": []}
+    seen = [_score({**f, "source_tool": t}, "low") for t in ("internetdb", "censys")]
+    assert seen[0] == seen[1] and seen[1]["score"] == 45                                         # without the floor: 21
+    assert fmod.p0_floor({**f, "source_tool": "censys", "evidence_ref": "203.0.113.7:21"}) is None     # FTP isn't a data service
+
+
 def test_open_data_service_floors_at_high():
     f = {"severity": "high", "source_tool": "internetdb", "evidence_ref": "203.0.113.7:27017", "cves": []}
     out = _score(f, risky_ports=True)                                  # 30 + 8 + 5 = 43 -> 45

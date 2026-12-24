@@ -120,13 +120,14 @@ STAGES: list[StageDef] = [
              default=False, service="Free, open source (built into BBOT)",
              switches=("github_org",), tools={"trufflehog": "Code secrets (trufflehog)"}, folder="code_secrets"),
     StageDef("ports", "Exposed services", "none",
-             "Open ports from Shodan's InternetDB for in-scope IPs. No packets are sent to your hosts.",
-             service="Free, no key",
-             deps=("bbot_light", "cdn"), tools={"internetdb": "Shodan InternetDB"}, folder="services", coverage=("Shodan InternetDB", "Shodan", "Open ports and service exposure from Shodan's free InternetDB — read-only, no direct probing.")),
+             "Open ports from Shodan's InternetDB for in-scope IPs, and from Censys for up to 5 of them if you save an access "
+             "token. No packets are sent to your hosts.",
+             service="Free, no key (Censys token optional)",
+             deps=("bbot_light", "cdn"), tools={"internetdb": "Shodan InternetDB", "censys": "Censys"}, folder="services", coverage=("Shodan InternetDB", "Shodan", "Open ports and service exposure from Shodan's free InternetDB — read-only, no direct probing.")),
     StageDef("port_check", "Confirm open ports (naabu, active)", "active",
              "OFF BY DEFAULT. Plain TCP connect checks from this machine to your own non-CDN IPs, on the ports Shodan "
-             "reports plus the 100 most common, at ~100 packets/second. Confirms what's really open and what Shodan "
-             "lists that has since closed. This is port scanning: only turn it on if your authorisation covers it.",
+             "and Censys report plus the 100 most common, at ~100 packets/second. Confirms what's really open and what they "
+             "list that has since closed. This is port scanning: only turn it on if your authorisation covers it.",
              default=False, service="Free, open source",
              deps=("ports", "cloud"), tools={"naabu": "naabu (active port check)"}, folder="services", coverage=("Active port probe (naabu)", "Probe", "Active, opt-in port probe (naabu) — sends traffic to confirm open ports. Off by default (passive mode).")),
     StageDef("agent_probe", "Agent / MCP endpoint probe (active)", "active",
@@ -226,7 +227,7 @@ ACTIVE_LABELS = {"bbot_active": "BBOT active modules", "zap_active": "ZAP active
                  "testssl_vuln_checks": "testssl.sh vulnerability probes", "spiderfoot_usecase": "modules that contact your hosts",
                  "opensquat_portcheck": "port checks of suspect domains", "lookalike_probe": "probes of lookalike domains"}
 # in a stage's summary for later comparisons: too long for the log line and for the page that polls
-UNSHOWN = {"recent", "left_out", "not_crawled", "partial_passes", "not_reached", "reached"}
+UNSHOWN = {"recent", "left_out", "not_crawled", "partial_passes", "not_reached", "reached", "censys_unasked"}
 SWITCH_KEYS: set[str] = {k for s in STAGES for k in s.switches}
 
 

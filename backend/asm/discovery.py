@@ -41,10 +41,10 @@ CRT_BACKOFF_S = 3.0
 
 # Our secret name -> prefix of BBOT module names that take that service's API key.
 # Actual module names are read from the installed BBOT at runtime, because they change between
-# releases (e.g. BBOT 3 replaced "censys" with "censys_ip"), and BBOT refuses to start if its
-# config names a module that doesn't exist.
+# releases, and BBOT refuses to start if its
+# config names a module that doesn't exist. Censys isn't here: BBOT's modules can't use its access tokens (#406).
 BBOT_KEY_PREFIXES = {
-    "shodan": "shodan", "censys": "censys", "securitytrails": "securitytrails",
+    "shodan": "shodan", "securitytrails": "securitytrails",
     "virustotal": "virustotal", "chaos": "chaos", "github": "github",
 }
 
