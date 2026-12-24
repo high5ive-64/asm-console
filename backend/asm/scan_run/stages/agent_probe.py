@@ -17,6 +17,7 @@ import urllib.request
 from datetime import datetime, UTC
 from collections.abc import Callable
 
+from ...findings import CLOSED_STATUSES
 from ...runner import StageCancelled
 from ...safe_http import pinned_opener as _opener, public_ip as _public_ip
 from ...surface import is_agent_surface
@@ -175,7 +176,7 @@ def _record(c: Ctx, results: list[dict]) -> None:
                 found = [f for f in earlier.get(r["host"], []) if r["auth"] == "no answer"
                          or r.get("unlisted") and f["title"].startswith(LISTS_TOOLS)]
                 keep += [f["id"] for f in found]
-                if any(f["status"] != "resolved" for f in found):      # a resolved one says nothing about what's open now
+                if any(f["status"] not in CLOSED_STATUSES for f in found):      # a closed one says nothing about what's open now
                     held.add(r["host"])
             _clear(db, c.scan_id, TOOL, keep=keep)
             for r in results:

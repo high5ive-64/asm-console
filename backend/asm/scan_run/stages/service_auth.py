@@ -70,13 +70,15 @@ def probe(ip: str, port: int, ua: str) -> tuple[str, str]:
     try:
         if port == 6379:
             data = _raw(ip, port, b"PING\r\n")
-            if data.startswith((b"-LOADING", b"-BUSY", b"-MASTERDOWN")):
+            if data.startswith((b"-LOADING", b"-BUSY", b"-MASTERDOWN", b"-MISCONF", b"-ERR max number of clients reached")):
                 return "unknown", "no answer (Redis busy)"
             return ("no", "Redis PING answered +PONG") if data.startswith(b"+PONG") else \
                    ("yes", "Redis refused PING (authentication or protected mode)") if data.startswith((b"-NOAUTH", b"-DENIED", b"-ERR")) else \
                    ("unknown", "no Redis answer")
         if port == 11211:
             data = _raw(ip, port, b"version\r\n")
+            if data.startswith(b"ERROR Too many open connections"):
+                return "unknown", "no answer (Memcached busy)"
             return ("no", "Memcached answered version") if data.startswith(b"VERSION ") else ("unknown", "no Memcached answer")
         if port == 27017:
             data = _raw(ip, port, _bson_hello())

@@ -100,7 +100,7 @@ NOT_ASKED = " Not checked on the last run: no answer, so this is kept from an ea
 
 def _busy(status: int) -> bool:
     """An HTTP status that says the server couldn't deal with the question, not what the answer is (#455)."""
-    return status in (408, 429) or status >= 500
+    return status in (408, 429) or status >= 500 and status != 501      # 501: it says it doesn't do that
 
 
 def _clear(db: DB, scan_id: str, tool: str, host: str | None = None, *, keep: Collection[int] = ()) -> None:
