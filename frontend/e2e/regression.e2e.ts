@@ -6,9 +6,9 @@ const TITLE = /Missing Anti-clickjacking Header/;
 
 test("a finding resolved before and found again shows as a regression (#88)", async ({ page }) => {
   await page.goto(`/scans/${LATEST}?tab=findings&tag=regression`);   // where the overview reason's link points
-  const group = page.locator("button.fgroup-head", { hasText: TITLE });
+  const group = page.locator("button.fgroup-toggle", { hasText: TITLE });
   await expect(group).toBeVisible();
-  await expect(page.locator("button.fgroup-head")).toHaveCount(1);       // the tag filter keeps only the regression
+  await expect(page.locator("button.fgroup-toggle")).toHaveCount(1);       // the tag filter keeps only the regression
   await group.click();
   const row = page.locator(".fgroup.open tbody tr").first();
   await expect(row.getByText("Regression", { exact: true })).toBeVisible();

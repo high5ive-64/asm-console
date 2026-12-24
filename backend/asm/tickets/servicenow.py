@@ -75,7 +75,7 @@ def create_issue(creds: dict, *, title: str, body: str) -> dict:
     try:
         out = common.request(f"{base}/api/now/table/incident", method="POST", headers=_headers(creds), body=rec)
     except ConnectorError as e:
-        raise ConnectorError(502, _friendly(e.message))
+        raise ConnectorError(502, _friendly(e.message)) from e
     number = (out.get("result") or {}).get("number")
     if not number:
         raise ConnectorError(502, "ServiceNow did not return an incident number")
@@ -94,7 +94,7 @@ def _sys_id(creds: dict, url: str) -> tuple[str, str]:
         out = common.request(f"{base}/api/now/table/incident?sysparm_query=number%3D{quote(number)}&sysparm_fields=sys_id&sysparm_limit=1",
                              method="GET", headers=_headers(creds))
     except ConnectorError as e:
-        raise ConnectorError(502, _friendly(e.message))
+        raise ConnectorError(502, _friendly(e.message)) from e
     rows = out.get("result") or []
     if not rows or not rows[0].get("sys_id"):
         raise ConnectorError(404, f"ServiceNow incident {number} not found")
@@ -106,7 +106,7 @@ def _update(creds: dict, url: str, fields: dict) -> dict:
     try:
         out = common.request(f"{base}/api/now/table/incident/{quote(sys_id)}", method="PATCH", headers=_headers(creds), body=fields)
     except ConnectorError as e:
-        raise ConnectorError(502, _friendly(e.message))
+        raise ConnectorError(502, _friendly(e.message)) from e
     return out.get("result") or {}
 
 
@@ -158,7 +158,7 @@ def cmdb_records(creds: dict, names: list[str], ips: list[str]) -> list[dict]:
         try:
             res = common.request(url, method="GET", headers=_headers(creds))
         except ConnectorError as e:
-            raise ConnectorError(502, _cmdb_friendly(e.message))
+            raise ConnectorError(502, _cmdb_friendly(e.message)) from e
         for r in res.get("result") or []:
             if isinstance(r, dict):
                 out.append({"name": _display(r.get("name")), "fqdn": _display(r.get("fqdn")), "ip": _display(r.get("ip_address")),
@@ -187,8 +187,8 @@ def cmdb_relations(creds: dict, names: list[str]) -> list[dict]:
             res = common.request(url, method="GET", headers=_headers(creds))
         except ConnectorError as e:
             if e.message.startswith(("401", "403")):
-                raise ConnectorError(502, f"ServiceNow refused the relationships read (the account needs read access to {REL_TABLE})")
-            raise ConnectorError(502, f"ServiceNow error {e.message}")
+                raise ConnectorError(502, f"ServiceNow refused the relationships read (the account needs read access to {REL_TABLE})") from e
+            raise ConnectorError(502, f"ServiceNow error {e.message}") from e
         for r in res.get("result") or []:
             if isinstance(r, dict):
                 out.append({"parent": _display(r.get("parent")), "child": _display(r.get("child")), "type": _display(r.get("type"))})
@@ -215,7 +215,7 @@ def check(creds: dict) -> str:
     try:
         common.request(f"{base}/api/now/table/incident?sysparm_limit=1&sysparm_fields=number", method="GET", headers=_headers(creds))
     except ConnectorError as e:
-        raise ConnectorError(502, _friendly(e.message))
+        raise ConnectorError(502, _friendly(e.message)) from e
     return "Connected: signed in and incidents are readable"
 
 

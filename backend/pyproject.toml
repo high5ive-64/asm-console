@@ -16,7 +16,6 @@ ignore = [
   "S603",     # subprocess with an argv list: where it may happen is gated by .semgrep/asm.yml
   "S608",     # SQL built with f-strings: reviewed 2026-12; only "?" placeholders, constant fragments
               # (OPEN_SQL) and column names from fixed lists are interpolated, values are always bound
-  "B904",     # raise ... from inside except: baseline, 18 sites: #156
   "ASYNC109", # a timeout parameter on an async function is part of these interfaces
 ]
 

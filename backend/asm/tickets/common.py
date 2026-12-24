@@ -33,7 +33,7 @@ def request(url: str, *, method: str, headers: dict, body: dict | None = None) -
     try:
         req = urllib.request.Request(url, data=data, method=method, headers=headers)
     except ValueError:
-        raise ConnectorError(422, "the configured address isn't a valid URL")
+        raise ConnectorError(422, "the configured address isn't a valid URL") from None
     if urlsplit(url).scheme not in ("http", "https"):
         raise ConnectorError(422, "the configured address must start with http:// or https://")
     try:
@@ -47,6 +47,6 @@ def request(url: str, *, method: str, headers: dict, body: dict | None = None) -
             detail = payload.get("message") or "; ".join(payload.get("errorMessages") or []) or str(payload.get("errors") or "")
         except Exception:
             pass
-        raise ConnectorError(502, f"{e.code}: {detail}".strip(": "))
+        raise ConnectorError(502, f"{e.code}: {detail}".strip(": ")) from e
     except urllib.error.URLError as e:
-        raise ConnectorError(502, f"couldn't reach the server: {e.reason}")
+        raise ConnectorError(502, f"couldn't reach the server: {e.reason}") from e

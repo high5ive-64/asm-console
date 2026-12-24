@@ -12,7 +12,7 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
     await p.goto(`/scans/${LATEST}`);
     await p.locator("nav button.section", { hasText: "Work" }).click();
     await p.getByRole("tab", { name: "Findings" }).click();
-    await p.locator("button.fgroup-head", { hasText: /pan-os/i }).click();
+    await p.locator("button.fgroup-toggle", { hasText: /pan-os/i }).click();
   } },
   { name: "assets", open: async (p) => { await p.goto(`/scans/${LATEST}`); await p.locator("nav button.section", { hasText: "Inventory" }).click(); } },
   { name: "run-blocked", open: async (p) => {

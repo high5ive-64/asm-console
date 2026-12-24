@@ -9,24 +9,24 @@ test("findings resolved by a closed ticket leave the open list and show under Re
   await page.goto(`/scans/${LATEST}`);
   await page.locator("nav button.section", { hasText: "Work" }).click();
   await page.getByRole("tab", { name: "Findings" }).click();
-  const nginx = page.locator("button.fgroup-head", { hasText: /nginx/i });
-  await expect(page.locator("button.fgroup-head").first()).toBeVisible();
+  const nginx = page.locator("button.fgroup-toggle", { hasText: /nginx/i });
+  await expect(page.locator("button.fgroup-toggle").first()).toBeVisible();
   await expect(nginx).toHaveCount(0);
 
   await page.getByLabel("Status", { exact: true }).selectOption("resolved");
   await expect(nginx.first()).toBeVisible();
-  await expect(page.locator("button.fgroup-head", { hasText: /pan-os/i })).toHaveCount(0);
+  await expect(page.locator("button.fgroup-toggle", { hasText: /pan-os/i })).toHaveCount(0);
   await nginx.first().click();
   const row = page.locator(".fgroup.open tbody tr").first();
   await expect(row.getByRole("combobox", { name: /Status for/ })).toHaveValue("resolved");
   await expect(row.getByText("by ticket")).toBeVisible();
   await page.getByLabel("Status", { exact: true }).selectOption("resolved-hand");
-  await expect(page.locator("button.fgroup-head")).toHaveCount(0);
+  await expect(page.locator("button.fgroup-toggle")).toHaveCount(0);
   await page.getByLabel("Status", { exact: true }).selectOption("open-ticket");      // hosts with a ticket that isn't closed
-  const withTicket = await page.locator("button.fgroup-head").count();
+  const withTicket = await page.locator("button.fgroup-toggle").count();
   await page.getByLabel("Status", { exact: true }).selectOption("open");
   expect(withTicket).toBeGreaterThan(0);
-  await expect.poll(() => page.locator("button.fgroup-head").count()).toBeGreaterThan(withTicket);
+  await expect.poll(() => page.locator("button.fgroup-toggle").count()).toBeGreaterThan(withTicket);
   await page.getByLabel("Status", { exact: true }).selectOption("resolved");
   await expect(nginx.first()).toBeVisible();
   await page.screenshot({ path: "e2e/screenshots/resolved-findings.png" });
@@ -38,7 +38,7 @@ test("Changes and the host drawer say how findings were resolved (#402)", async 
   await expect(card.getByText(/nginx 1\.18\.0/).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: /^Resolved (by hand|with no ticket)/ })).toHaveCount(0);
   await page.goto(`/scans/${LATEST}?tab=findings&status=resolved-ticket`);
-  await page.locator("button.fgroup-head", { hasText: /nginx/i }).first().click();
+  await page.locator("button.fgroup-toggle", { hasText: /nginx/i }).first().click();
   await page.getByRole("button", { name: /Details, references/ }).first().click();
   await expect(page.getByText("resolved by ticket")).toBeVisible();
   await page.getByTitle("Open host").first().click();
@@ -53,7 +53,7 @@ test("a resolved finding doesn't label its issue's still-open host as resolved (
     return route.fulfill({ response: res, json: { ...(await res.json()), hosts: ["open.acme.com"], hosts_resolved: [], hosts_resolved_by: {} } });
   });
   await page.goto(`/scans/${LATEST}?tab=findings&status=resolved-ticket`);
-  await page.locator("button.fgroup-head", { hasText: /nginx/i }).first().click();
+  await page.locator("button.fgroup-toggle", { hasText: /nginx/i }).first().click();
   await page.getByRole("button", { name: /Details, references/ }).first().click();
   await expect(page.getByRole("button", { name: "open.acme.com" }).first()).toBeVisible();
   await expect(page.getByText(/^resolved by/)).toHaveCount(0);

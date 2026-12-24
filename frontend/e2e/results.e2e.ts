@@ -7,7 +7,7 @@ async function panOsRow(page: Page) {
   await page.goto(`/scans/${LATEST}`);
   await page.locator("nav button.section", { hasText: "Work" }).click();
   await page.getByRole("tab", { name: "Findings" }).click();
-  await page.locator("button.fgroup-head", { hasText: /pan-os/i }).click();
+  await page.locator("button.fgroup-toggle", { hasText: /pan-os/i }).click();
   return page.locator(".fgroup.open tbody tr").first();
 }
 
@@ -44,6 +44,13 @@ test("a finding opens on its own page, with its risk, overdue chip and a way bac
   await expect(view.getByText("Remediation.")).toBeVisible();
   await view.getByRole("button", { name: "‹ Back to Findings" }).click();
   await expect(page).toHaveURL(/tab=findings/);
+});
+
+test("a Findings row's stage chip opens the finding on its Triage tab, and the title still opens the group (#242)", async ({ page }) => {
+  await panOsRow(page);   // the title expands the group
+  await page.locator(".fissue-head .work-chips").getByRole("button", { name: /open triage/ }).first().click();
+  await expect(page).toHaveURL(/tab=finding&id=\d+.*view=triage/);
+  await expect(page.getByRole("tab", { name: "Triage", selected: true })).toBeVisible();
 });
 
 test.describe("narrow screen", () => {

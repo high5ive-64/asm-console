@@ -72,7 +72,7 @@ export function Results(props: { scan: Scan }) {
     setDetail((s) => (s.length && s[s.length - 1].kind === e.kind && s[s.length - 1].id === e.id ? s : [...s, e]));
   }, []);
   // a finding opens on its own page; the list it came from rides along as previous / next (capped to keep the URL short)
-  const openFinding = useCallback((id: number, sibs?: number[]) => go({ tab: "finding", filter: { id: String(id), ...(sibs && sibs.length > 1 ? { sibs: sibs.slice(0, 200).join(",") } : {}) } }), [go]);
+  const openFinding = useCallback((id: number, sibs?: number[], view?: "triage") => go({ tab: "finding", filter: { id: String(id), ...(view ? { view } : {}), ...(sibs && sibs.length > 1 ? { sibs: sibs.slice(0, 200).join(",") } : {}) } }), [go]);
   const closeDetail = useCallback(() => setDetail([]), []);
   const backDetail = useCallback(() => setDetail((s) => s.slice(0, -1)), []);
   const navSibling = useCallback((id: string) => {
