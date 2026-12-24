@@ -441,4 +441,4 @@ async def st_reenrich(c: Ctx) -> dict:
                                f"({live} live web); {len(dead)} historical/unresolved.")
     return {"candidates": len(new_hosts), "added_live": live, "resolved": len(resolved),
             "third_party_hosts": len(hosted), "not_looked_up": len(unknown), "historical": len(dead),
-            **({} if partial else {"asked": probe})}
+            **({} if partial or c.dropped_modules.get("reenrich") else {"asked": probe})}   # a module that didn't load asked nothing
