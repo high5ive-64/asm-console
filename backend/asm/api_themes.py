@@ -8,6 +8,7 @@ before it is stored or applied (frontend/src/themeFormat.ts), whether it came fr
 """
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -58,8 +59,11 @@ def fetch_theme_json(url: object) -> dict:
         raise ThemeFetchError(502, f"the server answered {e.code}") from None
     except Exception:
         raise ThemeFetchError(502, "couldn't reach that address") from None
-    with r:
-        raw = r.read(MAX_BYTES + 1)
+    try:
+        with r:
+            raw = r.read(MAX_BYTES + 1)
+    except (OSError, http.client.HTTPException):
+        raise ThemeFetchError(502, "couldn't read that file") from None
     if len(raw) > MAX_BYTES:
         raise ThemeFetchError(413, f"that file is larger than {MAX_BYTES // 1024} KB, so it isn't a theme")
     try:
