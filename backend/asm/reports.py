@@ -92,6 +92,7 @@ def _cve_register(findings: list[dict], kev_cache: dict, data_dir=None) -> dict:
         e = _load_nvd(data_dir, cve)
         if e:
             r["cvss"], r["severity"], r["cwes"] = e.get("cvss"), e.get("severity"), e.get("cwes", [])
+            r["v4"] = str(e.get("vector") or "").startswith("CVSS:4")
     return reg
 
 
@@ -555,7 +556,7 @@ def _sec_appendices(d: dict, R: Redactor) -> str:
         for cve, r in sorted(d["cves"].items(),
                              key=lambda kv: (not kv[1]["kev"], -(kv[1]["epss"] or 0), -(kv[1].get("cvss") or 0), kv[0])):
             exploit = "CISA KEV" if r["kev"] else (f'EPSS {int(r["epss"]*100)}%' if (r["epss"] or 0) >= 0.10 else "banner")
-            cvss = f'{r["cvss"]}' + (f' {r["severity"][:4]}' if r.get("severity") else "") if r.get("cvss") is not None else "—"
+            cvss = f'{r["cvss"]}' + (f' {r["severity"][:4]}' if r.get("severity") else "") + (" v4" if r.get("v4") else "") if r.get("cvss") is not None else "—"
             hs = R.hosts(sorted(r["hosts"]))
             links = _lnk(kb.nvd_url(cve), "NVD")
             if r["kev"]:
@@ -1033,7 +1034,7 @@ def ai_digest(d: dict, fmt: str = "md", preamble: bool = True, detail: str = "fu
         L.append("|---|---|---|---|---|---|")
         for r in D["cves"]:
             epss = f"{round(r['epss']*100)}%" if r["epss"] is not None else "—"
-            L.append(f"| {r['cve']} | {'yes' if r['kev'] else '—'} | {epss} | {r['cvss'] or '—'} | "
+            L.append(f"| {r['cve']} | {'yes' if r['kev'] else '—'} | {epss} | {r['cvss'] or '—'}{' v4' if r.get('v4') else ''} | "
                      f"{r['product'] or '—'} | {', '.join(r['hosts'][:8]) or '—'} |")
         L.append("")
     if full and D.get("assets"):

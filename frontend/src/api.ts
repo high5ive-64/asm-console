@@ -433,7 +433,7 @@ export interface CveFact {
   exploits?: number | null;
   /** Who said which versions are affected: NVD's own product match, or the vendor's text when NVD has none. */
   affected_by?: "nvd" | "vendor" | null;
-  /** The CVSS v4 score. Shown only; the risk score uses `cvss`. */
+  /** The CVSS v4 score. The risk score uses `cvss`, which is this one only when there is no v3 or v2 score. */
   cvss4?: { score: number; severity: string | null; vector: string | null } | null;
   /** CISA's SSVC assessment. */
   ssvc?: { exploitation?: "none" | "poc" | "active"; automatable?: "no" | "yes"; technicalImpact?: "partial" | "total" } | null;
