@@ -95,6 +95,10 @@ FAKE_TOOLS = {
         plan = yaml.safe_load(open(a[a.index("-autorun") + 1]))
         assert {j["type"] for j in plan["jobs"]} <= {"spider", "spiderAjax", "activeScan", "passiveScan-wait", "report"}
         active = any(j["type"] == "activeScan" for j in plan["jobs"])
+        zhome = a[a.index("-dir") + 1]                       # ZAP keeps every request and response in its home (#316)
+        os.makedirs(os.path.join(zhome, "session"), exist_ok=True)
+        open(os.path.join(zhome, "session", "untitled1.data"), "w").write("planted")
+        open(os.path.join(os.environ["HOME"], "ZAP_HOME"), "w").write(zhome)
         sl = os.path.join(os.environ["HOME"], "ZAP_SLEEP")
         if os.path.exists(sl): time.sleep(float(open(sl).read()))
         rep = next(j["parameters"] for j in plan["jobs"] if j["type"] == "report" and j["parameters"]["reportFile"].endswith(".json"))
@@ -420,6 +424,20 @@ def test_interrupted_on_restart(tmp_path):
     assert db.one("SELECT status FROM scans WHERE id='b'")["status"] == "draft"
     assert db.one("SELECT status FROM stages WHERE scan_id='a'")["status"] == "cancelled"
     db.close()
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_zap_home_is_deleted_however_the_stage_ends(authed, tools, fails):          # #316
+    if fails:
+        write_tool(tools / "bin" / "zap.sh", FAKE_TOOLS["zap.sh"].replace("    json.dump(", "    sys.exit(1)\n        json.dump(", 1))
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light", "zap"]}, headers=h)
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    st = wait_done(client, sid)
+    assert next(s for s in st["stages"] if s["key"] == "zap")["status"] == ("failed" if fails else "done")
+    home = Path((tools / "home" / "ZAP_HOME").read_text())
+    assert home.parts[-2:] == ("zap", "home") and home.parent.is_dir() and not home.exists()
 
 
 def test_zap_plan_builder_is_passive_and_scoped():
