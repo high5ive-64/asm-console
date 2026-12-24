@@ -217,7 +217,7 @@ def _earlier(c: Ctx, tool: str) -> list:
     """One row per finding and host for what `tool` has reported on this target, in this scan or an earlier one (#467)."""
     db = c.db()
     try:
-        return db.all("SELECT f.id, f.scan_id, f.evidence_ref, fh.host, a.web_url FROM findings f JOIN scans s ON s.id = f.scan_id "
+        return db.all("SELECT f.id, f.scan_id, f.evidence_ref, f.title, f.cpe, fh.host, a.web_url FROM findings f JOIN scans s ON s.id = f.scan_id "
                       "JOIN finding_hosts fh ON fh.finding_id = f.id LEFT JOIN assets a ON a.scan_id = s.id AND a.host = fh.host "
                       "JOIN scans now ON now.id = ? AND s.root_domain = now.root_domain AND s.rowid <= now.rowid WHERE f.source_tool = ?",
                       c.scan_id, tool)

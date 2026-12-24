@@ -8,6 +8,7 @@ import urllib.parse
 from ..context import Ctx, StageSkip
 from ..intake import BAD_CERT, _finding, _upsert_asset
 from ._common import redirects_from
+from .port_check import not_targeted
 
 
 def _robots_paths(body: str, base: str) -> list[str]:
@@ -177,5 +178,6 @@ async def st_webfiles(c: Ctx) -> dict:
                 _finding(db, c.scan_id, "exposure", lk["severity"], lk["title"], lk["host"], "webfiles", lk["evidence"])
     finally:
         db.close()
-    return {"hosts": len(targets), "robots_paths": len(uniq), "security_txt": len(sec), "exposed_files": len(leaks),
+    missed = not_targeted(c, "webfiles", {h for h, _ in targets})
+    return {**({"not_targeted": sorted(missed)} if missed else {}), "hosts": len(targets), "robots_paths": len(uniq), "security_txt": len(sec), "exposed_files": len(leaks),
             "files_not_checked": len(targets) * len(EXPOSED_FILES) - len(answered)}

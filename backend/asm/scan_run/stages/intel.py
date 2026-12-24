@@ -12,6 +12,7 @@ from ..context import Ctx, StageSkip
 from ...findings import EPSS_LIKELY
 from ..intake import _clear, _finding
 from ._common import _own_ips, _http_code
+from .port_check import kept_ids, not_targeted
 
 
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
@@ -410,11 +411,18 @@ async def st_intel(c: Ctx) -> dict:
               "kev_fetched": _iso(kev_at), "epss_fetched": _iso(epss_at), "epss_unavailable": len(epss_failed)}
     if c.settings.shodan_lookups and not shodan_key:
         counts["no_key"] = ["Shodan"]
+    # the tech stage only fetches live hosts, so a CVE read from a page's software says nothing about any other (#476)
+    db = c.db()
+    try:
+        live = {r["host"] for r in db.all("SELECT host FROM assets WHERE scan_id = ? AND is_live = 1", c.scan_id)} if cpef.exists() else set()
+    finally:
+        db.close()
+    missed = not_targeted(c, "intel-cve", live, wanted=lambda r: r["cpe"])
     report = {}
     db = c.db()
     try:
         with db.tx():
-            _clear(db, c.scan_id, "intel-cve")
+            _clear(db, c.scan_id, "intel-cve", keep=kept_ids(missed))
             for ip, d in per_ip.items():
                 hosts = ips.get(ip, [])
                 where = hosts or ip
@@ -495,7 +503,7 @@ async def st_intel(c: Ctx) -> dict:
         db.close()
     counts["software_versions_checked"] = sum(len(v) for v in tech_cves.values())
     c.file("intel/cves.json").write_text(json.dumps(report, indent=2))
-    return counts
+    return counts | ({"not_targeted": [f"tech:{h}" for h in sorted(missed)]} if missed else {})
 
 
 CVEDB_URL = "https://cvedb.shodan.io/cves"

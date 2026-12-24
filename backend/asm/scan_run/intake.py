@@ -112,8 +112,8 @@ def _clear(db: DB, scan_id: str, tool: str, host: str | None = None, *, keep: Co
         sql, args = sql + _NOT_ALL_MOVED, [*args, scan_id]
     for fid in keep:
         sql, args = sql + " AND id != ?", [*args, fid]
-        db.run("UPDATE findings SET evidence_ref = COALESCE(evidence_ref, '') || ? WHERE id = ? AND instr(COALESCE(evidence_ref, ''), ?) = 0",
-               NOT_ASKED, fid, NOT_ASKED)
+        db.run("UPDATE findings SET evidence_ref = COALESCE(evidence_ref, '') || ? WHERE id = ? AND scan_id = ? "      # never an earlier scan's
+               "AND instr(COALESCE(evidence_ref, ''), ?) = 0", NOT_ASKED, fid, scan_id, NOT_ASKED)
     db.run(sql, *args)
 
 
