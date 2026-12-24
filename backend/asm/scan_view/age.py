@@ -113,6 +113,8 @@ def checked(f, statuses: dict[str, str], moved: Collection[str | tuple[str, str]
         return True
     hosts = f["hosts"] or [f["host"]]
     covered = st.key in ("dns", "takeover") or f["source_tool"] == "bbot:baddns" or bbot_pass_of(f) == "dnsonly" or not any(x in moved for x in (*hosts, *_units(f, st.key, hosts)))
+    if statuses.get("ports") != "done" and any(u.startswith("censys:") for _, u in _units(f, st.key, hosts)):
+        return False      # only the ports stage asks Censys, so nothing led anything back to the port (#406)
     return covered and statuses.get(st.key) == "done" and f"{st.key}/{bbot_pass_of(f)}" not in statuses
 
 
@@ -216,6 +218,8 @@ def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Itera
         theirs = third_party_hosts(db, back)      # moved away (#398): only the DNS and takeover checks still cover them
         statuses = stage_statuses(db, back)
         gone = left_out(db, back) | {(st, h) for st, h in had if h in theirs and st not in ("dns", "takeover")}
+        if statuses.get("ports") != "done":
+            gone |= {(st, h) for st, h in had if h.startswith("censys:")}
         finished = {w for w in stages if "/" not in w and statuses.get(w) == "done"}
         hosts = {(st, h) for st, h in hosts if statuses.get(st) != "done" or (st, h) in gone} | {(st, h) for st, h in gone & had if st in finished}
         stages = {k for w in stages for k in _still_wanted(w, statuses)}

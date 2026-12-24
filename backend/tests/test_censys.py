@@ -310,3 +310,27 @@ def test_the_stages_mark_what_only_censys_led_them_to(db, monkeypatch, tmp_path)
     assert port_check.censys_mark({3333: ["203.0.113.1"]}, 3333) == MARK and port_check.censys_mark({6379: ["203.0.113.1"]}, 22) == ""
     # the port is still read from the end of the text, which the score's minimum depends on
     assert p0_floor({"source_tool": "naabu", "evidence_ref": MARK + "203.0.113.2:11211", "title": "x", "severity": "high"})
+
+
+@pytest.mark.parametrize("status", ["failed", "skipped"])
+def test_such_a_finding_is_not_fixed_when_the_ports_stage_did_not_run(db, status):  # noqa: F811
+    """Censys is only asked by the ports stage, so without it nothing led the later stages back to the port."""
+    for sid, when in (("s0", "2026-01-01"), ("s1", "2026-02-01"), ("s2", "2026-03-01")):
+        if sid == "s2":
+            db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) SELECT 's2', root_domain, status, ?, run_dir FROM scans WHERE id = 's1'", when)
+            db.run("INSERT INTO metrics (scan_id, metrics) VALUES ('s2', '{}')")
+        db.run("UPDATE scans SET created_at = ?, finished_at = ? WHERE id = ?", when, when, sid)
+        _probed(db, sid, sid != "s1")
+        if sid == "s1":
+            db.run("UPDATE stages SET status = ?, summary = '{}' WHERE scan_id = 's1' AND stage_key = 'ports'", status)
+        stamp_first_seen(db, sid)
+    ch = compute_changes(db, "s1", "s0")
+    assert not ch["findings"]["resolved"] and len(ch["findings"]["not_checked"]) == 1
+    assert db.one("SELECT first_seen FROM findings WHERE scan_id = 's2'")["first_seen"].startswith("2026-01-01")
+
+
+def test_a_rerun_of_the_port_check_still_knows_what_censys_listed(db):  # noqa: F811
+    """A re-run with no answer from Censys keeps its earlier findings, and those say what it listed."""
+    from asm.scan_run.stages import port_check
+    fmod.record(db, "s1", "exposure", "high", "Redis exposed on port 6379", "h0.acme.com", "censys", "203.0.113.1:6379")
+    assert port_check._censys_listed(db, "s1") == {6379: ["203.0.113.1"]}

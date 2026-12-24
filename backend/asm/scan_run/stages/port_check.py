@@ -45,13 +45,13 @@ def censys_mark(listed: dict[int, list[str]], port: int) -> str:
     return "" if port in TOP_100_PORTS else findings.censys_mark(listed.get(port, []))
 
 
-def _censys_listed(c: Ctx) -> dict[int, list[str]]:
-    path = c.run_dir / "services" / "censys.json"
+def _censys_listed(db, scan_id: str) -> dict[int, list[str]]:
+    """port -> the IPs Censys listed it on, from its findings: a re-run keeps those for addresses it got no answer about."""
     listed: dict[int, list[str]] = {}
-    for ip, d in (json.loads(path.read_text() or "{}") if path.exists() else {}).items():
-        for p in d.get("ports", []):
-            listed.setdefault(int(p), []).append(ip)
-    return listed
+    for r in db.all("SELECT evidence_ref FROM findings WHERE scan_id = ? AND source_tool = 'censys'", scan_id):
+        ip, _, port = str(r["evidence_ref"]).rpartition(":")
+        listed.setdefault(int(port), []).append(ip)
+    return {p: sorted(ips) for p, ips in listed.items()}
 
 
 async def st_port_check(c: Ctx) -> dict:
@@ -82,9 +82,9 @@ async def st_port_check(c: Ctx) -> dict:
     counts = {"ips_checked": len(targets), "ports_per_ip": len(ports), "confirmed_open": 0, "not_in_shodan": 0,
               "shodan_but_closed": 0, "new_risky": 0}
     report = {}
-    listed = _censys_listed(c)
     db = c.db()
     try:
+        listed = _censys_listed(db, c.scan_id)
         with db.tx():
             _clear(db, c.scan_id, "naabu")
             for ip in targets:
