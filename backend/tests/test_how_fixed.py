@@ -1,4 +1,6 @@
 """#402: how each finding that is gone was fixed (with a ticket, by hand, or with no ticket), and which open ones a ticket covers."""
+import json
+
 import pytest
 
 from asm import findings as fmod
@@ -251,3 +253,98 @@ def test_a_reopened_ticket_never_touches_a_false_positive(db):
     ticket(db, "a", state="closed")
     by_hand(db, "a", fid, status="false_positive")
     assert fmod.apply_ticket_state(db, "a", HOST, "open")["reopened"] == 0 and fmod.load(db, "a")[0]["status"] == "false_positive"
+
+
+def test_findings_of_a_bbot_pass_that_broke_off_are_not_checked_and_keep_their_verdict(db):      # #434
+    def bbot_scan(sid, month, passes=(), partial=()):
+        scan(db, sid, month)
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'bbot_light', 'done', ?)", sid,
+               json.dumps({"partial_passes": list(partial)} if partial else {}))
+        ids = {p: fmod.record(db, sid, "web", "medium", f"found by {p}", HOST, "bbot:http", efile=f"bbot/{p}/output.json") for p in passes}
+        stamp_first_seen(db, sid)
+        return ids
+
+    first = bbot_scan("a", "01", ["light", "dnsonly"])
+    by_hand(db, "a", first["light"], status="false_positive")
+    bbot_scan("b", "02", partial=["light"])
+    ch = compute_changes(db, "b", "a")["findings"]
+    assert [f["title"] for f in ch["resolved"]] == ["found by dnsonly"]      # that pass finished, so this one is gone
+    assert compute_changes(db, "b", "a")["findings"]["not_checked"] == []    # a false positive is neither
+    assert scan_history(db, dict(scan_row(db, "b")))[-1]["fixed"] == 1
+    bbot_scan("c", "03", ["light", "dnsonly"])
+    rows = {f["title"]: f for f in fmod.load(db, "c")}
+    assert rows["found by light"]["status"] == "false_positive" and rows["found by light"]["first_seen"].startswith("2026-01")
+    assert rows["found by dnsonly"]["first_seen"].startswith("2026-03")      # gone from a pass that finished: new again
+
+
+def test_an_open_finding_of_a_broken_off_pass_is_listed_as_not_checked(db):      # #434
+    for sid, month, summary in (("a", "01", "{}"), ("b", "02", '{"partial_passes": ["light"]}')):
+        scan(db, sid, month)
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'bbot_light', 'done', ?)", sid, summary)
+    fmod.record(db, "a", "web", "medium", "found by light", HOST, "bbot:http", efile="bbot/light/output.json")
+    ch = compute_changes(db, "b", "a")["findings"]
+    assert ch["resolved"] == [] and [f["title"] for f in ch["not_checked"]] == ["found by light"]
+
+
+def test_a_later_stages_findings_on_hosts_a_broken_off_pass_did_not_reach_are_not_checked(db):      # #441
+    lost = {"partial_passes": ["light"], "not_reached": {"web": [HOST], "ip": [OTHER]}}
+    for sid, month, summary in (("a", "01", {}), ("b", "02", lost)):
+        scan(db, sid, month)
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'bbot_light', 'done', ?)", sid, json.dumps(summary))
+        for stage in ("intel", "ports", "takeover"):
+            db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, ?, 'done')", sid, stage)
+    for host in (HOST, OTHER):
+        for tool in ("webfiles", "intel-cve", "internetdb", "dnsreaper"):
+            fmod.record(db, "a", "web", "medium", f"{tool} {host}", host, tool)
+    ch = compute_changes(db, "b", "a")["findings"]
+    assert sorted(f["title"] for f in ch["not_checked"]) == sorted(
+        [f"webfiles {HOST}", f"intel-cve {HOST}", f"intel-cve {OTHER}", f"internetdb {OTHER}"])
+    assert len(ch["resolved"]) == 4
+    assert scan_history(db, dict(scan_row(db, "b")))[-1]["fixed"] == 4
+
+
+def test_re_enrichment_records_what_its_broken_off_pass_did_not_reach_too(db):      # #441
+    for sid, month, summary in (("a", "01", {}), ("b", "02", {"not_reached": {"web": [HOST]}})):
+        scan(db, sid, month)
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'reenrich', 'done', ?)", sid, json.dumps(summary))
+    fmod.record(db, "a", "web", "medium", "A", HOST, "webfiles")
+    assert [f["title"] for f in compute_changes(db, "b", "a")["findings"]["not_checked"]] == ["A"]
+
+
+@pytest.mark.parametrize("stage, name, unchecked", [("bbot_light", "light", True), ("bbot_light", "active", True),
+                                                    ("reenrich", "reenrich", True), ("bbot_light", "dnsonly", False)])
+def test_ports_a_broken_off_pass_never_reached_are_not_called_closed(db, stage, name, unchecked):      # #442
+    for sid, month, ports, summary in (("a", "01", "[443]", {}), ("b", "02", "[]", {"partial_passes": [name]})):
+        scan(db, sid, month)
+        db.run("UPDATE assets SET ports = ? WHERE scan_id = ? AND host = ?", ports, sid, HOST)
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, ?, 'done', ?)", sid, stage, json.dumps(summary))
+    ch = compute_changes(db, "b", "a")
+    port = [{"host": HOST, "port": 443}]
+    assert (ch["ports"]["closed"], ch["ports"]["not_checked"]) == (([], port) if unchecked else (port, []))
+    assert any("its BBOT pass broke off" in x for x in ch["headline"]) == unchecked
+
+
+def test_a_broken_off_pass_is_on_the_coverage_card_and_leaves_the_rating(db):      # #442
+    from asm.scan_view import compute_overview
+    line = "what a BBOT pass that broke off didn't reach"
+    for sid, month, summary in (("a", "01", "{}"), ("b", "02", '{"partial_passes": ["light"]}')):
+        scan(db, sid, month)
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'bbot_light', 'done', ?)", sid, summary)
+    whole, broken = compute_overview(db, "a"), compute_overview(db, "b")
+    assert line in broken["not_collected"] and line not in whole["not_collected"] and broken["rag"] == whole["rag"]
+    assert not any("its BBOT pass broke off" in x for x in compute_changes(db, "a", "a")["headline"])
+
+
+def test_hosts_re_enrichment_reached_are_checked_by_the_stages_that_run_after_it(db):      # #441
+    light = {"not_reached": {"web": [HOST], "ip": [HOST]}}
+    again = {"reached": {"web": [HOST], "ip": [HOST]}}
+    for sid, month, summaries in (("a", "01", {}), ("b", "02", {"bbot_light": light, "reenrich": again})):
+        scan(db, sid, month)
+        for stage in ("bbot_light", "reenrich", "zap", "tls_deep", "intel", "ports"):
+            db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, ?, 'done', ?)", sid, stage, json.dumps(summaries.get(stage, {})))
+    for tool in ("webfiles", "internetdb", "zap", "testssl", "intel-cve"):
+        fmod.record(db, "a", "web", "medium", tool, HOST, tool)
+    ch = compute_changes(db, "b", "a")["findings"]
+    # zap and tls_deep don't wait for re-enrichment, and intel reads what tech fetched, which doesn't either
+    assert sorted(f["title"] for f in ch["not_checked"]) == ["intel-cve", "testssl", "zap"]
+    assert sorted(f["title"] for f in ch["resolved"]) == ["internetdb", "webfiles"]

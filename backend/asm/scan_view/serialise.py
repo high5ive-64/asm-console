@@ -23,7 +23,7 @@ from ..findings import CLOSED_STATUSES, exploit_tag, open_hosts, p0_floor
 from ..findings import STATUSES as FINDING_STATUSES
 from ..stages import stage_of_finding
 from ..surface import classify_host, peripheral_role
-from .age import _priority_sla, checked, gone_since, last_checked, moved_hosts, scan_row, stage_statuses, with_tickets
+from .age import _priority_sla, checked, gone_since, last_checked, moved_hosts, scan_row, stage_results, stage_statuses, with_tickets
 from .grouping import aligned_keys
 from . import work as wk
 from .model import ScanView
@@ -695,7 +695,7 @@ def _outcomes(db: DB, view: ScanView, tri: dict, hosts: list[str]) -> dict[str, 
     here = [f for f in view.findings if f["status"] not in CLOSED_STATUSES or f["status"] == "resolved"]
     ck = aligned_keys(covered)
     ok = aligned_keys(here, zip(covered, ck, strict=True))
-    ran = {k: s["status"] for k, s in view.stages.items()}
+    ran = stage_results(view.stages)
     out = {}
     for h in closed:
         mine = {k for f, k in zip(covered, ck, strict=True) if on_ticket(f, h)}

@@ -87,7 +87,7 @@ async def st_takeover(c: Ctx) -> dict:
         with db.tx():
             if not failed:
                 _clear(db, c.scan_id, "dnsreaper")
-            if not baddns_failed and (deep or not failed) and "baddns" not in c.partial_passes:
+            if not baddns_failed and (deep or not failed) and "baddns" not in c.partial_passes.get("takeover", ()):
                 _clear(db, c.scan_id, "baddns-live")   # deep-pass findings are kept separate from the dnsonly baddns ones
             last = _last_finding(db)
             for b in baddns:

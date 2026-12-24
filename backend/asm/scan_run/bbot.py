@@ -9,10 +9,11 @@ from pathlib import Path
 
 from ..allowlist import FORBIDDEN_BBOT_MODULES, NEVER_BBOT_MODULES
 from ..discovery import BBOT_EXCLUDE_FLAGS, bbot_finished, parse_bbot_events
+from ..db import DB
 from ..runner import StageFailed
 from .context import Ctx
 from .events import ev_data
-from .intake import _rotate, _sev, bbot_confidence
+from .intake import _repoint, _rotate, _sev, bbot_confidence
 
 DNS_ONLY_MODULES = ["baddns"]
 
@@ -64,9 +65,25 @@ def _keep_partial(c: Ctx, stage: str, name: str, out: Path, why: str) -> Path:
     if not any(_is_result(ev) for ev in parse_bbot_events(out)):               # (#374)
         out.unlink(missing_ok=True)                         # so re-reading saved output can't take it for one either
         raise StageFailed(f"BBOT pass {name} {why} before it found anything, so this is not a clean result")
-    c.partial_passes.add(name)
+    c.partial_passes.setdefault(stage, set()).add(name)
     c.runner.event(stage, f"BBOT pass {name} stopped early; keeping the results gathered so far, and earlier findings it didn't reach.", "warn")
     return out
+
+
+def _web_and_ip(c: Ctx, db: DB, targets: list[str]) -> dict[str, set[str]]:
+    """Which of `targets` are now assets shown to be live ("web"), and which have an address ("ip")."""
+    rows = [r for r in db.all("SELECT host, is_live, ips FROM assets WHERE scan_id = ?", c.scan_id) if r["host"] in set(targets)]
+    return {"web": {r["host"] for r in rows if r["is_live"]}, "ip": {r["host"] for r in rows if json.loads(r["ips"])}}
+
+
+def _note_not_reached(c: Ctx, db: DB, stage: str, targets: list[str]) -> None:
+    """Which of a broken-off pass's targets it never showed to be live, or gave an address: later stages can't check those (#441)."""
+    c.not_reached[stage] = {need: sorted(set(targets) - got) for need, got in _web_and_ip(c, db, targets).items()}
+
+
+def _note_reached(c: Ctx, db: DB, stage: str, targets: list[str]) -> None:
+    """The other side: what a later pass got to, so an earlier broken-off one no longer counts against it."""
+    c.reached[stage] = {need: sorted(got) for need, got in _web_and_ip(c, db, targets).items()}
 
 
 async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], active: bool = False,
@@ -94,7 +111,12 @@ async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], ac
     tfile = c.file(f"scope/{name}_targets.txt")
     tfile.write_text("\n".join(hosts) + "\n")
     out_root = c.run_dir / "bbot"
-    _rotate(out_root / name)
+    if moved := _rotate(out_root / name):
+        db = c.db()
+        try:
+            _repoint(db, c.scan_id, name, moved)
+        finally:
+            db.close()
     record.unlink(missing_ok=True)
 
     def _build(mods: list[str]) -> list[str]:

@@ -226,7 +226,7 @@ ACTIVE_LABELS = {"bbot_active": "BBOT active modules", "zap_active": "ZAP active
                  "testssl_vuln_checks": "testssl.sh vulnerability probes", "spiderfoot_usecase": "modules that contact your hosts",
                  "opensquat_portcheck": "port checks of suspect domains", "lookalike_probe": "probes of lookalike domains"}
 # in a stage's summary for later comparisons: too long for the log line and for the page that polls
-UNSHOWN = {"recent", "left_out", "not_crawled"}
+UNSHOWN = {"recent", "left_out", "not_crawled", "partial_passes", "not_reached", "reached"}
 SWITCH_KEYS: set[str] = {k for s in STAGES for k in s.switches}
 
 
@@ -258,9 +258,17 @@ def stage_of_tool(tool: str) -> StageDef | None:
     return None
 
 
+def bbot_pass_of(f) -> str | None:
+    """The BBOT pass a finding came from, by its output file. Re-enrichment's "no longer resolves" rows have none but are its."""
+    efile = f["evidence_file"] or ""
+    if efile.startswith("bbot/"):
+        return efile.split("/")[1].split(".prev.")[0]      # a re-run moves an earlier run's folder aside
+    return "reenrich" if f["source_tool"] == "reenrich" else None
+
+
 def stage_of_finding(f) -> StageDef | None:
     """The stage that recorded a finding: re-enrichment files BBOT's findings under the same names as the BBOT stage does."""
-    if (f["source_tool"] or "").startswith("bbot:") and (f["evidence_file"] or "").startswith("bbot/reenrich/"):
+    if (f["source_tool"] or "").startswith("bbot:") and bbot_pass_of(f) == "reenrich":
         return _TOOL_STAGE["reenrich"]
     return stage_of_tool(f["source_tool"])
 
