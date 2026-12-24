@@ -10,6 +10,7 @@ import pytest
 from hypothesis import given, settings, strategies as st
 
 from asm import cvefacts
+from asm.findings import exploit_tag, p0_floor
 from asm.scan_run.stages import intel
 
 CVE = "CVE-2026-1234"
@@ -33,11 +34,37 @@ def facts(tmp_path, record):
     return cvefacts.cve_facts(tmp_path, [CVE])[0]
 
 
-def test_a_v4_score_is_kept_apart_from_the_one_that_scores_findings(tmp_path):
-    p = intel._parse_nvd({"metrics": {"cvssMetricV40": [v4(5.1, "MEDIUM"), v4(8.7, kind="Primary")]}})
-    assert p["cvss"] is None and p["severity"] is None                     # exploit_tag reads this one: v4 must not lower or raise it
-    assert p["cvss4"] == {"score": 8.7, "severity": "HIGH", "vector": "CVSS:4.0/8.7"}
-    assert facts(tmp_path, {"metrics": {"cvssMetricV40": [v4(8.7)]}})["cvss4"]["score"] == 8.7
+def v3(score, kind="Secondary", severity="HIGH"):
+    return {"type": kind, "cvssData": {"baseScore": score, "baseSeverity": severity, "vectorString": f"CVSS:3.1/{score}"}}
+
+
+def scored(**metrics):
+    p = intel._parse_nvd({"metrics": {f"cvssMetric{k}": v for k, v in metrics.items()}})
+    return p["cvss"], p["severity"], p["vector"]
+
+
+def test_nvds_own_score_wins_over_another_sources_listed_first():
+    assert scored(V31=[v3(9.8), v3(5.3, "Primary", "MEDIUM")]) == (5.3, "MEDIUM", "CVSS:3.1/5.3")
+    assert scored(V31=[v3(9.8)], V2=[v3(5.0, "Primary", "MEDIUM")])[0] == 9.8      # any v3 beats v2, whoever gave it
+    assert scored(V2=[v3(7.5), v3(5.0, "Primary", "MEDIUM")])[0] == 5.0              # NVD's first within v2 too
+    assert scored(V31=[v3(8.1)], V30=[v3(7.0)])[0] == 8.1                          # no Primary: the newer version, as before
+    assert scored(V31=[v3("9.8", "Primary"), v3(6.5)])[0] == 6.5                   # a score that isn't a number is skipped
+
+
+def test_v4_scores_a_finding_only_when_there_is_no_v3_or_v2(tmp_path):
+    both = [v4(5.1, "MEDIUM"), v4(8.7, kind="Primary")]
+    assert scored(V40=both) == (8.7, "HIGH", "CVSS:4.0/8.7")
+    assert scored(V40=both, V2=[v3(4.0)])[0] == 4.0
+    f = facts(tmp_path, {"metrics": {"cvssMetricV40": [v4(5.1, "MEDIUM")]}})
+    assert f["cvss"] == 5.1 and f["cvss4"]["score"] == 5.1
+
+
+@pytest.mark.parametrize("score", [None, 0.0, 6.9, 7.0, 10.0])
+def test_no_cvss_score_lowers_a_floor(score):
+    for f in ({"kev": True, "confidence": "confirmed"}, {"kev": True, "confidence": "unconfirmed"}):
+        finding = f | {"cves": [CVE], "cvss": score, "epss": 0.9}
+        assert exploit_tag(finding) == "act_now"                                   # KEV never depends on CVSS
+        assert p0_floor(finding) == p0_floor(finding | {"cvss": None}) is not None
 
 
 def test_vendor_versions_are_shown_but_never_used_for_the_version_check(tmp_path):
@@ -178,3 +205,9 @@ def test_an_empty_reply_does_not_replace_a_real_record(tmp_path):
     n = Nvd(tmp_path, {})
     n.cached(OLD)
     assert n.run()["cvss"] == 6.1 and json.loads((n.dir / f"{CVE}.json").read_text()) == OLD
+
+
+def test_a_v4_score_is_labelled_in_the_evidence():
+    record = intel._parse_nvd({"metrics": {"cvssMetricV40": [v4(5.1, "MEDIUM")]}})
+    assert intel._cvss_tail(CVE, {CVE: record}) == " · CVSS 5.1 (MEDIUM) v4"
+    assert intel._cvss_tail(CVE, {CVE: intel._parse_nvd({"metrics": {"cvssMetricV31": [v3(5.1, severity="MEDIUM")]}})}) == " · CVSS 5.1 (MEDIUM)"

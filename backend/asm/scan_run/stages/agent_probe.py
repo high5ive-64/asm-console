@@ -17,11 +17,12 @@ import urllib.request
 from datetime import datetime, UTC
 from collections.abc import Callable
 
+from ...findings import CLOSED_STATUSES
 from ...runner import StageCancelled
 from ...safe_http import pinned_opener as _opener, public_ip as _public_ip
 from ...surface import is_agent_surface
 from ..context import Ctx, StageSkip
-from ..intake import _clear, _finding
+from ..intake import _busy, _clear, _finding
 
 STAGE = "agent_probe"
 TOOL = "agent-probe"
@@ -29,6 +30,7 @@ MCP_PATH = "/mcp"
 MCP_VERSION = "2025-06-18"
 MAX_HOSTS = 25
 TIMEOUT_S = 10                    # per socket operation
+LISTS_TOOLS = "MCP server lists its tools without authentication"
 READ_DEADLINE_S = 15              # wall clock for reading one response: a server that drips bytes can't hold the stage
 MAX_BYTES = 256 * 1024
 
@@ -64,27 +66,31 @@ def _send(url: str, ip: str, ua: str, body: dict | None = None, session: str | N
     except urllib.error.HTTPError as e:
         r = e
     except Exception as e:  # noqa: BLE001 - any network failure is a result to log, not a stage failure
-        return {"status": None, "error": type(e).__name__, "message": None, "session": None}
+        return {"status": None, "error": type(getattr(e, "reason", e)).__name__, "message": None, "session": None}
     with r:
-        return {"status": r.getcode(), "message": _read_message(r), "session": r.headers.get("Mcp-Session-Id")}
+        message, cut = _read_message(r)
+        return {"status": r.getcode(), "message": message, "cut": cut, "session": r.headers.get("Mcp-Session-Id")}
 
 
-def _read_message(r) -> dict | None:
-    """Read until a JSON-RPC message parses, the size cap, EOF or the wall-clock deadline, whichever comes first."""
+def _read_message(r) -> tuple[dict | None, bool]:
+    """Read until a JSON-RPC message parses, the size cap, EOF or the wall-clock deadline, whichever comes first.
+    Returns (message, cut): cut means the reply broke off or ran out of time before there was one."""
     src = r if hasattr(r, "read1") else getattr(r, "fp", r)     # read1: one recv, so a slow drip can't block past the deadline
-    buf, deadline = b"", time.monotonic() + READ_DEADLINE_S
+    buf, deadline, cut = b"", time.monotonic() + READ_DEADLINE_S, True
     while len(buf) < MAX_BYTES and time.monotonic() < deadline:
         try:
             chunk = src.read1(4096) if hasattr(src, "read1") else src.read(4096)
         except Exception:  # noqa: BLE001 - a timeout mid-body leaves what we have
             break
         if not chunk:
+            cut = bool(getattr(src, "length", None))      # short of its Content-Length: read1 doesn't raise for that
             break
         buf += chunk
         msg = jsonrpc_message(buf.decode("utf-8", "replace"))
         if msg is not None:
-            return msg
-    return jsonrpc_message(buf.decode("utf-8", "replace"))
+            return msg, False
+    msg = jsonrpc_message(buf.decode("utf-8", "replace"))
+    return msg, msg is None and cut and len(buf) < MAX_BYTES
 
 
 def _clean(value) -> str | None:
@@ -103,8 +109,16 @@ def _outcome(r: dict) -> str:
     return f"HTTP {r['status']}" + (", JSON-RPC result" if "result" in m else "")
 
 
+def _unanswered(r: dict) -> bool:
+    """Nothing to go on: no reply, one that broke off, or a busy or broken server. A refused connection is an answer."""
+    if r["status"] is None:
+        return r.get("error") != "ConnectionRefusedError"
+    return _busy(r["status"]) or bool(r.get("cut")) and r["status"] < 300
+
+
 def probe_host(host: str, base: str, ip: str, ua: str, log: Callable[[dict], None]) -> dict:
-    """Probe one host at its pinned public address `ip`; returns its verdict: auth is open | required | no MCP endpoint."""
+    """Probe one host at its pinned public address `ip`; returns its verdict: auth is open | required | no MCP endpoint |
+    no answer. `unlisted`: open, but tools/list got no answer."""
     parts = urllib.parse.urlsplit(base)
     mcp = f"{parts.scheme}://{parts.netloc}{MCP_PATH}"
 
@@ -122,14 +136,14 @@ def probe_host(host: str, base: str, ip: str, ua: str, log: Callable[[dict], Non
     if init["status"] in (401, 403):
         return out | {"auth": "required"}
     if not isinstance(result, dict):
-        return out | {"auth": "no MCP endpoint"}
+        return out | {"auth": "no answer" if _unanswered(init) else "no MCP endpoint"}
     out["server"] = _clean((result.get("serverInfo") or {}).get("name"))
     step("mcp notifications/initialized", mcp, {"jsonrpc": "2.0", "method": "notifications/initialized"}, init["session"])
     listed = step("mcp tools/list", mcp, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, init["session"])
     tools = ((listed["message"] or {}).get("result") or {}).get("tools")
     if isinstance(tools, list):
         out["tools"] = [n for n in (_clean(t.get("name")) for t in tools if isinstance(t, dict)) if n]
-    return out | {"auth": "open"}
+    return out | {"auth": "open", "unlisted": out["tools"] is None and _unanswered(listed)}
 
 
 def agent_targets(c: Ctx) -> list[tuple[str, str]]:
@@ -153,15 +167,26 @@ def _record(c: Ctx, results: list[dict]) -> None:
     db = c.db()
     try:
         with db.tx():
-            _clear(db, c.scan_id, TOOL)
+            earlier: dict[str, list] = {}
+            for f in db.all("SELECT id, host, title, status FROM findings WHERE scan_id = ? AND source_tool = ?", c.scan_id, TOOL):
+                earlier.setdefault(f["host"], []).append(f)
+            keep, held = [], set()
             for r in results:
-                if r["auth"] != "open":
+                # what couldn't be asked again stays: everything, or just the tool list when only that went unanswered
+                found = [f for f in earlier.get(r["host"], []) if r["auth"] == "no answer"
+                         or r.get("unlisted") and f["title"].startswith(LISTS_TOOLS)]
+                keep += [f["id"] for f in found]
+                if any(f["status"] not in CLOSED_STATUSES for f in found):      # a closed one says nothing about what's open now
+                    held.add(r["host"])
+            _clear(db, c.scan_id, TOOL, keep=keep)
+            for r in results:
+                if r["auth"] != "open" or r["host"] in held:
                     continue
                 name = f" ({r['server']})" if r["server"] else ""
                 if r["tools"] is not None:
                     shown = ", ".join(r["tools"][:20]) + (" …" if len(r["tools"]) > 20 else "")
                     _finding(db, c.scan_id, "exposure", "high",
-                             f"MCP server lists its tools without authentication ({len(r['tools'])} tools)", r["host"], TOOL,
+                             f"{LISTS_TOOLS} ({len(r['tools'])} tools)", r["host"], TOOL,
                              f"An unauthenticated MCP initialize and tools/list on {MCP_PATH} succeeded{name}. Tools: {shown or 'none'}. "
                              "No tool was called.", efile="agent/probe-log.jsonl")
                 else:
@@ -186,7 +211,7 @@ async def st_agent_probe(c: Ctx) -> dict:
         with log_path.open("a") as f:
             f.write(json.dumps(entry) + "\n")
 
-    results = []
+    results, unreached = [], []
     for host, base in targets:           # one host at a time: a probe, not a scan
         await c.runner.wait_while_paused()
         if c.runner.cancelled:
@@ -195,11 +220,14 @@ async def st_agent_probe(c: Ctx) -> dict:
         if ip is None:
             log({"ts": datetime.now(UTC).isoformat(timespec="seconds"), "host": host, "target": base,
                  "kind": "skipped", "status": None, "result": "not a public address"})
+            unreached.append(host)        # nothing was asked, so nothing earlier is cleared
             continue
         r = await asyncio.to_thread(probe_host, host, base, ip, c.settings.user_agent, log)
         c.runner.event(STAGE, f"{host}: {r['auth']}" + (f", {len(r['tools'])} tools listed" if r["tools"] is not None else ""))
         results.append(r)
-    _record(c, results)
+    _record(c, results + [{"host": h, "auth": "no answer", "tools": None} for h in unreached])
+    silent = sorted(unreached + [r["host"] for r in results if r["auth"] == "no answer" or r.get("unlisted")])
     count = lambda a: sum(1 for r in results if r["auth"] == a)   # noqa: E731
     return {"hosts": len(results), "open": count("open"), "auth_required": count("required"),
-            "no_mcp": count("no MCP endpoint"), "tools_listed": sum(1 for r in results if r["tools"] is not None)}
+            "no_mcp": count("no MCP endpoint"), "tools_listed": sum(1 for r in results if r["tools"] is not None),
+            **({"no_answer": silent} if silent else {})}

@@ -90,8 +90,12 @@ def group_title(title: str) -> str:
     return "Weak or legacy TLS cipher configuration" if TLS_CIPHER_SUITE_RE.search(t) else t
 
 
+# saved titles named the sources, so a token added or removed renamed the finding (#453)
+_CLOSED_PORTS_RE = re.compile(r"^\d+ ports? (?:Shodan (?:or Censys )?lists|listed) as open are closed now$")
+
+
 def _ident(title: str) -> str:
-    t = INSTANCES_RE.sub("", title)
+    t = _CLOSED_PORTS_RE.sub("ports listed as open are closed now", INSTANCES_RE.sub("", title))
     return t.split(" Confidence: [", 1)[0].rstrip(" .")
 
 
@@ -99,7 +103,24 @@ def finding_keys(r) -> list[tuple]:
     """How a finding is recognised in another scan (#265): its fingerprint, then the old (area, title, first host)
     key, so a row without a fingerprint, or a finding whose host set changed, still matches as it used to."""
     t = ("title", r["area"], _ident(r["title"]), r["host"] or "")
-    return [("fp", r["fingerprint"]), t] if r["fingerprint"] else [t]
+    fp, _, tag = (r["fingerprint"] or "").partition(":")
+    if tag:        # one secret's finding (#304): another secret has the same title, so no title key
+        return [("fp", r["fingerprint"])]
+    return [("fp", fp), t] if fp else [t]
+
+
+def lookup_keys(r) -> list[tuple]:
+    """finding_keys to search another scan with. A tagged finding also finds its row from before tags existed, so that
+    row's verdict isn't lost; finding_keys, which rows are filed under, keeps two tagged secrets apart."""
+    fp, _, tag = (r["fingerprint"] or "").partition(":")
+    return finding_keys(r) + (finding_keys({**dict(r), "fingerprint": fp}) if tag else [])
+
+
+def first_match(r, index: dict, taken: dict, ident=lambda v: v) -> tuple | None:
+    """The first of r's lookup_keys in `index`, or None. A row from before tags can't say which secret it was, so only the
+    first tag to reach it takes it (`taken`: that row's `ident` -> the taker's fingerprint)."""
+    own = finding_keys(r)
+    return next((k for k in lookup_keys(r) if k in index and (k in own or taken.setdefault(ident(index[k]), r["fingerprint"]) == r["fingerprint"])), None)
 
 
 def finding_key(r) -> tuple:
@@ -115,7 +136,8 @@ def aligned_keys(rows: list, against: Iterable[tuple] = ()) -> list[tuple]:
     for r, k in against:
         for kk in finding_keys(r):
             idx.setdefault(kk, k)
-    return [next((idx[kk] for kk in finding_keys(r) if kk in idx), finding_key(r)) for r in rows]
+    taken: dict = {}
+    return [idx[k] if (k := first_match(r, idx, taken)) else finding_key(r) for r in rows]
 
 
 # ---- tags: what a link's filter means ------------------------------------------------------------
