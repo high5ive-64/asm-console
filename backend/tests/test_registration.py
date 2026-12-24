@@ -213,9 +213,9 @@ def test_the_real_fetch_refuses_private_addresses_and_redirects_and_never_raises
     assert REAL_FETCH("https://rdap.example/domain/acme.com", "ua") == (None, "") and opened == []
     assert REAL_FETCH("https://[x/domain/acme.com", "ua") == (None, "")
     monkeypatch.setattr(reg, "public_ip", lambda host: "93.184.216.34")
-    monkeypatch.setattr(reg, "pinned_opener", lambda ip: Opener(urllib.error.HTTPError("https://rdap.example/", 302, "Found", {}, None)))
+    monkeypatch.setattr(reg, "pinned_opener", lambda ip, **kw: Opener(urllib.error.HTTPError("https://rdap.example/", 302, "Found", {}, None)))
     assert REAL_FETCH("https://rdap.example/domain/acme.com", "ua") == (302, "") and len(opened) == 1
-    monkeypatch.setattr(reg, "pinned_opener", lambda ip: Opener(OSError("reset")))
+    monkeypatch.setattr(reg, "pinned_opener", lambda ip, **kw: Opener(OSError("reset")))
     assert REAL_FETCH("https://rdap.example/domain/acme.com", "ua") == (None, "")
 
     def bad_name(host):
@@ -246,7 +246,7 @@ def test_the_real_fetch_stops_reading_at_its_deadline_and_its_size_limit(monkeyp
     monkeypatch.setattr(reg, "DEADLINE_S", 0.1)
     slow, big = Drip(b"x", 0.03), Drip(b"x" * 65536, 0)
     for r in (slow, big):
-        monkeypatch.setattr(reg, "pinned_opener", lambda ip, r=r: SimpleNamespace(open=lambda req, timeout: r))
+        monkeypatch.setattr(reg, "pinned_opener", lambda ip, r=r, **kw: SimpleNamespace(open=lambda req, timeout: r))
         assert REAL_FETCH("https://rdap.example/domain/acme.com", "ua") == (None, "")
     assert 2 <= slow.reads < 10 and big.reads == reg.MAX_BYTES // 65536 + 1
 
