@@ -8,7 +8,7 @@ from ..db import DB
 from ..surface import MANAGEMENT_PORTS, is_agent_surface
 import json
 from .work import fixed_text
-from .age import checked, stage_results, fixed_between, gone_since, not_crawled, previous_scan, scan_row, ticketed_hosts, with_tickets
+from .age import checked, stage_results, fixed_between, gone_since, previous_scan, scan_row, ticketed_hosts, unvisited, with_tickets
 from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
 
@@ -425,7 +425,7 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     ran, ran_old = (stage_results(v.stages) for v in (new, old))
     began = old.scan["created_at"]
     left: set = {h for h, a in a_new.items() if a["third_party"] and h in a_old and not a_old[h]["third_party"]}     # not visited any more (#395)
-    left |= not_crawled(new.stages["zap"]["summary"] if "zap" in new.stages else None)
+    left |= unvisited(new.stages)
     # Dated before the older scan, on every host, and that scan's stage didn't finish: it was there all along (#339).
     # Still new: one that was resolved and is back, and any that is critical or always ranked so, as it may have been less serious when last seen.
     known = {k for k in f_new.keys() - f_old.keys()

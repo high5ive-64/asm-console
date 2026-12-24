@@ -166,8 +166,9 @@ async def run_scan(state, scan_id: str, only: list[str] | None = None, providers
         dropped = sorted(c.dropped_modules.get(key, ()))
         limited = list(c.over_limit.get(key, ()))
         partial = sorted(c.partial_passes.get(key, ()))      # a later comparison mustn't count what these didn't reach as checked (#434)
+        lost = c.not_reached.get(key)
         return json.dumps({**summary, **({"modules_dropped": dropped} if dropped else {}), **({"over_limit": limited} if limited else {}),
-                           **({"partial_passes": partial} if partial else {})})
+                           **({"partial_passes": partial} if partial else {}), **({"not_reached": lost} if lost else {})})
 
     async def run_one(key: str) -> None:
         runner.set_stage(key, "running")

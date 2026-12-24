@@ -278,3 +278,28 @@ def test_an_open_finding_of_a_broken_off_pass_is_listed_as_not_checked(db):     
     fmod.record(db, "a", "web", "medium", "found by light", HOST, "bbot:http", efile="bbot/light/output.json")
     ch = compute_changes(db, "b", "a")["findings"]
     assert ch["resolved"] == [] and [f["title"] for f in ch["not_checked"]] == ["found by light"]
+
+
+def test_a_later_stages_findings_on_hosts_a_broken_off_pass_did_not_reach_are_not_checked(db):      # #441
+    lost = {"partial_passes": ["light"], "not_reached": {"web": [HOST], "ip": [OTHER]}}
+    for sid, month, summary in (("a", "01", {}), ("b", "02", lost)):
+        scan(db, sid, month)
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'bbot_light', 'done', ?)", sid, json.dumps(summary))
+        for stage in ("intel", "ports", "takeover"):
+            db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, ?, 'done')", sid, stage)
+    for host in (HOST, OTHER):
+        for tool in ("webfiles", "intel-cve", "internetdb", "dnsreaper"):
+            fmod.record(db, "a", "web", "medium", f"{tool} {host}", host, tool)
+    ch = compute_changes(db, "b", "a")["findings"]
+    assert sorted(f["title"] for f in ch["not_checked"]) == sorted(
+        [f"webfiles {HOST}", f"intel-cve {HOST}", f"intel-cve {OTHER}", f"internetdb {OTHER}"])
+    assert len(ch["resolved"]) == 4
+    assert scan_history(db, dict(scan_row(db, "b")))[-1]["fixed"] == 4
+
+
+def test_re_enrichment_records_what_its_broken_off_pass_did_not_reach_too(db):      # #441
+    for sid, month, summary in (("a", "01", {}), ("b", "02", {"not_reached": {"web": [HOST]}})):
+        scan(db, sid, month)
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'reenrich', 'done', ?)", sid, json.dumps(summary))
+    fmod.record(db, "a", "web", "medium", "A", HOST, "webfiles")
+    assert [f["title"] for f in compute_changes(db, "b", "a")["findings"]["not_checked"]] == ["A"]

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from ..allowlist import FORBIDDEN_BBOT_MODULES, NEVER_BBOT_MODULES
 from ..discovery import BBOT_EXCLUDE_FLAGS, bbot_finished, parse_bbot_events
+from ..db import DB
 from ..runner import StageFailed
 from .context import Ctx
 from .events import ev_data
@@ -67,6 +68,13 @@ def _keep_partial(c: Ctx, stage: str, name: str, out: Path, why: str) -> Path:
     c.partial_passes.setdefault(stage, set()).add(name)
     c.runner.event(stage, f"BBOT pass {name} stopped early; keeping the results gathered so far, and earlier findings it didn't reach.", "warn")
     return out
+
+
+def _note_not_reached(c: Ctx, db: DB, stage: str, targets: list[str]) -> None:
+    """Which of a broken-off pass's targets it never showed to be live, or gave an address: later stages can't check those (#441)."""
+    rows = {r["host"]: r for r in db.all("SELECT host, is_live, ips FROM assets WHERE scan_id = ?", c.scan_id)}
+    c.not_reached[stage] = {"web": sorted(h for h in targets if h not in rows or not rows[h]["is_live"]),
+                            "ip": sorted(h for h in targets if h not in rows or not json.loads(rows[h]["ips"]))}
 
 
 async def _bbot_pass(c: Ctx, name: str, hosts: list[str], modules: list[str], active: bool = False,

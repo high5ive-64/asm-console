@@ -42,16 +42,24 @@ def stage_statuses(db: DB, sid: str) -> dict[str, str]:
     return stage_results({r["stage_key"]: r for r in db.all("SELECT stage_key, status, summary FROM stages WHERE scan_id = ?", sid)})
 
 
-def not_crawled(summary: str | None) -> set[tuple[str, str]]:
-    """("zap", host) for each host ZAP left out, from its stage's summary: it can't crawl a private address (#356)."""
-    return {("zap", h) for h in json.loads(summary or "{}").get("not_crawled") or []}
+# The stages that only visit hosts BBOT showed to be live, and those that work from the addresses it resolved. intel does both (#441).
+NEEDS = {"web": ("tls_deep", "zap", "webfiles", "admin_pages", "api_docs", "js_keys", "agent_probe", "intel"),
+         "ip": ("ports", "port_check", "service_auth", "attacker_ips", "intel")}
+
+
+def unvisited(stages: Mapping) -> set[tuple[str, str]]:
+    """(stage, host) for each host a scan's stage rows say that stage had no way to check: ZAP left it out, as it can't crawl a
+    private address (#356), or a broken-off BBOT pass never showed it to be live or gave its address (#441)."""
+    said = {k: json.loads(r["summary"] or "{}") for k, r in stages.items() if k in ("zap", "bbot_light", "reenrich")}
+    out = {("zap", h) for h in said.get("zap", {}).get("not_crawled") or []}
+    return out | {(st, h) for s in said.values() for need, hosts in (s.get("not_reached") or {}).items() for st in NEEDS[need] for h in hosts}
 
 
 def moved_hosts(db: DB, old: str, new: str) -> set[str | tuple[str, str]]:
     """The hosts that went to someone else's servers between two scans: the later one left them out of its checks (#395).
     And (stage, host) for one that only that stage left out."""
-    zap = db.one("SELECT summary FROM stages WHERE scan_id = ? AND stage_key = 'zap'", new)
-    return not_crawled(zap["summary"] if zap else None) | {
+    stages = {r["stage_key"]: r for r in db.all("SELECT stage_key, summary FROM stages WHERE scan_id = ?", new)}
+    return unvisited(stages) | {
         r["host"] for r in db.all("SELECT n.host FROM assets n JOIN assets o ON o.host = n.host AND o.scan_id = ? "
                                   "WHERE n.scan_id = ? AND n.third_party = 1 AND o.third_party = 0", old, new)}
 

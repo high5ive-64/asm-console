@@ -10,7 +10,7 @@ from ...discovery import parse_bbot_events
 from ...domains import is_third_party, registrable_domain
 from ...runner import StageFailed
 from ...scope import in_scope, is_public_ip
-from ..bbot import DNS_ONLY_MODULES, _bbot_pass
+from ..bbot import DNS_ONLY_MODULES, _bbot_pass, _note_not_reached
 from ..events import ev_data, ev_url
 from ..intake import REENRICH_EVIDENCE, REENRICH_PASS, _clear, _clear_prefix, _drop_repeats, _last_finding, _finding, _sev, _upsert_asset, bbot_confidence
 from ._common import plain_name, redirects_from, settle_late_hosts
@@ -236,6 +236,8 @@ async def st_bbot_light(c: Ctx) -> dict:
                                  confidence=bbot_confidence(d, desc) if "baddns" in mod else None)
                         counts["findings"] += 1
             _drop_repeats(db, c.scan_id, last)
+            if "light" in partial:
+                _note_not_reached(c, db, "bbot_light", c.light_hosts)
     finally:
         db.close()
     shots = [f for f in (c.run_dir / "bbot" / "light").rglob("*") if f.suffix.lower() in SCREENSHOT_EXT] if a else []
@@ -410,6 +412,8 @@ async def st_reenrich(c: Ctx) -> dict:
                          "Historical subdomain, no longer resolves (historical/unresolved)",
                          h, "reenrich", "seen in historical URLs / certificate SANs; no current DNS record")
             _drop_repeats(db, c.scan_id, last)
+            if partial:
+                _note_not_reached(c, db, "reenrich", probe)
     finally:
         db.close()
     c.runner.event("reenrich", f"Re-enrichment: {len(resolved)} of {len(probe)} candidate(s) still resolve "
