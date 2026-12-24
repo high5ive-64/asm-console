@@ -73,16 +73,14 @@ class ScanView:
         return [f for f in self.open if tag in f["tags"]]
 
     def hosts_tagged(self, tag: str) -> set[str]:
-        return {h for f in self.tagged(tag) for h in f["hosts"]}
+        return {h for f in self.tagged(tag) for h in fmod.open_hosts(f)}
 
     def severity_by_host(self) -> dict[str, dict[str, int]]:
         """host -> {severity: open findings on it}; a finding on several hosts counts on each, except the hosts
         already resolved within it (#139)."""
         out: dict[str, dict[str, int]] = {}
         for f in self.open:
-            for h in f["hosts"]:
-                if h in f.get("hosts_resolved", ()):
-                    continue
+            for h in fmod.open_hosts(f):
                 d = out.setdefault(h, {})
                 d[f["severity"]] = d.get(f["severity"], 0) + 1
         return out
@@ -93,7 +91,7 @@ class ScanView:
         for f in self.tagged("risky_service"):
             port = str(f["evidence_ref"] or "").rsplit(":", 1)[-1]
             if port.isdigit():
-                for h in f["hosts"]:
+                for h in fmod.open_hosts(f):
                     out.setdefault(h, set()).add(int(port))
         return out
 
@@ -198,7 +196,7 @@ def _overview(v: ScanView) -> dict:
     def count(tag) -> int:
         return len(v.tagged(tag))
 
-    takeover = len({h for x in v.tagged("takeover") for h in x["hosts"]})      # one per host across tools
+    takeover = len(v.hosts_tagged("takeover"))      # one per host across tools
     kev = len({c for x in v.tagged("kev") for c in x["cves"]})                   # distinct CVEs
     epss = count("likely_exploited")
     spf_broken = count("spf_broken")
@@ -209,7 +207,7 @@ def _overview(v: ScanView) -> dict:
     expiring = count("cert_expiring")
     zap_high = count("zap_high")
     zap_med = count("zap_medium")
-    dmarc = len({h for x in v.tagged("dmarc_weak") for h in x["hosts"]})
+    dmarc = len(v.hosts_tagged("dmarc_weak"))
     unknown_hosts = [a["host"] for a in assets if a["host"] in in_scope and not a["in_cmdb"] and triage.get(a["host"]) not in KNOWN_DECISIONS]
     own_ips = {ip for a in assets if not a["cdn"] and not a["third_party"] for ip in json.loads(a["ips"])}
     open_ports = summ("ports").get("open_ports", 0) + summ("cloud").get("open_ports", 0)
@@ -245,15 +243,21 @@ def _overview(v: ScanView) -> dict:
 
     F = lambda **kw: {"tab": "findings", "filter": kw}
     reasons = []
+    # changing a rule, its tag or p0_floor? Home keeps a copy of each rating, so add a migration that clears overview_cache (see 034)
     rules = []          # every rule, fired or clear: the "why this rating" view shows what was checked, not just what tripped
     def reason(level, n, text, link, label):
         rules.append({"level": level, "count": n, "label": label, "text": text if n else None, "link": link})
         if n:
             reasons.append({"level": level, "count": n, "text": text, "link": link})
     reason("red", risky, f"{risky} risky service{'s' if risky != 1 else ''} exposed (RDP, databases, SSH…)", F(tag="risky_service"), "Risky services exposed (RDP, databases, SSH…)")
+    critical = count("always_critical")
+    reason("red", critical, f"{critical} finding{'s' if critical != 1 else ''} that always score{'s' if critical == 1 else ''} critical (such as an exposed secret, "
+           "an open data service or a known-exploited CVE on a version seen running)", F(tag="always_critical"), "Findings that always score critical (exposed secrets, open data services, known-exploited versions)")
     reason("red", takeover, f"{takeover} dangling DNS record{'s' if takeover != 1 else ''} (possible subdomain takeover)", F(tag="takeover"), "Dangling DNS records (possible subdomain takeover)")
     reason("red", leaks, f"{leaks} high-severity leak{'s' if leaks != 1 else ''} reported by LeakIX / SpiderFoot", F(tag="leak"), "High-severity leaks (LeakIX / SpiderFoot)")
     reason("red", expired, f"{expired} expired certificate{'s' if expired != 1 else ''}", F(tag="cert_expired"), "Expired certificates")
+    lapsed, lapsing = count("domain_expired"), count("domain_expiring")
+    reason("red", lapsed, f"{lapsed} domain registration{'s' if lapsed != 1 else ''} expired", F(tag="domain_expired"), "Expired domain registrations")
     reason("red", zap_high, f"{zap_high} high-risk web alert{'s' if zap_high != 1 else ''} from ZAP", F(tag="zap_high"), "High-risk web alerts (ZAP)")
     reason("amber", regressions, f"{regressions} regression{'s' if regressions != 1 else ''}: resolved before, found again",
            F(tag="regression"), "Regressions (resolved before, found again)")
@@ -264,9 +268,9 @@ def _overview(v: ScanView) -> dict:
     listed = count("attacker_list")
     reason("amber", listed, f"{listed} of your IP addresses {'is' if listed == 1 else 'are'} on a published attacker list: check who holds {'it' if listed == 1 else 'them'}",
            F(tag="attacker_list"), "IP addresses on a published attacker list")
-    admin = len({h for x in v.tagged("admin_page") for h in x["hosts"]})
+    admin = len(v.hosts_tagged("admin_page"))
     reason("amber", admin, f"{admin} host{'s' if admin != 1 else ''} with an admin sign-in page reachable from the internet", F(tag="admin_page"), "Hosts with an admin sign-in page reachable from the internet")
-    js = len({h for x in v.tagged("js_key") for h in x["hosts"]})
+    js = len(v.hosts_tagged("js_key"))
     reason("amber", js, f"{js} site{'s' if js != 1 else ''} with a key or identity pool in public code: check and rotate", F(tag="js_key"), "Sites with a key or identity pool in public code")
     reason("amber", spf_broken, f"{spf_broken} domain{'s' if spf_broken != 1 else ''} with SPF over the 10-lookup limit", F(tag="spf_broken"), "Domains with SPF over the 10-lookup limit")
     reason("amber", live_lookalikes, f"{live_lookalikes} lookalike domain{'s' if live_lookalikes != 1 else ''} with live pages (phishing risk)",
@@ -274,6 +278,7 @@ def _overview(v: ScanView) -> dict:
     reason("amber", dmarc, f"{dmarc} domain{'s' if dmarc != 1 else ''} without DMARC reject", F(tag="dmarc_weak"), "Domains without DMARC reject")
     reason("amber", zap_med, f"{zap_med} medium web alerts from ZAP", F(tag="zap_medium"), "Medium web alerts (ZAP)")
     reason("amber", expiring, f"{expiring} certificate{'s' if expiring != 1 else ''} expiring within 30 days", F(tag="cert_expiring"), "Certificates expiring within 30 days")
+    reason("amber", lapsing, f"{lapsing} domain registration{'s' if lapsing != 1 else ''} expiring within 30 days", F(tag="domain_expiring"), "Domain registrations expiring within 30 days")
     reason("amber", len(agent_hosts), f"{len(agent_hosts)} AI-agent / MCP host{'s' if len(agent_hosts) != 1 else ''} exposed (review auth and rate limits)",
            {"tab": "assets", "filter": {"tag": "agent"}}, "AI-agent / MCP hosts exposed")
     rag = "red" if any(r["level"] == "red" for r in reasons) else "amber" if reasons else "green"

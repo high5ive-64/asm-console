@@ -611,8 +611,11 @@ export interface Finding {
   regression?: number;
   /** the hosts of this finding already resolved, by ticket or by hand (#139) */
   hosts_resolved?: string[];
+  hosts_resolved_by?: Record<string, "ticket" | "manual">;
   /** open, and a host it is still open on has a ticket that isn't closed (#402) */
   on_ticket?: boolean;
+  /** once resolved, how it counts: "ticket" if one closed it on any host */
+  fixed_by?: FixedBy;
   age_days?: number | null;
   sla_days?: number | null;
   overdue?: boolean;
@@ -701,6 +704,8 @@ export interface FindingDetail {
   hosts: string[];
   /** hosts already resolved (#139) and, per host, the findings of this issue that name it */
   hosts_resolved?: string[];
+  /** how each of those was resolved (#402) */
+  hosts_resolved_by?: Record<string, "ticket" | "manual" | null>;
   host_findings?: Record<string, number[]>;
   cves: string[];
   kev: boolean;

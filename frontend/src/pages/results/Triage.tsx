@@ -185,7 +185,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
 
   const save = async (hs: string[], body: { decision?: string | null; note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => {
     try {
-      await api(`/api/scans/${props.scanId}/triage`, { method: "PUT", json: { hosts: hs, ...body } });
+      const r = await api<{ reopened?: number }>(`/api/scans/${props.scanId}/triage`, { method: "PUT", json: { hosts: hs, ...body } });
       invalidateScan(props.scanId); // scope decisions change assets and the overview
       setHosts((cur) => cur!.map((h) => (hs.includes(h.host) ? { ...h,
         ...("decision" in body ? { decision: body.decision ?? null } : {}),
@@ -195,6 +195,8 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
         ...("ticket" in body ? { ticket: body.ticket || null } : {}),
         ...("criticality" in body ? { criticality: body.criticality || null } : {}) } : h)));
       if ("decision" in body) toast(`${hs.length} host${hs.length === 1 ? "" : "s"}: ${body.decision ? decisions[body.decision] : "decision cleared"}`, "good");
+      if (r.reopened) toast(`Ticket link changed: ${r.reopened} finding${r.reopened === 1 ? "" : "s"} back to ${r.reopened === 1 ? "its" : "their"} earlier status`);
+      if ("ticket" in body) void load();   // issue counts, priority and outcome follow the link
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn't save", "bad");
     }

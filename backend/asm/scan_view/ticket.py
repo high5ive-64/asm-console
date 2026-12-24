@@ -10,6 +10,7 @@ import json
 from .. import attackpaths
 from .. import report_refs as refs
 from ..db import DB
+from ..findings import open_hosts
 from ..graph import build_graph
 from .grouping import SEV_ORDER, member_facts
 from .model import ScanView
@@ -40,7 +41,7 @@ def build_ticket_context(db: DB, sid: str, host: str) -> dict:
     risky = view.risky_ports_by_host()
     takeover = view.hosts_tagged("takeover")
 
-    on_host = [f for f in view.open if host in f["hosts"] and host not in f.get("hosts_resolved", ())]
+    on_host = [f for f in view.open if host in open_hosts(f)]
     on_ids = {f["id"] for f in on_host}
     by_issue: dict[str, list[dict]] = {}
     for f in view.open:
