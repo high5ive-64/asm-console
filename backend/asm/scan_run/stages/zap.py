@@ -16,6 +16,7 @@ import yaml
 from ..context import Ctx, StageSkip
 from ... import browser_proxy
 from ...db import DB
+from ...findings import fingerprint
 from ...leaked_secrets import hide
 from ...runner import StageFailed, ZAP_PROGRESS
 from ...safe_http import public_ip
@@ -423,10 +424,12 @@ async def st_zap(c: Ctx) -> dict:
                 for al in site.get("alerts", []):
                     n = al.get("count") or len(al.get("instances") or [])
                     ref = f"zap:{al.get('pluginid', '')}"
+                    title = f"{al.get('name')} ({n} instances)"
                     if host in missed:      # seen after all, without being targeted: this replaces the row kept for it (#476)
-                        db.run("DELETE FROM findings WHERE scan_id = ? AND host = ? AND evidence_ref IN (?, ?) AND id IN "
-                               "(SELECT value FROM json_each(?))", c.scan_id, host, ref, ref + NOT_ASKED, json.dumps(kept))
-                    _finding(db, c.scan_id, "web", _sev(al.get("riskdesc")), f"{al.get('name')} ({n} instances)",
+                        db.run("DELETE FROM findings WHERE scan_id = ? AND host = ? AND evidence_ref IN (?, ?) AND fingerprint = ? "
+                               "AND id IN (SELECT value FROM json_each(?))", c.scan_id, host, ref, ref + NOT_ASKED,
+                               fingerprint("zap", "web", title, [host]), json.dumps(kept))     # one plugin raises several alerts
+                    _finding(db, c.scan_id, "web", _sev(al.get("riskdesc")), title,
                              host, "zap", ref, efile="zap/zap-estate.json")
                     counts["alerts"] += 1
     finally:

@@ -297,6 +297,7 @@ def test_a_kept_zap_finding_the_report_has_again_is_not_listed_twice(tmp_path):
     try:
         for ref in ("zap:1", "zap:2"):
             fmod.record(db, "s1", "web", "medium", f"Alert {ref} (1 instances)", HOST, "zap", ref)
+        fmod.record(db, "s1", "web", "medium", "Another alert of the same plugin (1 instances)", HOST, "zap", "zap:1")
     finally:
         db.close()
 
@@ -311,4 +312,5 @@ def test_a_kept_zap_finding_the_report_has_again_is_not_listed_twice(tmp_path):
         got = {(r["title"], r["evidence_ref"]) for r in db.all("SELECT title, evidence_ref FROM findings WHERE scan_id = 's1'")}
     finally:
         db.close()
-    assert got == {("Alert zap:1 (2 instances)", "zap:1"), ("Alert zap:2 (1 instances)", "zap:2" + NOT_ASKED)}
+    assert got == {("Alert zap:1 (2 instances)", "zap:1"), ("Alert zap:2 (1 instances)", "zap:2" + NOT_ASKED),
+                   ("Another alert of the same plugin (1 instances)", "zap:1" + NOT_ASKED)}
