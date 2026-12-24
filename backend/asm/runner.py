@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import os
 import shutil
 import signal
@@ -25,6 +26,27 @@ import re
 MAX_LINE = 2000
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07")
 BASE_ENV_KEYS = ("PATH", "HOME", "LANG", "LC_ALL", "JAVA_HOME", "_JAVA_OPTIONS", "TZ")
+
+
+def reach_lists(summary: str | None) -> dict:
+    """A stored summary's record of which hosts a BBOT stage did and didn't get to, which outlives an unfinished re-run (#465)."""
+    return {k: v for k, v in json.loads(summary or "{}").items() if k in ("not_reached", "reached")}
+
+
+def _carry_reach(stage: str, status: str, old: dict, new: dict) -> dict:
+    """The summary to store at the end of a stage, given the lists kept from the runs before."""
+    asked = new.pop("asked", ())    # the hosts a complete re-enrichment run asked: dead ones are settled too
+    if stage != "reenrich":         # a run that finished, or lists its own misses, says it all
+        return new if status == "done" else {**old, **new}
+    # re-enrichment only asks hosts that aren't assets yet, so its new lists add to the old ones
+    # shortcut: a host only another stage reaches later stays listed (shown as not checked), until that matters
+    out, got = {**old, **new}, new.get("reached", {})
+    for key, drop in (("reached", {}), ("not_reached", {n: {*got.get(n, ()), *asked} for n in old.get("not_reached", {})})):
+        was, now_ = old.get(key, {}), new.get(key, {})
+        if was or now_:
+            out[key] = {need: sorted(set(was.get(need, ())) - set(drop.get(need, ())) | set(now_.get(need, ())))
+                        for need in {*was, *now_}}
+    return out
 
 
 class StageCancelled(Exception):
@@ -63,6 +85,10 @@ class Runner:
         finally:
             db.close()
 
+    def _reach(self, db: DB, stage: str) -> dict:
+        row = db.one("SELECT summary FROM stages WHERE scan_id = ? AND stage_key = ?", self.scan_id, stage)
+        return reach_lists(row["summary"] if row else None)
+
     def set_stage(self, stage: str, status: str, **fields) -> None:
         db = DB(self.db_path)
         try:
@@ -71,11 +97,13 @@ class Runner:
                    self.scan_id, stage, status)
             if status == "running" and not fields.get("keep_started"):
                 # a (re)started stage begins with a clean slate: no leftover summary or error from an earlier run
-                db.run("UPDATE stages SET started_at = ?, finished_at = NULL, exit_code = NULL, summary = '{}' "
-                       "WHERE scan_id = ? AND stage_key = ?", now(), self.scan_id, stage)
+                db.run("UPDATE stages SET started_at = ?, finished_at = NULL, exit_code = NULL, summary = ? "
+                       "WHERE scan_id = ? AND stage_key = ?", now(), json.dumps(self._reach(db, stage)), self.scan_id, stage)
             elif status in ("done", "failed", "cancelled", "skipped"):
                 db.run("UPDATE stages SET finished_at = ? WHERE scan_id = ? AND stage_key = ?", now(), self.scan_id, stage)
             for k, v in fields.items():
+                if k == "summary":
+                    v = json.dumps(_carry_reach(stage, status, self._reach(db, stage), json.loads(v)))
                 if k in ("exit_code", "summary", "log_path"):
                     db.run(f"UPDATE stages SET {k} = ? WHERE scan_id = ? AND stage_key = ?", v, self.scan_id, stage)
         finally:
