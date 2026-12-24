@@ -178,7 +178,7 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
           return (
             <div key={g.key} className={`fgroup ${isOpen ? "open" : ""}`}>
               <button
-                className="fgroup-head"
+                className="fgroup-head fissue-head"
                 aria-expanded={isOpen}
                 onClick={() => {
                   const n = new Set(open);
@@ -189,14 +189,16 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
               >
                 <Chip tone={SEV_TONE[g.severity]}>{g.severity}</Chip>
                 <span className="fgroup-title">{g.title}</span>
-                <span className="muted small nowrap">
-                  {g.items.length === 1 ? fmtHosts(openHostsOf(g.items[0])) : `${g.items.length} hosts`} · {AREA_LABEL[g.area] ?? g.area} · {toolLabel(g.tool)}
-                </span>
-                <WorkChips work={issues.get(g.key)?.work} />
-                <span className="small nowrap fstatus">
-                  {Object.entries(st)
-                    .map(([k, n]) => `${n} ${STATUS_LABEL[k].toLowerCase()}`)
-                    .join(" · ")}
+                <span className="fgroup-facts">
+                  <span className="muted small nowrap">
+                    {g.items.length === 1 ? fmtHosts(openHostsOf(g.items[0])) : `${g.items.length} hosts`} · {AREA_LABEL[g.area] ?? g.area} · {toolLabel(g.tool)}
+                  </span>
+                  <WorkChips work={issues.get(g.key)?.work} />
+                  <span className="small nowrap fstatus">
+                    {Object.entries(st)
+                      .map(([k, n]) => `${n} ${STATUS_LABEL[k].toLowerCase()}`)
+                      .join(" · ")}
+                  </span>
                 </span>
                 <span className="chev">{isOpen ? "▾" : "▸"}</span>
               </button>
