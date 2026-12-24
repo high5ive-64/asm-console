@@ -10,7 +10,7 @@ from ...discovery import parse_bbot_events
 from ...domains import is_third_party, registrable_domain
 from ...runner import StageFailed
 from ...scope import in_scope, is_public_ip
-from ..bbot import DNS_ONLY_MODULES, _bbot_pass, _note_not_reached
+from ..bbot import DNS_ONLY_MODULES, _bbot_pass, _note_not_reached, _note_reached
 from ..events import ev_data, ev_url
 from ..intake import REENRICH_EVIDENCE, REENRICH_PASS, _clear, _clear_prefix, _drop_repeats, _last_finding, _finding, _sev, _upsert_asset, bbot_confidence
 from ._common import plain_name, redirects_from, settle_late_hosts
@@ -412,6 +412,7 @@ async def st_reenrich(c: Ctx) -> dict:
                          "Historical subdomain, no longer resolves (historical/unresolved)",
                          h, "reenrich", "seen in historical URLs / certificate SANs; no current DNS record")
             _drop_repeats(db, c.scan_id, last)
+            _note_reached(c, db, "reenrich", probe)
             if partial:
                 _note_not_reached(c, db, "reenrich", probe)
     finally:

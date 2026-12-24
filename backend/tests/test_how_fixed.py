@@ -327,3 +327,18 @@ def test_a_broken_off_pass_is_on_the_coverage_card_and_leaves_the_rating(db):   
     whole, broken = compute_overview(db, "a"), compute_overview(db, "b")
     assert line in broken["not_collected"] and line not in whole["not_collected"] and broken["rag"] == whole["rag"]
     assert not any("its BBOT pass broke off" in x for x in compute_changes(db, "a", "a")["headline"])
+
+
+def test_hosts_re_enrichment_reached_are_checked_by_the_stages_that_run_after_it(db):      # #441
+    light = {"not_reached": {"web": [HOST], "ip": [HOST]}}
+    again = {"reached": {"web": [HOST], "ip": [HOST]}}
+    for sid, month, summaries in (("a", "01", {}), ("b", "02", {"bbot_light": light, "reenrich": again})):
+        scan(db, sid, month)
+        for stage in ("bbot_light", "reenrich", "zap", "tls_deep", "intel", "ports"):
+            db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, ?, 'done', ?)", sid, stage, json.dumps(summaries.get(stage, {})))
+    for tool in ("webfiles", "internetdb", "zap", "testssl", "intel-cve"):
+        fmod.record(db, "a", "web", "medium", tool, HOST, tool)
+    ch = compute_changes(db, "b", "a")["findings"]
+    # zap and tls_deep don't wait for re-enrichment, and intel reads what tech fetched, which doesn't either
+    assert sorted(f["title"] for f in ch["not_checked"]) == ["intel-cve", "testssl", "zap"]
+    assert sorted(f["title"] for f in ch["resolved"]) == ["internetdb", "webfiles"]

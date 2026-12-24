@@ -52,7 +52,13 @@ def unvisited(stages: Mapping) -> set[tuple[str, str]]:
     private address (#356), or a broken-off BBOT pass never showed it to be live or gave its address (#441)."""
     said = {k: json.loads(r["summary"] or "{}") for k, r in stages.items() if k in ("zap", "bbot_light", "reenrich")}
     out = {("zap", h) for h in said.get("zap", {}).get("not_crawled") or []}
-    return out | {(st, h) for s in said.values() for need, hosts in (s.get("not_reached") or {}).items() for st in NEEDS[need] for h in hosts}
+    # what re-enrichment got to after all counts for the stages that wait for it; intel's "web" input is tech's, which doesn't
+    early = {"web": ("zap", "tls_deep", "intel"), "ip": ()}
+    found = said.get("reenrich", {}).get("reached") or {}
+    for s in said.values():
+        for need, hosts in (s.get("not_reached") or {}).items():    # per need: an address found again doesn't show the host is live
+            out |= {(st, h) for st in NEEDS[need] for h in hosts if st in early[need] or h not in found.get(need, ())}
+    return out
 
 
 def moved_hosts(db: DB, old: str, new: str) -> set[str | tuple[str, str]]:
@@ -73,7 +79,7 @@ def checked(f, statuses: dict[str, str], moved: Collection[str | tuple[str, str]
     if st is None:
         return True
     hosts = f["hosts"] or [f["host"]]
-    covered = st.key in ("dns", "takeover") or f["source_tool"] == "bbot:baddns" or not set(moved).intersection([*hosts, *((st.key, h) for h in hosts)])
+    covered = st.key in ("dns", "takeover") or f["source_tool"] == "bbot:baddns" or not any(x in moved for x in (*hosts, *((st.key, h) for h in hosts)))
     return covered and statuses.get(st.key) == "done" and f"{st.key}/{bbot_pass_of(f)}" not in statuses
 
 
