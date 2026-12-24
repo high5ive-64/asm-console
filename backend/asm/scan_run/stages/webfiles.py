@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import urllib.parse
 
 from ..context import Ctx, StageSkip
 from ..intake import BAD_CERT, _finding, _upsert_asset
@@ -84,15 +85,22 @@ def _leak_evidence(path: str, body: str) -> str:
     return f"{path} served HTTP 200 with repository/metadata content. Retrieve it directly to assess; content withheld here."
 
 
+_SERVED_FROM = re.compile(r" Served from (\S+)\.")      # in a finding's evidence: the address that served the file
+
+
 async def st_webfiles(c: Ctx) -> dict:
     """Light, explicit fetch of robots.txt and /.well-known/security.txt for each live web host, plus a short
     allowlist of exposed files (EXPOSED_FILES) that raise an exposure finding on a real 200. BBOT's
     own modules are conditional and often silent, so fetch directly - ordinary GETs, no attack traffic; secret
-    values are never stored. A leak found earlier is closed only when its file was asked for again and got an answer,
-    and not over a certificate that didn't verify (that server may be someone else's) or from a page that broke off."""
+    values are never stored. A leak found earlier is closed only when the address that served its file was asked again
+    and answered without it (web_url may have moved from http to https since), and not over a certificate that didn't verify (that server may be someone else's) or from a page that broke off."""
     db = c.db()
     try:
         rows = db.all("SELECT host, web_url FROM assets WHERE scan_id = ? AND is_live = 1 AND web_url IS NOT NULL", c.scan_id)
+        # shortcut: a leak recorded before the address was kept (#313) still closes on whatever web_url is now
+        served = {(r["host"], r["title"]): m[1] for r in db.all(
+            "SELECT host, title, evidence_ref FROM findings WHERE scan_id = ? AND source_tool = 'webfiles'", c.scan_id)
+            if (m := _SERVED_FROM.search(r["evidence_ref"] or ""))}
     finally:
         db.close()
     targets = [(r["host"], str(r["web_url"]).rstrip("/")) for r in rows if r["web_url"] and r["host"] not in c.dns_hosts]
@@ -123,17 +131,26 @@ async def st_webfiles(c: Ctx) -> dict:
                         break
             for path, sev, name, detect in EXPOSED_FILES:
                 title = f"{name} ({path})"
-                ep = await c.providers.http_page(f"{base}{path}", timeout=12, max_bytes=64 * 1024, follow=follow)
-                if not ep or ep["status"] in (408, 429) or ep["status"] >= 500:
-                    continue
-                answered.append(host)
-                eb, bad_cert = ep["body"], ep.get("bad_cert")
-                leaking = ep["status"] == 200 and detect(eb)
-                if leaking or not (bad_cert or ep.get("cut")):
+                url, first = f"{base}{path}", served.get((host, title))
+                # the address that served it last time decides first; today's only once that one answers without it
+                again = first and first != url and urllib.parse.urlsplit(first).hostname == urllib.parse.urlsplit(url).hostname
+                for u in [first, url] if again else [url]:
+                    ep = await c.providers.http_page(u, timeout=12, max_bytes=64 * 1024, follow=follow)
+                    if not ep or ep["status"] in (408, 429) or ep["status"] >= 500:
+                        break
+                    eb, bad_cert = ep["body"], ep.get("bad_cert")
+                    if ep["status"] == 200 and detect(eb):
+                        answered.append(host)
+                        settled.append((host, title))
+                        leaks.append({"host": host, "severity": sev, "title": title,
+                                      "evidence": f"{_leak_evidence(path, eb)} Served from {u}." + (BAD_CERT if bad_cert else "")})
+                        break
+                    if bad_cert or ep.get("cut"):
+                        answered.append(host)
+                        break
+                else:
+                    answered.append(host)
                     settled.append((host, title))
-                if leaking:
-                    leaks.append({"host": host, "severity": sev, "title": title,
-                                  "evidence": _leak_evidence(path, eb) + (BAD_CERT if bad_cert else "")})
 
     await asyncio.gather(*(one(h, b) for h, b in targets))
 

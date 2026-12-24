@@ -439,6 +439,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **A file served over `http` no longer reads as fixed because the host now answers on `https`** (#313). The finding records the address that served the file, and a re-run closes it only when that address answers without it. For that it asks that one address again. Leaks recorded before this release have no address and close as before.
 - **`export_demo_snapshot.py --allow-real` redacts host names used as keys** (#418). The public demo is synthetic and was not affected.
 - **Re-exporting the demo data gives the same result** (#342). Two findings a ticket had resolved carried the time the data was seeded; they now carry the scan's finish time.
 - **The README no longer gives a stale number of stages** (#290).
