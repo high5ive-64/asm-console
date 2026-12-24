@@ -288,11 +288,12 @@ def test_only_detectors_that_ask_the_issuer_are_allowed():
     assert all(re.fullmatch(r"[A-Za-z]+", d) for d in allowlist.TRUFFLEHOG_DETECTORS)
 
 
-def test_allowlist_rejects_a_bad_org_target(tmp_path):
+def test_allowlist_has_nothing_left_for_bbots_own_secret_scan(tmp_path):     # the stage runs TruffleHog itself (#308)
     ctx = allowlist.Ctx(allowed_dirs=[tmp_path])
-    for bad in ("ORG:acme corp", "ORG:../x", "ORG:", "ORG:-x;rm"):
+    for argv in (["bbot", "-t", "ORG:acme-corp"], ["bbot", "-c", "modules.trufflehog.only_verified=false"],
+                 ["bbot", "-c", "modules.github_org.include_members=true"]):
         with pytest.raises(allowlist.CommandRejected):
-            allowlist.validate(["bbot", "-t", bad], ctx)
+            allowlist.validate(argv, ctx)
 
 
 def test_needs_an_org_and_a_valid_one(stage):
