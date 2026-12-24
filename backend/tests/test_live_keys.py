@@ -84,6 +84,7 @@ def test_urlscan_sends_the_replaced_key_and_then_none(tmp_path, monkeypatch):
             secrets["urlscan"] = k
         return {}
     c, sent = _ctx(tmp_path, {"urlscan": "old"}, reply)
+    c.roots = ["a.com", "b.com", "c.com"]       # one search each
     monkeypatch.setattr(urlscan, "_under", lambda *a: False)
     asyncio.run(urlscan.st_urlscan(c))
     assert [h.get("API-Key") for _, h in sent[:3]] == ["old", "new", None]
