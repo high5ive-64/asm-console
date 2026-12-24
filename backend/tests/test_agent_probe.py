@@ -13,7 +13,7 @@ from asm import safe_http
 from asm.api_run import OptionsIn
 from asm.db import DB, migrate
 from asm.scan_run.context import StageSkip
-from asm.scan_run.intake import _upsert_asset
+from asm.scan_run.intake import NOT_ASKED, _upsert_asset
 from asm.scan_run.stages import agent_probe as ap
 from asm.stages import STAGES
 
@@ -193,6 +193,7 @@ def test_a_slow_drip_cant_hold_the_probe(monkeypatch):
         t0 = time.monotonic()
         r = ap._send(fake.url + "/drip", "127.0.0.1", "asm-test")
         assert time.monotonic() - t0 < 3 and r["status"] == 200 and r["message"] is None
+        assert r["cut"]      # ran out of time: not an answer (#455)
 
 
 # ---- DNS rebinding: resolve once, connect to that address ------------------------------------------------
@@ -251,3 +252,36 @@ def test_https_connects_to_the_pinned_address_but_verifies_the_hostname(monkeypa
     conn = safe_http.PinnedHTTPS("mcp.acme.com", 443, ip="93.184.216.34", context=Ctx())
     conn.connect()
     assert seen == {"addr": ("93.184.216.34", 443), "sni": "mcp.acme.com"}
+
+
+def _run(c):
+    async def go():
+        confirm = asyncio.create_task(_confirm_when_waiting())
+        out = await ap.st_agent_probe(c)
+        await confirm
+        return out
+    return asyncio.run(go())
+
+
+def test_no_answer_on_a_rerun_keeps_the_finding_as_not_checked(ctx, monkeypatch):      # #455
+    """Scripted answers, so a timeout and a cut-off reply need no waiting."""
+    _assets(ctx, mcp_acme_com="https://mcp.acme.com/")
+    ok = {"status": 200, "message": {"jsonrpc": "2.0", "result": {}}, "session": None}
+    listed = {"status": 200, "message": {"jsonrpc": "2.0", "result": {"tools": [{"name": "a"}]}}, "session": None}
+    lost = {"status": None, "error": "TimeoutError", "message": None, "session": None}
+    cut = {"status": 200, "message": None, "cut": True, "session": None}
+    gone = {"status": 404, "message": None, "session": None}
+    say: dict = {}
+    monkeypatch.setattr(ap, "_send", lambda url, ip, ua, body=None, session=None: say.get((body or {}).get("method"), gone))
+
+    say.update({"initialize": ok, "tools/list": listed})
+    _run(ctx)
+    [first] = _findings(ctx)
+    for init, listing in ((lost, lost), (cut, cut), (ok, lost), (ok, cut)):
+        say.update({"initialize": init, "tools/list": listing})
+        assert _run(ctx)["no_answer"] == ["mcp.acme.com"]
+        [kept] = _findings(ctx)                                   # not removed, and not dropped to medium
+        assert (kept["severity"], kept["title"]) == (first["severity"], first["title"])
+        assert kept["evidence_ref"] == first["evidence_ref"] + NOT_ASKED
+    say.update({"initialize": gone})                              # a real answer clears it
+    assert "no_answer" not in _run(ctx) and _findings(ctx) == []

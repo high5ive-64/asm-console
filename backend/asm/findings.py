@@ -105,6 +105,14 @@ def load(db: DB, scan_id: str, *, include_closed: bool = True) -> list[dict]:
     return [{**as_dict(r, hosts), "hosts_resolved": done.get(r["id"], []), "hosts_resolved_by": by.get(r["id"], {})} for r in db.all(sql, scan_id)]
 
 
+def greeted(evidence: str | None) -> str:
+    """The "ip:port" a service-auth finding's evidence is about."""
+    ref = str(evidence or "")
+    if ref.startswith(CENSYS_MARK):
+        ref = ref.partition(") ")[2]
+    return ref.partition(" ")[0]
+
+
 def open_hosts(f: dict) -> list[str]:
     """The hosts an open finding is still open on: the ones it names, less those already resolved within it (#423)."""
     return [h for h in f["hosts"] if h not in f.get("hosts_resolved", ())]

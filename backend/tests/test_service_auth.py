@@ -11,7 +11,7 @@ from asm.api_run import OptionsIn
 from asm.db import DB, migrate
 from asm.findings import p0_floor
 from asm.scan_run.context import StageSkip
-from asm.scan_run.intake import _finding, _upsert_asset
+from asm.scan_run.intake import NOT_ASKED, _finding, _upsert_asset
 from asm.scan_run.stages import service_auth as sa
 from asm.scheduler import without_active
 from asm.stages import STAGES
@@ -170,3 +170,32 @@ def test_each_ip_is_greeted_only_on_the_ports_seen_open_on_it(ctx, monkeypatch):
         db.close()
     monkeypatch.setattr(sa, "_own_ips", lambda c: {IP: ["db.acme.com"], other: ["db.acme.com"]})
     assert sa.targets(ctx) == [(IP, 6379, ["db.acme.com"], ""), (IP, 9200, ["db.acme.com"], ""), (other, 11211, ["db.acme.com"], "")]
+
+
+def test_no_answer_on_a_rerun_keeps_the_finding_as_not_checked(ctx, monkeypatch):      # #455
+    def run(replies):
+        fake_net(monkeypatch, replies)
+
+        async def go():
+            t = asyncio.create_task(_confirm())
+            out = await sa.st_service_auth(ctx)
+            await t
+            return out
+        return asyncio.run(go())
+
+    def rows():
+        db = ctx.db()
+        try:
+            return [dict(r) for r in db.all("SELECT title, confidence, evidence_ref FROM findings WHERE source_tool = 'service-auth' ORDER BY title")]
+        finally:
+            db.close()
+
+    run({6379: b"+PONG\r\n", 9200: (200, b'{"cluster_name":"x"}')})
+    first = rows()
+    assert len(first) == 2
+    for _ in range(2):                   # the note is added once however many runs get nothing
+        out = run({6379: b"", 9200: (401, b"")})                    # Redis hangs up; Elasticsearch now asks for a login
+        assert out["no_answer"] == [f"{IP}:6379"]
+        [kept] = rows()
+        assert kept == {**first[1], "evidence_ref": first[1]["evidence_ref"] + NOT_ASKED}
+    assert "no_answer" not in run({6379: b"-NOAUTH x\r\n", 9200: (401, b"")}) and rows() == []

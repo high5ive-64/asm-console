@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, UTC
 
-from ...findings import CENSYS_MARK, DATA_SERVICE_PORTS, censys_mark
+from ...findings import CENSYS_MARK, DATA_SERVICE_PORTS, censys_mark, greeted
 from ...runner import StageCancelled
 from ...safe_http import pinned_opener as _opener
 from ..context import Ctx, StageSkip
@@ -46,7 +46,10 @@ def _raw(ip: str, port: int, greeting: bytes) -> bytes:
     with _connect(ip, port) as s:
         s.settimeout(TIMEOUT_S)
         s.sendall(greeting)
-        return s.recv(MAX_BYTES)
+        data = s.recv(MAX_BYTES)
+        if not data:
+            raise ConnectionResetError      # hung up without a word: no answer
+        return data
 
 
 def _http(ip: str, port: int, path: str, ua: str) -> tuple[int, bytes]:
@@ -81,7 +84,12 @@ def probe(ip: str, port: int, ua: str) -> tuple[str, str]:
         marker = b'"ApiVersion"' if port == 2375 else b'"cluster_name"'
         return ("no", f"HTTP {code} with the service's own banner") if code == 200 and marker in body else ("unknown", f"HTTP {code}")
     except Exception as e:  # noqa: BLE001 - any network failure is a result to log, not a stage failure
-        return "unknown", f"no answer ({type(e).__name__})"
+        return "unknown", f"no answer ({type(getattr(e, 'reason', e)).__name__})"
+
+
+def _unanswered(said: str) -> bool:
+    """A refused connection is an answer: nothing listens there."""
+    return said.startswith("no answer") and said != "no answer (ConnectionRefusedError)"
 
 
 def targets(c: Ctx) -> list[tuple[str, int, list[str], str]]:
@@ -125,10 +133,12 @@ async def st_service_auth(c: Ctx) -> dict:
                                 "auth_required": auth, "result": said}) + "\n")
         c.runner.event(STAGE, f"{ip}:{port}: auth_required {auth}")
         results.append((ip, port, hosts, auth, said, mark))
+    silent = [f"{ip}:{port}" for ip, port, _, _, said, _ in results if _unanswered(said)]
     db = c.db()
     try:
         with db.tx():
-            _clear(db, c.scan_id, TOOL)
+            _clear(db, c.scan_id, TOOL, keep=[r["id"] for r in db.all("SELECT id, evidence_ref FROM findings WHERE scan_id = ? AND source_tool = ?",
+                                                                      c.scan_id, TOOL) if greeted(r["evidence_ref"]) in silent])
             for ip, port, hosts, auth, said, mark in results:
                 if auth == "no":
                     label = RISKY_PORTS[port][1]
@@ -138,4 +148,4 @@ async def st_service_auth(c: Ctx) -> dict:
     finally:
         db.close()
     count = lambda a: sum(1 for r in results if r[3] == a)   # noqa: E731
-    return {"checked": len(results), "unauthenticated": count("no"), "auth_required": count("yes"), "unknown": count("unknown")}
+    return {"checked": len(results), "unauthenticated": count("no"), "auth_required": count("yes"), "unknown": count("unknown"), **({"no_answer": silent} if silent else {})}

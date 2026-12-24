@@ -64,15 +64,18 @@ def _units(f, stage: str, hosts) -> set[tuple[str, str]]:
             ips = ref[len(CENSYS_MARK):].partition(")")[0].split(", ")
         elif f["source_tool"] == "censys":
             ips = [ref.rpartition(":")[0]]
-    return {(stage, h) for h in hosts} | {(stage, f"censys:{ip}") for ip in ips}
+    asked = {(stage, f"greeting:{fmod.greeted(f['evidence_ref'])}")} if f["source_tool"] == "service-auth" else set()
+    return {(stage, h) for h in hosts} | {(stage, f"censys:{ip}") for ip in ips} | asked
 
 
 def unvisited(stages: Mapping) -> set[tuple[str, str]]:
     """(stage, host) for each host a scan's stage rows say that stage had no way to check: ZAP left it out, as it can't crawl a
-    private address (#356), a broken-off BBOT pass never showed it to be live or gave its address (#441), or Censys wasn't
-    asked about its IP (#406)."""
-    said = {k: json.loads(r["summary"] or "{}") for k, r in stages.items() if k in ("zap", "bbot_light", "reenrich")}
+    private address (#356), a broken-off BBOT pass never showed it to be live or gave its address (#441), Censys wasn't
+    asked about its IP (#406), or an active probe got no answer (#455: a host, or "greeting:ip:port")."""
+    said = {k: json.loads(r["summary"] or "{}") for k, r in stages.items() if k in ("zap", "bbot_light", "reenrich", "agent_probe", "service_auth")}
     out = {("zap", h) for h in said.get("zap", {}).get("not_crawled") or []}
+    out |= {("agent_probe", h) for h in said.get("agent_probe", {}).get("no_answer") or []}
+    out |= {("service_auth", f"greeting:{t}") for t in said.get("service_auth", {}).get("no_answer") or []}
     # what re-enrichment got to after all counts for the stages that wait for it; intel's "web" input is tech's, which doesn't
     early = {"web": ("zap", "tls_deep", "intel"), "ip": ()}
     found = said.get("reenrich", {}).get("reached") or {}
