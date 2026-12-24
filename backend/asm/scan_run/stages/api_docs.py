@@ -20,6 +20,7 @@ from ...runner import StageCancelled
 from ..context import Ctx, StageSkip
 from ..intake import BAD_CERT, _finding
 from ._common import own_web_hosts
+from .port_check import not_targeted
 
 TOOL = "api-docs"
 MAX_HOSTS = 150
@@ -172,5 +173,6 @@ async def st_api_docs(c: Ctx) -> dict:
     finally:
         db.close()
     seen = [title for _, found, *_ in results for title in found]
-    return {"hosts": len(results), "api_descriptions": seen.count(API), "graphql": seen.count(CONSOLE) + seen.count(GRAPHQL), "saml": seen.count(SAML),
+    missed = not_targeted(c, TOOL, {h for h, *_ in results})
+    return {**({"not_targeted": sorted(missed)} if missed else {}), "hosts": len(results), "api_descriptions": seen.count(API), "graphql": seen.count(CONSOLE) + seen.count(GRAPHQL), "saml": seen.count(SAML),
             "third_party_hosts": len(web.hosted), "hosts_not_checked": len(web.live) + len(web.unresolved) - sum(a for *_, a in results)}

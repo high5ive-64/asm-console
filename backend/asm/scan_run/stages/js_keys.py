@@ -26,6 +26,7 @@ from ...runner import StageCancelled
 from ..context import Ctx, StageSkip
 from ..intake import BAD_CERT, _finding
 from ._common import own_web_hosts
+from .port_check import not_targeted
 from .code_secrets import mask
 
 TOOL = "js-keys"
@@ -247,7 +248,8 @@ async def st_js_keys(c: Ctx) -> dict:
                              efile="js_keys/probe-log.jsonl", confidence="unconfirmed" if severity == "high" else None)
     finally:
         db.close()
-    return {"hosts": len(results), "keys": sum(s == "high" for _, found, *_ in results for s, *_ in found.values()),
+    missed = not_targeted(c, TOOL, {h for h, *_ in results})
+    return {**({"not_targeted": sorted(missed)} if missed else {}), "hosts": len(results), "keys": sum(s == "high" for _, found, *_ in results for s, *_ in found.values()),
             "identifiers": sum(s != "high" for _, found, *_ in results for s, *_ in found.values()),
             "hosts_partly_read": sum(not done or bad for _, _, done, bad in results), "third_party_hosts": len(web.hosted),
             "hosts_not_checked": len(web.live) - len(results) + len(web.unresolved)}

@@ -8,14 +8,14 @@ from ..db import DB
 from ..surface import MANAGEMENT_PORTS, is_agent_surface
 import json
 from .work import fixed_text
-from .age import checked, departed, earlier_findings, hosted_unvisited, stage_results, fixed_between, gone_since, is_latest, unchecked_hosts, previous_scan, scan_row, ticketed_hosts, unvisited, with_tickets
+from .age import checked, departed, got_no_answer, unanswered, earlier_findings, hosted_unvisited, stage_results, fixed_between, gone_since, is_latest, unchecked_hosts, previous_scan, scan_row, ticketed_hosts, unvisited, with_tickets
 from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
 
 TURNED_OFF = "turned off in options"          # the reason scan_run/run.py stores for a stage nobody ticked
 KNOWN_DECISIONS = {"ours_unrecorded", "third_party_ours", "not_ours", "should_not_exist"}
 
-from ..stages import SOURCE_DEFS  # noqa: E402  (the coverage card's sources come from the stage registry)
+from ..stages import SOURCE_DEFS, STAGES  # noqa: E402  (the coverage card's sources come from the stage registry)
 
 
 class ScanView:
@@ -173,6 +173,8 @@ def coverage_gaps(stages: dict) -> list[str]:
         no_key.add("XposedOrNot domain key or HIBP")
     no_certs = summaries.get("new_certs", {}).get("not_checked", 0)
     unread = summaries.get("registration", {}).get("not_checked", 0)
+    silent = [(what, unit, len(summaries.get(key, {}).get("no_answer", []))) for key, what, unit in
+              (("agent_probe", "AI-agent", "host"), ("service_auth", "data-service", "port"))]
     dropped = {m for s in summaries.values() for m in s.get("modules_dropped", [])}
     limited = [w for k, s in summaries.items() if stages[k]["status"] != "skipped" for w in s.get("over_limit", [])]     # a declined stage checked nothing
     return [*([f"{', '.join(sorted(no_key))} (skipped: no key)"] if no_key else []),
@@ -182,6 +184,7 @@ def coverage_gaps(stages: dict) -> list[str]:
               if "expired" in summaries.get("attacker_ips", {}).get("reason", "") else []),
             *(["new certificates (crt.sh didn't answer)"] if summaries.get("new_certs", {}).get("reason", "").startswith("crt.sh") else []),
             *([f"new certificates for {no_certs} root domain{'s' if no_certs != 1 else ''} (crt.sh didn't answer in time)"] if no_certs else []),
+            *(f"the {what} check of {n} {unit}{'s' if n != 1 else ''} (no answer, or not asked)" for what, unit, n in silent if n),
             *(["the expiry dates of domain registrations (no registry gave one)"] if summaries.get("registration", {}).get("reason", "").startswith("no registry gave") else []),
             *([f"the expiry date{'s' if unread != 1 else ''} of {unread} domain registration{'s' if unread != 1 else ''} ({'their registries' if unread != 1 else 'its registry'} gave none)"] if unread else []),
             *([f"checks by BBOT modules that didn't load: {', '.join(sorted(dropped))}"] if dropped else []),
@@ -332,7 +335,8 @@ def _overview(v: ScanView) -> dict:
             "fid": i["fid"], "issue": i["key"], "link": F(issue=i["key"])} for i in sorted(material, key=risk_weight)[:6]]
     failed_stages = sorted(k for k, r in stages.items() if r["status"] == "failed")
     partial = bool(failed_stages) or scan["status"] == "completed_with_errors"
-    return {"rag": rag, "reasons": reasons, "rules": rules, "what_if": what_if, "values": values, "top_risks": top, "not_collected": not_collected,
+    added = set(json.loads(scan["options"] or "{}").get("stages_added") or ())
+    return {**({"added_stages": [s.title for s in STAGES if s.key in added]} if added else {}), "rag": rag, "reasons": reasons, "rules": rules, "what_if": what_if, "values": values, "top_risks": top, "not_collected": not_collected,
             "partial": partial, "failed_stages": failed_stages,
             "sources": [{"name": n, "short": sh, "ok": not (why := why_missing(stages.get(k))), "why": why, "active": act, "detail": det}
                         for k, n, sh, act, det in SOURCE_DEFS],
@@ -366,9 +370,16 @@ def compute_changes(db: DB, sid: str, against: str) -> dict:
     new, old = ScanView.load(db, sid), ScanView.load(db, against)
     if new is None or old is None:
         raise LookupError("scan not found")
-    older = [f for f in earlier_findings(db, new.scan) if f["status"] not in fmod.CLOSED_STATUSES
-             and (f["source_tool"] == "censys" or str(f["evidence_ref"] or "").startswith(fmod.CENSYS_MARK))]
-    return new.changes(old, fixed_between(db, old.scan, new.scan), older)
+    return new.changes(old, fixed_between(db, old.scan, new.scan), censys_older(db, new.scan))
+
+
+def censys_older(db: DB, scan) -> list[dict]:
+    """The earlier open findings that depend on Censys, for gone_since's `older` (#453)."""
+    if not db.one("SELECT 1 FROM findings f JOIN scans s ON s.id = f.scan_id WHERE s.root_domain = ? AND (f.source_tool = 'censys' OR f.evidence_ref LIKE ?)",
+                  scan["root_domain"], fmod.CENSYS_MARK + "%"):
+        return []      # spare a target without them the walk back: the history chart asks once per scan
+    return [f for f in earlier_findings(db, scan) if f["status"] not in fmod.CLOSED_STATUSES
+            and (f["source_tool"] == "censys" or str(f["evidence_ref"] or "").startswith(fmod.CENSYS_MARK))]
 
 
 def _own_ips(v: ScanView) -> dict[str, list[str]]:
@@ -483,9 +494,12 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None, older: l
     regressed = sum(1 for r in new_f if r["regression"])   # counted within "new": they're back since the last scan
     if regressed:
         headline.append(f"{regressed} of them {'is a regression' if regressed == 1 else 'are regressions'}: resolved before, found again.")
-    if not_checked:
-        headline.append(f"{len(not_checked)} earlier finding{' wasn' if len(not_checked) == 1 else 's weren'}'t checked, because the stage that reports "
-                        f"{'it' if len(not_checked) == 1 else 'them'} didn't finish in this scan{', its BBOT pass broke off,' if broke_off else ''} or had to leave a host out.")
+    silent = unanswered({k: json.loads(r["summary"] or "{}") for k, r in new.stages.items()})
+    if quiet_n := sum(got_no_answer(f, silent) for f in unchecked):
+        headline.append(f"{quiet_n} earlier finding{' wasn' if quiet_n == 1 else 's weren'}'t checked, because the host or port gave no answer, or wasn't asked, in this scan.")
+    if other := len(not_checked) - quiet_n:
+        headline.append(f"{other} earlier finding{' wasn' if other == 1 else 's weren'}'t checked, because the stage that reports "
+                        f"{'it' if other == 1 else 'them'} didn't finish in this scan{', its BBOT pass broke off,' if broke_off else ''} or had to leave a host out.")
     if seen_before:
         headline.append(f"{len(seen_before)} finding{' was' if len(seen_before) == 1 else 's were'} seen before, in a scan older than the one compared with.")
     if ports_unchecked:
