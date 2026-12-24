@@ -10,9 +10,9 @@ from ...discovery import parse_bbot_events
 from ...domains import is_third_party, registrable_domain
 from ...runner import StageFailed
 from ...scope import in_scope, is_public_ip
-from ..bbot import DNS_ONLY_MODULES, _bbot_pass
+from ..bbot import DNS_ONLY_MODULES, _bbot_pass, _note_not_reached, _note_reached
 from ..events import ev_data, ev_url
-from ..intake import REENRICH_EVIDENCE, REENRICH_PASS, _clear, _clear_prefix, _finding, _sev, _upsert_asset, bbot_confidence
+from ..intake import REENRICH_EVIDENCE, REENRICH_PASS, _clear, _clear_prefix, _drop_repeats, _last_finding, _finding, _sev, _upsert_asset, bbot_confidence
 from ._common import plain_name, redirects_from, settle_late_hosts
 
 
@@ -145,16 +145,19 @@ async def st_bbot_light(c: Ctx) -> dict:
     counts = {"live_hosts": 0, "findings": 0, "technologies": 0, "netblocks": 0, "own_netblocks": 0}
     urls: set[str] = set()
     seen_asn: set[str] = set()
+    partial = c.partial_passes.get("bbot_light", set())
     db = c.db()
     try:
         with db.tx():
             if failed:                       # nothing looked again for what the failed pass found earlier, so it stays
                 for out in passes:
-                    if out:
+                    if out and out.parent.name not in partial:
                         _clear_prefix(db, c.scan_id, "bbot:", only_efile=f"bbot/{out.parent.name}/")
-            else:
-                _clear_prefix(db, c.scan_id, "bbot:", except_efile=REENRICH_EVIDENCE)
-            _clear(db, c.scan_id, "asn")
+            else:                            # likewise for a pass that broke off (#401)
+                _clear_prefix(db, c.scan_id, "bbot:", except_efile=(REENRICH_EVIDENCE, *(f"bbot/{n}/" for n in sorted(partial))))
+            if "light" not in partial:
+                _clear(db, c.scan_id, "asn")
+            last = _last_finding(db)
             for out in passes:
                 rel = str(out.relative_to(c.run_dir)) if out else None   # the exact artifact this pass's findings came from
                 for ev in parse_bbot_events(out) if out else []:
@@ -232,6 +235,9 @@ async def st_bbot_light(c: Ctx) -> dict:
                         _finding(db, c.scan_id, area, sev, desc, host, f"bbot:{mod}", d.get("url"), efile=rel,
                                  confidence=bbot_confidence(d, desc) if "baddns" in mod else None)
                         counts["findings"] += 1
+            _drop_repeats(db, c.scan_id, last)
+            if "light" in partial:
+                _note_not_reached(c, db, "bbot_light", c.light_hosts)
     finally:
         db.close()
     shots = [f for f in (c.run_dir / "bbot" / "light").rglob("*") if f.suffix.lower() in SCREENSHOT_EXT] if a else []
@@ -345,8 +351,11 @@ async def st_reenrich(c: Ctx) -> dict:
     try:
         rel = str(out.relative_to(c.run_dir)) if out and out.exists() else None
         with db.tx():
-            _clear(db, c.scan_id, "reenrich")
-            _clear_prefix(db, c.scan_id, "bbot:", only_efile=REENRICH_EVIDENCE)
+            partial = bool(c.partial_passes.get("reenrich"))    # the hosts it didn't reach aren't gone, and keep their findings (#401)
+            for h in () if partial else probe:   # only what this run asked: a host added earlier is an asset now, so isn't asked again (#433)
+                _clear(db, c.scan_id, "reenrich", h)
+                _clear_prefix(db, c.scan_id, "bbot:", only_efile=REENRICH_EVIDENCE, host=h)
+            last = _last_finding(db)
             for ev in (parse_bbot_events(out) if out and out.exists() else []):
                 t = ev.get("type")
                 host = (ev.get("host") or "").lower()
@@ -395,11 +404,17 @@ async def st_reenrich(c: Ctx) -> dict:
                     mod = ev.get("module", "bbot")
                     sev = _sev(d.get("severity")) if d.get("severity") else "info"
                     _finding(db, c.scan_id, "web", sev, desc, host, f"bbot:{mod}", d.get("url"), efile=rel)
-            dead = [h for h in probe if h not in resolved]
+            for h in resolved if partial else ():
+                _clear(db, c.scan_id, "reenrich", h)
+            dead = [] if partial else [h for h in probe if h not in resolved]
             for h in dead:    # in-scope names seen only in history that no longer resolve — tracked, not counted as surface
                 _finding(db, c.scan_id, "surface", "info",
                          "Historical subdomain, no longer resolves (historical/unresolved)",
                          h, "reenrich", "seen in historical URLs / certificate SANs; no current DNS record")
+            _drop_repeats(db, c.scan_id, last)
+            _note_reached(c, db, "reenrich", probe)
+            if partial:
+                _note_not_reached(c, db, "reenrich", probe)
     finally:
         db.close()
     c.runner.event("reenrich", f"Re-enrichment: {len(resolved)} of {len(probe)} candidate(s) still resolve "

@@ -944,7 +944,7 @@ export function AffectedHosts(props: { d: FindingDetail; scanId: string; onEntit
             {d.hosts[0]}
           </button>
           {critChip(d.hosts[0])}
-          {/* the hosts are the issue's open findings' ones, so not the opened finding's own status */}
+          {/* an open finding's hosts are all its issue's open ones, so not the opened finding's own status */}
           {done.includes(d.hosts[0]) && <span className="muted small">resolved {by(d.hosts[0])}</span>}
         </div>
       )}

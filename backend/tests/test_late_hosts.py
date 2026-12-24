@@ -305,3 +305,18 @@ def test_deep_tls_hosts_you_chose_that_moved_arent_swapped_for_others(make):
     c.options["testssl_hosts"] = ["www.acme.com"]
     asyncio.run(settle_late_hosts(c))
     assert tls_deep.testssl_hosts(c) == []
+
+
+def test_re_enrichment_records_the_hosts_it_reached(make, monkeypatch):      # #441
+    c = make({"own.acme.com": OWN, "gone.acme.com": None})
+    c.file("urls/historical.txt").write_text("https://own.acme.com/x\nhttps://gone.acme.com/x\n")
+
+    async def bbot(c, name, *a, **kw):
+        out = c.file(f"bbot/{name}/output.json")
+        out.write_text("\n".join(json.dumps(e) for e in (
+            {"type": "DNS_NAME", "host": "own.acme.com", "data": "own.acme.com", "resolved_hosts": ["8.8.4.4"]},
+            {"type": "URL", "host": "own.acme.com", "data": {"url": "https://own.acme.com/"}})))
+        return out
+    monkeypatch.setattr(bl, "_bbot_pass", bbot)
+    asyncio.run(bl.st_reenrich(c))
+    assert c.reached == {"reenrich": {"web": ["own.acme.com"], "ip": ["own.acme.com"]}}

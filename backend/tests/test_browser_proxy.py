@@ -1,5 +1,6 @@
 """#337: the screenshot browser reaches public addresses only, whatever a scanned page tells it to open."""
 import asyncio
+import collections
 import re
 import socket
 from pathlib import Path
@@ -13,9 +14,11 @@ DOCKERFILE = (Path(__file__).parents[2] / "docker" / "Dockerfile").read_text()
 
 @pytest.fixture
 def ask(monkeypatch):
-    """Send raw bytes through a real proxy to a local site. Names in `public` resolve to that site; everything else is
-    judged by the real check. Returns (what the browser got, what the site was sent, the addresses connected to)."""
-    def run(request, public=("site.example",), body=b"hello", extra=b""):
+    """Send raw bytes through a real proxy to a local site. Names in `answers` resolve to those addresses, and each leads
+    to that site unless it is in `dead`; everything else is looked up for real. The check is the real one throughout.
+    Returns (what the browser got, what the site was sent, the addresses connected to)."""
+    def run(request, answers=None, dead=(), body=b"hello", extra=b""):
+        answers = answers or {"site.example": ["93.184.216.34"]}
         async def go():
             sent, dialled = [], []
 
@@ -26,12 +29,14 @@ def ask(monkeypatch):
                 writer.close()
             server = await asyncio.start_server(site, "127.0.0.1", 0)
             port = server.sockets[0].getsockname()[1]
-            real_check, real_open = browser_proxy.public_ip, asyncio.open_connection
+            real_lookup, real_open = socket.getaddrinfo, asyncio.open_connection
 
             async def dial(ip, p, **kw):
                 dialled.append((ip, p))
+                if ip in dead:
+                    raise ConnectionRefusedError
                 return await real_open("127.0.0.1", port, **kw)
-            monkeypatch.setattr(browser_proxy, "public_ip", lambda h: "93.184.216.34" if h in public else real_check(h))
+            monkeypatch.setattr(socket, "getaddrinfo", lambda h, *a, **k: [(2, 1, 6, "", (ip, 0)) for ip in answers[h]] if h in answers else real_lookup(h, *a, **k))
             monkeypatch.setattr(browser_proxy, "_connect", dial)
             proxy = await browser_proxy.start(0)
             reader, writer = await real_open("127.0.0.1", proxy.sockets[0].getsockname()[1])
@@ -95,6 +100,41 @@ def test_malformed_requests_are_refused_quietly(ask, caplog, request_bytes):
     got, sent, dialled = ask(request_bytes)
     assert caplog.text == ""                   # a page could repeat it to fill the log
     assert (got == b"" or got.startswith((b"HTTP/1.1 400", b"HTTP/1.1 403"))) and dialled == [] and sent == b""
+
+
+GET = b"GET http://site.example/ HTTP/1.1\r\n\r\n"
+TWO = {"site.example": ["93.184.216.34", "93.184.216.35"]}
+
+
+def test_a_dead_first_address_is_followed_by_the_next(ask):
+    got, sent, dialled = ask(GET, answers=TWO, dead={"93.184.216.34"})
+    assert got.endswith(b"hello") and dialled == [("93.184.216.34", 80), ("93.184.216.35", 80)]
+
+
+def test_only_a_few_addresses_are_tried(ask):
+    many = [f"93.184.216.{n}" for n in range(1, 30)]
+    got, sent, dialled = ask(GET, answers={"site.example": many}, dead=set(many))
+    assert got == b"" and [ip for ip, _ in dialled] == many[:4]
+
+
+def test_one_private_answer_among_public_ones_still_refuses_them_all(ask):
+    got, sent, dialled = ask(GET, answers={"site.example": ["93.184.216.34", "10.0.0.5"]})
+    assert got.startswith(b"HTTP/1.1 403") and dialled == []
+
+
+def test_refusals_are_counted_by_reason(ask, monkeypatch):
+    monkeypatch.setattr(browser_proxy, "refused", collections.Counter())
+    real = socket.getaddrinfo
+
+    def lookup(h, *a, **k):
+        if h == "gone.example":
+            raise socket.gaierror(socket.EAI_AGAIN, "try again")
+        return real(h, *a, **k)
+    monkeypatch.setattr(socket, "getaddrinfo", lookup)
+    for host in ("gone.example", "gone.example", "10.0.0.1"):
+        got, _, dialled = ask(f"CONNECT {host}:443 HTTP/1.1\r\n\r\n".encode())
+        assert got.startswith(b"HTTP/1.1 403") and dialled == []
+    assert browser_proxy.refused == {"lookup": 2, "private": 1}
 
 
 def test_the_image_makes_chrome_use_it():

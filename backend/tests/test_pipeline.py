@@ -2,6 +2,8 @@ from pathlib import Path
 """Milestone 4: authorisation gate, options, the full pipeline with fake tool binaries, cancel/resume/retry."""
 import json
 import os
+import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -33,6 +35,7 @@ FAKE_TOOLS = {
             import time as _t                     # emit only idle heartbeats and never finish
             o = a[a.index("-o") + 1]; nm = a[a.index("-n") + 1]; dd = os.path.join(o, nm); os.makedirs(dd, exist_ok=True)
             open(os.path.join(dd, "output.json"), "w").write(json.dumps({"type": "DNS_NAME", "data": "idle.acme.com", "host": "idle.acme.com"}) + "\n")
+            open(os.path.join(home, "BBOT_WEDGED"), "w").close()
             for _ in range(100):
                 print("[INFO] active: No events in queue (0 processed in the past 15 seconds)", flush=True); _t.sleep(0.2)
             sys.exit(0)
@@ -49,6 +52,11 @@ FAKE_TOOLS = {
                 if os.path.exists(os.path.join(home, "BBOT_FAILS")):          # an error inside BBOT: it says FAILED and still exits 0
                     f.write(json.dumps({"type": "SCAN", "module": "SEED", "data_json": {"status": "FAILED"}}) + "\n"); sys.exit(0)
             _t.sleep(60)
+        if os.path.exists(os.path.join(home, "BBOT_PARTIAL_" + name)):     # one unrelated result, then it breaks off
+            with open(os.path.join(d, "output.json"), "w") as f:
+                f.write(json.dumps({"type": "FINDING", "host": hosts[-1], "module": "http", "data_json": {"severity": "LOW", "description": "partial " + name}}) + "\n")
+                f.write(json.dumps({"type": "SCAN", "module": "SEED", "data_json": {"status": "FAILED"}}) + "\n")
+            sys.exit(0)
         end = "FAILED" if os.path.exists(os.path.join(home, "BBOT_FAILS")) else "FINISHED"
         with open(os.path.join(d, "output.json"), "w") as f:
             for h in hosts:
@@ -87,6 +95,10 @@ FAKE_TOOLS = {
         plan = yaml.safe_load(open(a[a.index("-autorun") + 1]))
         assert {j["type"] for j in plan["jobs"]} <= {"spider", "spiderAjax", "activeScan", "passiveScan-wait", "report"}
         active = any(j["type"] == "activeScan" for j in plan["jobs"])
+        zhome = a[a.index("-dir") + 1]                       # ZAP keeps every request and response in its home (#316)
+        os.makedirs(os.path.join(zhome, "session"), exist_ok=True)
+        open(os.path.join(zhome, "session", "untitled1.data"), "w").write("planted")
+        open(os.path.join(os.environ["HOME"], "ZAP_HOME"), "w").write(zhome)
         sl = os.path.join(os.environ["HOME"], "ZAP_SLEEP")
         if os.path.exists(sl): time.sleep(float(open(sl).read()))
         rep = next(j["parameters"] for j in plan["jobs"] if j["type"] == "report" and j["parameters"]["reportFile"].endswith(".json"))
@@ -414,6 +426,20 @@ def test_interrupted_on_restart(tmp_path):
     db.close()
 
 
+@pytest.mark.parametrize("fails", [False, True])
+def test_zap_home_is_deleted_however_the_stage_ends(authed, tools, fails):          # #316
+    if fails:
+        write_tool(tools / "bin" / "zap.sh", FAKE_TOOLS["zap.sh"].replace("    json.dump(", "    sys.exit(1)\n        json.dump(", 1))
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light", "zap"]}, headers=h)
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    st = wait_done(client, sid)
+    assert next(s for s in st["stages"] if s["key"] == "zap")["status"] == ("failed" if fails else "done")
+    home = Path((tools / "home" / "ZAP_HOME").read_text())
+    assert home.parts[-2:] == ("zap", "home") and home.parent.is_dir() and not home.exists()
+
+
 def test_zap_plan_builder_is_passive_and_scoped():
     from asm.runner import StageFailed
     from asm.scan_run.context import Ctx
@@ -616,6 +642,43 @@ def test_a_stuck_takeover_pass_keeps_its_own_earlier_findings(authed, tools, mon
     assert next(s for s in st["stages"] if s["key"] == "takeover")["status"] == "failed" and live() == before
 
 
+@pytest.mark.parametrize("name, stage, tool, partial", [
+    ("light", "bbot_light", "asn", True), ("dnsonly", "bbot_light", "bbot:baddns", True), ("baddns", "takeover", "baddns-live", True),
+    ("dnsonly", "bbot_light", "bbot:baddns", False)])
+def test_a_pass_that_breaks_off_replaces_only_the_findings_it_reports_again(authed, tools, name, stage, tool, partial):     # #401
+    _add_fake_dnsreaper(tools)
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light", "takeover"]}, headers=h)
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    wait_done(client, sid)
+    titles = lambda: sorted(f["title"] for f in client.get(f"/api/scans/{sid}/findings").json()["findings"] if f["source_tool"] == tool)
+    before = titles()
+    assert before
+    # either it reports something else and stops, or (partial False) it reports the same again and then says it failed
+    (tools / "home" / (f"BBOT_PARTIAL_{name}" if partial else "BBOT_FAILS")).write_text("")
+    client.post(f"/api/scans/{sid}/stages/{stage}/retry", headers=h)
+    st = wait_done(client, sid)
+    assert next(s for s in st["stages"] if s["key"] == stage)["status"] == "done"
+    assert titles() == before                      # kept, and not twice
+    from asm.app import state
+    db = state.db()
+    run_dir = Path(db.one("SELECT run_dir FROM scans WHERE id = ?", sid)["run_dir"])
+    try:       # each finding's raw output is still the file it was read from, also when a re-run moved that aside (#435)
+        for f in db.all("SELECT title, evidence_file FROM findings WHERE scan_id = ? AND source_tool = ?", sid, tool):
+            assert ('"ASN"' if tool == "asn" else f["title"]) in (run_dir / f["evidence_file"]).read_text()
+    finally:
+        db.close()
+    from asm.scan_view.age import stage_statuses
+    db = state.db()
+    try:
+        assert f"{stage}/{name}" in stage_statuses(db, sid)      # stored, so a later comparison knows (#434)
+    finally:
+        db.close()
+    if partial:
+        assert any(f["title"] == f"partial {name}" for f in client.get(f"/api/scans/{sid}/findings").json()["findings"]) == (name != "baddns")
+
+
 def test_bbot_error_fails_stage_and_zap_falls_back_to_tls(authed, tools):
     (tools / "home" / "BBOT_ERROR").write_text("1")
     client, h, sid = ready_scan(authed, tools)
@@ -637,6 +700,14 @@ def test_bbot_idle_watchdog_reaps_wedged_pass(authed, tools, monkeypatch):
     instead of grinding to the outer time budget."""
     from asm.scan_run import bbot as bbot_mod
     from asm.scan_run.stages import bbot_light as bbot_light_mod
+    from asm import runner as runner_mod
+    real, wrote = time.monotonic, []
+
+    def clock():        # stands still until the wedged pass has written, so a slow start isn't counted as idle (#438)
+        if not wrote and (tools / "home" / "BBOT_WEDGED").exists():
+            wrote.append(real())
+        return real() - wrote[0] if wrote else 0.0
+    monkeypatch.setattr(runner_mod, "time", SimpleNamespace(monotonic=clock))
     monkeypatch.setattr(bbot_mod, "BBOT_IDLE_TIMEOUT_S", 2)                 # reap after 2s of only heartbeats
     monkeypatch.setattr(bbot_light_mod, "LIGHT_MODULES", bbot_light_mod.LIGHT_MODULES + ["zzidle"])
     client, h, sid = ready_scan(authed, tools)
@@ -927,3 +998,23 @@ def test_pause_freezes_and_resume_continues(authed, tools):
     assert client.post(f"/api/scans/{sid}/resume", headers=h).status_code == 200
     st = wait_done(client, sid)
     assert st["status"] == "completed" and _t.time() - t0 >= 6
+
+
+def test_a_broken_off_pass_records_the_hosts_it_did_not_reach(authed, tools):      # #441
+    client, h, sid = ready_scan(authed, tools)
+    client.put(f"/api/scans/{sid}/authorisation", json=AUTH, headers=h)
+    client.put(f"/api/scans/{sid}/options", json={"zap_confirm_targets": False, "stages": ["bbot_light"]}, headers=h)
+    (tools / "home" / "BBOT_PARTIAL_light").write_text("")
+    client.post(f"/api/scans/{sid}/start", headers=h)
+    st = wait_done(client, sid)
+    bb = next(s for s in st["stages"] if s["key"] == "bbot_light")
+    assert bb["status"] == "done" and "not_reached" not in bb["summary"], bb["summary"]      # not shown with the counts
+    from asm.app import state
+    db = state.db()
+    try:
+        row = db.one("SELECT summary FROM stages WHERE scan_id = ? AND stage_key = 'bbot_light'", sid)
+        live = {r["host"] for r in db.all("SELECT host FROM assets WHERE scan_id = ? AND is_live = 1", sid)}
+    finally:
+        db.close()
+    lost = json.loads(row["summary"])["not_reached"]
+    assert lost["web"] and lost["ip"] and not live & set(lost["web"])
