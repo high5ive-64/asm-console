@@ -7,6 +7,7 @@ import pytest
 from asm import findings as fmod
 from asm.scan_run.intake import _upsert_asset
 from asm.scan_run.stages import agent_probe as ap, service_auth as sa
+from asm.scan_run.stages.port_check import _closed
 from asm.scan_view.age import checked, unvisited
 from test_agent_probe import ctx as agent_ctx  # noqa: F401
 from test_service_auth import IP, ctx as service_ctx, fake_net  # noqa: F401
@@ -34,7 +35,12 @@ def now(c, host, **asset):
         db.close()
 
 
-def naabu(c, ip, *ports):
+def naabu(c, ip, *ports, status="done"):
+    db = c.db()
+    try:
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'port_check', ?)", c.scan_id, status)
+    finally:
+        db.close()
     c.file("services/port_check.json").write_text(json.dumps({ip: {"open": list(ports)}}))
 
 
@@ -111,3 +117,36 @@ def test_a_rerun_keeps_what_it_did_not_target(service_ctx, monkeypatch):  # noqa
         assert len(db.all("SELECT 1 FROM findings WHERE source_tool = 'service-auth'")) == 1
     finally:
         db.close()
+
+
+@pytest.mark.parametrize("status", ["failed", "cancelled", "skipped", "running"])
+def test_a_report_from_a_port_scan_that_did_not_finish_closes_nothing(service_ctx, status):  # noqa: F811
+    now(service_ctx, "db.acme.com", ports=[11211])
+    naabu(service_ctx, IP, 22, status=status)
+    assert not _closed(service_ctx, IP, 11211)
+
+
+def test_a_pasted_ip_without_an_asset_row_has_not_left_the_scan(service_ctx, monkeypatch):  # noqa: F811
+    c, ip = service_ctx, "93.184.216.77"
+    f = earlier(c, "service-auth", f"{ip}:6379 auth_required: no", ip, ips=[ip])
+    monkeypatch.setattr(sa, "_own_ips", lambda _: {IP: ["db.acme.com"], ip: []})
+    fake_net(monkeypatch, {6379: b"-NOAUTH\r\n", 9200: (401, b"")})
+
+    async def confirmed(*a, **k):
+        return None
+    monkeypatch.setattr(c.runner, "await_confirmation", confirmed)
+    monkeypatch.setattr(sa, "targets", lambda _: [(IP, 6379, ["db.acme.com"], "")])
+    assert not reads_resolved(f, "service_auth", asyncio.run(sa.st_service_auth(c)))
+
+
+def test_a_stored_web_url_with_a_bad_port_leaves_the_port_unknown(agent_ctx):  # noqa: F811
+    c = agent_ctx
+    f = earlier(c, "agent-probe", "x", HOST, ips=[IP])
+    db = c.db()
+    try:
+        db.run("UPDATE assets SET web_url = ? WHERE scan_id = 's0'", f"https://{HOST}:99999/")
+    finally:
+        db.close()
+    now(c, HOST, ips=[IP])
+    naabu(c, IP, 22)
+    assert ap._not_targeted(c, set()) == {HOST: [f["id"]]}

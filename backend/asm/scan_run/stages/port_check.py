@@ -72,7 +72,11 @@ def _closed(c: Ctx, ip: str, port: int) -> bool:
     if not found or port in found:
         return False
     db = c.db()
-    try:      # what the port scan tried: see st_port_check
+    try:
+        # a run that failed or was cut short leaves an earlier report behind; one left out of a re-run keeps its "done"
+        if not db.one("SELECT 1 FROM stages WHERE scan_id = ? AND stage_key = 'port_check' AND status = 'done'", c.scan_id):
+            return False
+        # what the port scan tried: see st_port_check
         return port in TOP_100_PORTS or any(port in json.loads(r["ports"]) for r in db.all("SELECT ports FROM assets WHERE scan_id = ?", c.scan_id))
     finally:
         db.close()

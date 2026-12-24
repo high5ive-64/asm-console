@@ -175,8 +175,11 @@ def _not_targeted(c: Ctx, asked: set[str]) -> dict[str, list[int]]:
         if host in asked or host not in addresses:
             continue
         u = urllib.parse.urlsplit(str(r["web_url"] or ""))
-        port = u.port or (80 if u.scheme == "http" else 443)
-        if not (addresses[host] and all(_closed(c, ip, port) for ip in addresses[host])):
+        try:
+            port = u.port or (80 if u.scheme == "http" else 443)
+        except ValueError:
+            port = None      # unreadable, so it can't be shown closed
+        if not (port and addresses[host] and all(_closed(c, ip, port) for ip in addresses[host])):
             out.setdefault(host, []).append(r["id"])
     return out
 

@@ -127,7 +127,7 @@ def targets(c: Ctx) -> list[tuple[str, int, list[str], str]]:
 def _not_targeted(c: Ctx, asked: set[str]) -> dict[str, list[int]]:
     """"ip:port" -> finding ids, for earlier findings on ports this run didn't greet (not reported open, or over the cap) that may
     still stand (#467). Not one whose host has left that address or the scan, or whose port the port scan found closed."""
-    addresses = _addresses(c)
+    addresses = {ip: [ip] for ip in _own_ips(c)} | _addresses(c)     # a pasted IP may have no asset row
     out: dict[str, list[int]] = {}
     for r in _earlier(c, TOOL):
         target = greeted(r["evidence_ref"])
