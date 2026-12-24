@@ -27,6 +27,8 @@ import re
 from pathlib import Path
 from collections.abc import Mapping
 
+from .findings import CENSYS_MARK
+
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
 # a hostname/domain token, used to pull the look-alike domain out of a finding title
@@ -270,7 +272,8 @@ def _port(finding: Mapping, run_dir: Path) -> dict:
             if _host_matches(r.get("host", ""), finding.get("host", "")) and r.get("service"):
                 fields.append({"label": "Service", "value": _clean(r.get("service"))})
                 break
-    out = {"location": loc, "locator": "open port", "observed": ref, "fields": fields}
+    # the marked text is long enough that showing it twice cut the second copy off (#453)
+    out = {"location": loc, "locator": "open port", "observed": "" if ref.startswith(CENSYS_MARK) else ref, "fields": fields}
     host = (finding.get("host") or "").strip()
     if host and host not in loc:          # the resolved host this IP:port belongs to
         out["host"] = host
