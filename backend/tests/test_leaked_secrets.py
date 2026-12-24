@@ -48,7 +48,7 @@ def env(tmp_path):
                         run_dir=run_dir, db=lambda: DB(db_path), runner=rmod.Runner(db_path, "s1", run_dir, []),
                         roots=["acme.com"], all_hosts={"acme.com", "app.acme.com"}, options={}, secrets={"leakix": "k"}, settings=Settings(),
                         providers=SimpleNamespace(http_json=http_json), timeout=lambda k, d: d * 60, file=file, use_bbot=True,
-                        reuse_output=False, exclusions=[])
+                        reuse_output=False, exclusions=[], partial_passes=set())
     return SimpleNamespace(c=c, data=data, run_dir=run_dir, db_path=db_path, replies=replies)
 
 
