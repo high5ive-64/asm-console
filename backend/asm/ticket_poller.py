@@ -1,7 +1,7 @@
 """Background ticket poller (#87): closing a linked ticket resolves the host's findings even if nobody opens Triage.
 
-Every few minutes (config.ticket_poll_minutes) it re-checks each linked ticket on the latest completed scan of every
-target, through the same path as the Triage badge: the provider's issue_status, then findings.apply_ticket_state,
+Every few minutes (config.ticket_poll_minutes) it re-checks each linked ticket on the latest finished scan of every
+target, and the last ticket of a host that has since gone, through the same path as the Triage badge: the provider's issue_status, then findings.apply_ticket_state,
 which only acts on a change. Read-only towards the provider. Nothing runs for a provider with no credentials saved,
 and at most MAX_PER_PROVIDER tickets per provider are checked in one pass.
 """
@@ -18,11 +18,18 @@ from .secrets_store import SecretStore
 log = logging.getLogger("asm.tickets.poll")
 MAX_PER_PROVIDER = 50   # shortcut: a fixed per-pass cap; make it per-provider config if a team links hundreds of tickets
 
-LATEST_TICKETS = (
-    "SELECT t.scan_id, t.host, t.ticket FROM triage t JOIN scans s ON s.id = t.scan_id "
-    "WHERE t.ticket LIKE 'http%' AND s.rowid IN (SELECT MAX(rowid) FROM scans WHERE status = 'completed' GROUP BY root_domain) "
-    "ORDER BY t.scan_id, t.host"
-)
+# Each target's latest finished scan, and for a host that has since gone (#414), its last ticket until that one closes.
+# Those come last, so the per-provider cap drops them first.
+LATEST_TICKETS = """
+WITH done AS (SELECT rowid AS n, id, root_domain FROM scans WHERE status IN ('completed', 'completed_with_errors')),
+     latest AS (SELECT root_domain, MAX(n) AS n FROM done GROUP BY root_domain),
+     held AS (SELECT d.root_domain, t.host, MAX(d.n) AS n FROM triage t JOIN done d ON d.id = t.scan_id GROUP BY d.root_domain, t.host)
+SELECT t.scan_id, t.host, t.ticket FROM held JOIN latest USING (root_domain) JOIN done d ON d.n = held.n
+JOIN triage t ON t.scan_id = d.id AND t.host = held.host
+WHERE t.ticket LIKE 'http%' AND (held.n = latest.n OR (COALESCE(t.ticket_state, '') != 'closed'
+      AND held.host NOT IN (SELECT a.host FROM assets a JOIN done x ON x.id = a.scan_id WHERE x.n = latest.n)))
+ORDER BY held.n != latest.n, t.scan_id, t.host
+"""
 
 
 def poll_once(db: DB, store: SecretStore) -> dict:

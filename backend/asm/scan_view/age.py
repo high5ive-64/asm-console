@@ -180,6 +180,27 @@ def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Itera
         back, first = previous_scan(db, {"id": back, "root_domain": scan["root_domain"]}, completed) if stages or hosts else None, False
 
 
+def earlier_findings(db: DB, scan) -> list[dict]:
+    """The findings of the target's earlier scans, each from the last scan that checked for it, with what has moved since (`moved`)."""
+    want = {st.key for r in db.all("SELECT DISTINCT f.source_tool, f.evidence_file FROM findings f JOIN scans s ON s.id = f.scan_id WHERE s.root_domain = ? "
+                                   "AND s.rowid < (SELECT rowid FROM scans WHERE id = ?)", scan["root_domain"], scan["id"]) if (st := stage_of_finding(r))}
+    return [{**f, "moved": moved} for back, rows in last_checked(db, scan, want) for moved in [moved_hosts(db, back, scan["id"])] for f in rows]
+
+
+def is_latest(db: DB, scan) -> bool:
+    return not db.one("SELECT 1 FROM scans s JOIN metrics m ON m.scan_id = s.id WHERE s.root_domain = ? "
+                      "AND s.rowid > (SELECT rowid FROM scans WHERE id = ?)", scan["root_domain"], scan["id"])
+
+
+def unchecked_hosts(db: DB, scan, ran: dict[str, str], findings: list[dict]) -> set[str]:
+    """Hosts with an earlier finding, still open, that this scan neither has nor checked for (#414)."""
+    past = earlier_findings(db, scan)
+    keys = aligned_keys(past)
+    here = set(aligned_keys(findings, zip(past, keys, strict=True)))
+    return {h for f, k in zip(past, keys, strict=True)
+            if k not in here and f["status"] not in fmod.CLOSED_STATUSES and not checked(f, ran, f["moved"]) for h in fmod.open_hosts(f)}
+
+
 # Verdicts a rescan keeps (#88). A false positive is a judgement about the finding itself; a resolve is a claim
 # the new scan re-checks, so a resolved finding seen again becomes a regression instead.
 CARRIED_STATUSES = ("false_positive",)

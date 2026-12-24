@@ -327,3 +327,23 @@ def test_a_broken_off_pass_is_on_the_coverage_card_and_leaves_the_rating(db):   
     whole, broken = compute_overview(db, "a"), compute_overview(db, "b")
     assert line in broken["not_collected"] and line not in whole["not_collected"] and broken["rag"] == whole["rag"]
     assert not any("its BBOT pass broke off" in x for x in compute_changes(db, "a", "a")["headline"])
+
+
+def test_an_older_comparison_suggests_closing_no_ticket(db):      # #414
+    scan(db, "a", "01", ["A"])
+    ticket(db, "a", state="open")
+    scan(db, "b", "02")
+    scan(db, "c", "03", ["B"])                                    # something open on the host since
+    assert resolved(db, "b", "a") == {"A": ("ticket", False)}
+
+
+def test_a_finding_neither_compared_scan_checked_holds_the_ticket_open(db):      # #414
+    scan(db, "a", "01", ["A"])
+    db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES ('a', 'zap', 'done')")
+    fmod.record(db, "a", "web", "medium", "ZAP found", HOST, "zap")
+    for sid, month, titles in (("b", "02", ["A"]), ("c", "03", [])):
+        scan(db, sid, month, titles)
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'zap', 'failed')", sid)
+    for sid in ("b", "c"):
+        ticket(db, sid, state="open")
+    assert resolved(db, "c", "b") == {"A": ("ticket", False)}

@@ -8,7 +8,7 @@ from ..db import DB
 from ..surface import MANAGEMENT_PORTS, is_agent_surface
 import json
 from .work import fixed_text
-from .age import checked, stage_results, fixed_between, gone_since, previous_scan, scan_row, ticketed_hosts, unvisited, with_tickets
+from .age import checked, stage_results, fixed_between, gone_since, is_latest, unchecked_hosts, previous_scan, scan_row, ticketed_hosts, unvisited, with_tickets
 from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
 
@@ -22,7 +22,7 @@ class ScanView:
     """A scan's rows, read once, and everything derived from them. Build with ScanView.load(db, sid)."""
 
     def __init__(self, scan: dict, stages: dict, findings: list[dict], assets: list[dict], triage: dict,
-                 in_scope: set, dns: set, joined: dict | None = None, ticketed: set | None = None):
+                 in_scope: set, dns: set, joined: dict | None = None, ticketed: set | None = None, unchecked: set | None = None):
         self.scan = scan
         self.stages = stages                  # stage_key -> {status, summary}
         self.findings = findings              # every finding, closed ones included, facts decoded
@@ -37,6 +37,7 @@ class ScanView:
         self.dns = dns                        # {(host, rtype, value)}
         self.joined = joined or {}            # finding id -> when its newest host was first seen with it
         self.ticketed = ticketed or set()     # hosts with a ticket that is still open
+        self.unchecked = unchecked            # hosts with an earlier finding this scan didn\'t check; None: not the latest scan
         self._overview: dict | None = None
         self._issues: list[dict] | None = None
 
@@ -54,7 +55,13 @@ class ScanView:
         dns = {(r["host"], r["rtype"], r["value"]) for r in db.all("SELECT host, rtype, value FROM dns_records WHERE scan_id = ?", sid)}
         joined = {r["id"]: r["at"] for r in db.all("SELECT f.id, max(coalesce(fh.first_seen, f.first_seen)) AS at FROM findings f "
                                                    "JOIN finding_hosts fh ON fh.finding_id = f.id WHERE f.scan_id = ? GROUP BY f.id", sid)}
-        return cls(dict(scan), stages, with_tickets(db, sid), assets, triage, in_scope, dns, joined, ticketed_hosts(db, sid))
+        findings = with_tickets(db, sid)
+        # None: a later scan exists, so this one can't say what is left to do on a host
+        unchecked = None
+        if is_latest(db, scan):
+            has_ticket = db.one("SELECT 1 FROM triage t JOIN scans s ON s.id = t.scan_id WHERE s.root_domain = ? AND t.ticket != ''", scan["root_domain"])
+            unchecked = unchecked_hosts(db, scan, stage_results(stages), findings) if has_ticket else set()
+        return cls(dict(scan), stages, findings, assets, triage, in_scope, dns, joined, ticketed_hosts(db, sid), unchecked)
 
     @property
     def issues(self) -> list[dict]:
@@ -439,7 +446,8 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     new_f = sorted((row(f_new[k]) for k in f_new.keys() - f_old.keys() - known), key=sevkey)
     fixed, unchecked = gone_since(pairs_old, f_new, [f for f in new.findings if f["status"] in fmod.CLOSED_STATUSES], ran, left, between)
     # A ticket covers its whole host, and closing it resolves everything open there: only point out one with nothing left to fix (#402)
-    done_with = (new.ticketed | ((old.ticketed - a_new.keys()) & new.in_scope)) - {h for f in [*new.open, *unchecked] for h in f["hosts"]}
+    done_with = set() if new.unchecked is None else ((new.ticketed | ((old.ticketed - a_new.keys()) & new.in_scope))
+                                                     - new.unchecked - {h for f in [*new.open, *unchecked] for h in f["hosts"]})
     resolved = sorted(({**row(f), "fixed_by": by, "ticket_open": by == "ticket" and not done_with.isdisjoint(f["hosts"])} for f, by in fixed), key=sevkey)
     not_checked = sorted((row(f) for f in unchecked), key=sevkey)
     changed = sorted(({**row(f_new[k]), "was": f_old[k]["severity"]} for k in f_new.keys() & f_old.keys()
