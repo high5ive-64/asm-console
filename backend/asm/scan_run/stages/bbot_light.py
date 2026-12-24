@@ -251,6 +251,8 @@ async def st_bbot_light(c: Ctx) -> dict:
             _drop_repeats(db, c.scan_id, last)
             if "light" in partial:
                 _note_not_reached(c, db, "bbot_light", c.light_hosts)
+            elif failed:
+                c.not_reached["bbot_light"] = {}     # the light pass finished, so an earlier run's list is settled (#465)
     finally:
         db.close()
     shots = [f for f in (c.run_dir / "bbot" / "light").rglob("*") if f.suffix.lower() in SCREENSHOT_EXT] if a else []
@@ -438,4 +440,5 @@ async def st_reenrich(c: Ctx) -> dict:
     c.runner.event("reenrich", f"Re-enrichment: {len(resolved)} of {len(probe)} candidate(s) still resolve "
                                f"({live} live web); {len(dead)} historical/unresolved.")
     return {"candidates": len(new_hosts), "added_live": live, "resolved": len(resolved),
-            "third_party_hosts": len(hosted), "not_looked_up": len(unknown), "historical": len(dead)}
+            "third_party_hosts": len(hosted), "not_looked_up": len(unknown), "historical": len(dead),
+            **({} if partial or c.dropped_modules.get("reenrich") else {"asked": probe})}   # a module that didn't load asked nothing
