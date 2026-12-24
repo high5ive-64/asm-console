@@ -1,14 +1,19 @@
-"""#467: a host or port an active probe didn't target says nothing about its earlier finding, unless the service is shown gone."""
+"""#467, #476: a host or port a stage didn't target says nothing about its earlier finding, unless the service is shown gone."""
 import asyncio
 import json
+from types import SimpleNamespace
 
 import pytest
 
-from asm import findings as fmod
-from asm.scan_run.intake import _upsert_asset
-from asm.scan_run.stages import agent_probe as ap, service_auth as sa
-from asm.scan_run.stages.port_check import _closed
+from asm import findings as fmod, runner as rmod
+from asm.db import DB, migrate
+from asm.scan_run.context import Ctx
+from asm.scan_run.intake import NOT_ASKED, _clear, _upsert_asset
+from asm.scan_run.stages import admin_pages, agent_probe as ap, api_docs, intel, js_keys, service_auth as sa, tls, tls_deep, webfiles, zap
+from asm.scan_run.stages.port_check import _closed, not_targeted
 from asm.scan_view.age import checked, unvisited
+from asm.settings_model import Settings
+from asm.stages import stage_of_tool
 from test_agent_probe import ctx as agent_ctx  # noqa: F401
 from test_service_auth import IP, ctx as service_ctx, fake_net  # noqa: F401
 
@@ -149,4 +154,163 @@ def test_a_stored_web_url_with_a_bad_port_leaves_the_port_unknown(agent_ctx):  #
         db.close()
     now(c, HOST, ips=[IP])
     naabu(c, IP, 22)
-    assert ap._not_targeted(c, set()) == {HOST: [f["id"]]}
+    assert not_targeted(c, ap.TOOL, set()) == {HOST: [f["id"]]}
+
+
+def web_ctx(tmp_path):
+    """A real Ctx: one live host the stages are given, HOST in the scan but not live."""
+    migrate(tmp_path / "asm.db")
+    db = DB(tmp_path / "asm.db")
+    try:
+        db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) VALUES ('s1', 'acme.com', 'running', '2026-01-01', ?)", str(tmp_path))
+        _upsert_asset(db, "s1", "www.acme.com", is_live=1, web_url="https://www.acme.com/", ips=[IP])
+        _upsert_asset(db, "s1", HOST, ips=[IP])
+    finally:
+        db.close()
+
+    async def run(stage, argv, *a, **k):
+        if stage == "tls_deep":
+            c.file(f"tls/testssl/{argv[-1]}.json").write_text(json.dumps([{"id": "overall_grade", "severity": "OK", "finding": "A"}]))
+        if stage == "zap":
+            (tmp_path / "zap/zap-estate.json").write_text(json.dumps({"site": []}))
+
+    async def nothing(*a, **k):
+        return None
+    c = Ctx(state=SimpleNamespace(db=lambda: DB(tmp_path / "asm.db"), cfg=SimpleNamespace(browser_proxy_port=0)), scan_id="s1",
+            run_dir=tmp_path, runner=rmod.Runner(tmp_path / "asm.db", "s1", tmp_path, []),
+            providers=SimpleNamespace(http_page=nothing, http_json=nothing), settings=Settings(), options={}, roots=["acme.com"],
+            light_hosts=["www.acme.com"], dns_hosts=[], exclusions=[], secrets={})
+    c.runner.run = run
+    return c
+
+
+STAGE_OF = {"zap": zap.st_zap, "tlsx": tls.st_tls, "testssl": tls_deep.st_tls_deep, "webfiles": webfiles.st_webfiles,
+            "admin-pages": admin_pages.st_admin_pages, "api-docs": api_docs.st_api_docs, "js-keys": js_keys.st_js_keys,
+            "intel-cve": intel.st_intel}
+
+
+def with_cpe(c, f):
+    db = c.db()
+    try:
+        db.run("UPDATE findings SET cpe = 'cpe:2.3:a:f5:nginx:1.0'")
+    finally:
+        db.close()
+    return {**f, "cpe": "cpe:2.3:a:f5:nginx:1.0"}
+
+
+def run_stage(c, tool):
+    if tool == "intel-cve":
+        c.file("tech/cpes.json").write_text("{}")
+    summary = asyncio.run(STAGE_OF[tool](c))
+    stage = stage_of_tool(tool).key
+    return stage, summary
+
+
+@pytest.mark.parametrize("tool", list(STAGE_OF))
+def test_a_host_a_stage_did_not_target_is_not_resolved(tmp_path, tool):
+    c = web_ctx(tmp_path)
+    f = earlier(c, tool, "x", HOST, ips=[IP], web_url=f"https://{HOST}/", is_live=1)
+    if tool == "intel-cve":
+        f = with_cpe(c, f)
+    stage, summary = run_stage(c, tool)
+    assert not reads_resolved(f, stage, summary)
+
+
+@pytest.mark.parametrize("tool", ["zap", "tlsx", "intel-cve"])
+def test_a_rerun_keeps_an_untargeted_hosts_finding_and_leaves_earlier_scans_alone(tmp_path, tool):
+    c = web_ctx(tmp_path)
+    old = earlier(c, tool, "x", HOST, ips=[IP])
+    db = c.db()
+    try:
+        fmod.record(db, "s1", "web", "medium", "open", HOST, tool, "x")
+        if tool == "intel-cve":
+            db.run("UPDATE findings SET cpe = 'cpe:2.3:a:f5:nginx:1.0'")
+    finally:
+        db.close()
+    run_stage(c, tool)
+    db = c.db()
+    try:
+        refs = {r["scan_id"]: r["evidence_ref"] for r in db.all("SELECT scan_id, evidence_ref FROM findings")}
+    finally:
+        db.close()
+    assert set(refs) == {"s0", "s1"} and refs["s1"] == "x" + NOT_ASKED and refs["s0"] == old["evidence_ref"]
+
+
+@pytest.mark.parametrize("tool", ["zap", "webfiles"])
+def test_a_closed_web_port_still_reads_resolved(tmp_path, tool):
+    c = web_ctx(tmp_path)
+    f = earlier(c, tool, "x", HOST, ips=[IP], web_url=f"https://{HOST}/")
+    naabu(c, IP, 22)
+    assert reads_resolved(f, *run_stage(c, tool))
+
+
+def test_a_host_a_stage_did_target_still_reads_resolved(tmp_path):
+    c = web_ctx(tmp_path)
+    f = earlier(c, "zap", "x", "www.acme.com", ips=[IP])
+    assert reads_resolved(f, *run_stage(c, "zap"))
+
+
+def test_shodans_cves_are_not_held_back_by_a_host_that_is_not_live(tmp_path):
+    c = web_ctx(tmp_path)
+    f = earlier(c, "intel-cve", "x", HOST, ips=[IP])       # no cpe: found by address, not from a page
+    assert reads_resolved(f, *run_stage(c, "intel-cve"))
+
+
+def test_an_app_service_note_from_dns_alone_still_reads_resolved(tmp_path):
+    c = web_ctx(tmp_path)
+    f = earlier(c, "admin-pages", "x", HOST, ips=[IP])
+    db = c.db()
+    try:
+        db.run("UPDATE findings SET title = ?", admin_pages.APP_SERVICE)
+    finally:
+        db.close()
+    f["title"] = admin_pages.APP_SERVICE
+    assert reads_resolved(f, *run_stage(c, "admin-pages"))
+
+
+def test_more_kept_ids_than_sqlite_nests_expressions_deep(tmp_path):
+    c = web_ctx(tmp_path)
+    db = c.db()
+    try:
+        with db.tx():
+            ids = [fmod.record(db, "s1", "web", "medium", "open", HOST, "zap", "x") for _ in range(1500)]
+            fmod.record(db, "s1", "web", "medium", "gone", HOST, "zap", "x")
+            _clear(db, "s1", "zap", keep=ids)
+        assert [r["id"] for r in db.all("SELECT id FROM findings ORDER BY id")] == ids
+        assert {r["evidence_ref"] for r in db.all("SELECT evidence_ref FROM findings")} == {"x" + NOT_ASKED}
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("fetched,resolved", [(True, True), (False, False)])
+def test_software_cves_are_checked_only_where_the_page_was_fetched(tmp_path, fetched, resolved):
+    c = web_ctx(tmp_path)
+    f = with_cpe(c, earlier(c, "intel-cve", "x", "www.acme.com", ips=[IP]))     # live in this scan either way
+    c.file("tech/fingerprints.json").write_text(json.dumps({"www.acme.com": {}} if fetched else {}))
+    assert reads_resolved(f, *run_stage(c, "intel-cve")) is resolved
+
+
+def test_a_kept_zap_finding_the_report_has_again_is_not_listed_twice(tmp_path):
+    c = web_ctx(tmp_path)
+    earlier(c, "zap", "zap:1", HOST, ips=[IP])
+    db = c.db()
+    try:
+        for ref in ("zap:1", "zap:2"):
+            fmod.record(db, "s1", "web", "medium", f"Alert {ref} (1 instances)", HOST, "zap", ref)
+        fmod.record(db, "s1", "web", "medium", "Another alert of the same plugin (1 instances)", HOST, "zap", "zap:1")
+    finally:
+        db.close()
+
+    async def run(stage, argv, *a, **k):
+        c.file("zap/zap-estate.json").write_text(json.dumps({"site": [{"@name": f"https://{HOST}", "alerts": [
+            {"name": "Alert zap:1", "pluginid": "1", "count": 2, "riskdesc": "Medium"}]}]}))
+    c.runner.run = run
+    c.light_hosts.append(HOST)       # in scope but not live, so not given to ZAP
+    run_stage(c, "zap")
+    db = c.db()
+    try:
+        got = {(r["title"], r["evidence_ref"]) for r in db.all("SELECT title, evidence_ref FROM findings WHERE scan_id = 's1'")}
+    finally:
+        db.close()
+    assert got == {("Alert zap:1 (2 instances)", "zap:1"), ("Alert zap:2 (1 instances)", "zap:2" + NOT_ASKED),
+                   ("Another alert of the same plugin (1 instances)", "zap:1" + NOT_ASKED)}

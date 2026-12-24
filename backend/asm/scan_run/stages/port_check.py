@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import json
+import urllib.parse
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from ... import findings
 from ..context import Ctx, StageSkip
 from ..intake import RISKY_PORTS, _clear, _finding, _rotate
-from ._common import _own_ips
+from ._common import _addresses, _earlier, _own_ips
 
 
 TOP_100_PORTS = [7, 9, 13, 21, 22, 23, 25, 26, 37, 53, 79, 80, 81, 88, 106, 110, 111, 113, 119, 135, 139, 143, 144, 179, 199,
@@ -80,6 +83,33 @@ def _closed(c: Ctx, ip: str, port: int) -> bool:
         return port in TOP_100_PORTS or any(port in json.loads(r["ports"]) for r in db.all("SELECT ports FROM assets WHERE scan_id = ?", c.scan_id))
     finally:
         db.close()
+
+
+def not_targeted(c: Ctx, tool: str, asked: set[str], port: int | None = None,
+                 wanted: Callable[[Any], object] = lambda r: True) -> dict[str, list[int]]:
+    """host -> finding ids, for `tool`'s earlier findings on hosts this run didn't ask (down, not picked, or over the cap) that may
+    still stand (#467, #476). Not one the scan no longer has, or whose port (`port`, else the web address's) the port scan found
+    closed on every address."""
+    addresses = _addresses(c)
+    out: dict[str, list[int]] = {}
+    for r in _earlier(c, tool):
+        host = r["host"]
+        if host in asked or host not in addresses or not wanted(r):
+            continue
+        number = port
+        if number is None:
+            u = urllib.parse.urlsplit(str(r["web_url"] or ""))
+            try:
+                number = u.port or (80 if u.scheme == "http" else 443)
+            except ValueError:
+                pass      # unreadable, so it can't be shown closed
+        if not (number and addresses[host] and all(_closed(c, ip, number) for ip in addresses[host])):
+            out.setdefault(host, []).append(r["id"])
+    return out
+
+
+def kept_ids(missed: dict[str, list[int]]) -> list[int]:
+    return [i for ids in missed.values() for i in ids]
 
 
 async def st_port_check(c: Ctx) -> dict:

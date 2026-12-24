@@ -16,11 +16,13 @@ import yaml
 from ..context import Ctx, StageSkip
 from ... import browser_proxy
 from ...db import DB
+from ...findings import fingerprint
 from ...leaked_secrets import hide
 from ...runner import StageFailed, ZAP_PROGRESS
 from ...safe_http import public_ip
 from ...scope import host_of
-from ..intake import _clear, _finding, _sev, status_rank
+from ..intake import NOT_ASKED, _clear, _finding, _sev, status_rank
+from .port_check import kept_ids, not_targeted
 
 # JS single-page-app frameworks: the only hosts where ZAP's headless AJAX spider earns its (slow) time.
 
@@ -400,15 +402,17 @@ async def st_zap(c: Ctx) -> dict:
     data = json.loads(report.read_text(errors="replace") or "{}")
     in_scope_hosts = c.all_hosts
     counts: dict[str, int] = {"sites": 0, "third_party_sites": 0, "alerts": 0}
+    missed = not_targeted(c, "zap", {*(urllib.parse.urlsplit(t).hostname or "" for t in targets), *not_crawled})
+    kept = kept_ids(missed)
     db = c.db()
     try:
         with db.tx():
             if not_crawled:                 # nothing looked at those again, so what an earlier run found there stays
                 for r in db.all("SELECT DISTINCT host FROM findings WHERE scan_id = ? AND source_tool = 'zap'", c.scan_id):
                     if r["host"] not in not_crawled:
-                        _clear(db, c.scan_id, "zap", r["host"])
+                        _clear(db, c.scan_id, "zap", r["host"], keep=kept)
             else:
-                _clear(db, c.scan_id, "zap")
+                _clear(db, c.scan_id, "zap", keep=kept)
             for site in data.get("site", []):
                 host = host_of(site.get("@name", ""))
                 if host not in in_scope_hosts:
@@ -419,9 +423,15 @@ async def st_zap(c: Ctx) -> dict:
                 counts["sites"] += 1
                 for al in site.get("alerts", []):
                     n = al.get("count") or len(al.get("instances") or [])
-                    _finding(db, c.scan_id, "web", _sev(al.get("riskdesc")), f"{al.get('name')} ({n} instances)",
-                             host, "zap", f"zap:{al.get('pluginid', '')}", efile="zap/zap-estate.json")
+                    ref = f"zap:{al.get('pluginid', '')}"
+                    title = f"{al.get('name')} ({n} instances)"
+                    if host in missed:      # seen after all, without being targeted: this replaces the row kept for it (#476)
+                        db.run("DELETE FROM findings WHERE scan_id = ? AND host = ? AND evidence_ref IN (?, ?) AND fingerprint = ? "
+                               "AND id IN (SELECT value FROM json_each(?))", c.scan_id, host, ref, ref + NOT_ASKED,
+                               fingerprint("zap", "web", title, [host]), json.dumps(kept))     # one plugin raises several alerts
+                    _finding(db, c.scan_id, "web", _sev(al.get("riskdesc")), title,
+                             host, "zap", ref, efile="zap/zap-estate.json")
                     counts["alerts"] += 1
     finally:
         db.close()
-    return {**counts, **({"not_crawled": not_crawled} if not_crawled else {})}      # so a comparison doesn't call their findings fixed
+    return {**counts, **({"not_crawled": not_crawled} if not_crawled else {}), **({"not_targeted": sorted(missed)} if missed else {})}      # so a comparison doesn't call their findings fixed

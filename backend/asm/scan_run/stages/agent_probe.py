@@ -23,8 +23,7 @@ from ...safe_http import pinned_opener as _opener, public_ip as _public_ip
 from ...surface import is_agent_surface
 from ..context import Ctx, StageSkip
 from ..intake import _busy, _clear, _finding
-from ._common import _addresses, _earlier
-from .port_check import _closed
+from .port_check import kept_ids, not_targeted
 
 STAGE = "agent_probe"
 TOOL = "agent-probe"
@@ -165,25 +164,6 @@ def agent_targets(c: Ctx) -> list[tuple[str, str]]:
     return c.first(STAGE, out, MAX_HOSTS, "hosts in the AI-agent check")
 
 
-def _not_targeted(c: Ctx, asked: set[str]) -> dict[str, list[int]]:
-    """host -> finding ids, for earlier findings on hosts this run didn't ask (down, or over the cap) that may still stand (#467).
-    Not one the scan no longer has, or whose web port the port scan found closed on every address."""
-    addresses = _addresses(c)
-    out: dict[str, list[int]] = {}
-    for r in _earlier(c, TOOL):
-        host = r["host"]
-        if host in asked or host not in addresses:
-            continue
-        u = urllib.parse.urlsplit(str(r["web_url"] or ""))
-        try:
-            port = u.port or (80 if u.scheme == "http" else 443)
-        except ValueError:
-            port = None      # unreadable, so it can't be shown closed
-        if not (port and addresses[host] and all(_closed(c, ip, port) for ip in addresses[host])):
-            out.setdefault(host, []).append(r["id"])
-    return out
-
-
 def _record(c: Ctx, results: list[dict], not_targeted: Collection[int] = ()) -> None:
     db = c.db()
     try:
@@ -246,8 +226,8 @@ async def st_agent_probe(c: Ctx) -> dict:
         r = await asyncio.to_thread(probe_host, host, base, ip, c.settings.user_agent, log)
         c.runner.event(STAGE, f"{host}: {r['auth']}" + (f", {len(r['tools'])} tools listed" if r["tools"] is not None else ""))
         results.append(r)
-    missed = _not_targeted(c, {h for h, _ in targets})
-    _record(c, results + [{"host": h, "auth": "no answer", "tools": None} for h in unreached], [i for ids in missed.values() for i in ids])
+    missed = not_targeted(c, TOOL, {h for h, _ in targets})
+    _record(c, results + [{"host": h, "auth": "no answer", "tools": None} for h in unreached], kept_ids(missed))
     silent = sorted(unreached + [r["host"] for r in results if r["auth"] == "no answer" or r.get("unlisted")])
     count = lambda a: sum(1 for r in results if r["auth"] == a)   # noqa: E731
     return {"hosts": len(results), "open": count("open"), "auth_required": count("required"),

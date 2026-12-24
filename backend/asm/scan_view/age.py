@@ -70,6 +70,8 @@ def _units(f, stage: str, hosts) -> set[tuple[str, str]]:
         elif f["source_tool"] == "censys":
             ips = [ref.rpartition(":")[0]]
     asked = {(stage, f"greeting:{fmod.greeted(f['evidence_ref'])}")} if f["source_tool"] == "service-auth" else set()
+    if f["source_tool"] == "intel-cve" and f["cpe"]:      # read from a page's software, not looked up by address
+        asked = {(stage, f"tech:{h}") for h in hosts}
     return {(stage, h) for h in hosts} | {(stage, f"censys:{ip}") for ip in ips} | {(stage, f"left:{ip}") for ip in left} | asked
 
 
@@ -94,7 +96,7 @@ def unvisited(stages: Mapping) -> set[tuple[str, str]]:
     out = {("zap", h) for h in said.get("zap", {}).get("not_crawled") or []}
     out |= unanswered(said)
     out |= {(st, h) for st, s in said.items() for h in s.get("unreached") or []}      # noted before a re-run (#445)
-    out |= {(st, h) for st, s in said.items() for h in s.get("not_targeted") or []}      # an active probe's (#467): a host, or "greeting:ip:port"
+    out |= {(st, h) for st, s in said.items() for h in s.get("not_targeted") or []}      # not given to the stage (#467, #476): a host, "greeting:ip:port" or "tech:host"
     out |= {(st, h) for st, h in _not_reached(said) if "unreached" not in said.get(st, {})}
     if "ports" in stages:
         out |= not_asked(stages["ports"]["summary"])
@@ -245,7 +247,7 @@ def third_party_hosts(db: DB, sid: str) -> set[str]:
 def _had_findings(db: DB, scan) -> set[tuple[str, str]]:
     """(stage, host) for the earlier findings worth looking further back for: a visiting stage's, and any other stage's made
     while the host was not a third party's (one that was always theirs never moved, and passive checks still cover it)."""
-    rows = db.all("SELECT DISTINCT f.source_tool, f.evidence_file, f.evidence_ref, fh.host, COALESCE(a.third_party, 0) AS theirs FROM findings f JOIN scans s ON s.id = f.scan_id "
+    rows = db.all("SELECT DISTINCT f.source_tool, f.evidence_file, f.evidence_ref, f.cpe, fh.host, COALESCE(a.third_party, 0) AS theirs FROM findings f JOIN scans s ON s.id = f.scan_id "
                   "JOIN finding_hosts fh ON fh.finding_id = f.id LEFT JOIN assets a ON a.scan_id = s.id AND a.host = fh.host "
                   "WHERE s.root_domain = ? AND s.rowid < (SELECT rowid FROM scans WHERE id = ?)",
                   scan["root_domain"], scan["id"])

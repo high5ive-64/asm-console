@@ -73,37 +73,37 @@ STAGES: list[StageDef] = [
              "testssl.sh on a handful of key hosts (5 by default): protocols, cipher strength, certificate chain, HSTS "
              "and security headers. Vulnerability probes are off unless you switch them on below.",
              service="Free, open source",
-             deps=("bbot_light",), switches=("testssl_max_hosts", "testssl_vuln_checks"), active_switch="testssl_vuln_checks", tools={"testssl": "testssl.sh"}, folder="tls"),
+             deps=("bbot_light", "port_check"), switches=("testssl_max_hosts", "testssl_vuln_checks"), active_switch="testssl_vuln_checks", tools={"testssl": "testssl.sh"}, folder="tls"),
     StageDef("zap", "Web hygiene (ZAP passive)", "light",
              "ZAP spiders live web hosts and applies passive rules only: security headers, cookie flags, "
              "vulnerable JS libraries, information leaks. No attack payloads.", service="Free, open source",
-             deps=("bbot_light", "tls", "tech"), switches=("zap_active", "zap_active_minutes"), active_switch="zap_active", tools={"zap": "ZAP"}, folder="zap"),
+             deps=("bbot_light", "tls", "tech", "port_check"), switches=("zap_active", "zap_active_minutes"), active_switch="zap_active", tools={"zap": "ZAP"}, folder="zap"),
     StageDef("webfiles", "web files & leaks", "light",
              "A light, direct GET of /robots.txt and /.well-known/security.txt on each live web host, plus a "
              "short allowlist of files that shouldn't be public (.env, .git, .svn, AWS, npm and WordPress credentials, Apache's "
              "status page). Up to 11 ordinary GETs per host, plus redirects inside your scope; no attack traffic; secret values are "
              "never stored.", service="Free, open source",
-             deps=("bbot_light", "reenrich"), tools={"webfiles": "web files & leaks"}, folder="urls"),
+             deps=("bbot_light", "reenrich", "port_check"), tools={"webfiles": "web files & leaks"}, folder="urls"),
     StageDef("admin_pages", "Admin pages (Kudu, firewalls, hypervisors)", "light",
              "Looks for admin sign-in pages that should not be on the internet: hypervisors, backup servers, firewalls, Windows "
              "certificate enrolment and Azure deployment sites (Kudu). Up to 8 ordinary GETs to each of up to 150 live in-scope web "
              "hosts, plus redirects on the same host. It never tries to sign in and keeps no page content. OFF BY DEFAULT because it sends more than about one request per host.",
              default=False, service="Free, built in",
-             deps=("bbot_light", "reenrich", "dns"), tools={"admin-pages": "Admin pages"}, folder="admin_pages"),
+             deps=("bbot_light", "reenrich", "dns", "port_check"), tools={"admin-pages": "Admin pages"}, folder="admin_pages"),
     StageDef("api_docs", "API descriptions, GraphQL and SAML metadata", "light",
              "Looks for documents that tell a stranger how your APIs and single sign-on work: OpenAPI or Swagger descriptions, a GraphQL "
              "endpoint or query console, and SAML metadata. Up to 7 ordinary GETs to each of up to 150 live in-scope web hosts, plus redirects "
              "on the same host. It calls no API, sends no GraphQL query, never tries to sign in and keeps no document. OFF BY DEFAULT because it "
              "sends more than about one request per host.",
              default=False, service="Free, built in",
-             deps=("bbot_light", "reenrich", "dns"), tools={"api-docs": "API and sign-in documents"}, folder="api_docs"),
+             deps=("bbot_light", "reenrich", "dns", "port_check"), tools={"api-docs": "API and sign-in documents"}, folder="api_docs"),
     StageDef("js_keys", "Keys in your sites' JavaScript", "light",
              "Reads each live site's front page and up to 10 scripts it loads from the same address (scheme, host and port), and looks for keys anyone could "
              "copy: cloud, code hosting, payment, messaging and AI provider keys, storage tokens and private keys. It also notes Cognito pool "
              "and Entra tenant IDs. Up to 11 ordinary GETs to each of up to 150 live in-scope web hosts, plus redirects on the same host. No key is "
              "tested, and no value or page is kept. OFF BY DEFAULT because it sends more than about one request per host.",
              default=False, service="Free, built in",
-             deps=("bbot_light", "reenrich", "dns"), tools={"js-keys": "Keys in JavaScript"}, folder="js_keys"),
+             deps=("bbot_light", "reenrich", "dns", "port_check"), tools={"js-keys": "Keys in JavaScript"}, folder="js_keys"),
     StageDef("buckets", "Public cloud storage (S3, GCS, Azure)", "light",
              "Looks for storage buckets named after your brand (up to 40 guessed names such as acme, acme-backup, "
              "acme-assets) on Amazon S3, Google Cloud Storage and Azure Blob. Unauthenticated HEAD and list requests "
@@ -162,7 +162,7 @@ STAGES: list[StageDef] = [
              "CVEs that Shodan (InternetDB, plus host lookups with a free key) and Netlas associate with your IPs, ranked "
              "by CISA's Known Exploited Vulnerabilities list and FIRST's EPSS score. Version-banner matches: leads to "
              "verify, not confirmed vulnerabilities.", service="Free, no key (Shodan key optional)",
-             deps=("ports", "cloud", "feeds", "cloudlist", "tech"), tools={"intel-cve": "KEV / EPSS"}, folder="intel"),
+             deps=("ports", "cloud", "feeds", "cloudlist", "tech", "port_check"), tools={"intel-cve": "KEV / EPSS"}, folder="intel"),
     StageDef("attacker_ips", "Published attacker addresses (ARTEX)", "none",
              "Compares your public IPs with the ARTEX server addresses published by the FBI and Cisco Talos. The lists are "
              "built into the app and nothing is sent. A match may mean a server was taken over, or that a DNS record points at "
