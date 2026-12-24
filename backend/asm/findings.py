@@ -239,6 +239,13 @@ def p0_floor(f: dict) -> tuple[int, str] | None:
     return None
 
 
+CENSYS_MARK = "(checked because Censys listed the port on "      # in front of the evidence, which ends in the port
+
+
+def censys_mark(ips: list[str]) -> str:
+    return f"{CENSYS_MARK}{', '.join(ips)}) " if ips else ""
+
+
 # ---- migration 010: lift facts out of the titles of findings written before they were fields ----------
 
 _KEV_TITLE = re.compile(r"CISA KEV|known-exploited", re.I)

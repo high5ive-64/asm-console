@@ -254,5 +254,59 @@ def test_one_unasked_ip_keeps_findings_that_share_a_key_unchecked():
                 "host": "a.acme.com", "severity": "high", "title": "Redis", "area": "services", "fixed_by": "none", "fingerprint": None}
     before = [(on("192.0.2.1"), "k"), (on("192.0.2.2"), "k")]
     for unasked in ("192.0.2.1", "192.0.2.2"):
-        fixed, unchecked = gone_since(before, set(), [], {"ports": "done"}, {("censys", unasked)})
+        fixed, unchecked = gone_since(before, set(), [], {"ports": "done"}, {("ports", f"censys:{unasked}")})
         assert not fixed and len(unchecked) == 1
+
+
+MARK = "(checked because Censys listed the port on 203.0.113.1) "
+
+
+def _probed(db, sid, found, unasked=()):  # noqa: F811
+    """A scan whose data-service check reached Redis only because Censys listed the port."""
+    db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'ports', 'done', ?)", sid,
+           json.dumps({"censys_unasked": list(unasked)}))
+    db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'service_auth', 'done', '{}')", sid)
+    db.run("INSERT INTO assets (scan_id, host, ips) VALUES (?, 'h0.acme.com', ?)", sid, json.dumps(["203.0.113.1"]))
+    if found:
+        fmod.record(db, sid, "exposure", "high", "Redis on port 6379 answers without authentication", "h0.acme.com", "service-auth",
+                    f"{MARK}203.0.113.1:6379 auth_required: no", confidence="confirmed")
+
+
+@pytest.mark.parametrize("unasked, resolved, not_checked", [(["203.0.113.1"], 0, 1), ([], 1, 0)])
+def test_a_check_that_only_censys_led_to_is_not_fixed_when_censys_is_not_asked(db, unasked, resolved, not_checked):  # noqa: F811
+    _probed(db, "s0", True)
+    _probed(db, "s1", False, unasked)
+    ch = compute_changes(db, "s1", "s0")
+    assert (len(ch["findings"]["resolved"]), len(ch["findings"]["not_checked"])) == (resolved, not_checked)
+
+
+@pytest.mark.parametrize("unasked, first_seen", [(["203.0.113.1"], "2026-01-01"), ([], "2026-03-01")])
+def test_such_a_finding_keeps_its_date_when_it_returns(db, unasked, first_seen):  # noqa: F811
+    for sid, when in (("s0", "2026-01-01"), ("s1", "2026-02-01"), ("s2", "2026-03-01")):
+        if sid == "s2":
+            db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) SELECT 's2', root_domain, status, ?, run_dir FROM scans WHERE id = 's1'", when)
+            db.run("INSERT INTO metrics (scan_id, metrics) VALUES ('s2', '{}')")
+        db.run("UPDATE scans SET created_at = ?, finished_at = ? WHERE id = ?", when, when, sid)
+        _probed(db, sid, sid != "s1", unasked if sid == "s1" else ())
+        stamp_first_seen(db, sid)
+    assert db.one("SELECT first_seen FROM findings WHERE scan_id = 's2'")["first_seen"].startswith(first_seen)
+
+
+def test_the_stages_mark_what_only_censys_led_them_to(db, monkeypatch, tmp_path):  # noqa: F811
+    from asm.findings import p0_floor
+    from asm.scan_run.stages import port_check, service_auth
+    for host, ip in (("h0.acme.com", "203.0.113.1"), ("h1.acme.com", "203.0.113.2")):
+        db.run("INSERT INTO assets (scan_id, host, ips, ports) VALUES ('s1', ?, ?, '[]')", host, json.dumps([ip]))
+    own = {"203.0.113.1": ["h0.acme.com"], "203.0.113.2": ["h1.acme.com"]}
+    fmod.record(db, "s1", "exposure", "high", "Redis exposed on port 6379", "h0.acme.com", "censys", "203.0.113.1:6379")
+    fmod.record(db, "s1", "exposure", "high", "Memcached exposed on port 11211", "h1.acme.com", "naabu", MARK + "203.0.113.2:11211")
+    fmod.record(db, "s1", "exposure", "high", "Docker API exposed on port 2375", "h1.acme.com", "internetdb", "203.0.113.2:2375")
+    monkeypatch.setattr(db, "close", lambda: None)
+    monkeypatch.setattr(service_auth, "_own_ips", lambda c: own)
+    c = Ctx()
+    c.__dict__.update(db=lambda: db, scan_id="s1", first=lambda stage, items, n, what: items)
+    marks = {(ip, port): mark for ip, port, hosts, mark in service_auth.targets(c)}
+    assert marks == {("203.0.113.1", 6379): MARK, ("203.0.113.2", 11211): MARK, ("203.0.113.2", 2375): ""}
+    assert port_check.censys_mark({3333: ["203.0.113.1"]}, 3333) == MARK and port_check.censys_mark({6379: ["203.0.113.1"]}, 22) == ""
+    # the port is still read from the end of the text, which the score's minimum depends on
+    assert p0_floor({"source_tool": "naabu", "evidence_ref": MARK + "203.0.113.2:11211", "title": "x", "severity": "high"})

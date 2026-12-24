@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+from ... import findings
 from ..context import Ctx, StageSkip
 from ..intake import RISKY_PORTS, _clear, _finding, _rotate
 from ._common import _own_ips
@@ -39,6 +40,20 @@ def parse_naabu(text: str) -> dict[str, set[int]]:
     return out
 
 
+def censys_mark(listed: dict[int, list[str]], port: int) -> str:
+    """Set when the port was only probed because Censys listed it (on any of your IPs), so it isn't probed when Censys isn't asked."""
+    return "" if port in TOP_100_PORTS else findings.censys_mark(listed.get(port, []))
+
+
+def _censys_listed(c: Ctx) -> dict[int, list[str]]:
+    path = c.run_dir / "services" / "censys.json"
+    listed: dict[int, list[str]] = {}
+    for ip, d in (json.loads(path.read_text() or "{}") if path.exists() else {}).items():
+        for p in d.get("ports", []):
+            listed.setdefault(int(p), []).append(ip)
+    return listed
+
+
 async def st_port_check(c: Ctx) -> dict:
     ips = _own_ips(c)
     if not ips:
@@ -67,6 +82,7 @@ async def st_port_check(c: Ctx) -> dict:
     counts = {"ips_checked": len(targets), "ports_per_ip": len(ports), "confirmed_open": 0, "not_in_shodan": 0,
               "shodan_but_closed": 0, "new_risky": 0}
     report = {}
+    listed = _censys_listed(c)
     db = c.db()
     try:
         with db.tx():
@@ -90,7 +106,7 @@ async def st_port_check(c: Ctx) -> dict:
                         sev, label = RISKY_PORTS[p]
                         counts["new_risky"] += 1
                         _finding(db, c.scan_id, "exposure", sev, f"{label} exposed on port {p} (confirmed, not in Shodan's data)",
-                                 where, "naabu", f"{ip}:{p}", efile="services/port_check.json")
+                                 where, "naabu", f"{censys_mark(listed, p)}{ip}:{p}", efile="services/port_check.json")
                 if new:
                     _finding(db, c.scan_id, "exposure", "info", f"{len(new)} open port{'s' if len(new) != 1 else ''} not in Shodan's data",
                              where, "naabu", f"{ip}: " + ", ".join(map(str, sorted(new))), efile="services/port_check.json")

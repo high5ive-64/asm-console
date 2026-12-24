@@ -459,7 +459,7 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     closed, ports_unchecked = [p for p in closed if p["host"] not in left], [p for p in closed if p["host"] in left]
     quiet: set = set()
     if any(f["source_tool"] == "censys" for f in old.findings) or ("ports" in old.stages and json.loads(old.stages["ports"]["summary"] or "{}").get("censys_lookups")):      # those may have come from Censys (#406)
-        quiet = {h for h, a in a_new.items() if any(("censys", ip) in left for ip in json.loads(a["ips"]))}
+        quiet = {h for h, a in a_new.items() if any(("ports", f"censys:{ip}") in left for ip in json.loads(a["ips"]))}
         closed, ports_unchecked = [p for p in closed if p["host"] not in quiet], ports_unchecked + [p for p in closed if p["host"] in quiet]
     broke_off = [k for k, status in ran.items() if status == "partial"]
     # a port doesn't say which stage or pass found it (#339, #442)

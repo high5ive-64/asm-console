@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 from .. import findings as fmod
+from ..findings import CENSYS_MARK
 from ..db import DB
 from collections.abc import Collection, Iterator, Mapping
 from datetime import datetime, UTC
@@ -47,19 +48,23 @@ NEEDS = {"web": ("tls_deep", "zap", "webfiles", "admin_pages", "api_docs", "js_k
          "ip": ("ports", "port_check", "service_auth", "attacker_ips", "intel")}
 
 
+# The stages whose findings can depend on a Censys lookup (#406).
+CENSYS_FED = ("ports", "port_check", "service_auth")
 def not_asked(summary: str | None) -> set[tuple[str, str]]:
-    """("censys", ip) for each of your IPs Censys gave no answer about, from the ports stage's summary (#406)."""
-    return {("censys", ip) for ip in json.loads(summary or "{}").get("censys_unasked") or []}
+    """(stage, "censys:ip") for each of your IPs Censys gave no answer about, from the ports stage's summary (#406)."""
+    return {(st, f"censys:{ip}") for ip in json.loads(summary or "{}").get("censys_unasked") or [] for st in CENSYS_FED}
 
 
 def _units(f, stage: str, hosts) -> set[tuple[str, str]]:
-    """What must have looked for the finding: its stage at each host, and for a Censys one, Censys's lookup of that IP."""
-    ip = {("censys", str(f["evidence_ref"] or "").rpartition(":")[0])} if f["source_tool"] == "censys" else set()
-    return ip | {(stage, h) for h in hosts}
-
-
-def _stage_behind(unit: str) -> str:
-    return "ports" if unit == "censys" else unit
+    """What must have looked for the finding: its stage at each host, and Censys's lookup of each IP it depended on."""
+    ips: list[str] = []
+    if f["source_tool"] in ("censys", "naabu", "service-auth"):
+        ref = str(f["evidence_ref"] or "")
+        if ref.startswith(CENSYS_MARK):
+            ips = ref[len(CENSYS_MARK):].partition(")")[0].split(", ")
+        elif f["source_tool"] == "censys":
+            ips = [ref.rpartition(":")[0]]
+    return {(stage, h) for h in hosts} | {(stage, f"censys:{ip}") for ip in ips}
 
 
 def unvisited(stages: Mapping) -> set[tuple[str, str]]:
@@ -212,8 +217,7 @@ def last_checked(db: DB, scan, want: set[str], completed: bool = False) -> Itera
         statuses = stage_statuses(db, back)
         gone = left_out(db, back) | {(st, h) for st, h in had if h in theirs and st not in ("dns", "takeover")}
         finished = {w for w in stages if "/" not in w and statuses.get(w) == "done"}
-        hosts = ({(st, h) for st, h in hosts if statuses.get(_stage_behind(st)) != "done" or (st, h) in gone}
-                 | {(st, h) for st, h in gone & had if _stage_behind(st) in finished})
+        hosts = {(st, h) for st, h in hosts if statuses.get(st) != "done" or (st, h) in gone} | {(st, h) for st, h in gone & had if st in finished}
         stages = {k for w in stages for k in _still_wanted(w, statuses)}
         back, first = previous_scan(db, {"id": back, "root_domain": scan["root_domain"]}, completed) if stages or hosts else None, False
 

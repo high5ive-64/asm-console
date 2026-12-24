@@ -169,4 +169,4 @@ def test_each_ip_is_greeted_only_on_the_ports_seen_open_on_it(ctx, monkeypatch):
     finally:
         db.close()
     monkeypatch.setattr(sa, "_own_ips", lambda c: {IP: ["db.acme.com"], other: ["db.acme.com"]})
-    assert sa.targets(ctx) == [(IP, 6379, ["db.acme.com"]), (IP, 9200, ["db.acme.com"]), (other, 11211, ["db.acme.com"])]
+    assert sa.targets(ctx) == [(IP, 6379, ["db.acme.com"], ""), (IP, 9200, ["db.acme.com"], ""), (other, 11211, ["db.acme.com"], "")]
