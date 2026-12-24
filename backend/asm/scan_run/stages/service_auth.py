@@ -70,7 +70,7 @@ def probe(ip: str, port: int, ua: str) -> tuple[str, str]:
     try:
         if port == 6379:
             data = _raw(ip, port, b"PING\r\n")
-            if data.startswith((b"-LOADING", b"-BUSY", b"-MASTERDOWN", b"-MISCONF", b"-ERR max number of clients reached")):
+            if data.startswith((b"-LOADING", b"-BUSY", b"-MASTERDOWN", b"-MISCONF", b"-ERR max number of clients")):
                 return "unknown", "no answer (Redis busy)"
             return ("no", "Redis PING answered +PONG") if data.startswith(b"+PONG") else \
                    ("yes", "Redis refused PING (authentication or protected mode)") if data.startswith((b"-NOAUTH", b"-DENIED", b"-ERR")) else \

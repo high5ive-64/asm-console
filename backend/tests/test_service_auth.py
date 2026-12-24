@@ -206,7 +206,7 @@ def test_no_answer_on_a_rerun_keeps_the_finding_as_not_checked(ctx, monkeypatch)
 
 
 @pytest.mark.parametrize("port,reply", [(6379, b"-LOADING Redis is loading\r\n"), (6379, b"-BUSY x\r\n"), (6379, b"-MASTERDOWN x\r\n"),
-                                        (6379, b"-MISCONF x\r\n"), (6379, b"-ERR max number of clients reached\r\n"),
+                                        (6379, b"-MISCONF x\r\n"), (6379, b"-ERR max number of clients reached\r\n"), (6379, b"-ERR max number of clients + cluster connections reached\r\n"),
                                         (11211, b"ERROR Too many open connections\r\n"),
                                         (9200, (408, b"")), (9200, (429, b"")), (2375, (500, b"")), (9200, (503, b""))])
 def test_a_busy_or_broken_service_is_no_answer(monkeypatch, port, reply):      # #455
