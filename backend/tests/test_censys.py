@@ -334,3 +334,126 @@ def test_a_rerun_of_the_port_check_still_knows_what_censys_listed(db):  # noqa: 
     from asm.scan_run.stages import port_check
     fmod.record(db, "s1", "exposure", "high", "Redis exposed on port 6379", "h0.acme.com", "censys", "203.0.113.1:6379")
     assert port_check._censys_listed(db, "s1") == {6379: ["203.0.113.1"]}
+
+
+def _scan(db, sid, when):  # noqa: F811
+    db.run("INSERT INTO scans (id, root_domain, status, created_at, finished_at, run_dir) SELECT ?, root_domain, status, ?, ?, run_dir FROM scans WHERE id = 's1'", sid, when, when)
+    db.run("INSERT INTO metrics (scan_id, metrics) VALUES (?, '{}')", sid)
+
+
+def _two_ips(db, sid, found, unasked=()):  # noqa: F811
+    """One host on two addresses, so both findings share a key."""
+    db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'ports', 'done', ?)", sid, json.dumps({"censys_unasked": list(unasked)}))
+    db.run("INSERT INTO assets (scan_id, host, ips) VALUES (?, 'h0.acme.com', ?)", sid, json.dumps(["203.0.113.1", "203.0.113.2"]))
+    for ip in found:
+        fmod.record(db, sid, "exposure", "high", "Redis exposed on port 6379", "h0.acme.com", "censys", f"{ip}:6379")
+
+
+def test_an_ip_unasked_since_an_older_scan_still_keeps_the_shared_finding_unchecked(db):  # noqa: F811
+    _two_ips(db, "s0", ["203.0.113.1", "203.0.113.2"])
+    _two_ips(db, "s1", ["203.0.113.1"], unasked=["203.0.113.2"])
+    _scan(db, "s2", "2026-03-01")
+    _two_ips(db, "s2", [], unasked=["203.0.113.2"])
+    ch = compute_changes(db, "s2", "s1")["findings"]
+    assert ch["resolved"] == [] and len(ch["not_checked"]) == 1
+    _scan(db, "s3", "2026-04-01")
+    _two_ips(db, "s3", [])                                  # both looked at now: it is fixed
+    assert len(compute_changes(db, "s3", "s1")["findings"]["resolved"]) == 1
+
+
+@pytest.mark.parametrize("token", ["", TOKEN])
+def test_the_closed_ports_title_does_not_depend_on_the_token(db, monkeypatch, tmp_path, token):  # noqa: F811
+    db.run("INSERT INTO assets (scan_id, host, ips, ports) VALUES ('s1', 'h0.acme.com', ?, '[8443]')", json.dumps(["203.0.113.1"]))
+    (tmp_path / "services").mkdir()
+    (tmp_path / "services" / "censys.json").write_text(json.dumps({"203.0.113.1": {"ports": [8443]}}))
+    title, ref = _port_check(db, monkeypatch, tmp_path, token)
+    assert title == "1 port listed as open are closed now"
+    assert ref == MARK + "203.0.113.1: 8443"             # only Censys listed it, so it isn't fixed when Censys isn't asked
+
+
+def _port_check(db, monkeypatch, tmp_path, token):  # noqa: F811
+    from asm.scan_run.stages import port_check
+
+    async def run(*a, **k):
+        return None
+    monkeypatch.setattr(db, "close", lambda: None)
+    monkeypatch.setattr(port_check, "_own_ips", lambda c: {"203.0.113.1": ["h0.acme.com"]})
+    c = Ctx()
+
+    def file(rel):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        return tmp_path / rel
+    c.__dict__.update(db=lambda: db, scan_id="s1", run_dir=tmp_path, file=file, secrets={"censys": token} if token else {},
+                      first=lambda stage, items, n, what: items, timeout=lambda *a: 1,
+                      runner=SimpleNamespace(event=lambda *a: None, run=run))
+    asyncio.run(port_check.st_port_check(c))
+    r = db.one("SELECT title, evidence_ref FROM findings WHERE scan_id = 's1' AND source_tool = 'naabu'")
+    return r["title"], r["evidence_ref"]
+
+
+@pytest.mark.parametrize("old", ["1 port Shodan lists as open are closed now", "3 ports Shodan or Censys lists as open are closed now"])
+def test_a_saved_closed_ports_finding_under_the_old_title_is_the_same_one(db, old):  # noqa: F811
+    for sid, title in (("s0", old), ("s1", "2 ports listed as open are closed now")):
+        fmod.record(db, sid, "exposure", "info", title, "h0.acme.com", "naabu", "203.0.113.1: 8443")
+    db.run("UPDATE findings SET status = 'false_positive' WHERE scan_id = 's0'")
+    stamp_first_seen(db, "s1")
+    assert db.one("SELECT status FROM findings WHERE scan_id = 's1'")["status"] == "false_positive"
+
+
+@pytest.mark.parametrize("ips, resolved, not_checked", [(["203.0.113.2"], 0, 1), (["203.0.113.2", "203.0.113.1"], 1, 0)])
+def test_a_port_probed_for_an_ip_that_left_is_not_fixed(db, ips, resolved, not_checked):  # noqa: F811
+    for sid, when, mine in (("s0", "2026-01-01", ["203.0.113.2", "203.0.113.1"]), ("s1", "2026-02-01", ips), ("s2", "2026-03-01", ["203.0.113.2", "203.0.113.1"])):
+        if sid == "s2":
+            _scan(db, sid, when)
+        db.run("UPDATE scans SET created_at = ?, finished_at = ? WHERE id = ?", when, when, sid)
+        for stage in ("ports", "port_check"):
+            db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, ?, 'done', '{}')", sid, stage)
+        db.run("INSERT INTO assets (scan_id, host, ips) VALUES (?, 'h0.acme.com', ?)", sid, json.dumps(mine))
+        if sid != "s1":
+            fmod.record(db, sid, "exposure", "high", "Memcached exposed on port 11211", "h0.acme.com", "naabu", MARK + "203.0.113.2:11211")
+        stamp_first_seen(db, sid)
+    ch = compute_changes(db, "s1", "s0")["findings"]
+    assert (len(ch["resolved"]), len(ch["not_checked"])) == (resolved, not_checked)
+    assert db.one("SELECT first_seen FROM findings WHERE scan_id = 's2'")["first_seen"].startswith("2026-01-01" if not_checked else "2026-03-01")
+
+
+@pytest.mark.parametrize("summary, closed", [({"censys_lookups": 0, "censys_unasked": ["203.0.113.1"]}, 0),
+                                             ({"no_key": ["Censys"], "censys_unasked": ["203.0.113.1"]}, 1)])
+def test_a_port_only_censys_saw_is_not_closed_after_an_unanswered_rerun(db, summary, closed):  # noqa: F811
+    for sid, ports in (("s0", [8443]), ("s1", [])):
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'ports', 'done', ?)", sid, json.dumps(summary))
+        db.run("INSERT INTO assets (scan_id, host, ips, ports) VALUES (?, 'h0.acme.com', ?, ?)", sid, json.dumps(["203.0.113.1"]), json.dumps(ports))
+    assert len(compute_changes(db, "s1", "s0")["ports"]["closed"]) == closed
+
+
+def test_the_evidence_line_shows_the_censys_mark_once(tmp_path):
+    from asm.evidence import evidence_summary
+    ref = MARK + "203.0.113.1:6379 auth_required: no"
+    assert evidence_summary({"source_tool": "naabu", "evidence_ref": ref, "host": "h0.acme.com", "title": "x"}, tmp_path) == ref
+
+
+def test_an_older_copy_kept_for_another_ip_does_not_override_a_newer_verdict(db):  # noqa: F811
+    """s0: a false positive on two IPs. s1: reopened, with a host joined, on one IP. s2: the host has gone again."""
+    def rec(sid, ip, hosts):
+        fmod.record(db, sid, "exposure", "high", "Redis exposed on port 6379", hosts, "censys", f"{ip}:6379")
+    for sid, unasked in (("s0", []), ("s1", ["203.0.113.2"])):
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'ports', 'done', ?)", sid, json.dumps({"censys_unasked": unasked}))
+    rec("s0", "203.0.113.1", ["h0.acme.com"])
+    rec("s0", "203.0.113.2", ["h0.acme.com"])
+    db.run("UPDATE findings SET status = 'false_positive' WHERE scan_id = 's0'")
+    rec("s1", "203.0.113.1", ["h0.acme.com", "h1.acme.com"])
+    _scan(db, "s2", "2026-03-01")
+    rec("s2", "203.0.113.1", ["h0.acme.com"])
+    stamp_first_seen(db, "s2")
+    assert db.one("SELECT status FROM findings WHERE scan_id = 's2'")["status"] != "false_positive"
+
+
+def test_a_probed_ip_that_is_listed_itself_does_not_depend_on_the_other_listed_ips(db):  # noqa: F811
+    mark = "(checked because Censys listed the port on 203.0.113.1, 203.0.113.2) "
+    for sid, ips in (("s0", ["203.0.113.1", "203.0.113.2"]), ("s1", ["203.0.113.2"])):
+        for stage in ("ports", "port_check"):
+            db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, ?, 'done', '{}')", sid, stage)
+        db.run("INSERT INTO assets (scan_id, host, ips) VALUES (?, 'h0.acme.com', ?)", sid, json.dumps(ips))
+    fmod.record(db, "s0", "exposure", "high", "Memcached exposed on port 11211", "h0.acme.com", "naabu", mark + "203.0.113.2:11211")
+    ch = compute_changes(db, "s1", "s0")["findings"]
+    assert len(ch["resolved"]) == 1 and ch["not_checked"] == []

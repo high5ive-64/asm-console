@@ -22,7 +22,7 @@ import re
 from collections.abc import Iterable
 
 from .db import DB, now
-from .leaked_secrets import hide
+from .leaked_secrets import hide, untag
 
 CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}", re.I)
 SEVERITIES = ("critical", "high", "medium", "low", "info")   # worst first; every severity rank derives from this
@@ -59,6 +59,11 @@ def record(db: DB, scan_id: str, area: str, severity: str, title: str, hosts: st
         cves = CVE_RE.findall(f"{title} {evidence or ''}")
     cl = sorted({c.upper() for c in cves})
     title, evidence = hide(title), hide(evidence) if evidence else evidence      # after the CVE ids are read, before anything is kept
+    title, tags = untag(title)                                   # which secret it was goes in the fingerprint only (#304)
+    evidence = untag(evidence)[0] if evidence else evidence
+    fp = fingerprint(tool, area, title, hl)
+    if tags and tool.startswith("bbot:"):                       # elsewhere a marker is just someone's text
+        fp += ":" + ".".join(tags)
     if severity not in SEVERITIES:
         raise ValueError(f"unknown severity {severity!r}")
     if confidence is not None and confidence not in CONFIDENCES:
@@ -66,7 +71,7 @@ def record(db: DB, scan_id: str, area: str, severity: str, title: str, hosts: st
     cur = db.run("INSERT INTO findings (scan_id, area, severity, title, host, source_tool, evidence_ref, evidence_file, "
                  "kev, epss, cves, confidence, cvss, cpe, fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                  scan_id, area, severity, title[:500], hl[0] if hl else None, tool, evidence, efile,
-                 int(bool(kev)), epss, json.dumps(cl), confidence, cvss, cpe, fingerprint(tool, area, title, hl))
+                 int(bool(kev)), epss, json.dumps(cl), confidence, cvss, cpe, fp)
     fid = cur.lastrowid
     for h in hl:
         db.run("INSERT OR IGNORE INTO finding_hosts (finding_id, host) VALUES (?, ?)", fid, h)
@@ -103,6 +108,14 @@ def load(db: DB, scan_id: str, *, include_closed: bool = True) -> list[dict]:
                     "WHERE f.scan_id = ? AND fh.resolved_by IS NOT NULL", scan_id):
         by.setdefault(r["finding_id"], {})[r["host"]] = r["resolved_by"]
     return [{**as_dict(r, hosts), "hosts_resolved": done.get(r["id"], []), "hosts_resolved_by": by.get(r["id"], {})} for r in db.all(sql, scan_id)]
+
+
+def greeted(evidence: str | None) -> str:
+    """The "ip:port" a service-auth finding's evidence is about."""
+    ref = str(evidence or "")
+    if ref.startswith(CENSYS_MARK):
+        ref = ref.partition(") ")[2]
+    return ref.partition(" ")[0]
 
 
 def open_hosts(f: dict) -> list[str]:

@@ -7,25 +7,56 @@ password in any shape, so the SpiderFoot and LeakIX stages drop that text instea
 from __future__ import annotations
 
 import gzip
+import hmac
 import json
 import os
 import re
 import zlib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-# A value can hold any character, "]" included, so a cut runs to the label BBOT always prints next, or to the end.
-_FORMATS: tuple[tuple[re.Pattern, str], ...] = (
-    (re.compile(r"\b(Secret: )\[.*?(?:\](?= (?:Product Type|Details): \[)|\Z)", re.S), r"\1[removed]"),
-    (re.compile(r"\b(Product: |Raw(?:V2)? result: )\[.*", re.S), r"\1[removed]"),
-    (re.compile(r"\b(Extracted Data: )\[(?!v?\d+(?:\.\d+)+\]).*", re.S), r"\1[removed]"),        # a bare version number stays
-    (re.compile(r"\b((?:Hash|Encryption) key: )\[.*?(?:\](?= (?:Encryption key|KDF): \[)|\Z)", re.S), r"\1[removed]"),
-    (re.compile(r"((?:secret|cryptographic product) \([A-Z_]+\): ).*", re.S), r"\1[removed]"),   # BBOT's discovery context
-    (re.compile(r"(JSON Web Token \(JWT\) )\[.*", re.S), r"\1[removed]"),                          # excavate, encrypted tokens too
-)
 _JSON_START = ("ey", "ew", "e30")         # base64 of an object's opening brace: a token's second part is one, "surveyJs.min.js" isn't
 _DOTTED_RUN = re.compile(r"[\w+/.-]{20,}")
 _TEXT_FILES = {".json", ".log", ".csv", ".txt", ".gz", ".yml", ""}      # BBOT's temp files have no extension
+
+
+_tag_key: bytes | None = None
+_REMOVED = re.compile(r"\[removed(?: #[0-9a-f]{16})?\]")
+_TAG = re.compile(r"\[removed #([0-9a-f]{16})\]")
+
+
+def set_tag_key(master_key: bytes | None) -> None:
+    """Lets hide() mark each secret it removes with an HMAC of it, so two of them stay two findings (#304). A plain hash
+    would not do: these secrets come from public lists, so it can be looked up. The key is derived from the master key."""
+    global _tag_key
+    _tag_key = master_key and hmac.digest(master_key, b"asm:secret-tag", "sha256")
+
+
+def untag(text: str) -> tuple[str, list[str]]:
+    """The text as it is shown, and the tags that were in it."""
+    return _TAG.sub("[removed]", text), _TAG.findall(text)
+
+
+def _cut_secret(m: re.Match) -> str:
+    value = m[0][len(m[1]):]
+    if _REMOVED.fullmatch(value):                       # cleaned before: keep its tag
+        return m[0]
+    if not _tag_key:
+        return m[1] + "[removed]"
+    tag = hmac.digest(_tag_key, value[1:].removesuffix("]").encode(errors="replace"), "sha256").hex()[:16]
+    return f"{m[1]}[removed #{tag}]"
+
+
+# A value can hold any character, "]" included, so a cut runs to the label BBOT always prints next, or to the end.
+_FORMATS: tuple[tuple[re.Pattern, str | Callable], ...] = (
+    (re.compile(r"\b(Secret: )\[.*?(?:\](?= (?:Product Type|Details): \[)|\Z)", re.S), _cut_secret),
+    (re.compile(r"\b(Product: |Raw(?:V2)? result: )\[.*", re.S), r"\1[removed]"),
+    (re.compile(r"\b(Extracted Data: )\[(?!v?\d+(?:\.\d+)+\]).*", re.S), r"\1[removed]"),        # a bare version number stays
+    (re.compile(r"\b((?:Hash|Encryption) key: )\[.*?(?:\](?= (?:Encryption key|KDF): \[)|\Z)", re.S), _cut_secret),
+    (re.compile(r"((?:secret|cryptographic product) \([A-Z_]+\): ).*", re.S), r"\1[removed]"),   # BBOT's discovery context
+    (re.compile(r"(JSON Web Token \(JWT\) )\[.*", re.S), r"\1[removed]"),                          # excavate, encrypted tokens too
+)
 
 
 def _hide_jwt(run: re.Match) -> str:

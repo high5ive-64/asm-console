@@ -8,7 +8,7 @@ from ..db import DB
 from ..surface import MANAGEMENT_PORTS, is_agent_surface
 import json
 from .work import fixed_text
-from .age import checked, hosted_unvisited, stage_results, fixed_between, gone_since, is_latest, unchecked_hosts, previous_scan, scan_row, ticketed_hosts, unvisited, with_tickets
+from .age import checked, departed, earlier_findings, hosted_unvisited, stage_results, fixed_between, gone_since, is_latest, unchecked_hosts, previous_scan, scan_row, ticketed_hosts, unvisited, with_tickets
 from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
 
@@ -102,9 +102,9 @@ class ScanView:
                     out.setdefault(h, set()).add(int(port))
         return out
 
-    def changes(self, other: ScanView, between: dict | None = None) -> dict:
+    def changes(self, other: ScanView, between: dict | None = None, older: list[dict] | None = None) -> dict:
         """What changed since `other` (an earlier scan). between: fixed_between() them, when there can be scans in between."""
-        return _changes(self, other, between)
+        return _changes(self, other, between, older)
 
     def headline(self, prev: ScanView | None) -> dict:
         """The overview plus its metric cards, each with a trend against `prev`, and which scan that was."""
@@ -366,7 +366,9 @@ def compute_changes(db: DB, sid: str, against: str) -> dict:
     new, old = ScanView.load(db, sid), ScanView.load(db, against)
     if new is None or old is None:
         raise LookupError("scan not found")
-    return new.changes(old, fixed_between(db, old.scan, new.scan))
+    older = [f for f in earlier_findings(db, new.scan) if f["status"] not in fmod.CLOSED_STATUSES
+             and (f["source_tool"] == "censys" or str(f["evidence_ref"] or "").startswith(fmod.CENSYS_MARK))]
+    return new.changes(old, fixed_between(db, old.scan, new.scan), older)
 
 
 def _own_ips(v: ScanView) -> dict[str, list[str]]:
@@ -412,7 +414,7 @@ def _cert_changes(new: ScanView, old: ScanView) -> tuple[list[dict], dict]:
     return list(out.values()), summary
 
 
-def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
+def _changes(new: ScanView, old: ScanView, between: dict | None = None, older: list[dict] | None = None) -> dict:
     def snap(v: ScanView, against=()):
         assets = {a["host"]: a for a in v.assets}
         fs: dict = {}
@@ -435,6 +437,7 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     began = old.scan["created_at"]
     left: set = {h for h, a in a_new.items() if a["third_party"] and h in a_old and not a_old[h]["third_party"]}     # not visited any more (#395)
     left |= unvisited(new.stages) | hosted_unvisited([h for h, a in a_new.items() if a["third_party"]])
+    left |= departed(old.assets, new.assets)
     left_before = unvisited(old.stages) | {a["host"] for a in old.assets if a["third_party"]}
     # Dated before the older scan, on every host, and that scan's stage didn't finish: it was there all along (#339).
     # Still new: one that was resolved and is back, and any that is critical or always ranked so, as it may have been less serious when last seen.
@@ -444,7 +447,7 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
              and (fmod.p0_floor(f_new[k]) or (0,))[0] < fmod.CRITICAL_FLOOR and not checked(f_new[k], ran_old, left_before)}
     seen_before = sorted((row(f_new[k]) for k in known), key=sevkey)
     new_f = sorted((row(f_new[k]) for k in f_new.keys() - f_old.keys() - known), key=sevkey)
-    fixed, unchecked = gone_since(pairs_old, f_new, [f for f in new.findings if f["status"] in fmod.CLOSED_STATUSES], ran, left, between)
+    fixed, unchecked = gone_since(pairs_old, f_new, [f for f in new.findings if f["status"] in fmod.CLOSED_STATUSES], ran, left, between, older)
     # A ticket covers its whole host, and closing it resolves everything open there: only point out one with nothing left to fix (#402)
     done_with = set() if new.unchecked is None else ((new.ticketed | ((old.ticketed - a_new.keys()) & new.in_scope))
                                                      - new.unchecked - {h for f in [*new.open, *unchecked] for h in f["hosts"]})
@@ -458,7 +461,7 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None) -> dict:
     closed = [{"host": h, "port": p} for h, p in sorted(p_old - p_new)]
     closed, ports_unchecked = [p for p in closed if p["host"] not in left], [p for p in closed if p["host"] in left]
     quiet: set = set()
-    if any(f["source_tool"] == "censys" for f in old.findings) or ("ports" in old.stages and json.loads(old.stages["ports"]["summary"] or "{}").get("censys_lookups")):      # those may have come from Censys (#406)
+    if any(f["source_tool"] == "censys" for f in old.findings) or ("ports" in old.stages and "censys_lookups" in json.loads(old.stages["ports"]["summary"] or "{}")):      # those may have come from Censys (#406); 0 lookups: a re-run got no answer (#453)
         quiet = {h for h, a in a_new.items() if any(("ports", f"censys:{ip}") in left for ip in json.loads(a["ips"]))}
         closed, ports_unchecked = [p for p in closed if p["host"] not in quiet], ports_unchecked + [p for p in closed if p["host"] in quiet]
     broke_off = [k for k, status in ran.items() if status == "partial"]
