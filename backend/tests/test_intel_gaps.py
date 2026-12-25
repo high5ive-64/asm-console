@@ -65,7 +65,7 @@ def test_banner_cves_need_an_internetdb_answer(tmp_path, monkeypatch, case, reso
     assert [r[2] for r in rows] == ([] if resolved else [ref + NOT_ASKED])
 
 
-@pytest.mark.parametrize("case,resolved", [("answered", True), ("404", True), ("failed", False), ("rejected", False), ("capped", False)])
+@pytest.mark.parametrize("case,resolved", [("answered", True), ("404", True), ("failed", False), ("rejected", False), ("capped", False), ("garbled", False)])
 def test_banner_cves_need_a_shodan_answer_when_shodan_is_asked(tmp_path, monkeypatch, case, resolved):
     async def now(*a):
         return None
@@ -80,7 +80,7 @@ def test_banner_cves_need_a_shodan_answer_when_shodan_is_asked(tmp_path, monkeyp
             return {"ports": [443]}
         if case in ("404", "rejected", "failed"):
             fail(url, {"404": 404, "rejected": 401}.get(case))
-        return {}
+        return {"vulns": "x"} if case == "garbled" else {}
     _, f, summary, _ = run(tmp_path, monkeypatch, ("open", f"{IP}: {CVE}", None), answer, secrets={"shodan": "k"})
     assert reads_resolved(f, "intel", summary) is resolved
 
@@ -112,7 +112,8 @@ def test_a_full_cvedb_page_does_not_resolve_what_it_left_out(tmp_path, monkeypat
     c, f, summary, rows = run(tmp_path, monkeypatch, (title, CP, CP), answer, cpes=[CP])
     assert reads_resolved(f, "intel", summary) is resolved
     assert (title in [r[1] for r in rows]) is not resolved
-    assert bool(c.over_limit.get("intel")) is not resolved
+    said = list(c.over_limit.get("intel", {}))
+    assert said == ([] if resolved else ["CVEs past the first 200 for f5 nginx"])      # no version: that is page text
 
 
 def test_a_cve_listed_again_is_not_kept_twice(tmp_path, monkeypatch):

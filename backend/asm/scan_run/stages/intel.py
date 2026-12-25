@@ -373,10 +373,10 @@ async def st_intel(c: Ctx) -> dict:
                 d = await c.providers.http_json(f"https://api.shodan.io/shodan/host/{ip}?key={urllib.parse.quote(shodan_key)}",
                                                 timeout=30) or {}
                 used_shodan += 1
-                unheard.discard(ip)
                 per_ip[ip]["vulns"] |= set((d.get("vulns") or []) if isinstance(d.get("vulns"), list) else (d.get("vulns") or {}).keys())
                 per_ip[ip]["products"] = sorted({f"{x.get('product')} {x.get('version') or ''}".strip()
                                                  for x in d.get("data", []) if x.get("product")})[:10]
+                unheard.discard(ip)      # only once the whole reply parsed
             except Exception as exc:
                 if _http_code(exc) == 404:
                     unheard.discard(ip)
@@ -549,7 +549,7 @@ async def cves_for_cpes(c: Ctx, cpes: list[str]) -> tuple[dict[str, list[str]], 
         listed = data.get("cves", [])
         if len(listed) >= CVEDB_PAGE:
             unasked.add(cp)
-            c.left_out("intel", f"CVEs past the first {CVEDB_PAGE} for {' '.join(cp.split(':')[3:6])}")
+            c.left_out("intel", f"CVEs past the first {CVEDB_PAGE} for {' '.join(cp.split(':')[3:5])}")
         ids = [str(x.get("cve_id") or x.get("cve") or "") for x in listed if isinstance(x, dict)]
         out[cp] = [i for i in ids if i.startswith("CVE-")]
         await asyncio.sleep(0.3)
