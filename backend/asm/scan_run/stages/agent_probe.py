@@ -230,7 +230,7 @@ async def st_agent_probe(c: Ctx) -> dict:
         r = await asyncio.to_thread(probe_host, host, base, ip, c.settings.user_agent, log)
         c.runner.event(STAGE, f"{host}: {r['auth']}" + (f", {len(r['tools'])} tools listed" if r["tools"] is not None else ""))
         results.append(r)
-    missed = not_targeted(c, TOOL, {h for h, _ in targets}, listed={h.lower() for h in c.light_hosts})
+    missed = not_targeted(c, TOOL, {h for h, _ in targets})
     _record(c, results + [{"host": h, "auth": "no answer", "tools": None} for h in unreached], kept_ids(missed))
     silent = sorted(unreached + [r["host"] for r in results if r["auth"] == "no answer" or r.get("unlisted")])
     count = lambda a: sum(1 for r in results if r["auth"] == a)   # noqa: E731

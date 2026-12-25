@@ -221,6 +221,19 @@ def test_a_host_a_stage_did_not_target_is_not_resolved(tmp_path, tool):
     assert not reads_resolved(f, stage, summary)
 
 
+@pytest.mark.parametrize("listed", [True, False])
+@pytest.mark.parametrize("tool", list(STAGE_OF))
+def test_a_listed_name_with_no_asset_row_is_not_resolved(tmp_path, tool, listed):
+    """A passing DNS failure leaves a name on the target list without a row (#496). One that left the list is gone."""
+    c, name = web_ctx(tmp_path), "Flaky.acme.com"
+    if listed:
+        c.light_hosts.append(name)
+    f = earlier(c, tool, "x", name.lower(), ips=[IP], web_url=f"https://{name.lower()}/", is_live=1)
+    if tool == "intel-cve":
+        f = with_cpe(c, f)
+    assert reads_resolved(f, *run_stage(c, tool)) is not listed
+
+
 @pytest.mark.parametrize("tool", ["zap", "tlsx", "intel-cve"])
 def test_a_rerun_keeps_an_untargeted_hosts_finding_and_leaves_earlier_scans_alone(tmp_path, tool):
     c = web_ctx(tmp_path)

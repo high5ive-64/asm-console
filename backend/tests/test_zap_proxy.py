@@ -46,7 +46,7 @@ def go(tmp_path, monkeypatch):
             if not listening:
                 server.close()
                 await server.wait_closed()
-            c = SimpleNamespace(scan_id="s1", options={}, results={}, exclusions=[], over_limit={}, run_dir=tmp_path, file=file, all_hosts=set(hosts),
+            c = SimpleNamespace(scan_id="s1", light_hosts=[], options={}, results={}, exclusions=[], over_limit={}, run_dir=tmp_path, file=file, all_hosts=set(hosts),
                                 state=SimpleNamespace(cfg=SimpleNamespace(browser_proxy_port=seen.port if proxy else 0)),
                                 settings=SimpleNamespace(user_agent="UA", zap_spider_minutes=1, zap_ajax_minutes=1, stage_timeout_minutes={}),
                                 runner=SimpleNamespace(run=run, event=lambda *a: seen.events.append(a[1]), paused=False),

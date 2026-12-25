@@ -32,7 +32,7 @@ def stage(tmp_path):
     def ctx(http_page):
         return SimpleNamespace(scan_id="s1", first=lambda stage, items, limit, what: items[:limit],
                                db=lambda: DB(db_path), file=file, providers=SimpleNamespace(http_page=http_page),
-                               roots=["acme.com"], exclusions=["private.acme.com"], dns_hosts=["shop.acme.com"], late_hosts={})
+                               roots=["acme.com"], exclusions=["private.acme.com"], dns_hosts=["shop.acme.com"], late_hosts={}, light_hosts=[])
 
     def go(pages, default=MISSING):
         """Run the stage; `pages` maps a URL to its reply, None for no answer. Returns (summary, [(host, title)])."""
