@@ -372,20 +372,23 @@ def test_a_stored_web_url_that_cannot_be_split_is_not_fatal(tmp_path):
 
 
 @pytest.mark.parametrize("case,resolved", [("answered", True), ("404", True), ("failed", False), ("capped", False),
-                                           ("no longer on the page", True)])
+                                           ("upgraded, failed", False), ("upgraded, answered", True),
+                                           ("gone from the page", True)])
 def test_software_cves_are_not_resolved_for_a_product_cvedb_was_not_asked_about(tmp_path, case, resolved):
     c = web_ctx(tmp_path)
     cp = "cpe:2.3:a:f5:nginx:1.0"
 
     async def cvedb(url, **k):
-        if case in ("failed", "404", "no longer on the page"):
+        if case in ("failed", "404", "upgraded, failed", "gone from the page"):
             raise urllib.error.HTTPError(url, 404, "nf", None, None) if case == "404" else OSError("timed out")
         return {"cves": []}
     c.providers.http_json = cvedb
     f = with_cpe(c, earlier(c, "intel-cve", "x", "www.acme.com", ips=[]))
     c.file("tech/fingerprints.json").write_text(json.dumps({"www.acme.com": {}}))
     others = [f"cpe:2.3:a:a:p{i:03}:1.0" for i in range(100)] if case == "capped" else []     # these sort first
-    page = ["cpe:2.3:a:f5:nginx:2.0"] if case == "no longer on the page" else [cp]
+    page = ["cpe:2.3:a:f5:nginx:2.0"] if case.startswith("upgraded") else [cp]
+    if case == "gone from the page":
+        page = ["cpe:2.3:a:apache:http_server:2.4"]
     c.file("tech/cpes.json").write_text(json.dumps({"www.acme.com": page + others}))
     db = c.db()
     try:

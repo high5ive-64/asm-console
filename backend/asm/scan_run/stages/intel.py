@@ -416,14 +416,18 @@ async def st_intel(c: Ctx) -> dict:
     # a CVE read from a page's software says nothing about a host whose page the tech stage didn't fetch (#476)
     seen = c.run_dir / "tech" / "fingerprints.json"
     missed = not_targeted(c, "intel-cve", set(json.loads(seen.read_text())) if seen.exists() else set(), wanted=lambda r: r["cpe"])
-    # nor about a product CVEDB wasn't asked about, or didn't answer for (#489)
-    held = [r["id"] for r in _earlier(c, "intel-cve") if r["cpe"] in unasked and r["cpe"] in host_cpes.get(r["host"], ())]
-    units = [f"tech:{h}" for h in sorted(missed)] + sorted(f"tech:{h} {cp}" for h, cps in host_cpes.items() for cp in unasked & set(cps))
+    # nor about a product CVEDB wasn't asked about, or didn't answer for, whichever version the row was for (#489)
+    product = lambda cp: tuple(cp.split(":")[3:5])
+    lost = {h: {product(cp) for cp in cps if cp in unasked} for h, cps in host_cpes.items()}
+    held = [r for r in _earlier(c, "intel-cve") if r["cpe"] and product(r["cpe"]) in lost.get(r["host"], ())
+            and (r["cpe"] in unasked or r["cpe"] not in host_cpes[r["host"]])]
+    units = {f"tech:{h} {cp}" for h, cps in host_cpes.items() for cp in unasked & set(cps)} | {f"tech:{r['host']} {r['cpe']}" for r in held}
+    units = [f"tech:{h}" for h in sorted(missed)] + sorted(units)
     report = {}
     db = c.db()
     try:
         with db.tx():
-            _clear(db, c.scan_id, "intel-cve", keep=kept_ids(missed) + held)
+            _clear(db, c.scan_id, "intel-cve", keep=kept_ids(missed) + [r["id"] for r in held])
             for ip, d in per_ip.items():
                 hosts = ips.get(ip, [])
                 where = hosts or ip
