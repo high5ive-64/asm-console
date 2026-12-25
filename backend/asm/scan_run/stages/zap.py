@@ -22,7 +22,7 @@ from ...runner import StageFailed, ZAP_PROGRESS
 from ...safe_http import public_ip
 from ...scope import host_of
 from ..intake import NOT_ASKED, _clear, _finding, _sev, status_rank
-from .port_check import kept_ids, not_targeted
+from .port_check import kept_ids, not_targeted, unheard
 
 # JS single-page-app frameworks: the only hosts where ZAP's headless AJAX spider earns its (slow) time.
 
@@ -402,7 +402,9 @@ async def st_zap(c: Ctx) -> dict:
     data = json.loads(report.read_text(errors="replace") or "{}")
     in_scope_hosts = c.all_hosts
     counts: dict[str, int] = {"sites": 0, "third_party_sites": 0, "alerts": 0}
-    missed = not_targeted(c, "zap", {*(urllib.parse.urlsplit(t).hostname or "" for t in targets), *not_crawled})
+    asked = {urllib.parse.urlsplit(t).hostname or "" for t in targets}
+    # a host that gave ZAP no answer has no site in its report (#485)
+    missed = not_targeted(c, "zap", asked & {host_of(s.get("@name", "")) for s in data.get("site", [])} | set(not_crawled))
     kept = kept_ids(missed)
     db = c.db()
     try:
@@ -434,4 +436,4 @@ async def st_zap(c: Ctx) -> dict:
                     counts["alerts"] += 1
     finally:
         db.close()
-    return {**counts, **({"not_crawled": not_crawled} if not_crawled else {}), **({"not_targeted": sorted(missed)} if missed else {})}      # so a comparison doesn't call their findings fixed
+    return {**counts, **({"not_crawled": not_crawled} if not_crawled else {}), **unheard(missed, asked)}      # so a comparison doesn't call their findings fixed

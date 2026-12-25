@@ -5,8 +5,8 @@ from datetime import datetime, UTC
 
 from ..context import Ctx, StageSkip
 from ..intake import _clear, _finding, _upsert_asset
-from ._common import _addresses, _load_json_any
-from .port_check import kept_ids, not_targeted
+from ._common import _load_json_any
+from .port_check import kept_ids, not_targeted, unheard
 
 
 async def st_tls(c: Ctx) -> dict:
@@ -21,9 +21,8 @@ async def st_tls(c: Ctx) -> dict:
     counts = {"hosts": 0, "expired": 0, "expiring_30d": 0, "self_signed": 0, "mismatched": 0, "legacy_tls": 0}
     soon = datetime.now(UTC).timestamp() + 30 * 86400
     rows = _load_json_any(out)
-    # a name with no asset row and no answer is most likely a lookup that failed, so it wasn't checked (#496)
-    answered = {str(r.get("host", "")).lower() for r in (rows if isinstance(rows, list) else [rows]) if isinstance(r, dict)}
-    missed = not_targeted(c, "tlsx", set(c.light_hosts) & (set(_addresses(c)) | answered), port=443)
+    answered = {str(r.get("host", "")).lower() for r in (rows if isinstance(rows, list) else [rows]) if isinstance(r, dict)}      # tlsx writes no row for the rest
+    missed = not_targeted(c, "tlsx", answered, port=443)
     db = c.db()
     try:
         with db.tx():
@@ -56,4 +55,4 @@ async def st_tls(c: Ctx) -> dict:
                     _finding(db, c.scan_id, "tls", "medium", f"Legacy protocol negotiated ({r.get('tls_version')})", host, "tlsx", efile="tls/tlsx.json")
     finally:
         db.close()
-    return counts | ({"not_targeted": sorted(missed)} if missed else {})
+    return counts | unheard(missed, c.light_hosts)

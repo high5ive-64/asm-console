@@ -1,6 +1,7 @@
 """#467, #476: a host or port a stage didn't target says nothing about its earlier finding, unless the service is shown gone."""
 import asyncio
 import json
+import urllib.error
 from types import SimpleNamespace
 
 import pytest
@@ -176,7 +177,7 @@ def web_ctx(tmp_path):
         if stage == "tls_deep":
             c.file(f"tls/testssl/{argv[-1]}.json").write_text(json.dumps([{"id": "overall_grade", "severity": "OK", "finding": "A"}]))
         if stage == "zap":
-            (tmp_path / "zap/zap-estate.json").write_text(json.dumps({"site": []}))
+            (tmp_path / "zap/zap-estate.json").write_text(json.dumps({"site": [{"@name": "https://www.acme.com", "alerts": []}]}))
 
     async def nothing(*a, **k):
         return None
@@ -381,3 +382,119 @@ def test_a_stored_web_url_that_cannot_be_split_is_not_fatal(tmp_path):
     c = web_ctx(tmp_path)
     f = earlier(c, "zap", "x", HOST, ips=[IP], web_url="https://[abc/")
     assert not_targeted(c, "zap", set()) == {HOST: [f["id"]]}
+
+
+@pytest.mark.parametrize("case,resolved", [("answered", True), ("404", True), ("failed", False), ("capped", False),
+                                           ("upgraded, failed", False), ("upgraded, answered", True),
+                                           ("gone from the page", True)])
+def test_software_cves_are_not_resolved_for_a_product_cvedb_was_not_asked_about(tmp_path, case, resolved):
+    c = web_ctx(tmp_path)
+    cp = "cpe:2.3:a:f5:nginx:1.0"
+
+    async def cvedb(url, **k):
+        if case in ("failed", "404", "upgraded, failed", "gone from the page"):
+            raise urllib.error.HTTPError(url, 404, "nf", None, None) if case == "404" else OSError("timed out")
+        return {"cves": []}
+    c.providers.http_json = cvedb
+    f = with_cpe(c, earlier(c, "intel-cve", "x", "www.acme.com", ips=[]))
+    c.file("tech/fingerprints.json").write_text(json.dumps({"www.acme.com": {}}))
+    others = [f"cpe:2.3:a:a:p{i:03}:1.0" for i in range(100)] if case == "capped" else []     # these sort first
+    page = ["cpe:2.3:a:f5:nginx:2.0"] if case.startswith("upgraded") else [cp]
+    if case == "gone from the page":
+        page = ["cpe:2.3:a:apache:http_server:2.4"]
+    c.file("tech/cpes.json").write_text(json.dumps({"www.acme.com": page + others}))
+    db = c.db()
+    try:
+        fmod.record(db, "s1", "vulns", "info", "1 CVE listed", "www.acme.com", "intel-cve", "x")
+        db.run("UPDATE findings SET cpe = ? WHERE scan_id = 's1'", cp)
+    finally:
+        db.close()
+    summary = asyncio.run(intel.st_intel(c))
+    assert reads_resolved(f, "intel", summary) is resolved
+    db = c.db()
+    try:
+        kept = db.all("SELECT 1 FROM findings WHERE scan_id = 's1'")
+    finally:
+        db.close()
+    assert bool(kept) is not resolved      # a re-run in the same scan keeps the row too
+
+
+WEB = [t for t in STAGE_OF if t != "intel-cve"]
+SILENT, HEARD = "www.acme.com", "b.acme.com"
+# what testssl.sh 3.x in the image writes for a port that accepts and never answers, or speaks no TLS; a closed one gets "scanProblem"
+SILENT_TESTSSL = [{"id": "engine_problem", "severity": "WARN", "finding": "No engine or GOST support"},
+                  {"id": "optimal_proto", "severity": "WARN", "finding": "93.184.216.34:443 doesn't seem to be a TLS/SSL enabled server."},
+                  {"id": "scanTime", "severity": "WARN", "finding": "Scan interrupted"}]
+
+
+def answering_ctx(tmp_path, silent):
+    """web_ctx with two live hosts the stages are given; the ones in `silent` answer nothing."""
+    c = web_ctx(tmp_path)
+    now(c, HEARD, is_live=1, web_url=f"https://{HEARD}/", ips=[IP])
+    c.light_hosts.append(HEARD)
+    up = [h for h in (SILENT, HEARD) if h not in silent]
+
+    async def run(stage, argv, *a, **k):
+        if stage == "tls":
+            c.file("tls/tlsx.json").write_text("".join(json.dumps({"host": h, "probe_status": True}) + "\n" for h in up))     # no row for a silent host
+        if stage == "tls_deep":
+            rows = [{"id": "overall_grade", "severity": "OK", "finding": "A"}] if argv[-1] in up else SILENT_TESTSSL
+            c.file(f"tls/testssl/{argv[-1]}.json").write_text(json.dumps(rows))
+        if stage == "zap":
+            (tmp_path / "zap/zap-estate.json").write_text(json.dumps({"site": [{"@name": f"https://{h}", "alerts": []} for h in up]}))
+
+    async def page(url, **k):
+        host = url.split("/")[2]
+        return {"status": 404, "headers": {}, "cookies": {}, "body": "", "url": url} if host in up else None
+    c.runner.run = run
+    c.providers.http_page = page
+    return c
+
+
+@pytest.mark.parametrize("case,resolved", [("answered", True), ("silent", False), ("silent, port closed", True)])
+@pytest.mark.parametrize("tool", WEB)
+def test_a_targeted_host_that_gave_no_answer_is_not_resolved(tmp_path, tool, case, resolved):
+    c = answering_ctx(tmp_path, set() if case == "answered" else {SILENT})
+    f = earlier(c, tool, "x", SILENT, ips=[IP], web_url=f"https://{SILENT}/")
+    if case == "silent, port closed":
+        naabu(c, IP, 22)
+    stage, summary = run_stage(c, tool)
+    assert reads_resolved(f, stage, summary) is resolved
+    assert (SILENT in summary.get("no_answer", [])) is not resolved
+
+
+@pytest.mark.parametrize("tool", WEB)
+def test_a_rerun_keeps_a_silent_hosts_finding(tmp_path, tool):
+    c = answering_ctx(tmp_path, {SILENT})
+    db = c.db()
+    try:
+        fmod.record(db, "s1", "web", "medium", "open", SILENT, tool, "x")
+    finally:
+        db.close()
+    run_stage(c, tool)
+    db = c.db()
+    try:
+        assert db.all("SELECT 1 FROM findings WHERE title = 'open'")
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("tool", ["webfiles", "api-docs", "js-keys", "admin-pages"])
+def test_a_host_that_only_says_it_is_busy_gave_no_answer(tmp_path, tool):
+    c = answering_ctx(tmp_path, set())
+    f = earlier(c, tool, "x", SILENT, ips=[IP])
+
+    async def busy(url, **k):
+        return {"status": 503, "headers": {}, "cookies": {}, "body": "", "url": url}
+    c.providers.http_page = busy
+    assert not reads_resolved(f, *run_stage(c, tool))
+
+
+def test_a_host_whose_javascript_could_not_be_read_gave_no_answer(tmp_path, monkeypatch):
+    c = answering_ctx(tmp_path, set())
+    f = earlier(c, "js-keys", "x", SILENT, ips=[IP])
+
+    def broken(page):
+        raise ValueError
+    monkeypatch.setattr(js_keys, "scripts_of", broken)
+    assert not reads_resolved(f, *run_stage(c, "js-keys"))

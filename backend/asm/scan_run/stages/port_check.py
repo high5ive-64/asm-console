@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import urllib.parse
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Any
 
@@ -113,6 +113,12 @@ def not_targeted(c: Ctx, tool: str, asked: set[str], port: int | None = None,
 
 def kept_ids(missed: dict[str, list[int]]) -> list[int]:
     return [i for ids in missed.values() for i in ids]
+
+
+def unheard(missed: dict[str, list[int]], targeted: Collection[str]) -> dict[str, list[str]]:
+    """not_targeted()'s hosts for a stage's summary: `no_answer` for those the stage did ask (#485)."""
+    said = {"no_answer": sorted(set(missed) & set(targeted)), "not_targeted": sorted(set(missed) - set(targeted))}
+    return {k: v for k, v in said.items() if v}
 
 
 async def st_port_check(c: Ctx) -> dict:
