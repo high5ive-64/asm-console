@@ -372,6 +372,10 @@ def test_a_stored_web_url_that_cannot_be_split_is_not_fatal(tmp_path):
 
 WEB = [t for t in STAGE_OF if t != "intel-cve"]
 SILENT, HEARD = "www.acme.com", "b.acme.com"
+# what testssl.sh 3.x in the image writes for a port that accepts and never answers, or speaks no TLS; a closed one gets "scanProblem"
+SILENT_TESTSSL = [{"id": "engine_problem", "severity": "WARN", "finding": "No engine or GOST support"},
+                  {"id": "optimal_proto", "severity": "WARN", "finding": "93.184.216.34:443 doesn't seem to be a TLS/SSL enabled server."},
+                  {"id": "scanTime", "severity": "WARN", "finding": "Scan interrupted"}]
 
 
 def answering_ctx(tmp_path, silent):
@@ -383,10 +387,10 @@ def answering_ctx(tmp_path, silent):
 
     async def run(stage, argv, *a, **k):
         if stage == "tls":
-            c.file("tls/tlsx.json").write_text(json.dumps([{"host": h, "probe_status": h in up} for h in (SILENT, HEARD)]))
+            c.file("tls/tlsx.json").write_text("".join(json.dumps({"host": h, "probe_status": True}) + "\n" for h in up))     # no row for a silent host
         if stage == "tls_deep":
-            row = {"id": "overall_grade", "severity": "OK", "finding": "A"} if argv[-1] in up else {"id": "scanProblem", "severity": "FATAL", "finding": "x"}
-            c.file(f"tls/testssl/{argv[-1]}.json").write_text(json.dumps([row]))
+            rows = [{"id": "overall_grade", "severity": "OK", "finding": "A"}] if argv[-1] in up else SILENT_TESTSSL
+            c.file(f"tls/testssl/{argv[-1]}.json").write_text(json.dumps(rows))
         if stage == "zap":
             (tmp_path / "zap/zap-estate.json").write_text(json.dumps({"site": [{"@name": f"https://{h}", "alerts": []} for h in up]}))
 
@@ -435,3 +439,13 @@ def test_a_host_that_only_says_it_is_busy_gave_no_answer(tmp_path, tool):
         return {"status": 503, "headers": {}, "cookies": {}, "body": "", "url": url}
     c.providers.http_page = busy
     assert not reads_resolved(f, *run_stage(c, tool))
+
+
+def test_a_host_whose_javascript_could_not_be_read_gave_no_answer(tmp_path, monkeypatch):
+    c = answering_ctx(tmp_path, set())
+    f = earlier(c, "js-keys", "x", SILENT, ips=[IP])
+
+    def broken(page):
+        raise ValueError
+    monkeypatch.setattr(js_keys, "scripts_of", broken)
+    assert not reads_resolved(f, *run_stage(c, "js-keys"))

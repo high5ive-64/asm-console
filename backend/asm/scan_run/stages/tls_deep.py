@@ -50,7 +50,7 @@ def parse_testssl(data) -> list[dict]:
     return flat
 
 
-TESTSSL_NO_RESULT = ("scanProblem", "scanTime", "engine_problem")
+TESTSSL_NO_RESULT = ("scanProblem", "scanTime", "engine_problem", "optimal_proto")
 
 
 async def st_tls_deep(c: Ctx) -> dict:

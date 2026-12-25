@@ -236,6 +236,7 @@ async def st_js_keys(c: Ctx) -> dict:
             except StageCancelled:
                 raise
             except Exception as e:        # one odd host must not lose the others' results
+                heard.discard(host)
                 c.runner.event("js_keys", f"{host} could not be read ({type(e).__name__})", "warn")
                 return host, {}, False, False
 
