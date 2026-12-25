@@ -72,6 +72,10 @@ def _units(f, stage: str, hosts) -> set[tuple[str, str]]:
     asked = {(stage, f"greeting:{fmod.greeted(f['evidence_ref'])}")} if f["source_tool"] == "service-auth" else set()
     if f["source_tool"] == "intel-cve" and f["cpe"]:      # read from a page's software, not looked up by address
         asked = {(stage, u) for h in hosts for u in (f"tech:{h}", f"tech:{h} {f['cpe']}")}      # the page, and that product (#489)
+    elif f["source_tool"] == "intel-cve":
+        asked = {(stage, f"ip:{fmod.found_ip(f['evidence_ref'])}")}      # the lookup of that address (#498)
+    if f["source_tool"] == "intel-cve" and (cve := fmod.likely_cve(f["title"])):
+        asked.add((stage, f"epss:{cve}"))      # and the score that made it likely-exploited
     if f["source_tool"] in ("webfiles", "api-docs", "admin-pages"):      # each title comes from its own request (#500)
         asked = {(stage, f"title:{h} {f['title']}") for h in hosts}
     return {(stage, h) for h in hosts} | {(stage, f"censys:{ip}") for ip in ips} | {(stage, f"left:{ip}") for ip in left} | asked
@@ -98,7 +102,7 @@ def unvisited(stages: Mapping) -> set[tuple[str, str]]:
     out = {("zap", h) for h in said.get("zap", {}).get("not_crawled") or []}
     out |= unanswered(said)
     out |= {(st, h) for st, s in said.items() for h in s.get("unreached") or []}      # noted before a re-run (#445)
-    out |= {(st, h) for st, s in said.items() for h in s.get("not_targeted") or []}      # not given to the stage (#467, #476): a host, "greeting:ip:port", "tech:host" or "tech:host cpe"
+    out |= {(st, h) for st, s in said.items() for h in s.get("not_targeted") or []}      # not given to the stage (#467, #476): a host, "greeting:ip:port", "tech:host", "tech:host cpe", "ip:address" or "epss:CVE"
     out |= {(st, h) for st, h in _not_reached(said) if "unreached" not in said.get(st, {})}
     if "ports" in stages:
         out |= not_asked(stages["ports"]["summary"])
