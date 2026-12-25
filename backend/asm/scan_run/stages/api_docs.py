@@ -18,9 +18,9 @@ from datetime import datetime, UTC
 
 from ...runner import StageCancelled
 from ..context import Ctx, StageSkip
-from ..intake import BAD_CERT, _finding
+from ..intake import BAD_CERT, _busy, _finding
 from ._common import own_web_hosts
-from .port_check import not_targeted
+from .port_check import not_targeted, unheard
 
 TOOL = "api-docs"
 MAX_HOSTS = 150
@@ -115,7 +115,7 @@ def _settles(path: str, base: str, page: dict) -> bool:
 async def _check(c: Ctx, log, host: str, base: str) -> tuple[dict[str, tuple[str, str]], bool, bool]:
     """({title: (severity, evidence)}, whether every page asked for got a whole answer that can close a finding, whether it answered at all)."""
     found: dict[str, tuple[str, str]] = {}
-    complete = answered = True
+    complete, answered = True, False
     for n, path in enumerate(PATHS):
         if path in SPEC_PATHS and API in found:             # one description is enough
             continue
@@ -129,9 +129,9 @@ async def _check(c: Ctx, log, host: str, base: str) -> tuple[dict[str, tuple[str
         if not page or page["status"] == 429:
             complete = False
             if n == 0 or page:                              # not there, or asking us to slow down
-                answered = n > 0
                 break
             continue
+        answered = answered or not _busy(page["status"])
         complete = complete and _settles(path, base, page)
         for title, (severity, said) in read(path, page).items():
             found.setdefault(title, (severity, f"GET {base}{path}: {said} The document was not kept." + (BAD_CERT if page.get("bad_cert") else "")))
@@ -173,6 +173,6 @@ async def st_api_docs(c: Ctx) -> dict:
     finally:
         db.close()
     seen = [title for _, found, *_ in results for title in found]
-    missed = not_targeted(c, TOOL, {h for h, *_ in results})
-    return {**({"not_targeted": sorted(missed)} if missed else {}), "hosts": len(results), "api_descriptions": seen.count(API), "graphql": seen.count(CONSOLE) + seen.count(GRAPHQL), "saml": seen.count(SAML),
+    missed = not_targeted(c, TOOL, {h for h, *_, heard in results if heard})
+    return {**unheard(missed, [h for h, *_ in results]), "hosts": len(results), "api_descriptions": seen.count(API), "graphql": seen.count(CONSOLE) + seen.count(GRAPHQL), "saml": seen.count(SAML),
             "third_party_hosts": len(web.hosted), "hosts_not_checked": len(web.live) + len(web.unresolved) - sum(a for *_, a in results)}

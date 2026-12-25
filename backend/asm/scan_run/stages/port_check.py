@@ -114,6 +114,12 @@ def kept_ids(missed: dict[str, list[int]]) -> list[int]:
     return [i for ids in missed.values() for i in ids]
 
 
+def unheard(missed: dict[str, list[int]], targeted: Collection[str]) -> dict[str, list[str]]:
+    """not_targeted()'s hosts for a stage's summary: `no_answer` for those the stage did ask (#485)."""
+    said = {"no_answer": sorted(set(missed) & set(targeted)), "not_targeted": sorted(set(missed) - set(targeted))}
+    return {k: v for k, v in said.items() if v}
+
+
 async def st_port_check(c: Ctx) -> dict:
     ips = _own_ips(c)
     if not ips:

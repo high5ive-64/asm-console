@@ -74,6 +74,8 @@ def test_unreadable_output_fails_the_stage_and_keeps_earlier_findings(go, tool, 
 def test_an_empty_result_still_clears_them(go, tool):
     assert len(go(tool, [GOOD[tool]]).rows) == 1
     clean = json.dumps([{"id": "TLS1", "severity": "OK", "finding": "not offered"}]) if tool == "testssl" else "[]"
+    if tool == "tlsx":      # tlsx writes a row for each host that answered, so nothing at all is no answer, not a clean one (#485)
+        clean = json.dumps({"host": "www.acme.com"})
     again = go(tool, [clean])
     assert again.rows == [] and again.error is None
 

@@ -25,7 +25,7 @@ from ...surface import classify_host
 from ..context import Ctx, StageSkip
 from ..intake import BAD_CERT, _finding
 from ._common import own_web_hosts
-from .port_check import not_targeted
+from .port_check import not_targeted, unheard
 
 TOOL = "admin-pages"
 MAX_HOSTS = 150
@@ -93,9 +93,9 @@ class _Busy(Exception):
     """The host answered 429: ask it nothing more."""
 
 
-async def _check(c: Ctx, log, host: str, base: str, kudu: bool, bad_certs: set[str]) -> tuple[list[tuple[str, str, str]], bool]:
+async def _check(c: Ctx, log, host: str, base: str, kudu: bool, bad_certs: set[str], heard: set[str]) -> tuple[list[tuple[str, str, str]], bool]:
     """([(severity, title, evidence)], whether every page asked for got a whole answer) for one host, which joins `bad_certs`
-    if a page came over a certificate that didn't verify."""
+    if a page came over a certificate that didn't verify, and `heard` if a page answered."""
     pages: dict[str, dict] = {}
 
     async def get(path: str) -> dict | None:
@@ -113,6 +113,7 @@ async def _check(c: Ctx, log, host: str, base: str, kudu: bool, bad_certs: set[s
         if not page or page["status"] == 408 or page["status"] >= 500:
             return None
         pages[path] = page
+        heard.add(host)
         return page
 
     def saw(path: str, what: str) -> str:
@@ -168,9 +169,11 @@ async def st_admin_pages(c: Ctx) -> dict:
 
     bad_certs: set[str] = set()                  # their answers may come from someone else's server: report, never close
 
+    heard: set[str] = set()
+
     async def one(host: str, base: str):
         async with sem:
-            return host, *await _check(c, log, host, base, is_kudu(host), bad_certs)
+            return host, *await _check(c, log, host, base, is_kudu(host), bad_certs, heard)
 
     results = await asyncio.gather(*(one(h, b) for h, b in c.first("admin_pages", live, MAX_HOSTS, "hosts in the admin page check")))
     db = c.db()
@@ -192,6 +195,6 @@ async def st_admin_pages(c: Ctx) -> dict:
                     _finding(db, c.scan_id, "exposure", sev, title, host, TOOL, evidence, efile="admin_pages/probe-log.jsonl", confidence="probable")
     finally:
         db.close()
-    missed = not_targeted(c, TOOL, {h for h, *_ in results}, wanted=lambda r: r["title"] != APP_SERVICE)
-    return {**({"not_targeted": sorted(missed)} if missed else {}), "hosts": len(results), "admin_pages": sum(len(f) for _, f, _ in results), "azure_apps": len(apps),
+    missed = not_targeted(c, TOOL, heard, wanted=lambda r: r["title"] != APP_SERVICE)
+    return {**unheard(missed, [h for h, *_ in results]), "hosts": len(results), "admin_pages": sum(len(f) for _, f, _ in results), "azure_apps": len(apps),
             "third_party_hosts": len(web.hosted), "hosts_not_checked": len(live) + len(web.unresolved) - sum(done for *_, done in results)}
