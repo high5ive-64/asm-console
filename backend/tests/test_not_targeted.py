@@ -13,7 +13,8 @@ from asm.scan_run.context import Ctx
 from asm.scan_run.intake import NOT_ASKED, _clear, _upsert_asset
 from asm.scan_run.stages import admin_pages, agent_probe as ap, api_docs, intel, js_keys, port_check as pc, service_auth as sa, tls, tls_deep, webfiles, zap
 from asm.scan_run.stages.port_check import _closed, not_targeted
-from asm.scan_view.age import checked, unvisited
+from asm.scan_view.age import checked, earlier_findings, scan_row, unvisited
+from asm.scan_view.model import coverage_gaps
 from asm.settings_model import Settings
 from asm.stages import stage_of_tool
 from test_agent_probe import ctx as agent_ctx  # noqa: F401
@@ -498,3 +499,91 @@ def test_a_host_whose_javascript_could_not_be_read_gave_no_answer(tmp_path, monk
         raise ValueError
     monkeypatch.setattr(js_keys, "scripts_of", broken)
     assert not reads_resolved(f, *run_stage(c, "js-keys"))
+
+
+def titled(c, tool, title):
+    f = earlier(c, tool, "x", SILENT, ips=[IP], web_url=f"https://{SILENT}/")
+    db = c.db()
+    try:
+        db.run("UPDATE findings SET title = ?", title)
+    finally:
+        db.close()
+    return {**f, "title": title}
+
+
+def partly(c, bad, status):
+    """The host answers 404 to everything but `bad`, which times out (status None) or gets `status`."""
+    async def page(url, **k):
+        path = "/" + url.split("/", 3)[3]
+        if path == bad and status is None:
+            return None
+        return {"status": status if path == bad else 404 if path != "/" else 200, "headers": {}, "cookies": {}, "url": url,
+                "body": '<script src="/app.js"></script>' if path == "/" else ""}
+    c.providers.http_page = page
+
+
+GIT = "Exposed Git repository config (/.git/config)"
+PARTIAL = [("webfiles", GIT, "/.git/config", "/.env"),
+           ("api-docs", api_docs.API, "/v3/api-docs", "/graphql"),
+           ("api-docs", api_docs.GRAPHQL, "/graphql", "/openapi.json"),
+           ("api-docs", api_docs.UNSIGNED, "/saml/metadata", "/graphql"),
+           ("admin-pages", admin_pages.ADCS, admin_pages.CERTSRV, "/nothing-asked"),
+           ("admin-pages", admin_pages.REACHABLE + "Proxmox VE", "/", None)]      # the front page: the whole host, as before
+
+
+@pytest.mark.parametrize("status", [None, 503, 429])
+@pytest.mark.parametrize("same", [True, False])
+@pytest.mark.parametrize("tool,title,path,other", [p for p in PARTIAL if p[3]])
+def test_a_finding_whose_own_request_got_no_answer_is_not_resolved(tmp_path, tool, title, path, other, same, status):
+    c = answering_ctx(tmp_path, set())
+    f = titled(c, tool, title)
+    partly(c, path if same else other, status)
+    got = reads_resolved(f, *run_stage(c, tool))
+    # a 429, or silence on the first request, makes api_docs stop asking that host, so a later path goes unasked
+    later = tool == "api-docs" and (status == 429 and api_docs.PATHS.index(other) < api_docs.PATHS.index(path)
+                                    or status is None and other == api_docs.PATHS[0])     # or a silent first request
+    assert got is not (same or later)
+
+
+@pytest.mark.parametrize("status,resolved", [(None, False), (503, False), (429, False), (404, True)])
+def test_a_javascript_key_is_not_resolved_when_a_script_got_no_answer(tmp_path, status, resolved):
+    c = answering_ctx(tmp_path, set())
+    f = titled(c, "js-keys", "Secret in JavaScript")
+    partly(c, "/app.js", status)
+    assert reads_resolved(f, *run_stage(c, "js-keys")) is resolved
+
+
+@pytest.mark.parametrize("status,resolved", [(503, False), (429, False), (500, False), (404, True), (403, True)])
+def test_a_host_that_answered_zap_only_with_an_error_is_not_resolved(tmp_path, status, resolved):
+    c = answering_ctx(tmp_path, set())
+    f = earlier(c, "zap", "x", SILENT, ips=[IP], web_url=f"https://{SILENT}/")
+    run = c.runner.run
+
+    async def zapped(stage, argv, *a, line_filter, **k):
+        await run(stage, argv)      # the report lists a site that answered at all
+        line_filter(f"Job spider error accessing URL https://{SILENT}/ status code returned : {status} expected 200")
+    c.runner.run = zapped
+    stage, summary = run_stage(c, "zap")
+    assert reads_resolved(f, stage, summary) is resolved
+    assert (SILENT in summary.get("no_answer", [])) is not resolved
+
+
+def test_the_coverage_card_counts_hosts_the_tls_and_web_checks_got_no_answer_from():
+    rows = {k: {"status": "done", "summary": json.dumps({"no_answer": hosts})} for k, hosts in
+            (("tls", ["a"]), ("zap", ["a", "b"]), ("webfiles", ["b"]), ("admin_pages", []))}
+    assert "the TLS and web checks of 2 hosts (no answer, or not asked)" in coverage_gaps(rows)
+
+
+def test_a_later_scan_that_also_skips_the_request_still_looks_further_back(tmp_path):
+    c = answering_ctx(tmp_path, set())
+    titled(c, "webfiles", GIT)
+    partly(c, "/.git/config", None)
+    stage, summary = run_stage(c, "webfiles")
+    db = c.db()
+    try:
+        db.run("INSERT OR REPLACE INTO stages (scan_id, stage_key, status, summary) VALUES ('s1', ?, 'done', ?)", stage, json.dumps(summary))
+        db.run("INSERT INTO scans (id, root_domain, status, created_at, run_dir) VALUES ('s2', 'acme.com', 'completed', '2026-02-02', '/tmp')")
+        db.run("INSERT INTO metrics (scan_id, metrics) VALUES ('s0', '{}'), ('s1', '{}')")
+        assert [f["title"] for f in earlier_findings(db, scan_row(db, "s2"))] == [GIT]
+    finally:
+        db.close()

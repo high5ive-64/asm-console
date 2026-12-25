@@ -21,7 +21,7 @@ from ...leaked_secrets import hide
 from ...runner import StageFailed, ZAP_PROGRESS
 from ...safe_http import public_ip
 from ...scope import host_of
-from ..intake import NOT_ASKED, _clear, _finding, _sev, status_rank
+from ..intake import NOT_ASKED, _busy, _clear, _finding, _sev, status_rank
 from .port_check import kept_ids, not_targeted, unheard
 
 # JS single-page-app frameworks: the only hosts where ZAP's headless AJAX spider earns its (slow) time.
@@ -354,7 +354,11 @@ async def st_zap(c: Ctx) -> dict:
     hosts = [urllib.parse.urlsplit(t).hostname for t in targets]
     prog = ZAP_PROGRESS[c.scan_id] = {"hosts": hosts, "host": 0, "job": "starting", "since": time.monotonic()}
 
+    busy: set[str] = set()      # start URLs that got only 429 or 5xx: the report still lists the site, with no status (#501)
+
     def watch(line: str) -> bool:
+        if (said := re.search(r"Job spider error accessing URL (\S+) status code returned : (\d+)", line)) and _busy(int(said[2])):
+            busy.add(host_of(said[1]))
         m = re.match(r"Job (spider|spiderAjax|passiveScan-wait|report) started", line.strip())
         if m:
             if m.group(1) == "spider":
@@ -403,8 +407,8 @@ async def st_zap(c: Ctx) -> dict:
     in_scope_hosts = c.all_hosts
     counts: dict[str, int] = {"sites": 0, "third_party_sites": 0, "alerts": 0}
     asked = {urllib.parse.urlsplit(t).hostname or "" for t in targets}
-    # a host that gave ZAP no answer has no site in its report (#485)
-    missed = not_targeted(c, "zap", asked & {host_of(s.get("@name", "")) for s in data.get("site", [])} | set(not_crawled))
+    # a host that gave ZAP no answer has no site in its report (#485); one that only said it was busy or broken does (#501)
+    missed = not_targeted(c, "zap", asked & {host_of(s.get("@name", "")) for s in data.get("site", [])} - busy | set(not_crawled))
     kept = kept_ids(missed)
     db = c.db()
     try:

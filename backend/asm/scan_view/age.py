@@ -72,6 +72,8 @@ def _units(f, stage: str, hosts) -> set[tuple[str, str]]:
     asked = {(stage, f"greeting:{fmod.greeted(f['evidence_ref'])}")} if f["source_tool"] == "service-auth" else set()
     if f["source_tool"] == "intel-cve" and f["cpe"]:      # read from a page's software, not looked up by address
         asked = {(stage, u) for h in hosts for u in (f"tech:{h}", f"tech:{h} {f['cpe']}")}      # the page, and that product (#489)
+    if f["source_tool"] in ("webfiles", "api-docs", "admin-pages"):      # each title comes from its own request (#500)
+        asked = {(stage, f"title:{h} {f['title']}") for h in hosts}
     return {(stage, h) for h in hosts} | {(stage, f"censys:{ip}") for ip in ips} | {(stage, f"left:{ip}") for ip in left} | asked
 
 
@@ -103,10 +105,14 @@ def unvisited(stages: Mapping) -> set[tuple[str, str]]:
     return out
 
 
+# The TLS and web stages: their summaries list hosts under `no_answer`.
+HOST_CHECKS = ("tls", "tls_deep", "webfiles", "zap", "api_docs", "js_keys", "admin_pages")
+
+
 def unanswered(said: Mapping[str, dict]) -> set[tuple[str, str]]:
-    """(stage, host or "greeting:ip:port") a stage asked and got no answer from (#455, #485)."""
-    return ({(st, h) for st in ("agent_probe", "tls", "tls_deep", "webfiles", "zap", "api_docs", "js_keys", "admin_pages")
-             for h in said.get(st, {}).get("no_answer") or []}
+    """(stage, host, "greeting:ip:port" or "title:host title") a stage asked and got no answer from (#455, #485, #500)."""
+    return ({(st, h) for st in ("agent_probe", *HOST_CHECKS) for h in said.get(st, {}).get("no_answer") or []}
+            | {(st, f"title:{t}") for st in HOST_CHECKS for t in said.get(st, {}).get("no_answer_titles") or []}
             | {("service_auth", f"greeting:{t}") for t in said.get("service_auth", {}).get("no_answer") or []})
 
 
@@ -248,7 +254,7 @@ def third_party_hosts(db: DB, sid: str) -> set[str]:
 def _had_findings(db: DB, scan) -> set[tuple[str, str]]:
     """(stage, host) for the earlier findings worth looking further back for: a visiting stage's, and any other stage's made
     while the host was not a third party's (one that was always theirs never moved, and passive checks still cover it)."""
-    rows = db.all("SELECT DISTINCT f.source_tool, f.evidence_file, f.evidence_ref, f.cpe, fh.host, COALESCE(a.third_party, 0) AS theirs FROM findings f JOIN scans s ON s.id = f.scan_id "
+    rows = db.all("SELECT DISTINCT f.source_tool, f.evidence_file, f.evidence_ref, f.cpe, f.title, fh.host, COALESCE(a.third_party, 0) AS theirs FROM findings f JOIN scans s ON s.id = f.scan_id "
                   "JOIN finding_hosts fh ON fh.finding_id = f.id LEFT JOIN assets a ON a.scan_id = s.id AND a.host = fh.host "
                   "WHERE s.root_domain = ? AND s.rowid < (SELECT rowid FROM scans WHERE id = ?)",
                   scan["root_domain"], scan["id"])
