@@ -5,7 +5,7 @@ from datetime import datetime, UTC
 
 from ..context import Ctx, StageSkip
 from ..intake import _clear, _finding, _upsert_asset
-from ._common import _load_json_any
+from ._common import _addresses, _load_json_any
 from .port_check import kept_ids, not_targeted
 
 
@@ -21,7 +21,9 @@ async def st_tls(c: Ctx) -> dict:
     counts = {"hosts": 0, "expired": 0, "expiring_30d": 0, "self_signed": 0, "mismatched": 0, "legacy_tls": 0}
     soon = datetime.now(UTC).timestamp() + 30 * 86400
     rows = _load_json_any(out)
-    missed = not_targeted(c, "tlsx", set(c.light_hosts), port=443)
+    # a name with no asset row and no answer is most likely a lookup that failed, so it wasn't checked (#496)
+    answered = {str(r.get("host", "")).lower() for r in (rows if isinstance(rows, list) else [rows]) if isinstance(r, dict)}
+    missed = not_targeted(c, "tlsx", set(c.light_hosts) & (set(_addresses(c)) | answered), port=443)
     db = c.db()
     try:
         with db.tx():

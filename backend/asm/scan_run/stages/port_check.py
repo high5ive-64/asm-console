@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import urllib.parse
-from collections.abc import Callable, Collection
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -86,15 +86,16 @@ def _closed(c: Ctx, ip: str, port: int) -> bool:
 
 
 def not_targeted(c: Ctx, tool: str, asked: set[str], port: int | None = None,
-                 wanted: Callable[[Any], object] = lambda r: True, listed: Collection[str] = ()) -> dict[str, list[int]]:
+                 wanted: Callable[[Any], object] = lambda r: True) -> dict[str, list[int]]:
     """host -> finding ids, for `tool`'s earlier findings on hosts this run didn't ask (down, not picked, or over the cap) that may
     still stand (#467, #476). Not one the scan no longer has, or whose port (`port`, else the web address's) the port scan found
     closed on every address."""
     addresses = _addresses(c)
+    listed = {h.lower() for h in c.light_hosts}
     out: dict[str, list[int]] = {}
     for r in _earlier(c, tool):
         host = r["host"]
-        # `listed`: names still on the target list; a passing DNS failure leaves them no asset row (#479)
+        # a name still on the target list isn't gone: a passing DNS failure leaves it no asset row (#479, #496)
         if host in asked or host not in addresses and host.lower() not in listed or not wanted(r):
             continue
         number = port
