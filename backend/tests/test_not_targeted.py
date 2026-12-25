@@ -1,6 +1,7 @@
 """#467, #476: a host or port a stage didn't target says nothing about its earlier finding, unless the service is shown gone."""
 import asyncio
 import json
+import urllib.error
 from types import SimpleNamespace
 
 import pytest
@@ -368,3 +369,35 @@ def test_a_stored_web_url_that_cannot_be_split_is_not_fatal(tmp_path):
     c = web_ctx(tmp_path)
     f = earlier(c, "zap", "x", HOST, ips=[IP], web_url="https://[abc/")
     assert not_targeted(c, "zap", set()) == {HOST: [f["id"]]}
+
+
+@pytest.mark.parametrize("case,resolved", [("answered", True), ("404", True), ("failed", False), ("capped", False),
+                                           ("no longer on the page", True)])
+def test_software_cves_are_not_resolved_for_a_product_cvedb_was_not_asked_about(tmp_path, case, resolved):
+    c = web_ctx(tmp_path)
+    cp = "cpe:2.3:a:f5:nginx:1.0"
+
+    async def cvedb(url, **k):
+        if case in ("failed", "404", "no longer on the page"):
+            raise urllib.error.HTTPError(url, 404, "nf", None, None) if case == "404" else OSError("timed out")
+        return {"cves": []}
+    c.providers.http_json = cvedb
+    f = with_cpe(c, earlier(c, "intel-cve", "x", "www.acme.com", ips=[]))
+    c.file("tech/fingerprints.json").write_text(json.dumps({"www.acme.com": {}}))
+    others = [f"cpe:2.3:a:a:p{i:03}:1.0" for i in range(100)] if case == "capped" else []     # these sort first
+    page = ["cpe:2.3:a:f5:nginx:2.0"] if case == "no longer on the page" else [cp]
+    c.file("tech/cpes.json").write_text(json.dumps({"www.acme.com": page + others}))
+    db = c.db()
+    try:
+        fmod.record(db, "s1", "vulns", "info", "1 CVE listed", "www.acme.com", "intel-cve", "x")
+        db.run("UPDATE findings SET cpe = ? WHERE scan_id = 's1'", cp)
+    finally:
+        db.close()
+    summary = asyncio.run(intel.st_intel(c))
+    assert reads_resolved(f, "intel", summary) is resolved
+    db = c.db()
+    try:
+        kept = db.all("SELECT 1 FROM findings WHERE scan_id = 's1'")
+    finally:
+        db.close()
+    assert bool(kept) is not resolved      # a re-run in the same scan keeps the row too
