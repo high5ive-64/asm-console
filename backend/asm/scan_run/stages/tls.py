@@ -6,6 +6,7 @@ from datetime import datetime, UTC
 from ..context import Ctx, StageSkip
 from ..intake import _clear, _finding, _upsert_asset
 from ._common import _load_json_any
+from .port_check import kept_ids, not_targeted
 
 
 async def st_tls(c: Ctx) -> dict:
@@ -20,10 +21,11 @@ async def st_tls(c: Ctx) -> dict:
     counts = {"hosts": 0, "expired": 0, "expiring_30d": 0, "self_signed": 0, "mismatched": 0, "legacy_tls": 0}
     soon = datetime.now(UTC).timestamp() + 30 * 86400
     rows = _load_json_any(out)
+    missed = not_targeted(c, "tlsx", set(c.light_hosts), port=443)
     db = c.db()
     try:
         with db.tx():
-            _clear(db, c.scan_id, "tlsx")
+            _clear(db, c.scan_id, "tlsx", keep=kept_ids(missed))
             for r in rows if isinstance(rows, list) else [rows]:
                 if not isinstance(r, dict):
                     continue
@@ -52,4 +54,4 @@ async def st_tls(c: Ctx) -> dict:
                     _finding(db, c.scan_id, "tls", "medium", f"Legacy protocol negotiated ({r.get('tls_version')})", host, "tlsx", efile="tls/tlsx.json")
     finally:
         db.close()
-    return counts
+    return counts | ({"not_targeted": sorted(missed)} if missed else {})
