@@ -11,7 +11,7 @@ import urllib.parse
 from ..context import Ctx, StageSkip
 from ...findings import EPSS_LIKELY
 from ..intake import _clear, _finding
-from ._common import _own_ips, _http_code
+from ._common import _earlier, _own_ips, _http_code
 from .port_check import kept_ids, not_targeted
 
 
@@ -389,9 +389,11 @@ async def st_intel(c: Ctx) -> dict:
                 per_ip[ip]["products"] = sorted({*per_ip[ip]["products"], *d["products"]})[:10]
     # software versions fingerprinted on your web pages -> CVEs via Shodan's free CVEDB
     tech_cves: dict[str, dict[str, set[str]]] = {}
+    host_cpes: dict[str, list[str]] = {}
+    unasked: set[str] = set()
     if cpef.exists():
         host_cpes = json.loads(cpef.read_text() or "{}")
-        by_cpe = await cves_for_cpes(c, sorted({x for v in host_cpes.values() for x in v}))
+        by_cpe, unasked = await cves_for_cpes(c, sorted({x for v in host_cpes.values() for x in v}))
         for h, cps in host_cpes.items():
             for cp in cps:
                 if by_cpe.get(cp):
@@ -414,11 +416,18 @@ async def st_intel(c: Ctx) -> dict:
     # a CVE read from a page's software says nothing about a host whose page the tech stage didn't fetch (#476)
     seen = c.run_dir / "tech" / "fingerprints.json"
     missed = not_targeted(c, "intel-cve", set(json.loads(seen.read_text())) if seen.exists() else set(), wanted=lambda r: r["cpe"])
+    # nor about a product CVEDB wasn't asked about, or didn't answer for, whichever version the row was for (#489)
+    product = lambda cp: tuple(cp.split(":")[3:5])
+    lost = {h: {product(cp) for cp in cps if cp in unasked} for h, cps in host_cpes.items()}
+    held = [r for r in _earlier(c, "intel-cve") if r["cpe"] and product(r["cpe"]) in lost.get(r["host"], ())
+            and (r["cpe"] in unasked or r["cpe"] not in host_cpes[r["host"]])]
+    units = {f"tech:{h} {cp}" for h, cps in host_cpes.items() for cp in unasked & set(cps)} | {f"tech:{r['host']} {r['cpe']}" for r in held}
+    units = [f"tech:{h}" for h in sorted(missed)] + sorted(units)
     report = {}
     db = c.db()
     try:
         with db.tx():
-            _clear(db, c.scan_id, "intel-cve", keep=kept_ids(missed))
+            _clear(db, c.scan_id, "intel-cve", keep=kept_ids(missed) + [r["id"] for r in held])
             for ip, d in per_ip.items():
                 hosts = ips.get(ip, [])
                 where = hosts or ip
@@ -499,23 +508,27 @@ async def st_intel(c: Ctx) -> dict:
         db.close()
     counts["software_versions_checked"] = sum(len(v) for v in tech_cves.values())
     c.file("intel/cves.json").write_text(json.dumps(report, indent=2))
-    return counts | ({"not_targeted": [f"tech:{h}" for h in sorted(missed)]} if missed else {})
+    return counts | ({"not_targeted": units} if units else {})
 
 
 CVEDB_URL = "https://cvedb.shodan.io/cves"
 
 
-async def cves_for_cpes(c: Ctx, cpes: list[str]) -> dict[str, list[str]]:
-    """CVE IDs per CPE from Shodan's free CVEDB (no key)."""
+async def cves_for_cpes(c: Ctx, cpes: list[str]) -> tuple[dict[str, list[str]], set[str]]:
+    """CVE IDs per CPE from Shodan's free CVEDB (no key), and the CPEs it gave no answer for: past the cap, or a failed
+    request. A 404 is an answer (no CVEs)."""
     out: dict[str, list[str]] = {}
-    for cp in c.first("intel", cpes, 100, "detected products in the CVE lookup"):
+    todo = c.first("intel", cpes, 100, "detected products in the CVE lookup")
+    unasked = set(cpes) - set(todo)
+    for cp in todo:
         try:
             data = await c.providers.http_json(f"{CVEDB_URL}?cpe23={urllib.parse.quote(cp)}&limit=200", timeout=30) or {}
         except Exception as exc:
             if _http_code(exc) != 404:
                 c.runner.event("intel", f"CVEDB lookup for {cp}: {exc}", "warn")
+                unasked.add(cp)
             continue
         ids = [str(x.get("cve_id") or x.get("cve") or "") for x in data.get("cves", []) if isinstance(x, dict)]
         out[cp] = [i for i in ids if i.startswith("CVE-")]
         await asyncio.sleep(0.3)
-    return out
+    return out, unasked

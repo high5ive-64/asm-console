@@ -67,7 +67,7 @@ def stage(tmp_path, monkeypatch):
             return got and {"url": url, "headers": {}, "cookies": {}, **got}
 
         c = SimpleNamespace(scan_id="s1", first=lambda stage, items, limit, what: items[:limit], db=lambda: DB(db_path), file=file,
-                            providers=SimpleNamespace(http_page=http_page), late_hosts={}, runner=runner or rmod.Runner(db_path, "s1", tmp_path, []),
+                            providers=SimpleNamespace(http_page=http_page), late_hosts={}, light_hosts=[], runner=runner or rmod.Runner(db_path, "s1", tmp_path, []),
                             roots=["acme.com"], exclusions=["private.acme.com"], dns_hosts=["shop.acme.com"], settings=Settings())
         out = asyncio.run(ad.st_api_docs(c))
         db = DB(db_path)

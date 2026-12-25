@@ -7,7 +7,7 @@ from ..context import Ctx, StageSkip
 from ...runner import StageFailed
 from ..intake import _clear, _finding, _rotate, status_rank
 from ._common import _load_json_any
-from .port_check import kept_ids, not_targeted
+from .port_check import kept_ids, not_targeted, unheard
 
 
 TESTSSL_SEV = {"CRITICAL": "high", "HIGH": "high", "MEDIUM": "medium", "LOW": "low"}
@@ -50,6 +50,9 @@ def parse_testssl(data) -> list[dict]:
     return flat
 
 
+TESTSSL_NO_RESULT = ("scanProblem", "scanTime", "engine_problem", "optimal_proto")
+
+
 async def st_tls_deep(c: Ctx) -> dict:
     hosts = testssl_hosts(c)
     if not hosts:
@@ -75,7 +78,7 @@ async def st_tls_deep(c: Ctx) -> dict:
             rows = parse_testssl(_load_json_any(out))
         except StageFailed:
             rows = []
-        if not rows:
+        if all(r.get("id") in TESTSSL_NO_RESULT for r in rows):      # none at all, or only that it could not connect (#485)
             c.runner.event("tls_deep", f"{h}: testssl.sh wrote no results that can be read; earlier findings kept.", "warn")
             continue
         counts["hosts"] += 1
@@ -110,4 +113,4 @@ async def st_tls_deep(c: Ctx) -> dict:
     grades = counts.pop("grades")
     return counts | {"vulnerability_probes": vuln, "tested": ", ".join(hosts),
                      "grades": ", ".join(f"{h} {g}" for h, g in grades.items()) or "n/a",
-                     **({"not_targeted": sorted(missed)} if missed else {})}
+                     **unheard(missed, hosts)}
