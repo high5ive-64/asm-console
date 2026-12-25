@@ -120,6 +120,16 @@ def greeted(evidence: str | None) -> str:
     return ref.partition(" ")[0]
 
 
+def found_ip(evidence: str | None) -> str:
+    """The address an intel-cve finding with no cpe was looked up by: its evidence is "ip", "ip · …" or "ip: …"."""
+    return str(evidence or "").partition(" ")[0].removesuffix(":")
+
+
+def likely_cve(title: str) -> str:
+    """The CVE of a "Likely-exploited vulnerability …: CVE" finding, else ""."""
+    return title.rpartition(": ")[2] if title.startswith("Likely-exploited vulnerability ") else ""
+
+
 def open_hosts(f: dict) -> list[str]:
     """The hosts an open finding is still open on: the ones it names, less those already resolved within it (#423)."""
     return [h for h in f["hosts"] if h not in f.get("hosts_resolved", ())]
