@@ -24,9 +24,9 @@ from typing import NamedTuple
 from ...findings import JS_IDENTITY_POOL as IDENTITY_POOL, JS_KEY
 from ...runner import StageCancelled
 from ..context import Ctx, StageSkip
-from ..intake import BAD_CERT, _finding
+from ..intake import BAD_CERT, _busy, _finding
 from ._common import own_web_hosts
-from .port_check import not_targeted
+from .port_check import not_targeted, unheard
 from .code_secrets import mask
 
 TOOL = "js-keys"
@@ -170,7 +170,7 @@ def _shown(url: str) -> str:
 Found = dict[str, tuple[str, str, list[str]]]        # title: (severity, hint, addresses it was seen at)
 
 
-async def _read(c: Ctx, log, host: str, base: str) -> tuple[Found, bool, bool]:
+async def _read(c: Ctx, log, host: str, base: str, heard: set[str]) -> tuple[Found, bool, bool]:
     """(what was found, whether everything the page loads from the host was read, whether a certificate failed)."""
     found: Found = {}
     complete, bad_cert, queue = True, False, [base + "/"]
@@ -183,6 +183,8 @@ async def _read(c: Ctx, log, host: str, base: str) -> tuple[Found, bool, bool]:
         shown = _shown(url)
         log({"ts": datetime.now(UTC).isoformat(timespec="seconds"), "target": shown, "kind": "GET",
              "result": f"HTTP {page['status']}" if page else "no answer"})
+        if n == 0 and page and not _busy(page["status"]):
+            heard.add(host)
         if not page or page["status"] == 429:
             complete = False
             if n == 0 or page:            # nothing to read, or asked to slow down: leave the host alone
@@ -225,10 +227,12 @@ async def st_js_keys(c: Ctx) -> dict:
         with log_path.open("a") as f:
             f.write(json.dumps(entry) + "\n")
 
+    heard: set[str] = set()                      # hosts whose front page answered
+
     async def one(host: str, base: str):
         async with sem:
             try:
-                return host, *await _read(c, log, host, base)
+                return host, *await _read(c, log, host, base, heard)
             except StageCancelled:
                 raise
             except Exception as e:        # one odd host must not lose the others' results
@@ -248,8 +252,8 @@ async def st_js_keys(c: Ctx) -> dict:
                              efile="js_keys/probe-log.jsonl", confidence="unconfirmed" if severity == "high" else None)
     finally:
         db.close()
-    missed = not_targeted(c, TOOL, {h for h, *_ in results})
-    return {**({"not_targeted": sorted(missed)} if missed else {}), "hosts": len(results), "keys": sum(s == "high" for _, found, *_ in results for s, *_ in found.values()),
+    missed = not_targeted(c, TOOL, heard)
+    return {**unheard(missed, [h for h, *_ in results]), "hosts": len(results), "keys": sum(s == "high" for _, found, *_ in results for s, *_ in found.values()),
             "identifiers": sum(s != "high" for _, found, *_ in results for s, *_ in found.values()),
             "hosts_partly_read": sum(not done or bad for _, _, done, bad in results), "third_party_hosts": len(web.hosted),
             "hosts_not_checked": len(web.live) - len(results) + len(web.unresolved)}
