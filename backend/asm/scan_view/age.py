@@ -104,8 +104,9 @@ def unvisited(stages: Mapping) -> set[tuple[str, str]]:
 
 
 def unanswered(said: Mapping[str, dict]) -> set[tuple[str, str]]:
-    """(stage, host or "greeting:ip:port") an active probe asked and got no answer from (#455)."""
-    return ({("agent_probe", h) for h in said.get("agent_probe", {}).get("no_answer") or []}
+    """(stage, host or "greeting:ip:port") a stage asked and got no answer from (#455, #485)."""
+    return ({(st, h) for st in ("agent_probe", "tls", "tls_deep", "webfiles", "zap", "api_docs", "js_keys", "admin_pages")
+             for h in said.get(st, {}).get("no_answer") or []}
             | {("service_auth", f"greeting:{t}") for t in said.get("service_auth", {}).get("no_answer") or []})
 
 
