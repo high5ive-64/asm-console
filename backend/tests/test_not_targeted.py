@@ -587,3 +587,19 @@ def test_a_later_scan_that_also_skips_the_request_still_looks_further_back(tmp_p
         assert [f["title"] for f in earlier_findings(db, scan_row(db, "s2"))] == [GIT]
     finally:
         db.close()
+
+
+@pytest.mark.parametrize("line", [
+    f'page text: Job spider error accessing URL https://{SILENT}/ status code returned : 503 expected 200',      # not ZAP's own line
+    f"Job spider error accessing URL https://{SILENT}/elsewhere status code returned : 503 expected 200",        # not a URL ZAP was given
+    f"Job spider error accessing URL https://{SILENT}/ status code returned : {'5' * 5000} expected 200"])
+def test_only_zaps_own_line_about_a_target_counts(tmp_path, line):
+    c = answering_ctx(tmp_path, set())
+    f = earlier(c, "zap", "x", SILENT, ips=[IP], web_url=f"https://{SILENT}/")
+    run = c.runner.run
+
+    async def zapped(stage, argv, *a, line_filter, **k):
+        await run(stage, argv)
+        line_filter(line)
+    c.runner.run = zapped
+    assert reads_resolved(f, *run_stage(c, "zap"))

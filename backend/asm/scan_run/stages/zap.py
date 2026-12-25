@@ -357,7 +357,8 @@ async def st_zap(c: Ctx) -> dict:
     busy: set[str] = set()      # start URLs that got only 429 or 5xx: the report still lists the site, with no status (#501)
 
     def watch(line: str) -> bool:
-        if (said := re.search(r"Job spider error accessing URL (\S+) status code returned : (\d+)", line)) and _busy(int(said[2])):
+        said = re.fullmatch(r"Job spider error accessing URL (\S+) status code returned : (\d{3}) expected 200", line.strip())
+        if said and said[1] in targets and _busy(int(said[2])):          # ZAP prints a target exactly as the plan gave it
             busy.add(host_of(said[1]))
         m = re.match(r"Job (spider|spiderAjax|passiveScan-wait|report) started", line.strip())
         if m:
