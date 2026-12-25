@@ -76,6 +76,8 @@ def _units(f, stage: str, hosts) -> set[tuple[str, str]]:
         asked = {(stage, f"ip:{fmod.found_ip(f['evidence_ref'])}")}      # the lookup of that address (#498)
     if f["source_tool"] == "intel-cve" and (cve := fmod.likely_cve(f["title"])):
         asked.add((stage, f"epss:{cve}"))      # and the score that made it likely-exploited
+    if f["source_tool"] in ("webfiles", "api-docs", "admin-pages"):      # each title comes from its own request (#500)
+        asked = {(stage, f"title:{h} {f['title']}") for h in hosts}
     return {(stage, h) for h in hosts} | {(stage, f"censys:{ip}") for ip in ips} | {(stage, f"left:{ip}") for ip in left} | asked
 
 
@@ -107,10 +109,14 @@ def unvisited(stages: Mapping) -> set[tuple[str, str]]:
     return out
 
 
+# The TLS and web stages: their summaries list hosts under `no_answer`.
+HOST_CHECKS = ("tls", "tls_deep", "webfiles", "zap", "api_docs", "js_keys", "admin_pages")
+
+
 def unanswered(said: Mapping[str, dict]) -> set[tuple[str, str]]:
-    """(stage, host or "greeting:ip:port") a stage asked and got no answer from (#455, #485)."""
-    return ({(st, h) for st in ("agent_probe", "tls", "tls_deep", "webfiles", "zap", "api_docs", "js_keys", "admin_pages")
-             for h in said.get(st, {}).get("no_answer") or []}
+    """(stage, host, "greeting:ip:port" or "title:host title") a stage asked and got no answer from (#455, #485, #500)."""
+    return ({(st, h) for st in ("agent_probe", *HOST_CHECKS) for h in said.get(st, {}).get("no_answer") or []}
+            | {(st, f"title:{t}") for st in HOST_CHECKS for t in said.get(st, {}).get("no_answer_titles") or []}
             | {("service_auth", f"greeting:{t}") for t in said.get("service_auth", {}).get("no_answer") or []})
 
 
