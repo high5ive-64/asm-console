@@ -63,7 +63,7 @@ class ScanView:
             has_ticket = db.one("SELECT 1 FROM triage t JOIN scans s ON s.id = t.scan_id WHERE s.root_domain = ? AND t.ticket != '' AND COALESCE(t.ticket_state, '') != 'closed'", scan["root_domain"])
             unchecked = unchecked_hosts(db, scan, stage_results(stages), findings) if has_ticket else set()
         view = cls(dict(scan), stages, findings, assets, triage, in_scope, dns, joined, ticketed_hosts(db, sid), unchecked)
-        view.lookups_failed = len(db.all("SELECT 1 FROM scope_items WHERE scan_id = ? AND decision = 'included' AND grp = 'no_dns' "
+        view.lookups_failed = len(db.all("SELECT 1 FROM scope_items WHERE scan_id = ? AND kind = 'subdomain' AND decision = 'included' AND grp = 'no_dns' "
                                      "AND reasons LIKE '%\"DNS lookup failed\"%'", sid))
         return view
 
