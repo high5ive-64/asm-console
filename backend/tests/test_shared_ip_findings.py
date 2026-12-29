@@ -1,9 +1,10 @@
 """An IP Shodan now names after someone else is not looked at, so what was found on it before is not fixed."""
 import asyncio
+import json
 
 import pytest
 
-from asm.scan_run.stages import intel, ports
+from asm.scan_run.stages import intel, port_check, ports
 from test_intel_gaps import CVE, IP, run
 from test_not_targeted import earlier, now, reads_resolved, web_ctx
 
@@ -40,3 +41,13 @@ def test_confirmed_port_findings_are_not_resolved_on_a_shared_address(tmp_path, 
     f = earlier(c, "naabu", ref, "www.acme.com", ips=[IP])
     summary = {"not_targeted": [f"ip:{IP}"]} if shared else {}
     assert reads_resolved(f, "port_check", summary) is resolved
+
+
+def test_the_port_check_lists_shared_addresses_as_not_looked_at(tmp_path, monkeypatch):
+    async def run(*a, **k):
+        return 0
+    monkeypatch.setattr(port_check, "_own_ips", lambda c: {"93.184.216.35": ["www.acme.com"]})
+    c = web_ctx(tmp_path)
+    c.runner.run = run
+    c.file("services/shared_ips.json").write_text(json.dumps([IP]))
+    assert asyncio.run(port_check.st_port_check(c))["not_targeted"] == [f"ip:{IP}"]
