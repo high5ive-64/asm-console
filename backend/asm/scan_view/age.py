@@ -70,6 +70,12 @@ def _units(f, stage: str, hosts) -> set[tuple[str, str]]:
         elif f["source_tool"] == "censys":
             ips = [ref.rpartition(":")[0]]
     asked = {(stage, f"greeting:{fmod.greeted(f['evidence_ref'])}")} if f["source_tool"] == "service-auth" else set()
+    if f["source_tool"] == "internetdb":
+        asked = {(stage, f"ip:{str(f['evidence_ref']).rpartition(':')[0]}")}      # skipped when the IP was judged shared
+    if f["source_tool"] == "naabu":      # "ip:port" or "ip: port, port", after any Censys mark
+        ref = str(f["evidence_ref"] or "")
+        ref = ref.partition(") ")[2] if ref.startswith(CENSYS_MARK) else ref
+        asked = {(stage, f"ip:{ref.split(' ')[0].rpartition(':')[0]}")}
     if f["source_tool"] == "intel-cve" and f["cpe"]:      # read from a page's software, not looked up by address
         asked = {(stage, u) for h in hosts for u in (f"tech:{h}", f"tech:{h} {f['cpe']}")}      # the page, and that product (#489)
     elif f["source_tool"] == "intel-cve":
