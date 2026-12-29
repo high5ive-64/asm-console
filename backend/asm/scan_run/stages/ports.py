@@ -9,7 +9,7 @@ from ...db import DB
 from ...scope import is_public_ip
 from ..intake import RISKY_PORTS, _clear, _finding, _upsert_asset
 from . import _censys
-from ._common import _extra_ips, _own_ips
+from ._common import _extra_ips, _own_ips, shared_ips
 
 
 NMAP_REPORT_RE = re.compile(r"^Nmap scan report for (?:\S+ \(([^)]+)\)|(\S+))\s*$")
@@ -72,13 +72,6 @@ def is_shared_infra(shodan_name: str | None, roots: list[str]) -> bool:
     return not any(shodan_name == r or shodan_name.endswith("." + r) for r in roots)
 
 
-def _named_yours(db: DB, scan_id: str) -> set[str]:
-    """Addresses Shodan has named under your domain in any scan of this target."""
-    return {ip for r in db.all("SELECT st.summary FROM scans s JOIN stages st ON st.scan_id = s.id AND st.stage_key = 'ports' "
-                               "WHERE s.root_domain = (SELECT root_domain FROM scans WHERE id = ?)", scan_id)
-            for ip in json.loads(r["summary"] or "{}").get("yours_by_name", [])}
-
-
 async def st_ports(c: Ctx) -> dict:
     db = c.db()
     try:
@@ -98,28 +91,26 @@ async def st_ports(c: Ctx) -> dict:
         raise StageSkip("no non-CDN public IPs known yet")
     found = await _smap(c, "ports", sorted(ip_hosts), "dns")
     names = c.results.get("smap_names_dns", {})
-    risky = 0
+    risky, shared = 0, 0
     db = c.db()
     try:
-        # one address can have several names and Shodan reports one at a time, so yours once is yours from then on (#511)
-        yours = {ip for ip in ip_hosts if names.get(ip) and not is_shared_infra(names[ip], c.roots)} | (_named_yours(db, c.scan_id) & set(ip_hosts))
-        shared = {ip for ip in found if ip not in yours and is_shared_infra(names.get(ip), c.roots)}
         with db.tx():
             _clear(db, c.scan_id, "internetdb")
             for ip, ports in found.items():
                 for h in ip_hosts.get(ip, []):
                     _upsert_asset(db, c.scan_id, h, ports=ports)
-                if ip in shared:
+                if is_shared_infra(names.get(ip), c.roots):
                     # Shodan names the IP after someone else (a SaaS or hosting platform your subdomain points at):
                     # its open ports are the vendor's, so they aren't reported as your exposed services.
+                    shared += 1
                     continue
                 risky += _risky(db, c, ip, ports, ip_hosts.get(ip, []), "internetdb")
     finally:
         db.close()
-    own = {ip: p for ip, p in found.items() if ip not in shared}
-    c.file("services/shared_ips.json").write_text(json.dumps(sorted(shared)))
+    own = {ip: p for ip, p in found.items() if not is_shared_infra(names.get(ip), c.roots)}
+    c.file("services/shared_ips.json").write_text(json.dumps(sorted(ip for ip in found if ip not in own)))
     if shared:
-        c.runner.event("ports", f"{len(shared)} IPs belong to shared third-party platforms (Shodan names them after other "
+        c.runner.event("ports", f"{shared} IPs belong to shared third-party platforms (Shodan names them after other "
                                 "organisations); their ports aren't counted as your exposed services.")
     # the IPs Shodan has nothing on come first: that's where a second source adds most
     todo = sorted((ip for ip in _own_ips(c) if ip in ip_hosts), key=lambda ip: (ip in own, ip))
@@ -150,11 +141,10 @@ async def st_ports(c: Ctx) -> dict:
                     own[ip] = [*own.get(ip, []), *new]
     finally:
         db.close()
-    return {"ips_checked": len(ip_hosts), "ips_with_ports": len(own), "shared_platform_ips": len(shared),
+    return {"ips_checked": len(ip_hosts), "ips_with_ports": len(own), "shared_platform_ips": shared,
             "open_ports": sum(len(set(p)) for p in own.values()), "risky_services": risky, **counts,
-            **({"yours_by_name": sorted(yours)} if yours else {}),
-            # an earlier port finding on an address left out now isn't fixed (#511)
-            **({"not_targeted": [f"ip:{ip}" for ip in sorted(shared)]} if shared else {})}
+            # not looked at this time, so an earlier finding there isn't fixed: Shodan can name one IP differently from scan to scan
+            "not_targeted": sorted(f"ip:{ip}" for ip in shared_ips(c))}
 
 
 async def st_cloud(c: Ctx) -> dict:
