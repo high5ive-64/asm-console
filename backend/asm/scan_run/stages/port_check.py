@@ -11,7 +11,7 @@ from ... import findings
 from ...runner import StageFailed
 from ..context import Ctx, StageSkip
 from ..intake import RISKY_PORTS, _clear, _finding, _rotate
-from ._common import _addresses, _earlier, _own_ips
+from ._common import _addresses, _earlier, _own_ips, shared_ips
 
 
 TOP_100_PORTS = [7, 9, 13, 21, 22, 23, 25, 26, 37, 53, 79, 80, 81, 88, 106, 110, 111, 113, 119, 135, 139, 143, 144, 179, 199,
@@ -192,4 +192,5 @@ async def st_port_check(c: Ctx) -> dict:
     finally:
         db.close()
     c.file("services/port_check.json").write_text(json.dumps(report, indent=2))
-    return counts
+    # a shared platform is never scanned, so an earlier finding on one isn't fixed
+    return {**counts, "not_targeted": sorted(f"ip:{ip}" for ip in shared_ips(c))}

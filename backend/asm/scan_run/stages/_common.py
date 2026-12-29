@@ -184,6 +184,12 @@ def _load_json_any(path: Path):
         return out
 
 
+def shared_ips(c: Ctx) -> set[str]:
+    """IPs the ports stage judged to be someone else's platform."""
+    f = c.run_dir / "services" / "shared_ips.json"
+    return set(json.loads(f.read_text() or "[]")) if f.exists() else set()
+
+
 def _own_ips(c: Ctx) -> dict[str, list[str]]:
     """Public IPs that are yours: not CDN edges, not shared third-party platforms."""
     db = c.db()
@@ -191,8 +197,7 @@ def _own_ips(c: Ctx) -> dict[str, list[str]]:
         rows = db.all("SELECT host, ips, cdn, third_party FROM assets WHERE scan_id = ?", c.scan_id)
     finally:
         db.close()
-    shared = set(json.loads(c.file("services/shared_ips.json").read_text() or "[]")) \
-        if (c.run_dir / "services" / "shared_ips.json").exists() else set()
+    shared = shared_ips(c)
     out: dict[str, list[str]] = {}
     for r in rows:
         if r["cdn"] or r["third_party"] or r["host"] in c.dns_hosts:

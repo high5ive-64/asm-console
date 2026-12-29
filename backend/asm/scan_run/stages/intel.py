@@ -11,7 +11,7 @@ import urllib.parse
 from ..context import Ctx, StageSkip
 from ...findings import EPSS_LIKELY, found_ip, likely_cve
 from ..intake import _clear, _drop_repeats, _finding, _last_finding
-from ._common import _earlier, _own_ips, _http_code
+from ._common import _earlier, _own_ips, _http_code, shared_ips
 from .port_check import kept_ids, not_targeted
 
 
@@ -346,7 +346,7 @@ async def st_intel(c: Ctx) -> dict:
     targets = c.first("intel", sorted(ips), 400, "public IPs in the known-vulnerability lookup")
     sem = asyncio.Semaphore(5)
     per_ip: dict[str, dict] = {}
-    unheard = set(ips) - set(targets)      # no answer, or not asked: that says nothing about their CVEs (#498)
+    unheard = (set(ips) - set(targets)) | (shared_ips(c) - set(ips))      # no answer, or not asked: that says nothing about their CVEs (#498)
 
     async def idb(ip: str) -> None:
         async with sem:

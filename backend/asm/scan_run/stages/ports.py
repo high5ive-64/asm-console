@@ -9,7 +9,7 @@ from ...db import DB
 from ...scope import is_public_ip
 from ..intake import RISKY_PORTS, _clear, _finding, _upsert_asset
 from . import _censys
-from ._common import _extra_ips, _own_ips
+from ._common import _extra_ips, _own_ips, shared_ips
 
 
 NMAP_REPORT_RE = re.compile(r"^Nmap scan report for (?:\S+ \(([^)]+)\)|(\S+))\s*$")
@@ -142,7 +142,9 @@ async def st_ports(c: Ctx) -> dict:
     finally:
         db.close()
     return {"ips_checked": len(ip_hosts), "ips_with_ports": len(own), "shared_platform_ips": shared,
-            "open_ports": sum(len(set(p)) for p in own.values()), "risky_services": risky, **counts}
+            "open_ports": sum(len(set(p)) for p in own.values()), "risky_services": risky, **counts,
+            # not looked at this time, so an earlier finding there isn't fixed: Shodan can name one IP differently from scan to scan
+            "not_targeted": sorted(f"ip:{ip}" for ip in shared_ips(c))}
 
 
 async def st_cloud(c: Ctx) -> dict:
