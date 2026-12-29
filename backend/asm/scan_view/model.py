@@ -40,6 +40,7 @@ class ScanView:
         self.unchecked = unchecked            # hosts with an earlier finding this scan didn\'t check; None: not the latest scan
         self._overview: dict | None = None
         self._issues: list[dict] | None = None
+        self.lookups_failed = 0               # included names whose DNS lookup failed at discovery
 
     @classmethod
     def load(cls, db: DB, sid: str) -> ScanView | None:
@@ -61,7 +62,10 @@ class ScanView:
         if is_latest(db, scan):
             has_ticket = db.one("SELECT 1 FROM triage t JOIN scans s ON s.id = t.scan_id WHERE s.root_domain = ? AND t.ticket != '' AND COALESCE(t.ticket_state, '') != 'closed'", scan["root_domain"])
             unchecked = unchecked_hosts(db, scan, stage_results(stages), findings) if has_ticket else set()
-        return cls(dict(scan), stages, findings, assets, triage, in_scope, dns, joined, ticketed_hosts(db, sid), unchecked)
+        view = cls(dict(scan), stages, findings, assets, triage, in_scope, dns, joined, ticketed_hosts(db, sid), unchecked)
+        view.lookups_failed = len(db.all("SELECT 1 FROM scope_items WHERE scan_id = ? AND decision = 'included' AND grp = 'no_dns' "
+                                     "AND reasons LIKE '%\"DNS lookup failed\"%'", sid))
+        return view
 
     @property
     def issues(self) -> list[dict]:
@@ -308,6 +312,8 @@ def _overview(v: ScanView) -> dict:
     if gap := code_secrets_gap(ran("code_secrets"), summ("code_secrets")):
         not_collected.append(gap)
     not_collected += coverage_gaps(stages)
+    if v.lookups_failed:
+        not_collected.append(f"web checks of {v.lookups_failed} name{'s' if v.lookups_failed > 1 else ''} (DNS lookup failed, so DNS checks only)")
 
     values = {
         "hosts_in_scope": len(in_scope),
