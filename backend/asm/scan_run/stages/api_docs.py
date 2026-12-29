@@ -37,6 +37,7 @@ CONSOLE = "GraphQL query console is public"
 GRAPHQL = "GraphQL endpoint answers from the internet"
 SAML = "SAML sign-in metadata is public"
 UNSIGNED = "SAML service does not ask for signed assertions"
+_TITLES = {**dict.fromkeys(SPEC_PATHS, (API,)), GRAPHQL_PATH: (CONSOLE, GRAPHQL), **dict.fromkeys(SAML_PATHS, (SAML, UNSIGNED))}     # what each path can raise
 
 METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
 _SPEC_START = re.compile(r'\s*\{\s*"(?:openapi"\s*:\s*"3|swagger"\s*:\s*"2)\.')
@@ -112,8 +113,9 @@ def _settles(path: str, base: str, page: dict) -> bool:
     return known and whole and not downgraded and not page.get("bad_cert")
 
 
-async def _check(c: Ctx, log, host: str, base: str) -> tuple[dict[str, tuple[str, str]], bool, bool]:
-    """({title: (severity, evidence)}, whether every page asked for got a whole answer that can close a finding, whether it answered at all)."""
+async def _check(c: Ctx, log, host: str, base: str, got: set[str]) -> tuple[dict[str, tuple[str, str]], bool, bool]:
+    """({title: (severity, evidence)}, whether every page asked for got a whole answer that can close a finding, whether it answered at all).
+    Each path that got an answer joins `got`."""
     found: dict[str, tuple[str, str]] = {}
     complete, answered = True, False
     for n, path in enumerate(PATHS):
@@ -131,7 +133,9 @@ async def _check(c: Ctx, log, host: str, base: str) -> tuple[dict[str, tuple[str
             if n == 0 or page:                              # not there, or asking us to slow down
                 break
             continue
-        answered = answered or not _busy(page["status"])
+        if not _busy(page["status"]):
+            answered = True
+            got.add(path)
         complete = complete and _settles(path, base, page)
         for title, (severity, said) in read(path, page).items():
             found.setdefault(title, (severity, f"GET {base}{path}: {said} The document was not kept." + (BAD_CERT if page.get("bad_cert") else "")))
@@ -149,10 +153,12 @@ async def st_api_docs(c: Ctx) -> dict:
         with log_path.open("a") as f:
             f.write(json.dumps(entry) + "\n")
 
+    got: dict[str, set[str]] = {}
+
     async def one(host: str, base: str):
         async with sem:
             try:
-                return host, *await _check(c, log, host, base)
+                return host, *await _check(c, log, host, base, got.setdefault(host, set()))
             except StageCancelled:
                 raise
             except Exception as e:        # one odd host must not lose the others' results
@@ -174,5 +180,6 @@ async def st_api_docs(c: Ctx) -> dict:
         db.close()
     seen = [title for _, found, *_ in results for title in found]
     missed = not_targeted(c, TOOL, {h for h, *_, heard in results if heard})
-    return {**unheard(missed, [h for h, *_ in results]), "hosts": len(results), "api_descriptions": seen.count(API), "graphql": seen.count(CONSOLE) + seen.count(GRAPHQL), "saml": seen.count(SAML),
+    unread = {f"{h} {t}" for h, *_ in results for p, titles in _TITLES.items() if p not in got[h] for t in titles}     # not checked (#500)
+    return {**unheard(missed, [h for h, *_ in results]), **({"no_answer_titles": sorted(unread)} if unread else {}), "hosts": len(results), "api_descriptions": seen.count(API), "graphql": seen.count(CONSOLE) + seen.count(GRAPHQL), "saml": seen.count(SAML),
             "third_party_hosts": len(web.hosted), "hosts_not_checked": len(web.live) + len(web.unresolved) - sum(a for *_, a in results)}

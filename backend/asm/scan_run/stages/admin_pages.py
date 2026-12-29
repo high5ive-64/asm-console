@@ -93,10 +93,10 @@ class _Busy(Exception):
     """The host answered 429: ask it nothing more."""
 
 
-async def _check(c: Ctx, log, host: str, base: str, kudu: bool, bad_certs: set[str], heard: set[str]) -> tuple[list[tuple[str, str, str]], bool]:
+async def _check(c: Ctx, log, host: str, base: str, kudu: bool, bad_certs: set[str], heard: set[str],
+                 pages: dict[str, dict]) -> tuple[list[tuple[str, str, str]], bool]:
     """([(severity, title, evidence)], whether every page asked for got a whole answer) for one host, which joins `bad_certs`
-    if a page came over a certificate that didn't verify, and `heard` if a page answered."""
-    pages: dict[str, dict] = {}
+    if a page came over a certificate that didn't verify, and `heard` if a page answered. `pages` gets each answer by path."""
 
     async def get(path: str) -> dict | None:
         await c.runner.wait_while_paused()
@@ -170,10 +170,11 @@ async def st_admin_pages(c: Ctx) -> dict:
     bad_certs: set[str] = set()                  # their answers may come from someone else's server: report, never close
 
     heard: set[str] = set()
+    pages: dict[str, dict[str, dict]] = {}
 
     async def one(host: str, base: str):
         async with sem:
-            return host, *await _check(c, log, host, base, is_kudu(host), bad_certs, heard)
+            return host, *await _check(c, log, host, base, is_kudu(host), bad_certs, heard, pages.setdefault(host, {}))
 
     results = await asyncio.gather(*(one(h, b) for h, b in c.first("admin_pages", live, MAX_HOSTS, "hosts in the admin page check")))
     db = c.db()
@@ -196,5 +197,8 @@ async def st_admin_pages(c: Ctx) -> dict:
     finally:
         db.close()
     missed = not_targeted(c, TOOL, heard, wanted=lambda r: r["title"] != APP_SERVICE)
-    return {**unheard(missed, [h for h, *_ in results]), "hosts": len(results), "admin_pages": sum(len(f) for _, f, _ in results), "azure_apps": len(apps),
+    # "host title" of each finding whose page got no answer (#500); Kudu's one page is the whole host's answer
+    asked = [(s.path, REACHABLE + s.product) for s in SIGNATURES] + [("/", ADMIN_BASIC), (CERTSRV, ADCS)]
+    unread = {f"{h} {title}" for h, *_ in results if not is_kudu(h) for path, title in asked if path not in pages[h]}
+    return {**unheard(missed, [h for h, *_ in results]), **({"no_answer_titles": sorted(unread)} if unread else {}), "hosts": len(results), "admin_pages": sum(len(f) for _, f, _ in results), "azure_apps": len(apps),
             "third_party_hosts": len(web.hosted), "hosts_not_checked": len(live) + len(web.unresolved) - sum(done for *_, done in results)}

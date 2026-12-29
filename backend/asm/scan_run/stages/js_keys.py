@@ -183,7 +183,9 @@ async def _read(c: Ctx, log, host: str, base: str, heard: set[str]) -> tuple[Fou
         shown = _shown(url)
         log({"ts": datetime.now(UTC).isoformat(timespec="seconds"), "target": shown, "kind": "GET",
              "result": f"HTTP {page['status']}" if page else "no answer"})
-        if n == 0 and page and not _busy(page["status"]):
+        if not page or _busy(page["status"]):
+            heard.discard(host)          # a script unread counts too: any key may have been in it (#500)
+        elif n == 0:
             heard.add(host)
         if not page or page["status"] == 429:
             complete = False
@@ -227,7 +229,7 @@ async def st_js_keys(c: Ctx) -> dict:
         with log_path.open("a") as f:
             f.write(json.dumps(entry) + "\n")
 
-    heard: set[str] = set()                      # hosts whose front page answered
+    heard: set[str] = set()                      # hosts whose front page and scripts all answered
 
     async def one(host: str, base: str):
         async with sem:

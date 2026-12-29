@@ -113,6 +113,7 @@ async def st_webfiles(c: Ctx) -> dict:
     leaks: list[dict] = []
     answered: list[str] = []                        # one entry per file probe that got an answer
     settled: list[tuple[str, str]] = []             # (host, title) of those whose answer replaces an earlier finding
+    unread: list[str] = []                          # "host title" of each file whose request got no answer (#500)
 
     async def one(host: str, base: str):
         follow = redirects_from(c, base)
@@ -138,6 +139,7 @@ async def st_webfiles(c: Ctx) -> dict:
                 for u in [first, url] if again else [url]:
                     ep = await c.providers.http_page(u, timeout=12, max_bytes=64 * 1024, follow=follow)
                     if not ep or ep["status"] in (408, 429) or ep["status"] >= 500:
+                        unread.append(f"{host} {title}")
                         break
                     eb, bad_cert = ep["body"], ep.get("bad_cert")
                     if ep["status"] == 200 and detect(eb):
@@ -179,5 +181,5 @@ async def st_webfiles(c: Ctx) -> dict:
     finally:
         db.close()
     missed = not_targeted(c, "webfiles", set(answered))
-    return {**unheard(missed, [h for h, _ in targets]), "hosts": len(targets), "robots_paths": len(uniq), "security_txt": len(sec), "exposed_files": len(leaks),
+    return {**unheard(missed, [h for h, _ in targets]), **({"no_answer_titles": sorted(unread)} if unread else {}), "hosts": len(targets), "robots_paths": len(uniq), "security_txt": len(sec), "exposed_files": len(leaks),
             "files_not_checked": len(targets) * len(EXPOSED_FILES) - len(answered)}

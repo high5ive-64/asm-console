@@ -9,8 +9,8 @@ from datetime import UTC, datetime
 import urllib.parse
 
 from ..context import Ctx, StageSkip
-from ...findings import EPSS_LIKELY
-from ..intake import _clear, _finding
+from ...findings import EPSS_LIKELY, found_ip, likely_cve
+from ..intake import _clear, _drop_repeats, _finding, _last_finding
 from ._common import _earlier, _own_ips, _http_code
 from .port_check import kept_ids, not_targeted
 
@@ -346,6 +346,7 @@ async def st_intel(c: Ctx) -> dict:
     targets = c.first("intel", sorted(ips), 400, "public IPs in the known-vulnerability lookup")
     sem = asyncio.Semaphore(5)
     per_ip: dict[str, dict] = {}
+    unheard = set(ips) - set(targets)      # no answer, or not asked: that says nothing about their CVEs (#498)
 
     async def idb(ip: str) -> None:
         async with sem:
@@ -354,6 +355,7 @@ async def st_intel(c: Ctx) -> dict:
             except Exception as exc:
                 if _http_code(exc) != 404:
                     c.runner.event("intel", f"InternetDB {ip}: {exc}", "warn")
+                    unheard.add(ip)
                 d = {}
             per_ip[ip] = {"ports": d.get("ports") or [], "cpes": d.get("cpes") or [], "vulns": set(d.get("vulns") or []),
                           "products": []}
@@ -362,7 +364,9 @@ async def st_intel(c: Ctx) -> dict:
     used_shodan = 0
     if shodan_key and c.settings.shodan_lookups:
         # host lookups are free on a free account; 1 request/second
-        for ip in c.first("intel", [ip for ip in targets if per_ip[ip]["ports"]], 100, "public IPs in the Shodan lookup"):
+        listed = [ip for ip in targets if per_ip[ip]["ports"]]
+        unheard.update(listed)
+        for ip in c.first("intel", listed, 100, "public IPs in the Shodan lookup"):
             if not (shodan_key := c.secrets.get("shodan")):
                 break
             try:
@@ -372,7 +376,10 @@ async def st_intel(c: Ctx) -> dict:
                 per_ip[ip]["vulns"] |= set((d.get("vulns") or []) if isinstance(d.get("vulns"), list) else (d.get("vulns") or {}).keys())
                 per_ip[ip]["products"] = sorted({f"{x.get('product')} {x.get('version') or ''}".strip()
                                                  for x in d.get("data", []) if x.get("product")})[:10]
+                unheard.discard(ip)      # only once the whole reply parsed
             except Exception as exc:
+                if _http_code(exc) == 404:
+                    unheard.discard(ip)
                 if _http_code(exc) == 401:
                     c.runner.event("intel", "Shodan rejected the key; continuing with InternetDB only.", "warn")
                     break
@@ -419,15 +426,22 @@ async def st_intel(c: Ctx) -> dict:
     # nor about a product CVEDB wasn't asked about, or didn't answer for, whichever version the row was for (#489)
     product = lambda cp: tuple(cp.split(":")[3:5])
     lost = {h: {product(cp) for cp in cps if cp in unasked} for h, cps in host_cpes.items()}
-    held = [r for r in _earlier(c, "intel-cve") if r["cpe"] and product(r["cpe"]) in lost.get(r["host"], ())
+    earlier = _earlier(c, "intel-cve")
+    held = [r for r in earlier if r["cpe"] and product(r["cpe"]) in lost.get(r["host"], ())
             and (r["cpe"] in unasked or r["cpe"] not in host_cpes[r["host"]])]
     units = {f"tech:{h} {cp}" for h, cps in host_cpes.items() for cp in unasked & set(cps)} | {f"tech:{r['host']} {r['cpe']}" for r in held}
+    # nor about an IP's CVEs when its lookup gave no answer, nor that a likely-exploited CVE no longer is while EPSS is down (#498)
+    by_ip = [r for r in earlier if not r["cpe"] and found_ip(r["evidence_ref"]) in unheard]
+    unscored = [r for r in earlier if (v := likely_cve(r["title"])) in epss_failed and v not in kev]
+    units |= {f"ip:{ip}" for ip in unheard} | {f"epss:{likely_cve(r['title'])}" for r in unscored}
+    held += by_ip + unscored
     units = [f"tech:{h}" for h in sorted(missed)] + sorted(units)
     report = {}
     db = c.db()
     try:
         with db.tx():
             _clear(db, c.scan_id, "intel-cve", keep=kept_ids(missed) + [r["id"] for r in held])
+            kept_upto = _last_finding(db)
             for ip, d in per_ip.items():
                 hosts = ips.get(ip, [])
                 where = hosts or ip
@@ -504,6 +518,7 @@ async def st_intel(c: Ctx) -> dict:
                                  h, "intel-cve", ", ".join(unknown[:20]) + " · exploit likelihood unknown, EPSS lookup failed",
                                  efile="intel/cves.json", cves=unknown, confidence="probable", cpe=cp)
                 report.setdefault("by_host", {})[h] = {cp: sorted(v) for cp, v in by.items()}
+            _drop_repeats(db, c.scan_id, kept_upto)      # a partial answer can list a kept CVE again
     finally:
         db.close()
     counts["software_versions_checked"] = sum(len(v) for v in tech_cves.values())
@@ -514,21 +529,28 @@ async def st_intel(c: Ctx) -> dict:
 CVEDB_URL = "https://cvedb.shodan.io/cves"
 
 
+CVEDB_PAGE = 200      # a reply this long may have been cut off (#499)
+
+
 async def cves_for_cpes(c: Ctx, cpes: list[str]) -> tuple[dict[str, list[str]], set[str]]:
-    """CVE IDs per CPE from Shodan's free CVEDB (no key), and the CPEs it gave no answer for: past the cap, or a failed
-    request. A 404 is an answer (no CVEs)."""
+    """CVE IDs per CPE from Shodan's free CVEDB (no key), and the CPEs it gave no full answer for: past the cap, a failed
+    request, or a full page. A 404 is an answer (no CVEs)."""
     out: dict[str, list[str]] = {}
     todo = c.first("intel", cpes, 100, "detected products in the CVE lookup")
     unasked = set(cpes) - set(todo)
     for cp in todo:
         try:
-            data = await c.providers.http_json(f"{CVEDB_URL}?cpe23={urllib.parse.quote(cp)}&limit=200", timeout=30) or {}
+            data = await c.providers.http_json(f"{CVEDB_URL}?cpe23={urllib.parse.quote(cp)}&limit={CVEDB_PAGE}", timeout=30) or {}
         except Exception as exc:
             if _http_code(exc) != 404:
                 c.runner.event("intel", f"CVEDB lookup for {cp}: {exc}", "warn")
                 unasked.add(cp)
             continue
-        ids = [str(x.get("cve_id") or x.get("cve") or "") for x in data.get("cves", []) if isinstance(x, dict)]
+        listed = data.get("cves", [])
+        if len(listed) >= CVEDB_PAGE:
+            unasked.add(cp)
+            c.left_out("intel", f"CVEs past the first {CVEDB_PAGE} for {' '.join(cp.split(':')[3:5])}")
+        ids = [str(x.get("cve_id") or x.get("cve") or "") for x in listed if isinstance(x, dict)]
         out[cp] = [i for i in ids if i.startswith("CVE-")]
         await asyncio.sleep(0.3)
     return out, unasked
