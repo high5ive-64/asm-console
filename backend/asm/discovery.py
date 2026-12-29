@@ -239,6 +239,9 @@ class Providers:
 
 # ---- candidate collection ------------------------------------------------
 
+LOOKUP_FAILED = "DNS lookup failed"
+
+
 @dataclass
 class Cand:
     value: str
@@ -594,6 +597,12 @@ async def _group_subdomains(runner, providers, col: Collector, target: str, thir
     async def one(c: Cand):
         async with sem:
             res = await providers.resolve(c.value)
+            for _ in range(2):      # a passing failure would leave the name on DNS checks only, on every re-scan too
+                if not (res and res.get("error")):
+                    break
+                res = await providers.resolve(c.value)
+        if res and res.get("error"):
+            c.reasons.insert(0, LOOKUP_FAILED)
         if res is None or (not res.get("ips") and not res.get("cname")):
             c.grp = "no_dns"
         elif any(is_third_party(cn, third) for cn in res.get("cname", [])):
@@ -641,7 +650,8 @@ def _store(state, scan_id: str, col: Collector) -> dict:
                                   scan_id, c.value)
                 if existing:
                     srcs = sorted(set(json.loads(existing["sources"])) | c.sources)
-                    reasons = list(dict.fromkeys(json.loads(existing["reasons"]) + c.reasons))[:6]
+                    old = [r for r in json.loads(existing["reasons"]) if r != LOOKUP_FAILED]      # this run's answer replaces it
+                    reasons = list(dict.fromkeys(c.reasons + old if LOOKUP_FAILED in c.reasons else old + c.reasons))[:6]
                     db.run("UPDATE scope_items SET sources = ?, reasons = ?, grp = COALESCE(?, grp), "
                            "confidence = CASE WHEN kind = 'root' THEN confidence ELSE ? END, third_party = ? "
                            "WHERE scan_id = ? AND value = ?",
