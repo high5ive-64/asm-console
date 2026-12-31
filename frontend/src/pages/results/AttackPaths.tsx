@@ -3,6 +3,8 @@ import { useState } from "react";
 import { AttackPath, AttackPathsResponse, GraphSummary, NavLink } from "../../api";
 import { useScan } from "../../scanData";
 import { Chip, Card, Empty } from "../../components/ui";
+import { sharedStart } from "../../transforms";
+import { BreakIt } from "./AttackPathCards";
 import { mitreChips, tagChip } from "./EntityDrawer";
 import { CAT_LABEL, SEV_TONE } from "./shared";
 
@@ -16,22 +18,12 @@ export function AttackPathsTab(props: { scanId: string; go: (l: NavLink) => void
   if (!data) return <Empty>Loading…</Empty>;
   if (data.paths.length === 0) return <Empty>No attack paths derived — nothing in this scan chains into one yet.</Empty>;
   const paths = cat ? data.paths.filter((p) => p.category === cat) : data.paths;
-  const s = data.summary;
+  const s = data.summary, start = cat ? null : sharedStart(data.paths);
   return (
     <div className="stack">
       <div className="banner banner-info small">
         <strong>Theoretical paths for prioritisation.</strong> Each chains exposure the scan already found — nothing was attempted against your
         systems. "Observed" means the enabling weakness was seen; "plausible" and "theoretical" are weaker signals. Verify before acting.
-      </div>
-      <div className="change-stats">
-        <div className="change-stat up">
-          <span className="change-n">{s.total}</span>
-          <span className="small muted">paths</span>
-        </div>
-        <div className="change-stat up">
-          <span className="change-n">{s.agent_related}</span>
-          <span className="small muted">AI-agent related</span>
-        </div>
       </div>
       <div className="toolbar wrap">
         <span className="chips">
@@ -56,13 +48,18 @@ export function AttackPathsTab(props: { scanId: string; go: (l: NavLink) => void
             .join(" · ")}
         </p>
       )}
+      {start && (
+        <p className="m-0">
+          <b>{start.n === s.total ? `All ${start.n}` : `${start.n} of the ${s.total}`} start the same way:</b> {start.technique}.
+        </p>
+      )}
       <div className="paths">
         {paths.map((p) => (
           <PathCard key={p.id} p={p} open={open.has(p.id)} toggle={() => {
             const n = new Set(open);
             if (n.has(p.id)) n.delete(p.id); else n.add(p.id);
             setOpen(n);
-          }} go={props.go} />
+          }} go={props.go} scanId={props.scanId} />
         ))}
       </div>
       {graph && (graph.summary.shared_certs.length > 0 || graph.summary.co_hosting.length > 0) && (
@@ -84,7 +81,7 @@ export function AttackPathsTab(props: { scanId: string; go: (l: NavLink) => void
   );
 }
 
-function PathCard(props: { p: AttackPath; open: boolean; toggle: () => void; go: (l: NavLink) => void }) {
+function PathCard(props: { p: AttackPath; open: boolean; toggle: () => void; go: (l: NavLink) => void; scanId: string }) {
   const { p } = props;
   return (
     <div className={`fgroup path-${p.category} ${props.open ? "open" : ""}`}>
@@ -96,6 +93,7 @@ function PathCard(props: { p: AttackPath; open: boolean; toggle: () => void; go:
         </span>
         <span className="chev">{props.open ? "▾" : "▸"}</span>
       </button>
+      <BreakIt p={p} scanId={props.scanId} onFinding={(id) => props.go({ tab: "finding", filter: { id: String(id) } })} />
       {props.open && (
         <div className="fgroup-body">
           <div className="inline wrap small">
@@ -146,9 +144,6 @@ function PathCard(props: { p: AttackPath; open: boolean; toggle: () => void; go:
               ))}
             </div>
           )}
-          <p className="small rec">
-            <strong>Reduce it:</strong> {p.recommendation}
-          </p>
         </div>
       )}
     </div>

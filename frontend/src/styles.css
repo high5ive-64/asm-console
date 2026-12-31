@@ -501,7 +501,6 @@ button.step-pill { font-family: inherit; line-height: inherit; cursor: pointer; 
 .paths { display: flex; flex-direction: column; gap: 8px; }
 .steps { margin: 8px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
 .steps li { line-height: 1.4; }
-.rec { background: color-mix(in srgb, var(--good) 10%, transparent); padding: 8px 10px; border-radius: 8px; }
 .chip-agent { background: color-mix(in srgb, var(--warn) 22%, transparent); }
 .chip-link { text-decoration: none; color: inherit; }
 .chip-link:hover { border-color: var(--accent); filter: brightness(1.07); text-decoration: none; }
@@ -1521,6 +1520,13 @@ button.pc-node { cursor: pointer; } button.pc-node:hover { border-color: var(--a
 .pc-start + .pc-hop { margin-left: 0; }
 .pc-card { display: grid; gap: 12px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-card, 12px); }
 .pc-head { display: grid; gap: 6px; }
+.pc-break { margin: 0; }
+.pc-break .linklike { margin-right: 10px; }
+.pc-who { display: block; margin-top: 2px; }
+.fgroup > .pc-break { padding: 0 14px 10px; }
+.rd-gaps { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.rd-gaps li { position: relative; padding-left: 18px; }
+.rd-gaps li::before { content: "?"; content: "?" / ""; position: absolute; left: 0; color: var(--warn); font-weight: 700; }
 .pc-foot { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .pc-sum { display: flex; flex-wrap: wrap; gap: 8px 28px; }
 .pc-sum div { display: grid; } .pc-sum b { font-size: 26px; letter-spacing: -.02em; }
@@ -1562,6 +1568,7 @@ i.rt-obs, i.rt-theo { display: block; height: 100%; font-style: normal; }
 .rt-explain .card-body { padding: 4px 18px; }
 .rt-det { border-bottom: 1px solid var(--border); } .rt-det:last-child { border-bottom: 0; }
 .rt-det > summary { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 14px 0; cursor: pointer; font-weight: 650; }
+.rt-det > summary > span::before { content: "▸ "; } .rt-det[open] > summary > span::before { content: "▾ "; }
 .rt-det-body { padding: 0 0 16px; }
 
 /* ---- the finding page's Detail tab: numbered questions beside an urgency card ---- */
