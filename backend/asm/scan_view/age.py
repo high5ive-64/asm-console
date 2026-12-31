@@ -130,11 +130,6 @@ def unanswered(said: Mapping[str, dict]) -> set[tuple[str, str]]:
             | {("service_auth", f"greeting:{t}") for t in said.get("service_auth", {}).get("no_answer") or []})
 
 
-def got_no_answer(f, silent: set[tuple[str, str]]) -> bool:
-    st = stage_of_finding(f)
-    return st is not None and not silent.isdisjoint(_units(f, st.key, f["hosts"] or [f["host"]]))
-
-
 def _not_reached(said: Mapping[str, dict]) -> set[tuple[str, str]]:
     """(stage, host) as the BBOT stages' summaries have it now."""
     out: set[tuple[str, str]] = set()
@@ -179,19 +174,43 @@ def moved_hosts(db: DB, old: str, new: str) -> set[str | tuple[str, str]]:
                                   "WHERE n.scan_id = ? AND n.third_party = 1 AND o.third_party = 0", old, new)}
 
 
-def checked(f, statuses: dict[str, str], moved: Collection[str | tuple[str, str]] = ()) -> bool:
-    """Whether a scan with these stage statuses looked for finding `f`. If not, its absence from that scan isn't a fix (#327).
+# Why a scan says nothing about an earlier finding (#517): the key -> the words the UI shows. Fixed words, never a tool's.
+NOT_CHECKED = {
+    "no_answer": "Its host or port gave no answer, or wasn't asked",
+    "not_finished": "A stage it depends on didn't run or finish",
+    "broke_off": "The BBOT pass that finds it broke off",
+    "third_party": "Its host is on someone else's servers, which this app doesn't visit",
+    "left_out": "The stage ran, but left out the host, address or lookup it depends on",
+}
+
+
+def why_not_checked(f, statuses: dict[str, str], moved: Collection[str | tuple[str, str]] = (),
+                    silent: Collection[str | tuple[str, str]] = (), theirs: Collection[str | tuple[str, str]] = ()) -> str | None:
+    """The NOT_CHECKED key for why a scan with these stage statuses didn't look for finding `f`, or None if it did.
     `moved` are the hosts it no longer visited (see moved_hosts): only the DNS and takeover checks still covered them. CVEs, for one,
     come from what a visit found.
+    `silent` (see unanswered) and `theirs` (hosts on someone else's servers) are the parts of `moved` with a reason of their own.
     shortcut: judged per stage, so a source or switch turned off inside a stage that ran still counts as checked."""
     st = stage_of_finding(f)
     if st is None:
-        return True
+        return None
     hosts = f["hosts"] or [f["host"]]
-    covered = st.key in ("dns", "takeover") or f["source_tool"] == "bbot:baddns" or bbot_pass_of(f) == "dnsonly" or not any(x in moved for x in (*hosts, *_units(f, st.key, hosts)))
-    if statuses.get("ports") != "done" and any(u.startswith("censys:") for _, u in _units(f, st.key, hosts)):
-        return False      # only the ports stage asks Censys, so nothing led anything back to the port (#406)
-    return covered and statuses.get(st.key) == "done" and f"{st.key}/{bbot_pass_of(f)}" not in statuses
+    units = {*hosts, *_units(f, st.key, hosts)}
+    if any(x in silent for x in units):
+        return "no_answer"
+    # only the ports stage asks Censys, so without it nothing led anything back to the port (#406)
+    if statuses.get(st.key) != "done" or (statuses.get("ports") != "done" and _censys_units(f, st.key)):
+        return "not_finished"
+    if f"{st.key}/{bbot_pass_of(f)}" in statuses:
+        return "broke_off"
+    if st.key in ("dns", "takeover") or f["source_tool"] == "bbot:baddns" or bbot_pass_of(f) == "dnsonly" or not any(x in moved for x in units):
+        return None
+    return "third_party" if any(x in theirs for x in units) else "left_out"
+
+
+def checked(f, statuses: dict[str, str], moved: Collection[str | tuple[str, str]] = ()) -> bool:
+    """Whether a scan looked for finding `f`. If not, its absence from that scan isn't a fix (#327)."""
+    return why_not_checked(f, statuses, moved) is None
 
 
 def ticketed_hosts(db: DB, sid: str) -> set[str]:
@@ -225,23 +244,25 @@ def fixed_between(db: DB, old, new) -> dict:
 
 
 def gone_since(before: list[tuple[dict, tuple]], here: Collection[tuple], closed: list[dict], statuses: dict[str, str],
-               moved: Collection[str | tuple[str, str]], between: dict | None = None, older: list[dict] | None = None) -> tuple[list[tuple[dict, str]], list[dict]]:
-    """([(finding, how it was fixed)], [findings this scan didn't check]) since the scan before (#402).
+               moved: Collection[str | tuple[str, str]], between: dict | None = None, older: list[dict] | None = None,
+               silent: Collection[str | tuple[str, str]] = (), theirs: Collection[str | tuple[str, str]] = ()) -> tuple[list[tuple[dict, str]], list[tuple[dict, str]]]:
+    """([(finding, how it was fixed)], [(finding this scan didn't check, its NOT_CHECKED key)]) since the scan before (#402).
 
     before: that scan's open findings with their keys. here: this scan's open keys. closed: its resolved and false-positive ones.
     A finding both found and resolved in this scan counts too; a false positive is neither."""
-    old = {k: f for f, k in sorted(before, key=lambda p: -SEV_ORDER[p[0]["severity"]])}      # duplicates: the most severe
+    ranked = sorted(before, key=lambda p: -SEV_ORDER[p[0]["severity"]])
+    old = {k: f for f, k in ranked}      # duplicates: the most severe
     now = {k: f for k, f in sorted(zip(aligned_keys(closed, before), closed, strict=True), key=lambda p: p[1]["status"] == "resolved") if k not in here}
     fixed, unchecked = [(f, f["fixed_by"]) for f in now.values() if f["status"] == "resolved"], []
-    missed = {k for f, k in before if not checked(f, statuses, moved)}      # duplicates share a key: any one unchecked counts
     older = older or []       # earlier_findings() that depend on Censys: an IP may not have been asked about since (#453)
-    missed |= {k for f, k in zip(older, aligned_keys(older, before), strict=True) if not checked(f, statuses, f["moved"])}
+    missed = {k: why for f, k in zip(older, aligned_keys(older, before), strict=True) if (why := why_not_checked(f, statuses, f["moved"], silent, theirs))}
+    missed |= {k: why for f, k in ranked if (why := why_not_checked(f, statuses, moved, silent, theirs))}      # duplicates share a key: any one unchecked counts
     for k, f in old.items():
         if k in here or k in now:
             continue
         by = next((between[kk] for kk in lookup_keys(f) if kk in between), f["fixed_by"]) if between else f["fixed_by"]
         if k in missed:
-            unchecked.append(f)
+            unchecked.append((f, missed[k]))
         elif by:
             fixed.append((f, by))
     return fixed, unchecked

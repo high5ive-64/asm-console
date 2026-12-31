@@ -4,7 +4,7 @@ import { api, ChangeFinding, Changes, NavLink } from "../../api";
 import { toolLabel } from "../../stages";
 import { Chip, Card, Empty, fmtDate, LoadError } from "../../components/ui";
 import { FIXED_BY } from "../../transforms";
-import { Capped, SEV_TONE } from "./shared";
+import { Capped, readView, SEV_TONE } from "./shared";
 
 export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) {
   const [against, setAgainst] = useState<string>("");
@@ -16,6 +16,12 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
     setErr(null);
     api<Changes>(`/api/scans/${props.scanId}/changes${against ? `?against=${encodeURIComponent(against)}` : ""}`).then(setC).catch(setErr);
   }, [props.scanId, against, tries]);
+  useEffect(() => {   // the "See which, and why" link (#517); not after choosing another scan to compare with
+    if (!c || against || readView().filter.show !== "not_checked") return;
+    const el = document.getElementById("not-checked");
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: "start" });
+  }, [c, against]);
   if (err) return <LoadError what="the changes" error={err} onRetry={() => setTries((n) => n + 1)} />;
   if (!c) return <Empty>Loading…</Empty>;
   if (!c.against) return <Empty>No earlier finished scan of this domain to compare with. Run another scan later to see what changed.</Empty>;
@@ -30,7 +36,7 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
             <li key={i}>
               <button className="risk" onClick={() => props.go({ tab: "findings", filter: { q: f.host ?? f.title } })} disabled={tone === "gone"}>
                 <Chip tone={SEV_TONE[f.severity]}>{f.was ? `${f.was} → ${f.severity}` : f.severity}</Chip>
-                <span className="risk-title">{f.title}</span>
+                <span className="risk-title">{f.title}{f.why && <span className="risk-why muted small">{f.why}</span>}</span>
                 <span className="muted small">
                   {f.host ?? ""} · {toolLabel(f.tool)}
                 </span>
@@ -114,7 +120,7 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
         return fs.length > 0 && <Fragment key={how}>{list(`Resolved ${label}`, fs, "gone")}</Fragment>;
       })}
       {!c.findings?.resolved.length && list("Resolved findings", [], "gone")}
-      {(c.findings?.not_checked?.length ?? 0) > 0 && list("Not checked: their stage didn't finish or had to leave their host out, or nothing answered", c.findings!.not_checked!, "gone")}
+      {(c.findings?.not_checked?.length ?? 0) > 0 && <div id="not-checked" tabIndex={-1}>{list("Not checked: neither fixed nor confirmed", c.findings!.not_checked!, "gone")}</div>}
       {(c.findings?.seen_before?.length ?? 0) > 0 && list("Seen before: the earlier scan didn't finish their stage", c.findings!.seen_before!, "moved")}
       {(c.findings?.changed.length ?? 0) > 0 && list("Severity changed", c.findings!.changed, "moved")}
       {c.dns && c.dns.length > 0 && (

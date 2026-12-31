@@ -2081,10 +2081,12 @@
      {
       "area": "exposure",
       "host": "staging.acme.com",
+      "reason": "not_finished",
       "regression": false,
       "severity": "medium",
       "title": "SSH exposed on port 22 (confirmed, not in Shodan's data)",
-      "tool": "naabu"
+      "tool": "naabu",
+      "why": "A stage it depends on didn't run or finish"
      }
     ],
     "resolved": [

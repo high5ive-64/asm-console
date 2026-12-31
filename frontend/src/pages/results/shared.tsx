@@ -1,7 +1,8 @@
 // Helpers, chips and types used by more than one Results tab or panel. Tabs never import each other;
 // what two of them need lives here.
 import { useCallback, useEffect, useState } from "react";
-import { api, capabilities, scanFileUrl, AttackPathsResponse, Asset, EmailPostureResponse, Finding, FindingsResponse, HostEvidence, NavLink, TriageHost } from "../../api";
+import { api, capabilities, scanFileUrl, AttackPathsResponse, Asset, Changes, EmailPostureResponse, Finding, FindingsResponse, HostEvidence, NavLink, TriageHost } from "../../api";
+import { useScan } from "../../scanData";
 import { SEVS, hostsOf } from "../../transforms";
 import { Button, Card, Chip, LoadError, Tone } from "../../components/ui";
 // the open view of a scan (tab, filters, Overview section) lives in ../../viewState so the sidebar can use it too
@@ -202,6 +203,20 @@ export function CardLoadError(props: { title: string; what: string; err: unknown
     <Card title={props.title}>
       <LoadError compact what={props.what} error={props.err} onRetry={props.retry} />
     </Card>
+  );
+}
+
+/** How many earlier findings this scan could not check, with a link to the list on Changes; nothing when there are none (#517). */
+export function NotCheckedNote({ scanId, go }: { scanId: string; go: (l: NavLink) => void }) {
+  const { data, error, reload } = useScan<Changes>(scanId, "/changes");
+  if (error) return <LoadError compact what="what this scan didn't check" error={error} onRetry={reload} />;
+  const n = data?.findings?.not_checked?.length ?? 0;
+  if (!n) return null;
+  return (
+    <div className="covgap">
+      {n} earlier finding{n === 1 ? " wasn't" : "s weren't"} checked in this scan: neither fixed nor confirmed.{" "}
+      <button type="button" className="linklike" onClick={() => go({ tab: "changes", filter: { show: "not_checked" } })}>See which, and why</button>
+    </div>
   );
 }
 

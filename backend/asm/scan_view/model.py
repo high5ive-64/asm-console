@@ -8,7 +8,7 @@ from ..db import DB
 from ..surface import MANAGEMENT_PORTS, is_agent_surface
 import json
 from .work import fixed_text
-from .age import HOST_CHECKS, checked, departed, got_no_answer, unanswered, earlier_findings, hosted_unvisited, stage_results, fixed_between, gone_since, is_latest, unchecked_hosts, previous_scan, scan_row, ticketed_hosts, unvisited, with_tickets
+from .age import HOST_CHECKS, NOT_CHECKED, checked, departed, unanswered, earlier_findings, hosted_unvisited, stage_results, fixed_between, gone_since, is_latest, unchecked_hosts, previous_scan, scan_row, ticketed_hosts, unvisited, with_tickets
 from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
 
@@ -454,9 +454,10 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None, older: l
     sevkey = lambda r: (SEV_ORDER[r["severity"]], r["title"], r["host"] or "")
     ran, ran_old = (stage_results(v.stages) for v in (new, old))
     began = old.scan["created_at"]
-    left: set = {h for h, a in a_new.items() if a["third_party"] and h in a_old and not a_old[h]["third_party"]}     # not visited any more (#395)
-    left |= unvisited(new.stages) | hosted_unvisited([h for h, a in a_new.items() if a["third_party"]])
-    left |= departed(old.assets, new.assets)
+    theirs: set = {h for h, a in a_new.items() if a["third_party"] and h in a_old and not a_old[h]["third_party"]}     # not visited any more (#395)
+    theirs |= hosted_unvisited([h for h, a in a_new.items() if a["third_party"]])
+    left = theirs | unvisited(new.stages) | departed(old.assets, new.assets)
+    silent = unanswered({k: json.loads(r["summary"] or "{}") for k, r in new.stages.items()})
     left_before = unvisited(old.stages) | {a["host"] for a in old.assets if a["third_party"]}
     # Dated before the older scan, on every host, and that scan's stage didn't finish: it was there all along (#339).
     # Still new: one that was resolved and is back, and any that is critical or always ranked so, as it may have been less serious when last seen.
@@ -466,12 +467,12 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None, older: l
              and (fmod.p0_floor(f_new[k]) or (0,))[0] < fmod.CRITICAL_FLOOR and not checked(f_new[k], ran_old, left_before)}
     seen_before = sorted((row(f_new[k]) for k in known), key=sevkey)
     new_f = sorted((row(f_new[k]) for k in f_new.keys() - f_old.keys() - known), key=sevkey)
-    fixed, unchecked = gone_since(pairs_old, f_new, [f for f in new.findings if f["status"] in fmod.CLOSED_STATUSES], ran, left, between, older)
+    fixed, unchecked = gone_since(pairs_old, f_new, [f for f in new.findings if f["status"] in fmod.CLOSED_STATUSES], ran, left, between, older, silent, theirs)
     # A ticket covers its whole host, and closing it resolves everything open there: only point out one with nothing left to fix (#402)
     done_with = set() if new.unchecked is None else ((new.ticketed | ((old.ticketed - a_new.keys()) & new.in_scope))
-                                                     - new.unchecked - {h for f in [*new.open, *unchecked] for h in f["hosts"]})
+                                                     - new.unchecked - {h for f in [*new.open, *(f for f, _ in unchecked)] for h in f["hosts"]})
     resolved = sorted(({**row(f), "fixed_by": by, "ticket_open": by == "ticket" and not done_with.isdisjoint(f["hosts"])} for f, by in fixed), key=sevkey)
-    not_checked = sorted((row(f) for f in unchecked), key=sevkey)
+    not_checked = sorted(({**row(f), "reason": why, "why": NOT_CHECKED[why]} for f, why in unchecked), key=sevkey)
     changed = sorted(({**row(f_new[k]), "was": f_old[k]["severity"]} for k in f_new.keys() & f_old.keys()
                       if f_new[k]["severity"] != f_old[k]["severity"]), key=sevkey)
     o_new, o_old = new.overview, old.overview
@@ -502,8 +503,7 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None, older: l
     regressed = sum(1 for r in new_f if r["regression"])   # counted within "new": they're back since the last scan
     if regressed:
         headline.append(f"{regressed} of them {'is a regression' if regressed == 1 else 'are regressions'}: resolved before, found again.")
-    silent = unanswered({k: json.loads(r["summary"] or "{}") for k, r in new.stages.items()})
-    if quiet_n := sum(got_no_answer(f, silent) for f in unchecked):
+    if quiet_n := sum(why == "no_answer" for _, why in unchecked):
         headline.append(f"{quiet_n} earlier finding{' wasn' if quiet_n == 1 else 's weren'}'t checked, because the host or port gave no answer, or wasn't asked, in this scan.")
     if other := len(not_checked) - quiet_n:
         headline.append(f"{other} earlier finding{' wasn' if other == 1 else 's weren'}'t checked, because the stage that reports "
