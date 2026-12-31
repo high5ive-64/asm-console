@@ -3,6 +3,8 @@ import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { LATEST } from "./helpers";
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
+
 // #518: the page frame. Labels under the rail's icons, one row for the scan header with its age, Delete in a menu, and a
 // phone menu that leaves the first screen to the tab. Checked in every layout and colour, since each has its own shell.
 const LAYOUTS = ["rail", "sidebar", "chapters", "original"];
