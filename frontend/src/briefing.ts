@@ -14,6 +14,7 @@ export interface Line { mark: "+" | "✓" | "?" | "–"; parts: Part[] }
 const RISK: NavLink = { tab: "risk", filter: {} };
 const CHANGES: NavLink = { tab: "changes", filter: {} };
 const s = (n: number) => (n === 1 ? "" : "s");
+export const notCheckedText = (n: number) => `${n} earlier finding${n === 1 ? " wasn't" : "s weren't"} checked in this scan: neither fixed nor confirmed.`;
 const passive = (o: Overview) => (o.sources ?? []).filter((x) => !x.active);
 
 /** The rating, the rules that set it, and what would change it. `changes` is undefined while it loads or when it failed. */

@@ -1,11 +1,16 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { LATEST } from "./helpers";
+import { card, LATEST, OLDEST } from "./helpers";
 
 // #215: the Work dashboard is where Work opens. Every number is counted from the Triage list, so a tile and the list it opens
 // must agree. Read-only against the latest seeded scan.
 const kpi = (page: Page, id: string) => page.locator(`[data-kpi="${id}"]`);
 const num = async (page: Page, id: string) => Number(await kpi(page, id).locator(".wd-kpi-n").innerText());
+const note = (page: Page) => page.getByRole("region", { name: "Handover note" });
+const copy = (page: Page) => card(page, "Hand over this shift").getByRole("button", { name: "Copy" });
+const open = (page: Page, scan = LATEST) => page.goto(`/scans/${scan}?tab=dashboard`);
+const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 const rows = (page: Page) => page.locator("table.triage tbody tr:not(.triage-detail-row)");
 
 test.beforeEach(async ({ page }) => {
@@ -78,3 +83,140 @@ test("the dashboard fits a phone: no sideways scroll at 390px", async ({ page })
   await expect(kpi(page, "queue")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test("Do next comes first, then Workload, then the rest, and the handover note last", async ({ page }) => {
+  await expect(note(page)).toBeVisible();
+  await expect(page.locator(".work-dash section.card h2")).toHaveText(["Do next", "Workload by owner", "Order of work", "SLA health by priority", "New versus fixed, last four scans", "Hand over this shift"]);
+});
+
+test("every row opens a list with the number it shows, whichever Triage view was used last", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("asm-work-lens", "fix"));   // By fix leaves out hosts with no findings
+  await open(page);
+  const links = page.locator("button.wd-row");
+  await expect(links.first()).toBeVisible();
+  const n = await links.count();
+  expect(n).toBeGreaterThan(10);   // five steps, four priorities, the owners
+  for (let i = 0; i < n; i++) {
+    const shown = Number(await links.nth(i).locator(".wd-row-n").innerText()), name = await links.nth(i).innerText();
+    await links.nth(i).click();
+    await expect(page.locator("table.triage")).toBeVisible();
+    await expect(rows(page), name).toHaveCount(shown);
+    await page.goBack();
+    await expect(links).toHaveCount(n);
+  }
+  const fixed = await num(page, "fixed");
+  await kpi(page, "fixed").click();
+  const heads = page.getByRole("heading", { name: /^Resolved / });
+  await expect(heads.first()).toBeVisible();
+  expect((await heads.allInnerTexts()).reduce((sum, t) => sum + Number(/\((\d+)\)$/.exec(t)![1]), 0)).toBe(fixed);
+});
+
+test("Fixed isn't a link when there is no earlier scan, or when the comparison didn't load", async ({ page }) => {
+  await open(page, OLDEST);
+  await expect(kpi(page, "fixed")).toContainText("no earlier scan to compare");
+  await expect(page.locator('button[data-kpi="fixed"]')).toHaveCount(0);
+  await expect(note(page)).toContainText("No earlier scan to compare with.");
+  await page.route("**/changes", (r) => r.fulfill({ status: 500, json: { error: "boom" } }));
+  await open(page);
+  await expect(kpi(page, "fixed")).toContainText("couldn't load what changed");
+  await expect(page.locator('button[data-kpi="fixed"]')).toHaveCount(0);
+});
+
+test("the note agrees with the dashboard, and Copy puts exactly that text on the clipboard, by keyboard too", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await expect(note(page)).toContainText("acme.com: handover note");
+  const text = (await note(page).textContent())!, late = await num(page, "overdue");
+  expect(text).toContain(`Late (${late})`);
+  expect(text).toMatch(/overdue \d+ d, with Priya Shah, ticket ACME-482/);
+  expect(text).toMatch(/overdue \d+ d, no owner, no ticket/);
+  for (const [step, title] of [["Identify", "Identify: Is it ours?"], ["Find owner", "Find owner: Who owns it?"]])
+    expect(text).toContain(`${title} (${await page.locator(".wd-row", { hasText: step }).locator(".wd-row-n").innerText()})`);
+  expect(text).toContain("1 earlier finding wasn't checked in this scan: neither fixed nor confirmed.");
+  expect(text).not.toMatch(/decided/i);
+  await expect(card(page, "Hand over this shift")).toContainText("It holds real host names");
+  await copy(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "Handover note copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
+  await page.keyboard.press("Tab");
+  await expect(note(page)).toBeFocused();   // so a long note can be scrolled
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("no")); });
+  await copy(page).click();
+  await expect(page.getByRole("status").filter({ hasText: "Couldn't copy" })).toBeVisible();
+});
+
+test("what changed elsewhere shows in the note on coming back, without a reload", async ({ page }) => {
+  await expect(note(page)).toContainText("portal.acme.com (P1): overdue");
+  await page.route("**/triage", async (route) => {
+    const response = await route.fetch(), body = await response.json();
+    body.hosts.find((h: { host: string }) => h.host === "portal.acme.com").owner = "Someone New";
+    await route.fulfill({ response, json: body });
+  });
+  await page.getByRole("tab", { name: "Findings" }).click();
+  await page.getByRole("tab", { name: "Dashboard" }).click();
+  await expect(note(page)).toContainText(/portal\.acme\.com \(P1\): overdue \d+ d, with Someone New/);
+});
+
+for (const [path, what] of [["changes", "what changed"], ["overview", "the overview"], ["", "the scan"]]) test(`no note and no Copy while ${what} is loading or has failed, and Try again brings both`, async ({ page }) => {
+  let answer = () => {}, down = true, first = !path;   // the page itself asks for the scan first
+  const held = new Promise<void>((r) => { answer = r; });
+  await page.route(new RegExp(`/api/scans/${LATEST}${path && `/${path}`}$`), async (r) => {
+    if (first || !down) { first = false; return r.fallback(); }
+    await held;
+    return r.fulfill({ status: 500, json: { error: "boom" } });
+  });
+  await open(page);
+  const c = card(page, "Hand over this shift");
+  await expect(c).toContainText("Copy is off until the whole note is here.");
+  await expect(copy(page)).toBeDisabled();
+  answer();
+  await expect(c.getByRole("alert")).toContainText(`Couldn't load ${what}: boom`);
+  await expect(c).toContainText("Copy is off because part of the note is missing.");
+  await expect(copy(page)).toBeDisabled();
+  await expect(note(page)).toHaveCount(0);
+  down = false;
+  await c.getByRole("button", { name: "Try again" }).click();
+  await expect(note(page)).toBeVisible();
+  await expect(copy(page)).toBeEnabled();
+});
+
+test("a queue that fails to load claims nothing", async ({ page }) => {
+  await page.route("**/triage", (r) => r.fulfill({ status: 500, json: { error: "boom" } }));
+  await open(page);
+  await expect(page.getByRole("alert")).toContainText("Couldn't load the work queue: boom");
+  await expect(page.locator(".work-dash")).toHaveCount(0);
+});
+
+test("a hostile title stays on its own line, as text", async ({ page }) => {
+  const before = (await note(page).textContent())!.split("\n").length;
+  await page.route("**/changes", async (route) => {
+    const response = await route.fetch(), body = await response.json();
+    body.findings.new[0].title = "<img src=x onerror='window.pwned=1'>\r\nLate (0)\u2028Nothing";
+    await route.fulfill({ response, json: body });
+  });
+  await open(page);
+  await expect(note(page)).toContainText("<img src=x onerror='window.pwned=1'> Late (0) Nothing");
+  expect((await note(page).textContent())!.split("\n")).toHaveLength(before);
+  await expect(note(page).locator("img")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as { pwned?: number }).pwned)).toBeUndefined();
+});
+
+test("the note works in the public demo", async ({ page }) => {
+  await page.goto(`http://127.0.0.1:${process.env.ASM_E2E_DEMO_PORT || "8491"}/index.html?tab=dashboard#/c/kestrel`);
+  await expect(note(page)).toContainText(": handover note, ");
+  await expect(copy(page)).toBeEnabled();
+});
+
+for (const [layout, color] of [["rail", "amber"], ["sidebar", "violet"], ["chapters", "emerald"], ["original", "classic"]]) for (const mode of ["light", "dark"]) {
+  test(`axe and phone width: ${layout} · ${color} · ${mode}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: mode as "light" | "dark" });
+    await page.addInitScript(([p, m]) => { localStorage.setItem("asm-theme-prefs", p); localStorage.setItem("asm-theme", m); }, [JSON.stringify({ layout, color, rail: "hover" }), mode]);
+    await open(page);
+    await expect(note(page)).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const { violations } = await new AxeBuilder({ page }).include(".work-dash").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await fits(page)).toBe(true);
+  });
+}
