@@ -204,14 +204,21 @@ export const likeliestPaths = (ps: AttackPath[], n: number): AttackPath[] =>
 /** The hosts a path's step touches. */
 export const stepHosts = (st: AttackPath["steps"][number]): string[] => st.evidence.hosts ?? (st.evidence.host ? [st.evidence.host] : []);
 
-/** What breaking a path needs: the findings it is built on, and who has the hosts it starts from. `unknown`: hosts the triage list doesn't have. */
-export function pathBreak(p: AttackPath, triage: TriageHost[]): { findings: { id: number; title: string }[]; owners: { owner: string | null; hosts: TriageHost[] }[]; unknown: string[] } {
+/** What breaking a path needs: the findings it is built on, and who has the hosts it starts from, one entry per owner and ticket.
+ *  `unknown`: hosts the triage list doesn't have. */
+export function pathBreak(p: AttackPath, triage: TriageHost[]): { findings: { id: number; title: string }[]; owners: { owner: string | null; ticket: string | null; closed: boolean; hosts: string[] }[]; unknown: string[] } {
   const findings = new Map<number, string>();
   for (const { evidence: { finding_id: id }, description } of p.steps) if (id != null && !findings.has(id)) findings.set(id, description);
-  const byHost = new Map(triage.map((h) => [h.host, h])), start = p.steps[0] ? stepHosts(p.steps[0]) : [];
+  // inconsistent agent/MCP sign-in: step 1 lists the protected hosts too, step 2 only the weak ones
+  const first = p.steps[p.id.startsWith("mcp-inconsistent-") ? 1 : 0];
+  const byHost = new Map(triage.map((h) => [h.host, h])), start = first ? stepHosts(first) : [];
   return {
     findings: [...findings].map(([id, title]) => ({ id, title })),
-    owners: groupByOwner(start.flatMap((h) => byHost.get(h) ?? [])),
+    owners: groupByOwner(start.flatMap((h) => byHost.get(h) ?? [])).flatMap(({ owner, hosts }) =>
+      [...new Set(hosts.map((h) => h.ticket || null))].map((ticket) => {
+        const on = hosts.filter((h) => (h.ticket || null) === ticket);
+        return { owner, ticket, closed: ticket !== null && on.every((h) => h.ticket_state === "closed"), hosts: on.map((h) => h.host) };
+      })),
     unknown: start.filter((h) => !byHost.has(h)),
   };
 }

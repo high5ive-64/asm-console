@@ -42,14 +42,11 @@ export function PathChain(props: { p: AttackPath; crowns?: ReadonlySet<string>; 
 
 /** How to break a path (the server's own advice), the findings behind it, and who has the hosts it starts from. */
 export function BreakIt(props: { p: AttackPath; scanId: string; onFinding: (id: number) => void }) {
-  const triage = useScan<{ hosts: TriageHost[] }, TriageHost[]>(props.scanId, "/triage", pickTriage, NONE).data;   // undefined while loading: no owner is claimed yet
+  const { data: triage, error } = useScan<{ hosts: TriageHost[] }, TriageHost[]>(props.scanId, "/triage", pickTriage);   // no data while loading: no owner is claimed yet
   const { findings, owners, unknown } = pathBreak(props.p, triage ?? NONE);
   const many = owners.reduce((n, o) => n + o.hosts.length, 0) + unknown.length > 1;
   const on = (hosts: string[]) => (many ? ` (${fmtHosts(hosts)})` : "");
-  const who = owners.map((o) => {
-    const tickets = [...new Set(o.hosts.flatMap((h) => (h.ticket ? `${ticketLabel(h.ticket)}${h.ticket_state === "closed" ? " (closed)" : ""}` : [])))];
-    return [o.owner ?? "No owner yet", ...tickets].join(", ") + on(o.hosts.map((h) => h.host));
-  });
+  const who = owners.map((o) => `${o.owner ?? "No owner yet"}${o.ticket ? `, ${ticketLabel(o.ticket)}${o.closed ? " (closed)" : ""}` : ""}${on(o.hosts)}`);
   if (unknown.length) who.push(`Owner not known${on(unknown)}`);
   return (
     <p className="pc-break small">
@@ -59,7 +56,8 @@ export function BreakIt(props: { p: AttackPath; scanId: string; onFinding: (id: 
         return <button type="button" key={f.id} className="linklike small" onClick={() => props.onFinding(f.id)} aria-label={`${text}: ${f.title}`}>{text}</button>;
       })}
       {findings.length === 0 && <span className="muted">No finding is linked to this path.</span>}
-      {triage && <span className="pc-who"><b>Who has it:</b> {who.join(" · ") || "No host is named, so there is no owner to show."}</span>}
+      {!!error && <span className="pc-who">Couldn't load owners.</span>}
+      {triage && <span className="pc-who"><b>Who has the hosts it starts from:</b> {who.join(" · ") || "No host is named, so there is no owner to show."}</span>}
     </p>
   );
 }

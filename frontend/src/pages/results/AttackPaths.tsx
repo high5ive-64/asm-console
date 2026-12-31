@@ -50,7 +50,7 @@ export function AttackPathsTab(props: { scanId: string; go: (l: NavLink) => void
       )}
       {start && (
         <p className="m-0">
-          <b>{start.n === s.total ? `All ${start.n}` : `${start.n} of the ${s.total}`} start the same way:</b> {start.technique}. Break that step on each and those {start.n} paths are gone.
+          <b>{start.n === s.total ? `All ${start.n}` : `${start.n} of the ${s.total}`} start the same way:</b> {start.technique}.
         </p>
       )}
       <div className="paths">

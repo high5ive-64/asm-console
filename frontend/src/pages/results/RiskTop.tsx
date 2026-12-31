@@ -23,6 +23,8 @@ export function Hero(props: {
   const { o, open, changes } = props;
   const fired = o.reasons ?? [], redRules = fired.filter((r) => r.level === "red").length;
   const lead = fired[0];
+  const sources = o.sources ?? [], missing = sources.filter((s) => !s.ok).length;
+  const caveat = [o.partial && "the scan finished with errors", missing > 0 && `${missing} of ${sources.length} sources didn't run or didn't finish`].filter(Boolean).join(", and ");
   const against = changes?.against ?? null;
   const newN = against ? changes?.findings?.new.length ?? 0 : null;
   const gone = changes?.findings?.resolved ?? [];
@@ -39,6 +41,7 @@ export function Hero(props: {
           <span aria-hidden="true">{RAG_GLYPH[o.rag]}</span>{RATING_WORD[o.rag]}
         </button>
         <h2 className="rt-headline">{lead ? <>{cap(lead.text)}{fired.length > 1 ? <span className="muted"> and {fired.length - 1} more rule{fired.length === 2 ? "" : "s"} fired</span> : null}</> : "No rating rule fired."}</h2>
+        {caveat && <p className="small m-0" data-testid="rd-caveat"><b>This rating may be missing something:</b> {caveat}. <button type="button" className="linklike small" onClick={() => props.reveal("why")}>See what wasn't checked</button></p>}
         <div className="chips">
           {redRules > 0 && <button type="button" className="chip" onClick={() => props.reveal("why")}>{redRules} red rule{redRules === 1 ? "" : "s"}</button>}
           {(open.critical ?? 0) > 0 && <button type="button" className="chip" onClick={sevLink("critical")}>{open.critical} critical</button>}

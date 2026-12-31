@@ -141,7 +141,8 @@ test("each attack path says how to break it and who has it, without opening it",
   await expect(ddos).toContainText(/Priya Shah, ACME-482 \(billing\.acme\.com\)/);
   await expect(ddos).toContainText(/No owner yet \([^)]*vpn\.acme\.com/);
   await expect(page.locator(".change-stats")).toHaveCount(0);   // the two tiles repeated the filters
-  await expect(page.getByText(/^4 of the 8 start the same way:/)).toBeVisible();
+  await expect(page.getByText("4 of the 8 start the same way: Match an exposed service to a known-exploited CVE.", { exact: true })).toBeVisible();
+  await expect(path("(vpn.acme.com)").locator(".pc-who")).toContainText("Who has the hosts it starts from: No owner yet");
   // observed and inferred stay marked on the row
   await expect(path("(vpn.acme.com)").locator(".fgroup-head")).toContainText("observed");
   await expect(path("Direct-to-origin").locator(".fgroup-head")).toContainText("plausible");
@@ -155,4 +156,34 @@ test("the Surface map's path cards say how to break each path too", async ({ pag
   await expect(c.locator(".pc-break")).toContainText(/Break it: Remove the dangling record.*Marcus Webb, ACME-471/);
   await c.getByRole("button", { name: /^Open the finding: / }).click();
   await expect(page.getByRole("dialog", { name: "Detail" })).toBeVisible();
+});
+
+// the caveats inside the folded "Why this verdict" must not be the only sign that a good rating rests on part of the checks
+for (const [name, change, says] of [
+  ["a source that failed", { partial: false, failed_stages: [], sources: [{ name: "Ports", short: "Ports", ok: false, why: "failed" }, { name: "DNS", short: "DNS", ok: true }] }, /1 of 2 sources didn't run or didn't finish/],
+  ["a scan that finished with errors", { partial: true, failed_stages: ["ports"], sources: [{ name: "DNS", short: "DNS", ok: true }] }, /the scan finished with errors/],
+  ["nothing missing", { partial: false, failed_stages: [], sources: [{ name: "DNS", short: "DNS", ok: true }] }, null],
+] as const) {
+  test(`a green verdict with ${name} ${says ? "says so" : "adds no caveat"} without opening anything`, async ({ page }) => {
+    await page.route(`**/api/scans/${LATEST}/overview`, async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, json: { ...(await res.json()), rag: "green", reasons: [], what_if: null, ...change } });
+    });
+    await page.goto(`/scans/${LATEST}?tab=risk`);
+    const hero = page.getByTestId("rd-hero"), note = hero.getByTestId("rd-caveat");
+    await expect(hero.getByRole("button", { name: /^Rating: Looks clear/ })).toBeVisible();
+    if (!says) { await expect(note).toHaveCount(0); return; }
+    await expect(note).toContainText(says);
+    await note.getByRole("button", { name: "See what wasn't checked" }).click();
+    await expect(page.locator("#rd-why")).toHaveAttribute("open", "");
+    await expect(page.getByRole("heading", { name: "How far to trust it" })).toBeVisible();
+  });
+}
+
+test("when the owners can't be loaded, the paths say that and claim no owner", async ({ page }) => {
+  await page.route(`**/api/scans/${LATEST}/triage`, (route) => route.fulfill({ status: 500, json: { error: "boom" } }));
+  await page.goto(`/scans/${LATEST}?tab=paths`);
+  const who = page.locator(".pc-who");
+  await expect(who.first()).toHaveText("Couldn't load owners.");
+  await expect(page.getByText(/Owner not known|No owner yet/)).toHaveCount(0);
 });
