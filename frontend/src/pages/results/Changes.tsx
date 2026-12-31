@@ -25,8 +25,9 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
   if (err) return <LoadError what="the changes" error={err} onRetry={() => setTries((n) => n + 1)} />;
   if (!c) return <Empty>Loading…</Empty>;
   if (!c.against) return <Empty>No earlier finished scan of this domain to compare with. Run another scan later to see what changed.</Empty>;
-  const list = (title: string, items: ChangeFinding[], tone: "new" | "gone" | "moved") => (
+  const list = (title: string, items: ChangeFinding[], tone: "new" | "gone" | "moved", note?: string) => (
     <Card title={`${title} (${items.length})`}>
+      {note && <p className="muted small mt-0">{note}</p>}
       {items.length === 0 ? (
         <p className="muted small">None.</p>
       ) : (
@@ -50,7 +51,7 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
     </Card>
   );
   const hostList = (title: string, items: string[]) => (
-    <Card title={`${title} (${items.length})`}>
+    <Card key={title} title={`${title} (${items.length})`}>
       {items.length === 0 ? (
         <p className="muted small">None.</p>
       ) : (
@@ -66,6 +67,37 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
       )}
     </Card>
   );
+  const back = (c.findings?.new ?? []).filter((f) => f.regression);
+  const fresh = (c.findings?.new ?? []).filter((f) => !f.regression);
+  const resolved = c.findings?.resolved ?? [];
+  const unchecked = c.findings?.not_checked ?? [];
+  const portsUnchecked = c.ports?.not_checked ?? [];
+  const portGroups: [string, string[]][] = [
+    ["Management ports newly open", (c.ports?.management ?? []).map((p) => `${p.host}:${p.port} (${p.service})`)],
+    ["Ports newly open", (c.ports?.opened ?? []).map((p) => `${p.host}:${p.port}`)],
+    ["Ports closed", (c.ports?.closed ?? []).map((p) => `${p.host}:${p.port}`)],
+  ];
+  const groups: [string, string[]][] = [
+    ["Hosts that appeared", c.hosts?.added ?? []],
+    ["Hosts that disappeared", c.hosts?.removed ?? []],
+    ["Newly live", c.live?.added ?? []],
+    ["No longer live", c.live?.removed ?? []],
+    ["New public IP addresses", (c.ips?.added ?? []).map((x) =>
+      x.ip + (x.hosts.some((h) => h !== x.ip) ? ` (${x.hosts.join(", ")})` : "") + (x.moved ? ", moved within the same cloud" : ""))],
+    ["Public IP addresses no longer seen", c.ips?.removed ?? []],
+    ...(c.certs?.length ? [["New certificates", [...new Set(c.certs.map((x) =>
+      `${x.names.join(", ")} (${x.issuer}, ${x.logged.slice(0, 10)})` + (x.new_issuer ? ", issuer not seen before" : "")))]] as [string, string[]]] : []),
+    ...portGroups,
+    ...(portsUnchecked.length ? [["Ports not checked in this scan", portsUnchecked.map((p) => `${p.host}:${p.port}`)] as [string, string[]]] : []),
+  ];
+  // The empty lists share one line, except those this scan is known not to have fully checked: they keep their card.
+  const keeps = (g: [string, string[]]) => g[1].length > 0 || (portsUnchecked.length > 0 && portGroups.includes(g));
+  const cards = groups.filter(keeps);
+  const empty = [
+    ...(fresh.length || unchecked.length ? [] : [`New findings${back.length ? ` other than the regression${back.length === 1 ? "" : "s"} above` : ""}`]),
+    ...(resolved.length || unchecked.length ? [] : ["Resolved findings"]),
+    ...groups.filter((g) => !keeps(g)).map(([title]) => title),
+  ];
   return (
     <div className="stack">
       <div className="toolbar wrap">
@@ -113,14 +145,15 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
           </table>
         )}
       </Card>
-      {c.findings?.new.some((f) => f.regression) && list("Regressions: resolved before, found again", c.findings.new.filter((f) => f.regression), "new")}
-      {list("New findings", (c.findings?.new ?? []).filter((f) => !f.regression), "new")}
+      {back.length > 0 && list("Regressions: resolved before, found again", back, "new")}
+      {unchecked.length > 0 && <div id="not-checked" tabIndex={-1} role="region" aria-label="Findings not checked">{list("Not checked: neither fixed nor confirmed", unchecked, "gone")}</div>}
+      {(fresh.length > 0 || unchecked.length > 0) && list("New findings", fresh, "new", back.length === 0 ? undefined
+        : back.length === 1 ? "The regression above is new since that scan too. It isn't repeated here." : `The ${back.length} regressions above are new since that scan too. They aren't repeated here.`)}
       {FIXED_BY.map(([how, label]) => {
-        const fs = (c.findings?.resolved ?? []).filter((f) => (f.fixed_by ?? "none") === how);
+        const fs = resolved.filter((f) => (f.fixed_by ?? "none") === how);
         return fs.length > 0 && <Fragment key={how}>{list(`Resolved ${label}`, fs, "gone")}</Fragment>;
       })}
-      {!c.findings?.resolved.length && list("Resolved findings", [], "gone")}
-      {(c.findings?.not_checked?.length ?? 0) > 0 && <div id="not-checked" tabIndex={-1} role="region" aria-label="Findings not checked">{list("Not checked: neither fixed nor confirmed", c.findings!.not_checked!, "gone")}</div>}
+      {resolved.length === 0 && unchecked.length > 0 && list("Resolved findings", [], "gone")}
       {(c.findings?.seen_before?.length ?? 0) > 0 && list("Seen before: the earlier scan didn't finish their stage", c.findings!.seen_before!, "moved")}
       {(c.findings?.changed.length ?? 0) > 0 && list("Severity changed", c.findings!.changed, "moved")}
       {c.dns && c.dns.length > 0 && (
@@ -149,21 +182,12 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
           )}</Capped>
         </Card>
       )}
-      <div className="grid-2">
-        {hostList("Hosts that appeared", c.hosts?.added ?? [])}
-        {hostList("Hosts that disappeared", c.hosts?.removed ?? [])}
-        {hostList("Newly live", c.live?.added ?? [])}
-        {hostList("No longer live", c.live?.removed ?? [])}
-        {hostList("New public IP addresses", (c.ips?.added ?? []).map((x) =>
-          x.ip + (x.hosts.some((h) => h !== x.ip) ? ` (${x.hosts.join(", ")})` : "") + (x.moved ? ", moved within the same cloud" : "")))}
-        {hostList("Public IP addresses no longer seen", c.ips?.removed ?? [])}
-        {(c.certs?.length ?? 0) > 0 && hostList("New certificates", [...new Set(c.certs!.map((x) =>
-          `${x.names.join(", ")} (${x.issuer}, ${x.logged.slice(0, 10)})` + (x.new_issuer ? ", issuer not seen before" : "")))])}
-        {hostList("Management ports newly open", (c.ports?.management ?? []).map((p) => `${p.host}:${p.port} (${p.service})`))}
-        {hostList("Ports newly open", (c.ports?.opened ?? []).map((p) => `${p.host}:${p.port}`))}
-        {hostList("Ports closed", (c.ports?.closed ?? []).map((p) => `${p.host}:${p.port}`))}
-        {(c.ports?.not_checked?.length ?? 0) > 0 && hostList("Ports not checked in this scan", c.ports!.not_checked!.map((p) => `${p.host}:${p.port}`))}
-      </div>
+      {cards.length > 0 && <div className="grid-2">{cards.map(([title, items]) => hostList(title, items))}</div>}
+      {empty.length > 0 && (
+        <p className="muted small" data-testid="changes-empty">
+          <b>Nothing new in:</b> {empty.map((t) => t[0].toLowerCase() + t.slice(1)).join(", ")}. A check that was skipped or didn't finish, in either scan, also leaves its list empty.
+        </p>
+      )}
     </div>
   );
 }

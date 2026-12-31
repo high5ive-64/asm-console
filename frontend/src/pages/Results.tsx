@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { KeyboardEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { api, capabilities, NavLink, ResultsTab, Scan, SearchResponse } from "../api";
 import { usePrefs } from "../designs";
 import { invalidateScan } from "../scanData";
@@ -26,12 +26,21 @@ const SECTIONS: { key: string; label: string; tabs: ResultsTab[] }[] = [
   { key: "overview", label: "Overview", tabs: ["overview"] },
   { key: "inventory", label: "Inventory", tabs: ["assets", "ips", "dns"] },
   { key: "risk", label: "Risk", tabs: ["risk", "paths"] },
-  // a finding has its own page, and the host Triage tab is kept for the links that reach it (no sub-tab of its own)
-  { key: "work", label: "Work", tabs: ["dashboard", "findings", "changes", "finding", "triage"] },
+  // a finding has its own page, with no sub-tab
+  { key: "work", label: "Work", tabs: ["dashboard", "findings", "triage", "changes", "finding"] },
   { key: "outputs", label: "Outputs", tabs: ["ai", "reports", "files"] },
 ];
 
-const NO_SUBTAB: ResultsTab[] = ["finding", "triage"];
+const NO_SUBTAB: ResultsTab[] = ["finding"];
+
+/** Left, Right, Home and End move the focus along a tab bar, which is one Tab stop; Enter or Space opens the tab. */
+const moveTab = (e: KeyboardEvent<HTMLElement>) => {
+  const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")], i = tabs.indexOf(e.target as HTMLElement);
+  const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: -1 }[e.key];
+  if (to === undefined || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;   // Alt+Left is the browser's Back
+  e.preventDefault();
+  tabs.at(to % tabs.length)?.focus();
+};
 
 /** `head` is the scan's title and `actions` what its More menu holds; the header puts both in one row with the search (#518).
  *  `children` go between that row and the tabs. */
@@ -121,7 +130,7 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
         ))}
       </nav>
       {activeSection.tabs.filter((k) => !NO_SUBTAB.includes(k)).length > 1 && (
-        <nav className="tabs subtabs" role="tablist">
+        <nav className="tabs subtabs" role="tablist" aria-label={activeSection.label} onKeyDown={moveTab}>
           {activeSection.tabs
             .filter((k) => (k !== "files" || capabilities().files) && !NO_SUBTAB.includes(k))
             .map((k) => (
@@ -129,6 +138,7 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
                 key={k}
                 role="tab"
                 aria-selected={tab === k || (k === "findings" && tab === "finding")}
+                tabIndex={tab === k || (k === "findings" && tab === "finding") ? 0 : -1}
                 className={tab === k || (k === "findings" && tab === "finding") ? "tab on" : "tab"}
                 onClick={() => go({ tab: k, filter: {} })}
               >

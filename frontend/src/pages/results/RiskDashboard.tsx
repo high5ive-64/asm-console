@@ -264,7 +264,7 @@ function Aged(p: { findings: FindingsResponse["findings"]; hosts: TriageHost[]; 
                 <li key={h.host}><button className="reflink linklike ta-left" onClick={() => p.go({ tab: "triage", filter: { q: h.host } })}><Chip tone="bad">{h.work?.priority}</Chip><span className="mono">{h.host}</span><span className="small muted">overdue {-(h.work?.sla?.left_days ?? 0)} d</span></button></li>
               ))}
             </ul>
-            <button className="linklike small" onClick={() => p.go({ tab: "triage", filter: {} })}>{late.length} overdue in Work → Triage →</button>
+            <button className="linklike small" onClick={() => p.go({ tab: "triage", filter: {} })}>{late.length} overdue in Work → Host decisions →</button>
           </>
         )}
       </div>
