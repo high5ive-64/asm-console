@@ -526,9 +526,10 @@ def test_a_dismissed_one_is_not_listed(db):
     assert _unchecked(db, "b", "a") == _unchecked(db, "c", "b") == []
 
 
-@pytest.mark.parametrize("later,listed", [([(HOST, "included", "subdomain")], True), ([], False), ([(HOST, "excluded", "subdomain")], False),
+@pytest.mark.parametrize("later,listed", [([(HOST, "included", "subdomain")], True), ([], True), ([(HOST, "excluded", "subdomain")], False),
                                           ([(HOST, "included", "subdomain"), ("acme.com", "included", "exclusion")], False)])
 def test_one_on_a_host_that_left_the_scope_is_not_listed(db, later, listed):
+    """Someone has to exclude it: a host that is only missing from the target list may be there because discovery failed."""
     for sid, month, status in (("a", "01", "done"), ("b", "02", "skipped"), ("c", "03", "skipped")):
         scan(db, sid, month, status, found=sid == "a")
     _scope(db, "a", HOST)
@@ -542,10 +543,21 @@ def test_one_under_a_related_domain_that_was_dropped_is_not_listed(db):
     """BBOT can find a host there that was never on the target list itself."""
     for sid, month, status in (("a", "01", "done"), ("b", "02", "skipped"), ("c", "03", "skipped"), ("d", "04", "skipped")):
         scan(db, sid, month, status)
-        if sid != "d":
-            _scope(db, sid, "acme.io", kind="related")
+        _scope(db, sid, "acme.io", "excluded" if sid == "d" else "included", kind="related")
     fmod.record(db, "a", "exposure", "high", TITLE, "new.acme.io", "webfiles")
     assert len(_unchecked(db, "c", "b")) == 1 and _unchecked(db, "d", "c") == []
+
+
+def test_an_excluded_parent_domain_does_not_empty_the_list(db):
+    """Scanning shop.acme.com, with acme.com suggested as related and turned down."""
+    for sid, month, status in (("a", "01", "done"), ("b", "02", "skipped"), ("c", "03", "skipped")):
+        scan(db, sid, month, status)
+        _scope(db, sid, "acme.com", "excluded", kind="related")
+        _scope(db, sid, "www.shop.acme.com")
+    db.run("UPDATE scans SET root_domain = 'shop.acme.com'")
+    for host in ("shop.acme.com", "www.shop.acme.com"):
+        fmod.record(db, "a", "exposure", "high", TITLE, host, "webfiles")
+    assert len(_unchecked(db, "c", "b")) == 2
 
 
 def test_comparing_with_a_chosen_scan_starts_from_that_scan(db):
@@ -608,28 +620,75 @@ def test_a_scan_that_covered_it_though_not_its_stages_other_findings_there_settl
     assert [t for t, _ in _unchecked(db, "c", "b")] == ["Open panel"]
 
 
-@pytest.mark.parametrize("discovery,tool,stage,listed", [("done", "webfiles", "webfiles", [1, 0, 0]), ("failed", "webfiles", "webfiles", [1, 1, 1]),
-                                                         ("done", "baddns-live", "takeover", [1, 1, 1])])
-def test_a_host_that_is_gone_is_listed_once_as_before(db, discovery, tool, stage, listed):
-    """#504: a name still on the target list with no record. One miss can be a passing DNS failure. A scan whose discovery broke off
-    says nothing about the host, and a takeover is about a name that may well not resolve."""
+def _gone(db, tool, sev="low", title="Problem", evidence=None, discovery="done", scoped=True, host=HOST, efile=None):
+    """How many are listed by each of the three scans after the one that found it, when they have no record of its host."""
+    stage = stage_of_finding({"source_tool": tool, "evidence_file": efile}).key
     for sid, month in (("a", "01"), ("b", "02"), ("c", "03"), ("d", "04")):
         scan(db, sid, month, None)
         first = sid == "a"
-        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'bbot_light', ?)", sid, "done" if first else discovery)
-        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, ?, ?, ?)", sid, stage,
-               "done" if first or stage == "webfiles" else "skipped", json.dumps({} if first else {"not_targeted": [HOST]}))
+        for key, status in {"bbot_light": "done" if first else discovery, stage: "done" if first else "failed"}.items():
+            db.run("INSERT OR REPLACE INTO stages (scan_id, stage_key, status) VALUES (?, ?, ?)", sid, key, status)
+        if scoped and host != "acme.com":
+            _scope(db, sid, host)
     with db.tx():
-        _upsert_asset(db, "a", HOST)
-    fmod.record(db, "a", "exposure", "high", TITLE, HOST, tool)
-    assert [len(_unchecked(db, *pair)) for pair in (("b", "a"), ("c", "b"), ("d", "c"))] == listed
+        _upsert_asset(db, "a", host)
+    fmod.record(db, "a", "exposure", sev, title, host, tool, evidence, efile=efile)
+    return [len(_unchecked(db, *pair)) for pair in (("b", "a"), ("c", "b"), ("d", "c"))]
+
+
+def test_a_minor_web_finding_on_a_host_that_is_gone_is_listed_once_as_before(db):      # #504
+    assert _gone(db, "webfiles") == [1, 0, 0]
+
+
+@pytest.mark.parametrize("args", [
+    dict(tool="webfiles", discovery="failed"),                    # discovery broke off, so it says nothing about the host
+    dict(tool="webfiles", scoped=False),                          # found late, never on the target list: discovery doesn't record it
+    dict(tool="webfiles", sev="critical"), dict(tool="webfiles", sev="high"),
+    dict(tool="webfiles", title="Exposed environment file"),      # top priority, whatever its severity
+    dict(tool="trufflehog", host="acme.com"),                     # a leaked key outlives the domain
+    dict(tool="buckets"), dict(tool="service-auth", evidence="192.0.2.1:6379 auth_required: no"), dict(tool="naabu", evidence="192.0.2.1: 22"),
+    dict(tool="internetdb", evidence="192.0.2.1:22"), dict(tool="censys", evidence="192.0.2.1:22"), dict(tool="intel-cve", evidence="192.0.2.1"),
+    dict(tool="baddns-live"), dict(tool="checkdmarc")], ids=lambda a: "-".join(map(str, a.values())))
+def test_what_a_missing_host_record_does_not_settle(db, args):
+    assert _gone(db, **args) == [1, 1, 1]
 
 
 def test_a_host_that_missed_one_scan_stays_listed(db):
     for sid, month, there in (("a", "01", True), ("b", "02", False), ("c", "03", True), ("d", "04", False)):
-        scan(db, sid, month, "done" if sid == "a" else "skipped", found=sid == "a")
+        scan(db, sid, month, "done" if sid == "a" else "skipped")
+        _scope(db, sid, HOST)
         db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'bbot_light', 'done')", sid)
         if there:
             with db.tx():
                 _upsert_asset(db, sid, HOST)
+    fmod.record(db, "a", "exposure", "low", "Problem", HOST, "webfiles")
     assert [len(_unchecked(db, *pair)) for pair in (("b", "a"), ("c", "b"), ("d", "c"))] == [1, 1, 1]
+
+
+def test_two_scans_findings_are_each_judged_from_their_own_scan(db):
+    """Found by a, and by b: c looked at b's stage only, on a host that had moved to someone else's servers by then."""
+    for sid, month, theirs, ran in (("a", "01", False, "webfiles"), ("b", "02", False, "takeover"), ("c", "03", True, "takeover"), ("d", "04", True, "")):
+        scan(db, sid, month, None)
+        for stage in ("webfiles", "takeover"):
+            db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, ?, ?)", sid, stage, "done" if stage == ran else "skipped")
+        with db.tx():
+            _upsert_asset(db, sid, HOST, third_party=theirs)
+    fmod.record(db, "a", "exposure", "high", TITLE, HOST, "webfiles")
+    fmod.record(db, "b", "exposure", "high", "Dangling CNAME", HOST, "baddns-live")
+    assert sorted(_unchecked(db, "c", "b")) == [(TITLE, "2026-01")] == _unchecked(db, "d", "c")
+    db.run("UPDATE stages SET status = 'skipped' WHERE scan_id = 'c'")
+    assert sorted(_unchecked(db, "d", "c")) == [("Dangling CNAME", "2026-02"), (TITLE, "2026-01")]
+
+
+def test_the_report_agrees_about_a_port_another_address_still_has(db):
+    """#453: the scan before saw it on one IP; an older one saw it on another, which Censys wasn't asked about this time."""
+    for sid, month, ip, unasked in (("a", "01", "192.0.2.2", []), ("b", "02", "192.0.2.1", ["192.0.2.2"]), ("c", "03", None, ["192.0.2.2"])):
+        scan(db, sid, month, None)
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'ports', 'done', ?)", sid, json.dumps({"censys_unasked": unasked}))
+        with db.tx():
+            _upsert_asset(db, sid, HOST, ips=["192.0.2.1", "192.0.2.2"])
+        if ip:
+            fmod.record(db, sid, "exposure", "high", "Redis open", HOST, "censys", f"{ip}:6379")
+    want = compute_changes(db, "c", "b")
+    assert len(want["findings"]["not_checked"]) == 1
+    assert collect(db, "c")["changes"] == want

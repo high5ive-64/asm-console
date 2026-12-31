@@ -108,10 +108,10 @@ class ScanView:
                     out.setdefault(h, set()).add(int(port))
         return out
 
-    def changes(self, other: ScanView, between: dict | None = None, older: list[dict] | None = None, past: list[dict] | None = None) -> dict:
+    def changes(self, other: ScanView, between: dict | None = None, past: list[dict] | None = None) -> dict:
         """What changed since `other` (an earlier scan). between: fixed_between() them, when there can be scans in between.
         past: look_back(), for the findings that scan couldn't check either."""
-        return _changes(self, other, between, older, past)
+        return _changes(self, other, between, past)
 
     def headline(self, prev: ScanView | None) -> dict:
         """The overview plus its metric cards, each with a trend against `prev`, and which scan that was."""
@@ -382,7 +382,7 @@ def compute_changes(db: DB, sid: str, against: str) -> dict:
     if new is None or old is None:
         raise LookupError("scan not found")
     past = look_back(db, new.scan, old.scan)
-    return new.changes(old, fixed_between(db, old.scan, new.scan), _on_censys(past), past)
+    return new.changes(old, fixed_between(db, old.scan, new.scan), past=past)
 
 
 def censys_older(db: DB, scan) -> list[dict]:
@@ -441,7 +441,7 @@ def _cert_changes(new: ScanView, old: ScanView) -> tuple[list[dict], dict]:
     return list(out.values()), summary
 
 
-def _changes(new: ScanView, old: ScanView, between: dict | None = None, older: list[dict] | None = None, past: list[dict] | None = None) -> dict:
+def _changes(new: ScanView, old: ScanView, between: dict | None = None, past: list[dict] | None = None) -> dict:
     def snap(v: ScanView, against=()):
         assets = {a["host"]: a for a in v.assets}
         fs: dict = {}
@@ -460,6 +460,8 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None, older: l
     row = lambda r: {"area": r["area"], "severity": r["severity"], "title": r["title"], "host": r["host"], "tool": r["source_tool"],
                      "regression": bool(r.get("regression"))}
     sevkey = lambda r: (SEV_ORDER[r["severity"]], r["title"], r["host"] or "")
+    past = past or []
+    older = _on_censys(past)
     ran, ran_old = (stage_results(v.stages) for v in (new, old))
     began = old.scan["created_at"]
     theirs: set = {h for h, a in a_new.items() if a["third_party"] and h in a_old and not a_old[h]["third_party"]}     # not visited any more (#395)
@@ -481,13 +483,13 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None, older: l
                                                      - new.unchecked - {h for f in [*new.open, *(f for f, _ in unchecked)] for h in f["hosts"]})
     resolved = sorted(({**row(f), "fixed_by": by, "ticket_open": by == "ticket" and not done_with.isdisjoint(f["hosts"])} for f, by in fixed), key=sevkey)
     # Left unchecked by the older scan too, so not open there (#542). Not part of done_with: which tickets can be closed stays as it was.
-    past = past or []
     waiting_keys = aligned_keys(past, pairs_old)
     here = set(aligned_keys(new.findings, zip(past, waiting_keys, strict=True)))
     hosted = {h for h, a in a_new.items() if a["third_party"]}
     hosted_units = hosted | hosted_unvisited(hosted)
+    theirs_since = {sid: hosted_units & moved for sid, moved in {f["scan_id"]: f["moved"] for f in past}.items()}
     still = {k: (f, why) for f, k in sorted(zip(past, waiting_keys, strict=True), key=lambda p: -SEV_ORDER[p[0]["severity"]])      # duplicates: the most severe
-             if f["waiting"] and k not in f_old and k not in here and (why := why_not_checked(f, ran, f["moved"], silent, hosted_units & f["moved"]))}
+             if f["waiting"] and k not in f_old and k not in here and (why := why_not_checked(f, ran, f["moved"], silent, theirs_since[f["scan_id"]]))}
     unchecked += still.values()
     seen_on: dict = {}      # the newest scan that has it, when that is one between the two
     for f in past:
