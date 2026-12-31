@@ -113,7 +113,10 @@ snapshot and refuses anything not listed in `src/demo_paths.json`, the same list
 A regression, or a closed ticket with the problem still there, is never With owners. If it can wait, it goes to Plan. On several hosts the worst one decides; hosts already fixed or not ours have no say. Anything missing, unknown or
 contradictory goes to the more visible view: keep it that way, and add a test with any change. The order is risk band, then late, came back, new since the handover, known exploited, likely exploited, then days late and risk score. Urgent work in a calm band sorts with the high ones.
 
-The handover is the host's `decided_at`, compared with the finding's `first_seen`. It is the only date sent, and it moves whenever anything about the host is saved, so a later note also counts as a handover. A missing date means not handed over.
+The handover is the host's `decided_at`, compared with the finding's `first_seen`. It is the only date sent. A missing date means not handed over. Known limits, to fix before a screen uses this (#544):
+
+- Saving anything about the host moves the date, so a later note also counts as a handover. Creating a ticket for a host already on file doesn't move it, so that work stays in Needs you.
+- A finding that became urgent after the handover, or an old one that reached the host after it, still counts as handed over until it is late.
 
 ### The finding's Triage tab
 

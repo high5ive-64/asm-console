@@ -8,6 +8,7 @@
 // - A regression is never With owners, even with a new ticket: the server keeps the flag while it is open, and nothing says which came first.
 // - Owners, tickets and `on_ticket` belong to the host and carry over to later scans, so an urgent finding newer than the handover is nobody's yet.
 //   shortcut: the handover is `decided_at`, when anything about the host was last saved, so editing a note there also hands over what is new.
+//   Nor can it tell that an old finding became urgent, or reached this host, after the handover. Fix both before a screen uses this (#544).
 //   Use the date the ticket was linked once the server keeps one.
 import type { Finding, TriageHost } from "./api";
 import { openHostsOf, SEVS } from "./transforms";
@@ -65,7 +66,7 @@ function place(f: Finding, byHost: ReadonlyMap<string, QueueHost>, now: Date): R
 
   // the worst host decides: ones already fixed or marked not ours have no say
   const open = openHostsOf(f), ours = open.filter((h) => byHost.get(h)?.decision !== "not_ours");
-  if (open.length && !ours.length) return f.hosts_resolved?.length ? fix("Fixed on some hosts, the rest aren't yours") : { placed: { view: "dismissed", item: f, reason: "Host marked as not ours" }, by: score };
+  if (open.length && !ours.length) return f.hosts_resolved?.length ? fix("Marked fixed on some hosts, the rest aren't yours") : { placed: { view: "dismissed", item: f, reason: "Host marked as not ours" }, by: score };
   const hosts = ours.map((h) => byHost.get(h));
 
   const urgent = isUrgent(f), calmBand = CALM.includes(f.risk_band ?? "");

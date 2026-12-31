@@ -192,8 +192,8 @@ describe("a finding on several hosts", () => {
     expect(place(two(), [held(), { ...late, decision: "not_ours" }])[0]).toBe("owners");
   });
   it("is to be checked, not dismissed, when one host is fixed and the rest aren't ours", () => {
-    expect(place(two({ hosts_resolved: ["b.example"] }), [notOurs(), held({ host: "b.example" })])).toEqual(["fix", "Fixed on some hosts, the rest aren't yours"]);
-    expect(place(two({ hosts_resolved: ["b.example"], fixed_by: "ticket" }), [notOurs()])[1]).toBe("Fixed on some hosts, the rest aren't yours");
+    expect(place(two({ hosts_resolved: ["b.example"] }), [notOurs(), held({ host: "b.example" })])).toEqual(["fix", "Marked fixed on some hosts, the rest aren't yours"]);
+    expect(place(two({ hosts_resolved: ["b.example"], fixed_by: "ticket" }), [notOurs()])[1]).toBe("Marked fixed on some hosts, the rest aren't yours");
   });
   it("stays open when every host reads fixed but the finding doesn't", () => {
     expect(place(two({ hosts_resolved: ["a.example", "b.example"] }))[0]).toBe("needs");
