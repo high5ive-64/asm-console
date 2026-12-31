@@ -90,7 +90,7 @@ hand-styled `<span>`; `.chip` is for things you click. One-off spacing uses the 
 `styles.css` (`mt-*`, `m-0`, `ta-left`, `break-all`) rather than inline `style={{}}`.
 
 Unit tests (Vitest) cover the data layer only, with coverage floors in `vitest.config.mjs` (`npm run test:coverage`): the scan data cache (`src/scanData.ts`), the demo
-snapshot adapter (`src/demoAdapter.ts`), the display transforms (`src/transforms.ts`) and the Work queue's rule (`src/workQueue.ts`, held at 100%):
+snapshot adapter (`src/demoAdapter.ts`), the display transforms (`src/transforms.ts`) the Work queue's rule (`src/workQueue.ts`, held at 100%) and what its list shows around it (`src/queueView.ts`):
 
     cd frontend && npm test
 
@@ -100,7 +100,7 @@ snapshot and refuses anything not listed in `src/demo_paths.json`, the same list
 
 ### The Work queue's rule
 
-`workQueue()` in `src/workQueue.ts` puts each finding in exactly one view, in order, with the reason it is there. The finding it returns already carries `risk_band` and `kev`, for the band and a "Known exploited" tag beside the reason; a not-checked item has only its `severity`. No screen uses it yet. It reads what `/findings`, `/triage` and (for "Not checked")
+`workQueue()` in `src/workQueue.ts` puts each finding in exactly one view, in order, with the reason it is there. The finding it returns already carries `risk_band` and `kev`, for the band and a "Known exploited" tag beside the reason; a not-checked item has only its `severity`. It reads what `/findings`, `/triage` and (for "Not checked")
 `/changes` already send, and adds no score and no clock: urgent is `top_priority`, `kev`, or a critical or high `severity` or `risk_band` (an open database is high severity in a medium band), and late is the host priority clock at the `now` it is given.
 
 | View | What is in it |
@@ -109,7 +109,7 @@ snapshot and refuses anything not listed in `src/demo_paths.json`, the same list
 | Plan | Open, not urgent, and with nobody |
 | With owners | Every host still open has an owner, a ticket not known to be closed (any typed text counts as a ticket) and a clock. Urgent work must also have been there, and urgent, when the host was handed over, and leaves the moment it is late. Work that can wait stays, marked late |
 | Check the fix | Marked resolved, by hand or by a closed ticket. Never shown as fixed |
-| Not checked | Findings open in the scan before that this scan didn't look for, and only those: one missed twice running drops out (#542, to fix before a screen uses this). Neither open nor fixed. An urgent one is in Needs you as well |
+| Not checked | Findings open in the scan before that this scan didn't look for, and ones earlier scans missed too (#542). Neither open nor fixed. An urgent one is in Needs you as well |
 | Dismissed | False positives, and findings whose every open host a person marked "not ours". As on the server, that covers later findings on the host too |
 
 A regression, or a closed ticket with the problem still there, is never With owners. If it can wait, it goes to Plan. On several hosts the worst one decides; hosts already fixed or not ours have no say. Anything missing, unknown or
@@ -128,6 +128,17 @@ So urgent work on a ticket linked before migration `038` stays in Needs you, unt
 - `status_at` doesn't say what the status was before, so any change of status after the ticket was linked counts as a dismissal undone: a finding marked verified, or put back by reopening its ticket, returns to Needs you.
 - Two reversals aren't dated, so the work can look handed over (#551): a host marked not ours and then changed back, and a finding reopened on one host while it stayed open on another.
 - An urgent finding that got worse after the handover still counts as handed over until it is late.
+
+### The new Work screens
+
+*Try the new Work screens* (Settings → Appearance) is `work: true` in `Prefs` (`designs.ts`), absent when off. With it on, `Results.tsx` draws `WorkQueue.tsx` for the Findings tab instead of `FindingsTab`, and hands it `FindingsTab` as its *Everything* view, because tabs may not import each other. With it off nothing of the new list runs, and `e2e/work-queue.e2e.ts` checks the requests.
+
+- **The order and the reasons come only from `workQueue()`.** `queueView.ts` filters and groups that order. Don't add a sort, rule or score to either file.
+- **The address holds everything:** `view`, `group`, `severity` and `q`. A link with any parameter but no known `view` opens *Everything*, so old links show the same rows. A link that promises every finding uses `everyFinding()` (`viewState.ts`), not `{}`, which opens *Needs you*.
+- **No counts and no list** until `/findings`, `/triage` and `/changes` have all answered.
+- **An empty *Needs you*** lists what the scan didn't look at (`notLookedAt()`, from `/overview` and the scan's own stages). Never word it as all clear.
+- **A not-checked row can't be opened:** `/changes` sends no finding id for it.
+- `leaveList()` keeps the view, row and scroll position when a finding opens, for this visit only.
 
 ### The finding's Triage tab
 

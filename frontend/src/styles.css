@@ -456,6 +456,17 @@ button.step-pill { font-family: inherit; line-height: inherit; cursor: pointer; 
 .fgroup-facts { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 12px; min-width: 0; }
 .fgroup.open { background: color-mix(in srgb, var(--panel-2) 50%, transparent); }
 .fgroup-body { padding: 4px 14px 14px; display: grid; gap: 10px; }
+/* the new findings list (WorkQueue.tsx): the same rows, with what they say under the title */
+ul.fgroups { list-style: none; margin: 0; padding: 0; }
+.q-main { display: grid; gap: 2px; min-width: 0; }
+.q-title { font-weight: 600; overflow-wrap: anywhere; }
+.q-why { color: var(--text); font-weight: 600; }
+.q-still, .q-still:hover { cursor: default; }
+.q-group > h3 { margin: 0 0 6px; font-size: 14px; overflow-wrap: anywhere; }
+.q-group > h3 small { color: var(--muted); font-weight: 400; }
+.q-empty h3 { margin: 0 0 8px; color: var(--text); font-size: 15px; }
+.q-empty .linklike { text-decoration: underline; }
+.q-empty ul { max-width: 70ch; margin: 0 auto 8px; text-align: left; }
 .note { padding: 4px 8px; font-size: 12.5px; min-width: 220px; flex: 1; }
 .note-compact { min-width: 160px; width: 100%; }
 .bulkbar { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border: 1px solid var(--accent); background: var(--info-bg); border-radius: 8px; flex-wrap: wrap; }
@@ -1209,6 +1220,9 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
   .fgroup-head.fissue-head { grid-template-columns: auto minmax(0, 1fr) 14px; }
   .fgroup-facts { grid-column: 2; justify-content: flex-start; }
   .fgroup-facts > .nowrap { white-space: normal; }
+  .fgroup-head.q-row { grid-template-columns: minmax(0, 1fr) 14px; }   /* the severity above the title, so both keep their width */
+  .q-row > * { grid-column: 1; justify-self: start; }
+  .q-row > .chev { grid-column: 2; }
 }
 
 /* Spacing and text utilities for one-off layout tweaks (#113), instead of inline style={{}}; !important keeps the precedence the inline style had */

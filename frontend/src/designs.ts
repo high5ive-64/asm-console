@@ -25,7 +25,8 @@ export const LAYOUTS = [
 export type LayoutId = (typeof LAYOUTS)[number]["id"];
 
 export type RailMode = "hover" | "pinned";
-export interface Prefs { layout: LayoutId; color: ColorId; rail: RailMode; theme?: string }   // theme: the id of an installed theme (#182); color is then its base skin
+/** theme: the id of an installed theme (#182); color is then its base skin. work: "Try the new Work screens", absent when off. */
+export interface Prefs { layout: LayoutId; color: ColorId; rail: RailMode; theme?: string; work?: true }
 
 export const DEFAULT_PREFS: Prefs = { layout: "rail", color: "amber", rail: "hover" };
 export const PREFS_KEY = "asm-theme-prefs";
@@ -45,6 +46,7 @@ export function readPrefs(): Prefs {
         layout: isLayout(o?.layout) ? o.layout : DEFAULT_PREFS.layout,
         color: isColor(o?.color) ? o.color : DEFAULT_PREFS.color,
         rail: o?.rail === "pinned" ? "pinned" : "hover",
+        ...(o?.work === true ? { work: true } : {}),
       };
       if (typeof o?.theme === "string") {
         const t = readInstalled().find((i) => i.theme.id === o.theme);

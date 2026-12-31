@@ -1,0 +1,184 @@
+// The Findings tab with "Try the new Work screens" on: one list per view of workQueue(), in its order and with its reason, plus
+// Everything, which is today's list. Read-only: a row opens the finding's page.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import type { Changes, FindingsResponse, NavLink, Overview, Scan, TriageHost, WorkFix } from "../../api";
+import { Button, Chip, Empty, LoadError } from "../../components/ui";
+import { capGroups, groupRows, GROUPS, matches, notLookedAt, ownersOf, rowHosts, VIEWS, viewOf } from "../../queueView";
+import { useScan } from "../../scanData";
+import { useStages } from "../../stages";
+import { fmtHosts, SEVS } from "../../transforms";
+import { Placed, QueueHost, QueueView, workQueue } from "../../workQueue";
+import { SevChip } from "./AttackPathCards";
+import { leaveList, listPlace, NotCheckedNote, readView, RiskChip, View, viewUrl } from "./shared";
+
+type Filter = View["filter"];
+interface ListProps { scanId: string; initial: Filter; onOpen: (id: number, sibs?: number[], view?: "triage") => void; go: (l: NavLink) => void }
+
+const STEP = 200;   // rows drawn at a time
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const text = (v: string | boolean | undefined) => (typeof v === "string" ? v : "");
+
+function Row({ p, rowKey, hosts, onOpen }: { p: Placed; rowKey: string; hosts: ReadonlyMap<string, QueueHost>; onOpen: (id: number, row: string) => void }) {
+  const f = "id" in p.item ? p.item : null, old = "id" in p.item ? null : p.item;
+  const on = rowHosts(p, hosts), { names, none } = ownersOf(on, hosts);
+  const more = f?.cves?.filter((c) => !f.title.includes(c)) ?? [];
+  // the soonest host clock; work that is done with has none to show
+  const sla = p.view === "fix" || p.view === "dismissed" ? undefined
+    : on.flatMap((h) => hosts.get(h)?.work?.sla ?? []).sort((a, b) => a.left_days - b.left_days)[0];
+  return (
+    <li className="fgroup">
+      <div className={`fgroup-head fissue-head q-row${f ? "" : " q-still"}`}>
+        <SevChip severity={p.item.severity} />
+        <div className="q-main">
+          {f ? <button type="button" className="fgroup-toggle fgroup-title q-title" data-row={rowKey} onClick={() => onOpen(f.id, rowKey)}>{f.title}</button>
+            : <span className="q-title">{p.item.title}</span>}
+          <span className="small muted"><b className="q-why">{p.reason}</b>{on.length > 0 && <> · <span className="mono" title={on.length > 3 ? on.join("\n") : undefined}>{fmtHosts(on)}</span></>}</span>
+          {more.length > 0 && <span className="small muted">{more.slice(0, 3).join(", ")}{more.length > 3 && ` +${more.length - 3}`}</span>}
+          {old && <span className="small muted">From an earlier scan{old.last_seen && `, last seen ${day(old.last_seen)}`}</span>}
+        </div>
+        <span className="fgroup-facts small">
+          {f?.kev && <Chip tone="bad">Known exploited</Chip>}
+          {f && <RiskChip score={f.risk} band={f.risk_band} reasons={f.risk_reasons} />}
+          <span className={names.length ? "" : "muted"} title={names.length > 1 ? names.join(", ") : undefined}>
+            {names.length === 0 ? "No owner" : `${names[0]}${names.length > 1 ? ` +${names.length - 1}` : ""}${none ? `, no owner on ${plural(none, "host")}` : ""}`}
+          </span>
+          {sla && <span className={sla.overdue ? "sla-over" : "muted"}>{sla.overdue ? "Late, was due" : "Due"} {day(sla.due)}</span>}
+        </span>
+        {f && <span className="chev" aria-hidden="true">›</span>}
+      </div>
+    </li>
+  );
+}
+
+/** Needs you with nothing in it: says what the scan didn't look at, never that all is well (#517). */
+function NothingToDo({ scan, notChecked, plan, show }: { scan: Scan; notChecked: number; plan: number; show: (v: QueueView) => void }) {
+  const o = useScan<Overview>(scan.id, "/overview"), stages = useStages();
+  if (!o.data && !o.error) return <Empty>Loading…</Empty>;
+  const gaps = o.data ? notLookedAt(o.data, scan.options?.stages, stages) : [];
+  const but = gaps.length || notChecked ? ", but this scan didn't look at everything" : o.error ? ", but this scan may not have looked at everything" : " in what this scan checked";
+  return (
+    <div className="empty q-empty">
+      <h3>Nothing here needs you{but}</h3>
+      {o.error !== undefined && <LoadError compact what="what this scan looked at" error={o.error} onRetry={o.reload} />}
+      {(gaps.length > 0 || notChecked > 0) && (
+        <ul>
+          {notChecked > 0 && <li><button type="button" className="linklike" onClick={() => show("not_checked")}>{plural(notChecked, "earlier finding")} {notChecked === 1 ? "wasn't" : "weren't"} checked</button>: neither fixed nor confirmed</li>}
+          {gaps.map((g) => <li key={g}>{g}</li>)}
+        </ul>
+      )}
+      {plan > 0 && <p><button type="button" className="linklike" onClick={() => show("plan")}>{plural(plan, "finding")} can wait</button> for planned work.</p>}
+    </div>
+  );
+}
+
+export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProps["onOpen"]; go: (l: NavLink) => void; everything: (p: ListProps) => ReactNode }) {
+  const { scan, onOpen } = props;
+  const [filter, setFilter] = useState<Filter>(() => ({ ...props.initial, view: viewOf(props.initial) }));
+  const [place] = useState(() => { const p = listPlace(scan.id); return p?.row && JSON.stringify(p.filter) === JSON.stringify(props.initial) ? p : null; });
+  const [shown, setShown] = useState(place?.shown ?? STEP);
+  const view = viewOf(filter), severity = text(filter.severity), q = text(filter.q), group = text(filter.group);
+  // like the other tabs' filters: kept in the address without a history entry each
+  useEffect(() => window.history.replaceState(window.history.state, "", viewUrl({ tab: "findings", filter })), [filter]);
+  const put = (patch: Filter) => { setFilter({ ...filter, ...patch }); setShown(STEP); };
+
+  const findings = useScan<FindingsResponse>(scan.id, "/findings");
+  const triage = useScan<{ hosts: TriageHost[]; fixes?: WorkFix[] }>(scan.id, "/triage");
+  const changes = useScan<Changes>(scan.id, "/changes");
+  const sources = [
+    { what: "the findings", ...findings }, { what: "owners and due dates", ...triage }, { what: "what this scan didn't check", ...changes },
+  ];
+  const hosts = useMemo(() => new Map((triage.data?.hosts ?? []).map((h) => [h.host, h])), [triage.data]);
+  const queue = useMemo(
+    () => (findings.data && triage.data && changes.data ? workQueue(findings.data.findings, triage.data.hosts, new Date(), changes.data.findings?.not_checked) : null),
+    [findings.data, triage.data, changes.data]);
+  const all = queue && view !== "all" ? queue[view] : null;
+  const list = useMemo(() => (all ?? []).filter((p) => matches(p, severity, q)), [all, severity, q]);
+  const groups = useMemo(() => groupRows(list, group, hosts, triage.data?.fixes ?? []), [list, group, hosts, triage.data]);
+  const lines = groups.reduce((n, g) => n + g.total, 0);
+
+  const ready = all !== null, back = useRef(place);
+  const showView = (v: QueueView | "all") => {
+    if (v === view) return;
+    const f = readView().filter;   // today's list keeps its filters in the address: the two both have carry over, the rest stay behind
+    setFilter({ view: v, severity: text(f.severity), q: text(f.q), group: text(f.group) });
+    setShown(STEP);
+    back.current = null;
+  };
+  useLayoutEffect(() => {   // back from a finding: the same row, at the same height
+    if (!ready || !back.current) return;
+    document.querySelector<HTMLElement>(`[data-row="${CSS.escape(back.current.row)}"]`)?.focus({ preventScroll: true });
+    window.scrollTo(0, back.current.y);
+    back.current = null;
+  }, [ready]);
+  const leave = (row: string) => leaveList({ scanId: scan.id, filter: readView().filter, row, shown, y: window.scrollY });
+  const open = (id: number, row: string) => {
+    leave(row);
+    onOpen(id, [...new Set(groups.flatMap((g) => g.rows.flatMap((p) => ("id" in p.item ? [p.item.id] : []))))]);
+  };
+
+  const failed = sources.filter((s) => s.error !== undefined);
+  const sevs = new Set(severity ? severity.split(",") : []);
+  return (
+    <div className="stack">
+      <div className="chips" role="group" aria-label="Views">
+        {VIEWS.map((v) => (
+          <button key={v.id} type="button" className={`chip ${view === v.id ? "on" : ""}`} aria-pressed={view === v.id} onClick={() => showView(v.id)}>
+            {v.label}{queue && <> <span className="chip-n">{queue[v.id].length}</span></>}
+          </button>
+        ))}
+        <button type="button" className={`chip ${view === "all" ? "on" : ""}`} aria-pressed={view === "all"} onClick={() => showView("all")}>Everything</button>
+      </div>
+      {view === "all" ? (
+        <>
+          {/* today's list says itself when the other two don't load */}
+          {triage.error !== undefined && <LoadError compact what="owners and due dates" error={triage.error} onRetry={triage.reload} />}
+          {props.everything({ scanId: scan.id, initial: filter, go: props.go, onOpen: (id, sibs, v) => { leave(""); onOpen(id, sibs, v); } })}
+        </>
+      ) : failed.length ? failed.map((s) => <LoadError key={s.what} what={s.what} error={s.error} onRetry={s.reload} />)
+      : !all || !queue ? <Empty>Loading…</Empty> : (
+        <>
+          <div className="toolbar wrap">
+            <input className="search" aria-label="Search findings" placeholder="Search title or host…" value={q} onChange={(e) => put({ q: e.target.value })} />
+            <span className="chips">
+              {SEVS.map((s) => (
+                <button key={s} type="button" className={`chip sev-${s} ${sevs.has(s) ? "on" : ""}`} aria-pressed={sevs.has(s)}
+                  onClick={() => put({ severity: SEVS.filter((x) => (x === s ? !sevs.has(x) : sevs.has(x))).join(",") })}>
+                  {s} <span className="chip-n">{all.filter((p) => p.item.severity === s).length}</span>
+                </button>
+              ))}
+            </span>
+            <select value={group} onChange={(e) => put({ group: e.target.value })} aria-label="Group by">
+              {GROUPS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+            {(q || severity) && <button type="button" className="linklike small" onClick={() => put({ q: "", severity: "" })}>Clear filters</button>}
+          </div>
+          <p className="muted small" role="status">
+            {q || severity ? `${list.length} of ${plural(all.length, "finding")}. ` : ""}{VIEWS.find((v) => v.id === view)!.about}
+            {lines > list.length && " A finding on several is listed under each."}
+          </p>
+          {view !== "not_checked" && !(view === "needs" && !all.length) && <NotCheckedNote scanId={scan.id} go={() => showView("not_checked")} />}
+          {capGroups(groups, shown).map((g) => (
+            <section key={g.name ?? ""} className="q-group">
+              {g.name !== null && <h3>{g.name} <small>{plural(g.total, "finding")}</small></h3>}
+              <ul className="fgroups">
+                {g.rows.map((p, i) => {
+                  const key = `${g.name ?? ""}|${"id" in p.item ? p.item.id : `old-${i}`}`;
+                  return <Row key={key} rowKey={key} p={p} hosts={hosts} onOpen={open} />;
+                })}
+              </ul>
+            </section>
+          ))}
+          {lines > shown && <div><Button small kind="ghost" onClick={() => setShown(shown + STEP)}>Show more ({lines - shown} left)</Button></div>}
+          {!list.length && (
+            all.length ? <Empty>No findings here match these filters.</Empty>
+            : view === "needs" ? <NothingToDo scan={scan} notChecked={queue.not_checked.length} plan={queue.plan.length} show={showView} />
+            : view === "not_checked" && !changes.data?.against ? <Empty>There is no earlier scan to compare with, so this can't be known yet.</Empty>
+            : <Empty>Nothing in this view.</Empty>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

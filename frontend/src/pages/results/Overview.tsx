@@ -14,7 +14,7 @@ import { ExposedServices } from "./EntityDrawer";
 import { SurfaceMap } from "./SurfaceMap";
 import { WorkChips } from "./WorkState";
 import { usePrefs } from "../../designs";
-import { AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, NotCheckedNote, OV_SECTIONS, OpenEntity, OvSec, SEVS, SectionsCtx, SEV_TONE, SeriesPoint, VCONF_LABEL, VCONF_SUB, isClosed, pickAssets, pickFindings, pickIssues, pickSeries, useCardData } from "./shared";
+import { everyFinding, AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, NotCheckedNote, OV_SECTIONS, OpenEntity, OvSec, SEVS, SectionsCtx, SEV_TONE, SeriesPoint, VCONF_LABEL, VCONF_SUB, isClosed, pickAssets, pickFindings, pickIssues, pickSeries, useCardData } from "./shared";
 
 // colour an at-a-glance tile when its number is worth noticing — red for exposure/exploitation, amber
 // for hygiene gaps, blue for the agent surface; plain when zero or neutral
@@ -926,7 +926,7 @@ function Worklist({ o, issues, go, onEntity }: { o: Overview; issues: ScanIssue[
   const extra = items.length - head.length;
   const fidOrder = head.filter((it) => it.fid !== undefined).map((it) => it.fid as number);
   return (
-    <Card className="ov-worklist" title="Needs attention — worst first" actions={<Button small kind="ghost" onClick={() => go({ tab: "findings", filter: {} })}>All findings</Button>}>
+    <Card className="ov-worklist" title="Needs attention — worst first" actions={<Button small kind="ghost" onClick={() => go({ tab: "findings", filter: everyFinding() })}>All findings</Button>}>
       {issues === null ? (
         <Empty>Loading…</Empty>
       ) : items.length === 0 ? (
@@ -948,7 +948,7 @@ function Worklist({ o, issues, go, onEntity }: { o: Overview; issues: ScanIssue[
             ))}
           </ul>
           {extra > 0 && (
-            <button className="linklike small wl-more" onClick={() => go({ tab: "findings", filter: {} })}>+{extra} more — view all in Findings →</button>
+            <button className="linklike small wl-more" onClick={() => go({ tab: "findings", filter: everyFinding() })}>+{extra} more — view all in Findings →</button>
           )}
         </>
       )}

@@ -11,7 +11,7 @@ import { ActionsRequired } from "./ActionsRequired";
 import { AssetContext } from "./AssetContext";
 import { Question, RealCheck, Techniques, ThreatSummary, UrgencyCard } from "./FindingVerdict";
 import { HostTriage } from "./HostTriage";
-import { EntityKind, OpenEntity, pickTriage, useCardData } from "./shared";
+import { EntityKind, OpenEntity, listPlace, pickTriage, useCardData } from "./shared";
 import { FindingWork } from "./WorkState";
 
 /** The host being triaged: a chip per affected host, then its four steps and what the asset is and links to. */
@@ -107,7 +107,7 @@ export function FindingPage(props: { scanId: string; initial: Record<string, str
   return (
     <div className="stack finding-page">
       <div className="toolbar" style={{ justifyContent: "space-between" }}>
-        <button className="linklike" onClick={() => props.go({ tab: "findings", filter: {} })}>‹ Back to Findings</button>
+        <button className="linklike" onClick={() => props.go({ tab: "findings", filter: listPlace(props.scanId)?.filter ?? {} })}>‹ Back to Findings</button>
         {i >= 0 && sibs.length > 1 && (
           <span className="drawer-nav-group">
             <button className="drawer-nav" disabled={i === 0} onClick={() => open(sibs[i - 1], view === "triage" ? "triage" : undefined)} aria-label="Previous finding">↑</button>
