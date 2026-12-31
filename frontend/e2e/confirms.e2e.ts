@@ -76,3 +76,39 @@ test("clearing all known assets asks first (#110)", async ({ page }) => {
   await page.getByRole("button", { name: "Click again: remove all known assets" }).screenshot({ path: "e2e/screenshots/confirm-armed-390.png" });
   expect(deletes).toEqual([]);
 });
+
+test("Re-run scan asks first and says what it will do (#519)", async ({ page }) => {
+  const posts = await spy(page, "POST", `**/api/scans/${LATEST}/rescan`, { started: OLDEST });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/scans/${LATEST}`);
+  await page.getByRole("button", { name: /Re-run scan/ }).click();
+  const armed = page.getByRole("button", { name: "Click again: start a new scan now, same scope plus your New hosts choices, no active stages" });
+  await expect(armed).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(posts).toEqual([]);
+  await armed.click();
+  await expect.poll(() => posts).toEqual([`/api/scans/${LATEST}/rescan`]);
+  await expect(page).toHaveURL(new RegExp(`/scans/${OLDEST}`));
+});
+
+test("a schedule's Run now asks first too (#519)", async ({ page }) => {
+  await page.route("**/api/schedules", (route) => route.fulfill({ json: { schedules: [{ id: "s1", root_domain: "acme.com", template_scan_id: LATEST, interval_hours: 24,
+    next_run_at: "2099-01-01T00:00:00+00:00", last_run_at: null, last_scan_id: null, last_blocked_at: null, last_block_reason: null, valid_until: "2099-12-31", approved_on: "2026-01-01" }] } }));
+  const posts = await spy(page, "POST", "**/api/schedules/s1/run", { started: OLDEST });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/scans/${LATEST}`);
+  await page.getByRole("button", { name: /^Scheduled: every 1d/ }).click();
+  await page.getByRole("button", { name: "Run now" }).click();
+  const armed = page.getByRole("button", { name: "Click again: start a scan now, the schedule's scope plus your New hosts choices, no active stages" });
+  await expect(armed).toBeVisible();
+  // closing the menu calls it off: reopening must not leave a scan one click away
+  await page.getByRole("button", { name: /^Scheduled:/ }).click();
+  await page.getByRole("button", { name: /^Scheduled:/ }).click();
+  await expect(armed).toHaveCount(0);
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect(armed).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(posts).toEqual([]);
+  await armed.click();
+  await expect.poll(() => posts).toEqual(["/api/schedules/s1/run"]);
+});

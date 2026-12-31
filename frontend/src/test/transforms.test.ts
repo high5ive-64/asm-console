@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Asset, AttackPath, Finding, Issue, TriageHost, WorkFix, WorkFixHost } from "../api";
-import { findingsOn, matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst , observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary, findingsNetChange } from "../transforms";
+import { findingsOn, matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst, observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary, findingsNetChange, hostsChange, earlierRating, pathBreak, sharedStart } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -194,6 +194,45 @@ describe("risk dashboard helpers (#218)", () => {
     const p = (id: string, likelihood: string, score: number) => ({ id, likelihood, score }) as AttackPath;
     expect(likeliestPaths([p("a", "theoretical", 9), p("b", "observed", 1), p("c", "observed", 5)], 2).map((x) => x.id)).toEqual(["c", "b"]);
   });
+  describe("breaking an attack path", () => {
+    const step = (technique: string, evidence: AttackPath["steps"][number]["evidence"] = {}) => ({ technique, evidence, description: `about ${technique}` });
+    const path = (...steps: ReturnType<typeof step>[]) => ({ id: "kev-1", steps }) as unknown as AttackPath;
+    const th = (host: string, o: Partial<TriageHost> = {}) => ({ host, ...o }) as TriageHost;
+    it("links the findings of every step, once each", () => {
+      const b = pathBreak(path(step("a", { host: "x", finding_id: 7 }), step("b", { finding_id: 9 }), step("c", { finding_id: 7 }), step("d")), []);
+      expect(b.findings).toEqual([{ id: 7, title: "about a" }, { id: 9, title: "about b" }]);
+    });
+    it("groups the first step's hosts by owner, else team, with no owner last", () => {
+      const b = pathBreak(path(step("a", { hosts: ["n", "x", "y", "z"] }), step("b", { hosts: ["later"] })),
+        [th("n"), th("x", { owner: "Ana" }), th("y", { team: "Web" }), th("z", { owner: "Ana" }), th("later", { owner: "Bo" })]);
+      expect(b.owners.map((o) => [o.owner, o.hosts])).toEqual([["Ana", ["x", "z"]], ["Web", ["y"]], [null, ["n"]]]);
+      expect(b.unknown).toEqual([]);
+    });
+    it("ties each ticket to its own hosts, with or without an owner", () => {
+      const b = pathBreak(path(step("a", { hosts: ["a", "b", "c", "d", "e"] })),
+        [th("a", { owner: "Ana", ticket: "T-1", ticket_state: "open" }), th("b", { owner: "Ana" }), th("c", { owner: "Ana", ticket: "T-1", ticket_state: "open" }), th("d"), th("e", { ticket: "T-2", ticket_state: "closed" })]);
+      expect(b.owners).toEqual([
+        { owner: "Ana", ticket: "T-1", closed: false, hosts: ["a", "c"] }, { owner: "Ana", ticket: null, closed: false, hosts: ["b"] },
+        { owner: null, ticket: null, closed: false, hosts: ["d"] }, { owner: null, ticket: "T-2", closed: true, hosts: ["e"] },
+      ]);
+    });
+    it("names the weak hosts, not the protected ones, when agent/MCP sign-in is inconsistent", () => {
+      const p = { ...path(step("a", { hosts: ["safe", "weak"] }), step("b", { hosts: ["weak"] })), id: "mcp-inconsistent-tools" };
+      expect(pathBreak(p, [th("safe", { owner: "Ana" }), th("weak", { owner: "Bo" })]).owners.map((o) => [o.owner, o.hosts])).toEqual([["Bo", ["weak"]]]);
+    });
+    it("doesn't call a host unowned when the triage list doesn't have it", () => {
+      const b = pathBreak(path(step("a", { host: "gone" })), [th("x")]);
+      expect(b).toEqual({ findings: [], owners: [], unknown: ["gone"] });
+    });
+    it("copes with a first step that names no host, and a path with no steps", () => {
+      for (const p of [path(step("a")), path()]) expect(pathBreak(p, [th("x")])).toEqual({ findings: [], owners: [], unknown: [] });
+    });
+    it("finds the start most paths share, only when more than one does", () => {
+      expect(sharedStart([path(step("a")), path(step("b")), path(step("b"))])).toEqual({ technique: "b", n: 2 });
+      expect(sharedStart([path(step("a")), path(step("b"))])).toBeNull();
+      expect(sharedStart([])).toBeNull();
+    });
+  });
   const h = (host: string, o: Partial<TriageHost>): TriageHost => ({ host, issues: 0, ...o }) as TriageHost;
   it("finds crown jewels with issues or linked to a risky host", () => {
     const hosts = [h("crown", { criticality: "crown_jewel", issues: 2 }), h("quiet", { criticality: "crown_jewel" }), h("shared", { criticality: "crown_jewel" }),
@@ -330,5 +369,25 @@ describe("findingsNetChange", () => {
     expect(findingsNetChange([p("a", 1), p("b", 4), p("c", 0)], "b").text).toBe("net 3 more (excl. info) vs previous scan");
     expect(findingsNetChange([p("a", 1), p("b", 4)], "a").text).toBe("no comparison available");
     expect(findingsNetChange(null, "a").text).toBe("");
+  });
+});
+
+describe("the other Overview tiles' changes (#519)", () => {
+  const card = (value: number, previous: number | null) => [{ key: "live_web_hosts", value: 1, previous: 9 }, { key: "hosts_in_scope", value, previous }];
+  it("marks a change in hosts, neither good nor bad", () => {
+    expect(hostsChange(card(12, 10))).toEqual({ tone: "muted", arrow: "▲", text: "2 more than previous scan" });
+    expect(hostsChange(card(9, 1010))).toEqual({ tone: "muted", arrow: "▼", text: "1,001 fewer than previous scan" });
+  });
+  it("says nothing when hosts didn't change or there is nothing to compare with", () => {
+    expect(hostsChange(card(10, 10))).toBeNull();
+    expect(hostsChange(card(10, null))).toBeNull();
+    expect(hostsChange([])).toBeNull();
+  });
+  it("names an earlier rating that differs, and never calls it better or worse", () => {
+    expect(earlierRating("green", { rag: "red" })).toBe("was RED in the previous scan");
+    expect(earlierRating("red", { rag: "amber" })).toBe("was AMBER in the previous scan");
+    expect(earlierRating("red", { rag: "red" })).toBeNull();
+    expect(earlierRating("red", { rag: "unknown" })).toBeNull();
+    expect(earlierRating("red", null)).toBeNull();
   });
 });

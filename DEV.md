@@ -79,7 +79,7 @@ token (`var(--bad)` etc.), so they restyle with every design for free. Their ari
 and is unit-tested; a new chart adds a helper there with a zero/empty case, and a text label (`aria-label`) naming its values.
 
 The Risk dashboard's top (`pages/results/RiskTop.tsx`) and the Surface map's Attack paths view (`AttackPathCards.tsx`, shared with the dashboard's featured path) count in the
-browser from data the other tabs already load: `observedVsTheoretical`, `servicesSummary`, `openBySeverity` and `openLine` in `transforms.ts` are the unit-tested arithmetic. Their
+browser from data the other tabs already load: `observedVsTheoretical`, `servicesSummary`, `openBySeverity`, `openLine`, `pathBreak` and `sharedStart` in `transforms.ts` are the unit-tested arithmetic. Their
 classes are prefixed `rt-` (dashboard) and `pc-` (path chains) so they cannot collide with the older shared ones (`.rag-pill` is the Home table's). The Surface map reads `?map=paths`
 at mount, and the dashboard's *See all* button uses `pushView` to reach it.
 
@@ -98,7 +98,7 @@ snapshot and refuses anything not listed in `src/demo_paths.json`, the same list
 
 ### The finding's Triage tab
 
-`FindingPage`'s Detail tab (`DetailTab`) is four numbered questions from `FindingVerdict.tsx` (`RealCheck`, `ThreatSummary`, `Techniques`, then the fix) beside `UrgencyCard`. What it decides is in `findingFacts.ts`, pure and unit-tested: `urgencyGate` (the four lights and the verdict) and `hostActions` / `briefActions` (the ranked actions, which `ActionsRequired.tsx` draws at the top of the Triage tab). The only write from the Detail tab is the person's verdict, `PATCH /findings` with `verified`, or `false_positive` with a reason (`DismissForm.tsx`, which the Findings tab opens too; the list of reasons is `findings.FP_REASONS`, #516). CVE facts come from `cvefacts.py` (the NVD and KEV caches); technique names and tactics from `report_refs.ATTACK`, which a test keeps in step with `attackpaths.py`. New fields are optional in the UI, so the demo snapshot works with or without them.
+`FindingPage`'s Detail tab (`DetailTab`) is four numbered questions from `FindingVerdict.tsx` (`RealCheck`, `ThreatSummary`, `Techniques`, then the fix) beside `UrgencyCard`. What it decides is in `findingFacts.ts`, pure and unit-tested: `urgencyGate` (the four lights and the verdict), `headerCommand` (the "Confirm it yourself" command, or none where a header can't answer, #519) and `hostActions` / `briefActions` (the ranked actions, which `ActionsRequired.tsx` draws at the top of the Triage tab). The only write from the Detail tab is the person's verdict, `PATCH /findings` with `verified`, or `false_positive` with a reason (`DismissForm.tsx`, which the Findings tab opens too; the list of reasons is `findings.FP_REASONS`, #516). CVE facts come from `cvefacts.py` (the NVD and KEV caches); technique names and tactics from `report_refs.ATTACK`, which a test keeps in step with `attackpaths.py`. New fields are optional in the UI, so the demo snapshot works with or without them.
 
 `FindingPage`'s Triage tab shows `FindingWork` (the rail and per-host table), a chip per affected host and, for the chosen host, `HostTriage` and `AssetContext`
 (`pages/results/`). Both read one payload, `GET /triage/brief` (`scan_view/brief.py::build_brief`), through `useCardData`; `BriefView` (the slide-out) renders the same `HostTriage`.
