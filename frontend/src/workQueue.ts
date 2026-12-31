@@ -1,15 +1,18 @@
 // The ordering rule of the Work queue: which view each finding belongs to, and its place in it. Pure: no fetching, no React.
 // It never hides an emergency: anything missing, unknown or contradictory sends a finding to the more visible view.
-// It adds no score and no clock. Urgent is the server's `top_priority`, `kev` and `risk_band` (the band is all that urgencyGate's
-// verdict goes by), and late is the host priority clock: `work.sla` per host, and the finding's own `overdue`, taken from the same clock.
+// It adds no score and no clock. Urgent (isUrgent) is any one of the server's `top_priority`, `kev`, `severity` and `risk_band`: an open database is
+// high severity in a medium band. Late is the host priority clock: `work.sla` per host, and the finding's own `overdue`, taken from the same clock.
 // Meant, not mistakes:
 // - An emergency this scan didn't check is in two views, Not checked and Needs you. Everything else is in exactly one.
 // - Work that can wait never enters Needs you: late with its owner it stays in With owners, and back after a fix it goes to Plan.
 // - A regression is never With owners, even with a new ticket: the server keeps the flag while it is open, and nothing says which came first.
+// - Owners, tickets and `on_ticket` belong to the host and carry over to later scans, so an urgent finding newer than the handover is nobody's yet.
+//   shortcut: the handover is `decided_at`, when anything about the host was last saved, so editing a note there also hands over what is new.
+//   Use the date the ticket was linked once the server keeps one.
 import type { Finding, TriageHost } from "./api";
 import { openHostsOf, SEVS } from "./transforms";
 
-export type QueueHost = Pick<TriageHost, "host" | "decision" | "owner" | "team" | "ticket" | "ticket_state" | "work">;
+export type QueueHost = Pick<TriageHost, "host" | "decision" | "owner" | "team" | "ticket" | "ticket_state" | "decided_at" | "work">;
 /** An earlier finding this scan didn't look for (`/changes`, findings.not_checked), so neither open nor fixed. */
 export interface NotChecked { area: string; severity: string; title: string; host: string | null; tool: string; reason?: string; why?: string; top_priority?: boolean }
 /** `reason` says why it is where it is: "Late by 3 days", "Known to be exploited". A Finding (it has an `id`) also carries `risk_band` and
@@ -37,48 +40,63 @@ function daysLate(f: Pick<Finding, "overdue" | "age_days" | "sla_days">, hosts: 
   return late || (f.overdue || hosts.some((h) => h?.work?.sla?.overdue) ? NaN : 0);
 }
 
+/** One rule for open and unchecked findings. Only values known to be calm make one that can wait. */
+const isUrgent = (f: Partial<Pick<Finding, "top_priority" | "kev" | "severity" | "risk_band">>): boolean =>
+  f.top_priority !== false || !!f.kev || !CALM.includes(f.severity ?? "") || !CALM.includes(f.risk_band ?? "");
+
+const word = (s: string): string => s[0].toUpperCase() + s.slice(1);
 const lateText = (days: number): string => (days ? `Late by ${days} day${days === 1 ? "" : "s"}` : "Late");
 
-/** Someone is on it: a named owner with a ticket that isn't closed, and a clock that would say if it were late. */
+/** Someone is on it: a named owner with a ticket not known to be closed (any typed text counts as one), and a clock that would say if it were late. */
 const isHeld = (h: QueueHost | undefined): boolean =>
   h?.work?.stage === "waiting" && !!(h.owner || h.team) && !!h.ticket && h.ticket_state !== "closed" && h.work.outcome !== "reopened" && !!h.work.sla;
 
+/** Whether the finding was on the host after its handover: null when a date is missing. The host's own oldest finding can only make it newer. */
+function isNew(f: Finding, h: QueueHost | undefined): boolean | null {
+  const seen = Math.max(Date.parse(f.first_seen ?? ""), Date.parse(h?.work?.first_seen ?? "")), handover = Date.parse(h?.decided_at ?? "");
+  return Number.isNaN(seen - handover) ? null : seen > handover;
+}
+
 function place(f: Finding, byHost: ReadonlyMap<string, QueueHost>, now: Date): Ranked {
   const score = [bandRank(f.risk_band), 0, 0, -(f.risk ?? 0)];
-  const fix = (): Ranked => ({ placed: { view: "fix", item: f, reason: `${f.fixed_by === "ticket" ? "Ticket closed" : "Marked resolved"}, not scanned again yet` }, by: score });
-  if (f.status === "resolved") return fix();
+  const fix = (reason: string): Ranked => ({ placed: { view: "fix", item: f, reason }, by: score });
+  if (f.status === "resolved") return fix(`${f.fixed_by === "ticket" ? "Ticket closed" : "Marked resolved"}: check the fix`);
   if (f.status === "false_positive") return { placed: { view: "dismissed", item: f, reason: "Marked as a false positive" }, by: score };
 
   // the worst host decides: ones already fixed or marked not ours have no say
   const open = openHostsOf(f), ours = open.filter((h) => byHost.get(h)?.decision !== "not_ours");
-  if (open.length && !ours.length) return f.hosts_resolved?.length ? fix() : { placed: { view: "dismissed", item: f, reason: "Host marked as not ours" }, by: score };
+  if (open.length && !ours.length) return f.hosts_resolved?.length ? fix("Fixed on some hosts, the rest aren't yours") : { placed: { view: "dismissed", item: f, reason: "Host marked as not ours" }, by: score };
   const hosts = ours.map((h) => byHost.get(h));
 
-  const urgent = f.top_priority !== false || !!f.kev || !CALM.includes(f.risk_band ?? "");
+  const urgent = isUrgent(f), calmBand = CALM.includes(f.risk_band ?? "");
   const late = daysLate(f, hosts, now), reopened = hosts.some((h) => h?.work?.outcome === "reopened");
   const held = hosts.length > 0 && hosts.every(isHeld) && f.on_ticket !== false && !f.regression;
-  const view = held && !(urgent && late !== 0) ? "owners" : urgent ? "needs" : "plan";
+  const view = held && !(urgent && (late !== 0 || hosts.some((h) => isNew(f, h) !== false))) ? "owners" : urgent ? "needs" : "plan";
+  const newOn = held && view === "needs" ? hosts.find((h) => isNew(f, h)) : undefined;
 
   const names = [...new Set(hosts.map((h) => h?.owner || h?.team))];
   const [rank, reason] =
     late !== 0 ? [0, lateText(late)]
-    : f.regression ? [1, "Came back after being fixed"]
-    : reopened ? [1, "Ticket closed, but still open"]
+    : f.regression ? [1, "Came back after being marked fixed"]
+    : reopened ? [1, "Its host's ticket was closed, but problems remain"]
+    : newOn ? [1, `New since ${newOn.owner || newOn.team} was given ${hosts.length === 1 ? "this host" : newOn.host}`]
     : view === "owners" ? [4, names.length === 1 ? `With ${names[0]}` : `With ${names.length} owners`]
     : f.kev ? [2, "Known to be exploited"]
     : f.exploit === "act_now" ? [3, "Likely to be exploited"]
-    : urgent && CALM.includes(f.risk_band ?? "") ? [4, "Top priority"]
-    : [4, SEVS.includes(f.risk_band ?? "") ? `${f.risk_band![0].toUpperCase()}${f.risk_band!.slice(1)} risk` : "Not scored"];
+    : urgent && calmBand && f.top_priority !== true ? [4, SEVS.includes(f.severity) && !CALM.includes(f.severity) ? `${word(f.severity)} severity` : "Priority not known"]
+    : urgent && calmBand ? [4, "Top priority"]
+    : [4, SEVS.includes(f.risk_band ?? "") ? `${word(f.risk_band!)} risk` : "Not scored"];
   const band = urgent ? Math.min(bandRank(f.risk_band), 1) : bandRank(f.risk_band);
   return { placed: { view, item: f, reason }, by: [band, rank, -late || 0, -(f.risk ?? 0)] };
 }
 
-/** In Not checked, and in Needs you too when it is top priority, critical or high: nothing shows it is gone.
+/** In Not checked, and in Needs you too when it is urgent: nothing shows it is gone. A row has no `kev` or band, so its severity stands in, and also
+ *  settles it when `top_priority` is missing.
  *  `/changes` names one host, so that host's owner, ticket or "not ours" can't settle it; only its clock is used. */
 function placeNotChecked(n: NotChecked, byHost: ReadonlyMap<string, QueueHost>, now: Date): Ranked[] {
   const band = bandRank(n.severity);
   const out: Ranked[] = [{ placed: { view: "not_checked", item: n, reason: n.why || "Not checked in this scan" }, by: [band, 0, 0, 0] }];
-  if (n.top_priority === true || !CALM.includes(n.severity)) {
+  if (isUrgent({ top_priority: n.top_priority === true, severity: n.severity, risk_band: n.severity })) {
     const late = daysLate({}, [byHost.get(n.host ?? "")], now);
     const reason = `Not checked this time: may still be there${late !== 0 ? ` (${lateText(late).toLowerCase()})` : ""}`;
     out.push({ placed: { view: "needs", item: n, reason }, by: [Math.min(band, 1), late !== 0 ? 0 : 4, -late || 0, 0] });

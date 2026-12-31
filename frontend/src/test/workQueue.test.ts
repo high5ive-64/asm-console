@@ -6,17 +6,17 @@ import { NotChecked, Placed, QueueHost, QueueView, workQueue } from "../workQueu
 
 const NOW = new Date("2026-12-10T15:00:00Z");
 const finding = (over: Partial<Finding> = {}): Finding => ({
-  id: 1, area: "vulns", severity: "high", title: "A", group: "A", issue: "vulns|A", tags: [], host: "a.example", hosts: ["a.example"], source_tool: "intel-cve",
+  id: 1, area: "vulns", severity: "medium", title: "A", group: "A", issue: "vulns|A", tags: [], host: "a.example", hosts: ["a.example"], source_tool: "intel-cve",
   evidence_ref: null, status: "observation", note: null, status_at: null, top_priority: false, kev: false, exploit: null, overdue: false,
-  age_days: 5, sla_days: 7, risk: 20, risk_band: "medium", hosts_resolved: [], regression: 0, ...over,
+  age_days: 5, sla_days: 7, risk: 20, risk_band: "medium", hosts_resolved: [], regression: 0, first_seen: "2026-12-01T09:00:00+00:00", ...over,
 });
 const top = (over: Partial<Finding> = {}) => finding({ top_priority: true, risk: 75, risk_band: "critical", ...over });
 /** A clock with this many days left on NOW, as sla_of() sends it. */
 const clock = (left: number) => ({ target_days: 7, age_days: 7 - left, left_days: left, overdue: left < 0, due: new Date(+NOW + left * 864e5).toISOString().slice(0, 10) });
-/** A host its owner has: identified, owned, with an open ticket, in time. */
+/** A host its owner has: identified, owned, with an open ticket, in time, and handed over after the finding was first seen. */
 const held = (over: Partial<QueueHost> = {}, work: Partial<NonNullable<QueueHost["work"]>> = {}): QueueHost => ({
-  host: "a.example", decision: "ours_unrecorded", owner: "Priya", team: null, ticket: "https://t.example/1", ticket_state: "open",
-  work: { stage: "waiting", priority: "P1", why: [], crown_links: [], first_seen: null, sla: clock(3), outcome: null, ...work }, ...over,
+  host: "a.example", decision: "ours_unrecorded", owner: "Priya", team: null, ticket: "https://t.example/1", ticket_state: "open", decided_at: "2026-12-02T09:00:00+00:00",
+  work: { stage: "waiting", priority: "P1", why: [], crown_links: [], first_seen: "2026-12-01T09:00:00+00:00", sla: clock(3), outcome: null, ...work }, ...over,
 });
 const free = (host = "a.example"): QueueHost => held({ host, owner: null, ticket: null, ticket_state: null }, { stage: "owner" });
 const notOurs = (host = "a.example"): QueueHost => held({ host, decision: "not_ours" }, { stage: "closed", priority: null, sla: null });
@@ -49,8 +49,8 @@ describe("an emergency is never hidden", () => {
     expect(place(top(), h, new Date("2026-12-12T00:00:00Z"))).toEqual(["needs", "Late by 1 day"]);
   });
   it("comes back when it was fixed before, or its ticket was closed and it is still there", () => {
-    expect(place(top({ regression: 1 }), [held()])).toEqual(["needs", "Came back after being fixed"]);
-    expect(place(top(), [held({ ticket_state: "closed" }, { outcome: "reopened" })])).toEqual(["needs", "Ticket closed, but still open"]);
+    expect(place(top({ regression: 1 }), [held()])).toEqual(["needs", "Came back after being marked fixed"]);
+    expect(place(top(), [held({ ticket_state: "closed" }, { outcome: "reopened" })])).toEqual(["needs", "Its host's ticket was closed, but problems remain"]);
     expect(place(top(), [held({}, { outcome: "reopened" })])[0]).toBe("needs");
   });
   it("isn't with an owner unless every sign says so", () => {
@@ -63,13 +63,56 @@ describe("an emergency is never hidden", () => {
   });
   it("wins over a calm band, and a missing answer counts as urgent", () => {
     expect(place(top({ risk_band: "low" }))).toEqual(["needs", "Top priority"]);
-    expect(place(finding({ top_priority: undefined }))[0]).toBe("needs");
+    expect(place(finding({ top_priority: undefined }))).toEqual(["needs", "Priority not known"]);
     expect(place(finding({ kev: true }))).toEqual(["needs", "Known to be exploited"]);
     expect(place(finding({ risk_band: undefined }))).toEqual(["needs", "Not scored"]);
+  });
+  it("goes by severity too: an open database is high severity in a medium band", () => {
+    expect(place(finding({ severity: "high" }))).toEqual(["needs", "High severity"]);
+    expect(place(finding({ severity: "critical", risk_band: "low" }))).toEqual(["needs", "Critical severity"]);
+    expect(place(finding({ severity: "??" }))).toEqual(["needs", "Priority not known"]);
+    expect(place(finding({ severity: "high", risk_band: "high" }))).toEqual(["needs", "High risk"]);
+    expect(place(finding({ severity: "high" }), [held()])).toEqual(["owners", "With Priya"]);
+    expect(place(finding({ severity: "high" }), [held({}, { sla: clock(-1) })])[0]).toBe("needs");
   });
   it("stays when a person has confirmed it, or its status is not one we know", () => {
     expect(place(top({ status: "verified" }))[0]).toBe("needs");
     expect(place(top({ status: "new-status" as Finding["status"] }))[0]).toBe("needs");
+  });
+});
+
+describe("an emergency newer than the host's handover", () => {
+  const NEW = "2026-12-09T09:00:00+00:00";
+  it("needs you on the next scan, though the host still has its owner and open ticket", () => {
+    const old = top({ id: 1, title: "Old" }), git = top({ id: 2, title: "Exposed Git repository config", first_seen: NEW });
+    const first = workQueue([old], [held()], NOW), next = workQueue([old, git], [held()], NOW);
+    expect(first.owners.map((p) => p.item.title)).toEqual(["Old"]);
+    expect(next.owners.map((p) => p.item.title)).toEqual(["Old"]);
+    expect(next.needs.map((p) => [p.item.title, p.reason])).toEqual([["Exposed Git repository config", "New since Priya was given this host"]]);
+  });
+  it("needs you when either date is missing or can't be read, without calling it new", () => {
+    for (const first_seen of [null, undefined, "??"]) expect(place(top({ first_seen }), [held()])).toEqual(["needs", "Critical risk"]);
+    for (const decided_at of [null, "??"]) expect(place(top(), [held({ decided_at })])).toEqual(["needs", "Critical risk"]);
+    expect(place(top(), [held({}, { first_seen: null })])).toEqual(["needs", "Critical risk"]);
+  });
+  it("counts what was there at that very moment as handed over", () => {
+    expect(place(top({ first_seen: "2026-12-02T09:00:00Z" }), [held()])[0]).toBe("owners");
+  });
+  it("isn't old on a host that had nothing open before", () => {
+    expect(place(top(), [held({}, { first_seen: NEW })])).toEqual(["needs", "New since Priya was given this host"]);
+  });
+  it("names the host when there are several", () => {
+    const hosts = [held(), held({ host: "b.example", owner: null, team: "Web", decided_at: "2026-11-01T09:00:00+00:00" })];
+    expect(place(top({ hosts: ["a.example", "b.example"] }), hosts)).toEqual(["needs", "New since Web was given b.example"]);
+  });
+  it("is late, or back, before it is new, and new before it is known to be exploited", () => {
+    expect(place(top({ first_seen: NEW }), [held({}, { sla: clock(-2) })])[1]).toBe("Late by 2 days");
+    expect(place(top({ first_seen: NEW, regression: 1 }), [held()])[1]).toBe("Came back after being marked fixed");
+    expect(place(top({ first_seen: NEW, kev: true }), [held()])[1]).toBe("New since Priya was given this host");
+    expect(place(top({ first_seen: NEW, kev: true }), [free()])[1]).toBe("Known to be exploited");
+  });
+  it("leaves work that can wait with the owner", () => {
+    expect(place(finding({ first_seen: NEW }), [held()])).toEqual(["owners", "With Priya"]);
   });
 });
 
@@ -83,14 +126,14 @@ describe("the other views", () => {
   it("plans what can wait, and says when it is late or back", () => {
     expect(place(finding())).toEqual(["plan", "Medium risk"]);
     expect(place(finding({ overdue: true, age_days: 9 }))).toEqual(["plan", "Late by 2 days"]);
-    expect(place(finding({ regression: 1 }), [held()])).toEqual(["plan", "Came back after being fixed"]);
+    expect(place(finding({ regression: 1 }), [held()])).toEqual(["plan", "Came back after being marked fixed"]);
   });
   it("leaves late work that can wait with its owner, marked late", () => {
     expect(place(finding(), [held({}, { sla: clock(-4) })])).toEqual(["owners", "Late by 4 days"]);
   });
-  it("never says a resolved finding is fixed: nothing has looked again", () => {
-    expect(place(top({ status: "resolved", fixed_by: "ticket" }))).toEqual(["fix", "Ticket closed, not scanned again yet"]);
-    expect(place(top({ status: "resolved", fixed_by: "hand" }))).toEqual(["fix", "Marked resolved, not scanned again yet"]);
+  it("never says a resolved finding is fixed, only that it was marked so", () => {
+    expect(place(top({ status: "resolved", fixed_by: "ticket" }))).toEqual(["fix", "Ticket closed: check the fix"]);
+    expect(place(top({ status: "resolved", fixed_by: "hand" }))).toEqual(["fix", "Marked resolved: check the fix"]);
   });
   it("dismisses only what a person dismissed: a false positive, or a host that isn't ours", () => {
     expect(place(top({ status: "false_positive" }))).toEqual(["dismissed", "Marked as a false positive"]);
@@ -141,7 +184,7 @@ describe("a finding on several hosts", () => {
     expect(place(two(), [held(), free("b.example")])[0]).toBe("needs");
     expect(place(two(), [held(), held({ host: "b.example" }, { sla: clock(-2) })])).toEqual(["needs", "Late by 2 days"]);
     expect(place(two(), [held()])[0]).toBe("needs");
-    expect(place(two(), [held(), held({ host: "b.example" }, { outcome: "reopened" })])).toEqual(["needs", "Ticket closed, but still open"]);
+    expect(place(two(), [held(), held({ host: "b.example" }, { outcome: "reopened" })])).toEqual(["needs", "Its host's ticket was closed, but problems remain"]);
   });
   it("isn't held by a host already fixed or not ours", () => {
     const late = held({ host: "b.example" }, { sla: clock(-9), outcome: "reopened" });
@@ -149,7 +192,8 @@ describe("a finding on several hosts", () => {
     expect(place(two(), [held(), { ...late, decision: "not_ours" }])[0]).toBe("owners");
   });
   it("is to be checked, not dismissed, when one host is fixed and the rest aren't ours", () => {
-    expect(place(two({ hosts_resolved: ["b.example"] }), [notOurs(), held({ host: "b.example" })])).toEqual(["fix", "Marked resolved, not scanned again yet"]);
+    expect(place(two({ hosts_resolved: ["b.example"] }), [notOurs(), held({ host: "b.example" })])).toEqual(["fix", "Fixed on some hosts, the rest aren't yours"]);
+    expect(place(two({ hosts_resolved: ["b.example"], fixed_by: "ticket" }), [notOurs()])[1]).toBe("Fixed on some hosts, the rest aren't yours");
   });
   it("stays open when every host reads fixed but the finding doesn't", () => {
     expect(place(two({ hosts_resolved: ["a.example", "b.example"] }))[0]).toBe("needs");
@@ -163,7 +207,7 @@ describe("the order", () => {
     top({ id: 6, exploit: "act_now" }), top({ id: 7, kev: true }), top({ id: 8, regression: 1 }),
     top({ id: 9, overdue: true, age_days: 9 }), top({ id: 10, overdue: true, age_days: 30, kev: true }),
   ];
-  const want = [[10, "Late by 23 days"], [9, "Late by 2 days"], [8, "Came back after being fixed"], [7, "Known to be exploited"], [6, "Likely to be exploited"],
+  const want = [[10, "Late by 23 days"], [9, "Late by 2 days"], [8, "Came back after being marked fixed"], [7, "Known to be exploited"], [6, "Likely to be exploited"],
     [5, "Critical risk"], [3, "Critical risk"], [4, "Critical risk"], [2, "Critical risk"], [1, "Late by 83 days"]];
   const order = (x: Finding[]) => workQueue(x, [], NOW).needs.map((p) => [(p.item as Finding).id, p.reason]);
   it("is the band, then the reason, then the days late, then the score", () => expect(order(fs)).toEqual(want));
@@ -195,15 +239,28 @@ function* product<T>(axes: { [K in keyof T]: unknown[] }): Generator<T> {
   }
 }
 
-describe("every combination, with missing, null and unknown values", () => {
+/** `n` combinations picked with a fixed seed, so a failure can be run again. */
+function sample<T>(n: number, axes: { [K in keyof T]: unknown[] }): T[] {
+  let seed = 16;
+  const pick = (vs: unknown[]) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return vs[Math.floor((seed / 2 ** 32) * vs.length)]; };
+  return Array.from({ length: n }, () => Object.fromEntries((Object.keys(axes) as (keyof T)[]).map((k) => [k, pick(axes[k])])) as T);
+}
+
+describe("combinations, with missing, null and unknown values", () => {
   const A = "a.example", B = "b.example";
   const HOSTS: QueueHost[][] = [[], [held()], [free()], [notOurs()], [held(), held({ host: B })], [held(), notOurs(B)], [notOurs(), notOurs(B)], [held(), held({ host: B }, { sla: clock(-3) })],
-    [held({ ticket_state: "closed" }, { outcome: "reopened" }), notOurs(B)], [{ host: A, decision: null, work: undefined }], [held({ ticket_state: "??", decision: "??" }, { sla: { due: "??" } as never, stage: "??" as never })]];
-  const cases = [...product<Partial<Finding>>({
-    status: ["observation", "verified", "false_positive", "resolved", undefined, null, "??"], risk_band: ["critical", "low", undefined, null, "??"],
-    top_priority: [true, false, undefined, null], overdue: [true, false, undefined], regression: [0, 1, undefined], on_ticket: [true, false, undefined],
-    hosts: [[A], [A, B], [], undefined, null], hosts_resolved: [[], [B], [A, B], undefined],
-  })].map((over, id) => finding({ ...over, id, host: id % 3 ? A : null, title: (id % 5 ? "A" : null) as string, risk: id % 7 ? 75 : undefined }));
+    [held({ ticket_state: "closed" }, { outcome: "reopened" }), notOurs(B)], [{ host: A, decision: null, decided_at: null, work: undefined }], [held({ ticket_state: "??", decision: "??" }, { sla: { due: "??" } as never, stage: "??" as never })],
+    [held({ decided_at: null })], [held({ decided_at: "??" })], [held({ decided_at: "2026-11-01T09:00:00+00:00" })], [held(), held({ host: B, decided_at: "2026-11-01T09:00:00+00:00" })], [held({}, { sla: clock(-1) })], [held({}, { first_seen: null })]];
+  const URGENT_SEV = ["critical", "high", undefined, null, "??"], URGENT_BAND = ["critical", undefined, null, "??"];
+  const isUrgent = (f: Finding) => f.top_priority !== false || !!f.kev || URGENT_SEV.includes(f.severity) || URGENT_BAND.includes(f.risk_band as string);
+  // the calm and held values are repeated, so enough of the sample reaches Plan and With owners
+  const cases = sample<Partial<Finding>>(20000, {
+    status: ["observation", "observation", "verified", "false_positive", "resolved", undefined, null, "??"], risk_band: ["critical", "low", "low", "low", undefined, null, "??"],
+    severity: ["critical", "high", "low", "low", "low", undefined, null, "??"], kev: [true, false, false, undefined, null], exploit: ["act_now", "verify", null, undefined], fixed_by: ["ticket", "hand", "none", undefined],
+    first_seen: ["2026-12-01T09:00:00+00:00", "2026-12-01T09:00:00+00:00", "2026-12-09T09:00:00+00:00", null, undefined, "??"],
+    top_priority: [true, false, false, false, undefined, null], overdue: [true, false, false, undefined], regression: [0, 0, 1, undefined], on_ticket: [true, true, false, undefined],
+    hosts: [[A], [A], [A, B], [], undefined, null], hosts_resolved: [[], [], [B], [A, B], undefined],
+  }).map((over, id) => finding({ ...over, id, host: id % 3 ? A : null, title: (id % 5 ? "A" : null) as string, risk: id % 7 ? 75 : undefined }));
 
   const missed = [...product<Partial<NotChecked>>({ top_priority: [true, false, undefined, null, "??"], severity: ["critical", "high", "low", undefined, null, "??"], host: [A, B, null, undefined], why: ["No answer", undefined] })]
     .map((over, i) => ({ area: "vulns", tool: "naabu", ...over, title: String(i).padStart(4, "0") }) as NotChecked);
@@ -221,6 +278,12 @@ describe("every combination, with missing, null and unknown values", () => {
     expect(placed).toHaveLength(cases.length);
     expect(new Set(placed.map((p) => (p.item as Finding).id)).size).toBe(cases.length);
     const said = new Set(hosts.filter((h) => h.decision === "not_ours").map((h) => h.host));
+    const byName = new Map(hosts.map((h) => [h.host, h]));
+    /** A host whose clock has run out, or that was handed over before the finding was there. */
+    const slipped = (f: Finding, name: string) => {
+      const h = byName.get(name), sla = h?.work?.sla;
+      return !h || !sla || sla.overdue || sla.left_days < 0 || !(Date.parse(f.first_seen ?? "") <= Date.parse(h.decided_at ?? ""));
+    };
     const wrong = placed.filter((p) => {
       const f = p.item as Finding, on = f.hosts ?? (f.host ? [f.host] : []), closed = f.status === "resolved" || f.status === "false_positive";
       const left = on.filter((h) => !said.has(h) && !(f.hosts_resolved ?? []).includes(h));
@@ -228,8 +291,8 @@ describe("every combination, with missing, null and unknown values", () => {
       if (p.view === "dismissed") return f.status !== "false_positive" && !(on.length && on.every((h) => said.has(h)));
       if (p.view === "fix") return f.status !== "resolved" && (closed || left.length > 0 || !on.some((h) => said.has(h)));
       if (closed) return true;
-      if (p.view === "plan") return f.top_priority !== false || f.risk_band !== "low";
-      if (p.view === "owners") return f.top_priority !== false && (!!f.overdue || !!f.regression || f.on_ticket === false);
+      if (p.view === "plan") return isUrgent(f);
+      if (p.view === "owners") return !!f.regression || f.on_ticket === false || (isUrgent(f) && (!!f.overdue || (left.length ? left : on.filter((h) => !said.has(h))).some((h) => slipped(f, h))));
       return false;
     });
     expect(wrong.slice(0, 3)).toEqual([]);
@@ -246,7 +309,7 @@ describe("the demo companies", () => {
     const q = workQueue(findings, hosts, new Date(snap.exported_at), nc);
     expect(all(q)).toHaveLength(findings.length + nc.length + q.needs.filter((p) => !("id" in p.item)).length);
     expect(q.not_checked).toHaveLength(nc.length);
-    expect(q.plan.filter((p) => (p.item as Finding).top_priority)).toEqual([]);
+    expect(q.plan.filter((p) => (p.item as Finding).top_priority || ["critical", "high"].includes(p.item.severity))).toEqual([]);
     const notOursHosts = new Set(hosts.filter((h) => h.decision === "not_ours").map((h) => h.host));
     expect(q.dismissed.filter((p) => { const f = p.item as Finding; return f.top_priority && f.status !== "false_positive" && !f.hosts!.every((h) => notOursHosts.has(h)); })).toEqual([]);
     // on the day the server answered, late here is late there
