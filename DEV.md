@@ -80,8 +80,8 @@ Charts (#179): the gauge, ring, segmented bar and sparkline in `components/Chart
 token (`var(--bad)` etc.), so they restyle with every design for free. Their arithmetic lives in `chartGeometry.ts`
 and is unit-tested; a new chart adds a helper there with a zero/empty case, and a text label (`aria-label`) naming its values.
 
-The Overview's briefing (`pages/results/Briefing.tsx`) gets its sentences from pure functions in `src/briefing.ts`: `verdict`, `sinceLast` and `unseen`. A new kind of gap goes in `unseen`
-and in `verdict`'s `gap`, so a green rating isn't called clear. `workRows()` in `Overview.tsx` builds one worst-first list: the briefing draws its first three rows and *Next in line* the rest.
+The Overview's briefing (`pages/results/Briefing.tsx`) gets its sentences from pure functions in `src/briefing.ts`: `verdict`, `gap`, `sinceLast` and `unseen`. A new kind of gap is a
+"?" line in `unseen`: `gap` reads those, so the verdict and the *Security posture* card then say "Green, but not everything was checked". `workRows()` in `Overview.tsx` builds one worst-first list: the briefing draws its first three rows and *Next in line* the rest.
 
 The Risk dashboard's top (`pages/results/RiskTop.tsx`) and the Surface map's Attack paths view (`AttackPathCards.tsx`, shared with the dashboard's featured path) count in the
 browser from data the other tabs already load: `observedVsTheoretical`, `servicesSummary`, `openBySeverity`, `openLine`, `pathBreak` and `sharedStart` in `transforms.ts` are the unit-tested arithmetic. Their

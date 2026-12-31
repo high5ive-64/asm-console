@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from .age import fixed_between, note_unreached, previous_scan, scan_row, stamp_first_seen
 from .grouping import SEV_ORDER, affected_hosts, build_issues, group_title, issue_key, member_facts, tags_for
-from .model import ScanView, compute_changes, compute_overview, load_with_previous
+from .model import ScanView, compute_changes, compute_overview, load_with_previous, unrecorded
 from .serialise import (
     SCREENSHOT_EXT, SEV_RANK, TRIAGE_DECISIONS, build_assets_view, build_export_view, build_finding_view,
     build_findings_view, build_ips_view, build_triage_view, compute_ips, overview_summary, port_severity,
@@ -29,4 +29,5 @@ __all__ = [
     "FIXED_BY", "SEV_ORDER", "SEV_RANK", "TRIAGE_DECISIONS", "ScanView", "previous_scan", "affected_hosts", "build_issues", "compute_changes",
     "compute_ips", "compute_overview", "fixed_between", "group_title", "issue_key", "load_with_previous", "member_facts",
     "note_unreached", "port_severity", "scan_history", "scan_row", "stamp_first_seen", "suggest_triage", "tags_for", "tech_severity",
+    "unrecorded",
 ]

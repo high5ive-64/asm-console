@@ -13,6 +13,49 @@ def finished_scan(authed, tools):
     return client, h, sid
 
 
+def test_overview_lists_the_stages_that_didnt_run_and_changes_nothing_else(authed, tools):
+    """A stage turned off, skipped or added since is named with its reason, exactly those the Run step says didn't run."""
+    client, h, sid = finished_scan(authed, tools)
+    get = lambda what: client.get(f"/api/scans/{sid}/{what}").json()
+
+    def run_step() -> set[str]:
+        return {s["title"] for s in get("stages")["stages"] if s["status"] in ("skipped", "not_run")}
+    from asm.app import state
+    from asm.stages import STAGES
+    title = {s.key: s.title for s in STAGES}
+    before = get("overview")
+    why = {s["title"]: s["why"] for s in before["didnt_run"]}
+    assert why[title["spiderfoot"]] == "turned off for this scan" and title["tls"] not in why
+    assert why.keys() == run_step()
+    db = state.db()
+    try:
+        db.run("UPDATE stages SET summary = ? WHERE scan_id = ? AND stage_key = 'cloudlist'", '{"reason": "no cloud keys"}', sid)
+        db.run("DELETE FROM stages WHERE scan_id = ? AND stage_key IN ('dns', 'port_check')", sid)      # added in a later version
+        db.run("UPDATE stages SET status = 'failed' WHERE scan_id = ? AND stage_key = 'intel'", sid)
+    finally:
+        db.close()
+    after = get("overview")
+    why = {s["title"]: s["why"] for s in after["didnt_run"]}
+    assert why.keys() == run_step()
+    assert (why[title["cloudlist"]], why[title["dns"]], why[title["port_check"]]) == (
+        "skipped: no cloud keys", "added to the app since this scan", "turned off for this scan")
+    assert title["intel"] not in why                 # failed: counted as that already
+    same = ("rag", "reasons", "rules", "what_if", "values", "cards", "severity", "top_risks")
+    assert {k: after[k] for k in same} == {k: before[k] for k in same}
+
+
+def test_a_running_scans_unstarted_stages_arent_listed_as_not_run(authed, tools):
+    client, h, sid = ready_scan(authed, tools)
+    from asm.app import state
+    from asm.scan_view import compute_overview
+    db = state.db()
+    try:
+        db.run("UPDATE scans SET status = 'running' WHERE id = ?", sid)
+        assert compute_overview(db, sid)["didnt_run"] == []
+    finally:
+        db.close()
+
+
 def test_overview_rag_reasons_and_false_positive(authed, tools):
     client, h, sid = finished_scan(authed, tools)
     o = client.get(f"/api/scans/{sid}/overview").json()

@@ -42,7 +42,7 @@ test("an Overview card has an arrow only for a change since the previous scan (#
   await expect(line("Attack paths")).toHaveText(/^\d+ agent-related$/);
   changed = true;
   await page.reload();
-  await expect(line("Security posture")).toHaveText("GREEN · was RED in the previous scan");
+  await expect(line("Security posture")).toHaveText("GREEN · not everything was checked · was RED in the previous scan");
   await expect(line("Assets in scope")).toHaveText("▲ 2 more than previous scan · 8 live web");
   await expect(line("Attack paths")).toHaveText(/^\d+ agent-related$/);
   await expect(page.getByRole("button", { name: /Assets in scope.*2 more than previous scan/ })).toBeVisible();
