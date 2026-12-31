@@ -88,13 +88,30 @@ hand-styled `<span>`; `.chip` is for things you click. One-off spacing uses the 
 `styles.css` (`mt-*`, `m-0`, `ta-left`, `break-all`) rather than inline `style={{}}`.
 
 Unit tests (Vitest) cover the data layer only, with coverage floors in `vitest.config.mjs` (`npm run test:coverage`): the scan data cache (`src/scanData.ts`), the demo
-snapshot adapter (`src/demoAdapter.ts`) and the display transforms (`src/transforms.ts`):
+snapshot adapter (`src/demoAdapter.ts`), the display transforms (`src/transforms.ts`) and the Work queue's rule (`src/workQueue.ts`, held at 100%):
 
     cd frontend && npm test
 
 Every request goes through `api()` / `apiBlob()`. In the demo, `demoAdapter.ts` answers from the
 snapshot and refuses anything not listed in `src/demo_paths.json`, the same list
 `tools/export_demo_snapshot.py` exports. A new results request needs a line there and a re-export.
+
+### The Work queue's rule
+
+`workQueue()` in `src/workQueue.ts` puts each finding in exactly one view, in order, with the reason it is there. No screen uses it yet. It reads what `/findings`, `/triage` and (for "Not checked")
+`/changes` already send, and adds no score and no clock: urgent is `top_priority`, `kev` or a critical or high `risk_band`, and late is the host priority clock at the `now` it is given.
+
+| View | What is in it |
+|---|---|
+| Needs you | Urgent and open, unless its owner has it in time |
+| Plan | Open, not urgent, and with nobody |
+| With owners | Every host still open has an owner, an open ticket and a clock. Urgent work leaves the moment it is late. Work that can wait stays, marked late |
+| Check the fix | Resolved, but not scanned again since |
+| Not checked | Earlier findings this scan didn't look for. Neither open nor fixed |
+| Dismissed | False positives, and findings whose every host a person marked "not ours" |
+
+A regression, or a closed ticket with the problem still there, is never With owners. On several hosts the worst one decides; hosts already fixed or not ours have no say. Anything missing, unknown or
+contradictory goes to the more visible view: keep it that way, and add a test with any change. The order is risk band, then late, came back, known exploited, likely exploited, then days late and risk score.
 
 ### The finding's Triage tab
 

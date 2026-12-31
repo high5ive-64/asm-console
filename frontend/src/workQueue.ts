@@ -1,0 +1,87 @@
+// The ordering rule of the Work queue: which view each finding belongs to, and its place in it. Pure: no fetching, no React.
+// It never hides an emergency: anything missing, unknown or contradictory sends a finding to the more visible view.
+// It adds no score and no clock. Urgent is the server's `top_priority`, `kev` and `risk_band` (the band is all that urgencyGate's
+// verdict goes by), and late is the host priority clock: `work.sla` per host, and the finding's own `overdue`, taken from the same clock.
+import type { Finding, TriageHost } from "./api";
+import { openHostsOf, SEVS } from "./transforms";
+
+export type QueueHost = Pick<TriageHost, "host" | "decision" | "owner" | "team" | "ticket" | "ticket_state" | "work">;
+/** An earlier finding this scan didn't look for (`/changes`, findings.not_checked), so neither open nor fixed. */
+export interface NotChecked { area: string; severity: string; title: string; host: string | null; tool: string; reason?: string; why?: string }
+/** `reason` says why it is where it is: "Late by 3 days", "Known to be exploited". */
+export type Placed =
+  | { view: "needs" | "plan" | "owners" | "fix" | "dismissed"; item: Finding; reason: string }
+  | { view: "not_checked"; item: NotChecked; reason: string };
+export type QueueView = Placed["view"];
+/** What the order goes by, most important first: risk band, kind of reason, days late, risk score. The title, host and id settle a tie. */
+type Ranked = { placed: Placed; by: number[] };
+
+const DAY = 864e5;
+const CALM = ["medium", "low", "info"];
+/** 0 for critical. A band we don't know sits with high. */
+const bandRank = (band: string | null | undefined): number => { const i = SEVS.indexOf(band ?? ""); return i < 0 ? 1 : i; };
+
+/** Days past the due date at `now`, 0 when in time. The server's own "overdue" counts even if the numbers are missing (NaN). */
+function daysLate(f: Finding, hosts: (QueueHost | undefined)[], now: Date): number {
+  const days = hosts.flatMap((h) => {
+    const s = h?.work?.sla;
+    return s ? [-s.left_days, Math.floor((+now - Date.parse(s.due)) / DAY)] : [];
+  });
+  if (f.overdue) days.push((f.age_days ?? NaN) - (f.sla_days ?? NaN));
+  const late = Math.max(0, ...days.filter((d) => d > 0));
+  return late || (f.overdue || hosts.some((h) => h?.work?.sla?.overdue) ? NaN : 0);
+}
+
+/** Someone is on it: a named owner with a ticket that isn't closed, and a clock that would say if it were late. */
+const isHeld = (h: QueueHost | undefined): boolean =>
+  h?.work?.stage === "waiting" && !!(h.owner || h.team) && !!h.ticket && h.ticket_state !== "closed" && h.work.outcome !== "reopened" && !!h.work.sla;
+
+function place(f: Finding, byHost: ReadonlyMap<string, QueueHost>, now: Date): Ranked {
+  const score = [bandRank(f.risk_band), 0, 0, -(f.risk ?? 0)];
+  const fix = (): Ranked => ({ placed: { view: "fix", item: f, reason: `${f.fixed_by === "ticket" ? "Ticket closed" : "Marked resolved"}, not scanned again yet` }, by: score });
+  if (f.status === "resolved") return fix();
+  if (f.status === "false_positive") return { placed: { view: "dismissed", item: f, reason: "Marked as a false positive" }, by: score };
+
+  // the worst host decides: ones already fixed or marked not ours have no say
+  const open = openHostsOf(f), ours = open.filter((h) => byHost.get(h)?.decision !== "not_ours");
+  if (open.length && !ours.length) return f.hosts_resolved?.length ? fix() : { placed: { view: "dismissed", item: f, reason: "Host marked as not ours" }, by: score };
+  const hosts = ours.map((h) => byHost.get(h));
+
+  const urgent = f.top_priority !== false || !!f.kev || !CALM.includes(f.risk_band ?? "");
+  const late = daysLate(f, hosts, now), reopened = hosts.some((h) => h?.work?.outcome === "reopened");
+  const held = hosts.length > 0 && hosts.every(isHeld) && f.on_ticket !== false && !f.regression;
+  const view = held && !(urgent && late !== 0) ? "owners" : urgent ? "needs" : "plan";
+
+  const names = [...new Set(hosts.map((h) => h?.owner || h?.team))];
+  const [rank, reason] =
+    late !== 0 ? [0, late ? `Late by ${late} day${late === 1 ? "" : "s"}` : "Late"]
+    : f.regression ? [1, "Came back after being fixed"]
+    : reopened ? [1, "Ticket closed, but still open"]
+    : view === "owners" ? [4, names.length === 1 ? `With ${names[0]}` : `With ${names.length} owners`]
+    : f.kev ? [2, "Known to be exploited"]
+    : f.exploit === "act_now" ? [3, "Likely to be exploited"]
+    : urgent && CALM.includes(f.risk_band ?? "") ? [4, "Top priority"]
+    : [4, SEVS.includes(f.risk_band ?? "") ? `${f.risk_band![0].toUpperCase()}${f.risk_band!.slice(1)} risk` : "Not scored"];
+  const band = urgent ? Math.min(bandRank(f.risk_band), 1) : bandRank(f.risk_band);
+  return { placed: { view, item: f, reason }, by: [band, rank, -late || 0, -(f.risk ?? 0)] };
+}
+
+/** Each finding in exactly one view, in order. A finding, not an issue, is the unit: one issue can hold a dismissed finding and an open one.
+ *  `hosts` is the `/triage` list; a host it doesn't have counts as nobody's. */
+export function workQueue(findings: Finding[], hosts: QueueHost[], now: Date, notChecked?: NotChecked[] | null): Record<QueueView, Placed[]> {
+  const byHost = new Map(hosts.map((h) => [h.host, h]));
+  const ranked = [
+    ...findings.map((f) => place(f, byHost, now)),
+    ...(notChecked ?? []).map((n): Ranked => ({ placed: { view: "not_checked", item: n, reason: n.why || "Not checked in this scan" }, by: [bandRank(n.severity), 0, 0, 0] })),
+  ];
+  const last = ({ item }: Placed) => `${item.title}|${item.host}|${"id" in item ? String(item.id).padStart(12, "0") : `${item.area}|${item.tool}`}`;
+  ranked.sort((a, b) => {
+    const i = a.by.findIndex((n, k) => n !== b.by[k]);
+    if (i >= 0) return a.by[i] - b.by[i];
+    const x = last(a.placed), y = last(b.placed);
+    return x < y ? -1 : x > y ? 1 : 0;
+  });
+  const out: Record<QueueView, Placed[]> = { needs: [], plan: [], owners: [], fix: [], not_checked: [], dismissed: [] };
+  for (const { placed } of ranked) out[placed.view].push(placed);
+  return out;
+}
