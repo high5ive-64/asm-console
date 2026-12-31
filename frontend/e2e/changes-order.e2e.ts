@@ -38,6 +38,10 @@ const fill = (c: Required<Changes>) => {
   c.hosts = c.live = { added: ["a.acme.com"], removed: ["b.acme.com"] };
   c.ips = { added: [{ ip: "192.0.2.1", hosts: ["a.acme.com"], moved: false }], removed: ["192.0.2.2"] };
   c.ports = { opened: [{ host: "a.acme.com", port: 22 }], closed: [{ host: "a.acme.com", port: 80 }], not_checked: [], management: [{ host: "a.acme.com", port: 22, service: "SSH" }] };
+  c.certs = [{ domain: "acme.com", issuer: "Example CA", serial: "1", logged: "2026-12-01T00:00:00", names: ["a.acme.com"], new_issuer: true }];
+  c.dns = [{ host: "a.acme.com", type: "A", value: "192.0.2.1", change: "added" }];
+  c.findings.seen_before = [{ ...c.findings.resolved[0], title: "Seen before example" }];
+  c.findings.changed = [{ ...c.findings.resolved[0], title: "Severity example" }];
 };
 
 test("what came back and what wasn't checked come right after the summary, and the empty lists are one line", async ({ page }) => {
@@ -63,23 +67,46 @@ test("no list empty: no line, and the rest keep their order", async ({ page }) =
   await page.goto(`/scans/${LATEST}?tab=changes`);
   await expect(card(page, "Ports closed (1)")).toBeVisible();
   expect(await titles(page)).toEqual(["Summary", REGRESSIONS, NOT_CHECKED, "New findings (1)", "Resolved with a ticket (2)",
+    "Seen before: the earlier scan didn't finish their stage (1)", "Severity changed (1)", "DNS changes on existing hosts (1)",
     "Hosts that appeared (1)", "Hosts that disappeared (1)", "Newly live (1)", "No longer live (1)", "New public IP addresses (1)",
-    "Public IP addresses no longer seen (1)", "Management ports newly open (1)", "Ports newly open (1)", "Ports closed (1)"]);
+    "Public IP addresses no longer seen (1)", "New certificates (1)", "Management ports newly open (1)", "Ports newly open (1)", "Ports closed (1)"]);
   await expect(line(page)).toHaveCount(0);
 });
 
-test("a list this scan is known not to have fully checked keeps its card, out of the line", async ({ page }) => {
+test("findings that weren't checked keep the findings cards, and only those, out of the line", async ({ page }) => {
   await serve(page, (c) => {
     const left = c.findings.not_checked;
     clear(c);
     c.findings.not_checked = left;
+  });
+  await page.goto(`/scans/${LATEST}?tab=changes`);
+  await expect(line(page)).toContainText("ports newly open, ports closed.");
+  await expect(line(page)).not.toContainText("findings");
+  expect(await titles(page)).toEqual(["Summary", NOT_CHECKED, "New findings (0)", "Resolved findings (0)"]);
+});
+
+test("ports that weren't checked keep the port cards, and only those, out of the line", async ({ page }) => {
+  await serve(page, (c) => {
+    clear(c);
     c.ports.not_checked = [{ host: "a.acme.com", port: 22 }];
   });
   await page.goto(`/scans/${LATEST}?tab=changes`);
-  await expect(line(page)).toContainText(`${LINE} hosts that appeared,`);
-  await expect(line(page)).not.toContainText(/findings|ports/);
-  expect(await titles(page)).toEqual(["Summary", NOT_CHECKED, "New findings (0)", "Resolved findings (0)",
-    "Management ports newly open (0)", "Ports newly open (0)", "Ports closed (0)", "Ports not checked in this scan (1)"]);
+  await expect(line(page)).toContainText(`${LINE} new findings, resolved findings, hosts that appeared,`);
+  await expect(line(page)).not.toContainText("ports");
+  expect(await titles(page)).toEqual(["Summary", "Management ports newly open (0)", "Ports newly open (0)", "Ports closed (0)", "Ports not checked in this scan (1)"]);
+});
+
+test("an answer without the newer lists still loads, and several regressions are counted", async ({ page }) => {
+  await serve(page, (c) => {
+    const back = c.findings.new.find((f) => f.regression)!;
+    c.findings.new.push({ ...back, title: "Another one that came back" });
+    for (const k of ["ips", "certs", "dns", "live", "ports"] as const) delete (c as Changes)[k];
+    delete (c as Changes).findings!.seen_before;
+  });
+  await page.goto(`/scans/${LATEST}?tab=changes`);
+  await expect(card(page, "Regressions: resolved before, found again (2)")).toContainText("Another one that came back");
+  await expect(card(page, "New findings (1)")).toContainText("The 2 regressions above are new since that scan too. They aren't repeated here.");
+  await expect(line(page)).toContainText("ports closed.");
 });
 
 test("only regressions are new: the line doesn't deny them", async ({ page }) => {
