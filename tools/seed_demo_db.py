@@ -182,8 +182,8 @@ ACME = Company(
     tenant={"tenant-names": ["acmesoftware"], "tenant-id": "00000000-ac3e-4000-8000-000000000001", "federation-brand-name": "Acme Software",
             "domains": ["acme.com", "acme-labs.example", "acmesoftware.onmicrosoft.com"], "tenant-region": "EU", "cloud-type": "commercial",
             "account-type": "Federated", "federation-redirect-url": "https://sso.acme.com/adfs/ls/", "directory-sync-enabled": True},
-    statuses=[("%CVE-2023-4966%", "verified", "Confirmed on the gateway; patch window booked."),
-              ("%swagger-api%", "false_positive", "Swagger is intentionally public (developer portal).")],
+    statuses=[("%CVE-2023-4966%", "verified", "Confirmed on the gateway; patch window booked.", None),
+              ("%swagger-api%", "false_positive", "Swagger is intentionally public (developer portal).", "expected")],
     versions={"portal.acme.com": {"NetScaler Gateway": "13.1", "jQuery": "3.4.1"},
               "billing.acme.com": {"Spring Framework": "5.3.17", "Apache Tomcat": "9.0.30"},
               "api.acme.com": {"nginx": "1.18.0"}, "staging.acme.com": {"Apache": "2.4.25", "PHP": "7.4"}},
@@ -317,9 +317,9 @@ def seed_scan(db, fmod, stamp, out: Path, co: Company, n: int) -> str:
                     kev=f.get("kev", False), epss=f.get("epss"), confidence=f.get("confidence"), cvss=f.get("cvss"),
                     cpe=f.get("cpe"))
     if n == last:
-        for like, status_, note_ in co.statuses:
-            db.run("UPDATE findings SET status = ?, status_at = ?, note = ? WHERE scan_id = ? AND title LIKE ?",
-                   status_, finished, note_, sid, like)
+        for like, status_, note_, reason in co.statuses:
+            db.run("UPDATE findings SET status = ?, status_reason = ?, status_at = ?, note = ? WHERE scan_id = ? AND title LIKE ?",
+                   status_, reason, finished, note_, sid, like)
         for host, decision, crit, owner, team, ticket, note in co.triage:
             db.run("INSERT INTO triage (scan_id, host, decision, note, decided_at, owner, team, ticket, criticality) "
                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", sid, host, decision, note, finished, owner, team, ticket, crit)

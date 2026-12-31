@@ -187,6 +187,7 @@ def test_saved_scans_are_cleaned_on_upgrade(env):
     from asm.findings import fingerprint
     db = DB(env.db_path)
     db.run("DELETE FROM schema_version WHERE version >= 30")       # a database from before the clean-up
+    db.run("ALTER TABLE findings DROP COLUMN status_reason")          # added by 037
     db.run("PRAGMA secure_delete = OFF")
 
     def old(tool, title, evidence, status="observation"):
@@ -247,6 +248,7 @@ def test_saved_scans_are_cleaned_on_upgrade(env):
 def test_a_raw_file_cut_off_at_its_size_limit_is_emptied_on_upgrade(env):
     db = DB(env.db_path)
     db.run("DELETE FROM schema_version WHERE version >= 30")
+    db.run("ALTER TABLE findings DROP COLUMN status_reason")          # added by 037
     db.close()
     env.c.file("spiderfoot/events.json").write_text(json.dumps(SF_EVENTS)[:-3])
     env.c.file("intel/feeds_raw.json").write_text(json.dumps({"leakix:acme.com": LEAKIX})[:-3])
@@ -258,6 +260,7 @@ def test_a_missing_run_folder_does_not_stop_the_upgrade(env):
     env.run_dir.rmdir()
     db = DB(env.db_path)
     db.run("DELETE FROM schema_version WHERE version >= 30")
+    db.run("ALTER TABLE findings DROP COLUMN status_reason")          # added by 037
     db.close()
     assert migrate(env.db_path) >= 30
 
@@ -349,6 +352,7 @@ def test_an_unexpected_leakix_shape_keeps_the_rest_of_the_reply(env):
 def test_deeply_nested_json_does_not_stop_the_upgrade(env):
     db = DB(env.db_path)
     db.run("DELETE FROM schema_version WHERE version >= 30")
+    db.run("ALTER TABLE findings DROP COLUMN status_reason")          # added by 037
     db.run("INSERT INTO ai_outputs (scan_id, feature, content, created_at) VALUES ('s1', 'appendix', ?, '2026-01-01')", f"Found {BADSECRETS}")
     db.close()
     deep = '{"a":' * 200_000
@@ -376,6 +380,7 @@ def test_one_file_that_cannot_be_cleaned_does_not_spare_the_rest(env, monkeypatc
     from asm import leaked_secrets
     db = DB(env.db_path)
     db.run("DELETE FROM schema_version WHERE version >= 30")
+    db.run("ALTER TABLE findings DROP COLUMN status_reason")          # added by 037
     db.close()
     write_bbot(env.run_dir / "bbot/active")
     env.c.file("logs/x.log").write_text(BADSECRETS)

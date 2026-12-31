@@ -444,7 +444,7 @@ def build_finding_view(db: DB, sid: str, fid: int, run_dir_of, data_dir=None) ->
     return {
         "id": row["id"], "group": group, "area": row["area"], "severity": row["severity"],
         "title": row["title"], "tool": row["source_tool"], "host": row["host"],
-        "evidence_ref": row["evidence_ref"], "status": row["status"],
+        "evidence_ref": row["evidence_ref"], "status": row["status"], "status_reason": row["status_reason"], "note": row["note"],
         "hosts": hosts, "cves": cves, "kev": kev, "epss": epss, "cvss": facts["cvss"],
         # the strongest EPSS score (0..1) and what the KEV and NVD caches say about each CVE: affected versions, fix, due date
         "epss_score": max((m["epss"] for m in members if m.get("epss") is not None), default=None),
@@ -463,7 +463,7 @@ def build_finding_view(db: DB, sid: str, fid: int, run_dir_of, data_dir=None) ->
         "version_confidence": row["confidence"],
         "evidence": build_evidence(row, run_dir),
         "members": [{"id": m["id"], "severity": m["severity"], "title": m["title"],
-                     "host": m["host"], "evidence_ref": m.get("evidence_ref")} for m in members],
+                     "host": m["host"], "evidence_ref": m.get("evidence_ref"), "top_priority": fmod.top_priority(m)} for m in members],
         "work": {**wk.work_summary(host_rows), "rows": host_rows},
     }
 
@@ -534,7 +534,7 @@ def build_findings_view(db: DB, sid: str) -> dict:
     rows = hosts_work_rows(db, sid, view, {h for f in view.findings for h in (f.get("hosts") or [f["host"]]) if h}
                            | {h for i in view.issues for h in i["hosts"]})
     keep = ("id", "area", "severity", "title", "group", "issue", "tags", "host", "hosts", "source_tool",
-            "evidence_ref", "status", "resolved_by", "note", "status_at", "kev", "epss", "cves", "cvss", "first_seen", "regression",
+            "evidence_ref", "status", "status_reason", "resolved_by", "note", "status_at", "kev", "epss", "cves", "cvss", "first_seen", "regression",
             "hosts_resolved", "hosts_resolved_by", "on_ticket", "fixed_by")
     abh = {a["host"]: a for a in view.assets}
     risky = view.risky_ports_by_host()
@@ -552,7 +552,7 @@ def build_findings_view(db: DB, sid: str) -> dict:
             if r["issue"] not in issue_rk:
                 issue_rk[r["issue"]] = _issue_risk(open_by_issue[r["issue"]], crit, abh, risky, takeover, weights)
             rk = issue_rk[r["issue"]]
-        out.append({**{k: r[k] for k in keep}, "version_confidence": r["confidence"], "exploit": ex,
+        out.append({**{k: r[k] for k in keep}, "top_priority": fmod.top_priority(r), "version_confidence": r["confidence"], "exploit": ex,
                     "attack": refs.attack_for(r["group"], r["area"], r["source_tool"]),
                     "risk": rk["score"], "risk_band": rk["band"], "risk_reasons": rk["reasons"],
                     **finding_sla(r, rows)})
@@ -560,7 +560,8 @@ def build_findings_view(db: DB, sid: str) -> dict:
     issues = [{**{k: i[k] for k in ("key", "title", "area", "severity", "tool", "hosts", "count", "fid", "findings",
                                    "by_severity", "kev", "tags")},
                "work": wk.work_summary([rows[h] for h in i["hosts"]])} for i in view.issues]
-    return {"findings": out, "issues": issues, "statuses": FINDING_STATUSES}
+    return {"findings": out, "issues": issues, "statuses": FINDING_STATUSES,
+            "fp_reasons": [{"key": k, "label": label, "help": text} for k, (label, text) in fmod.FP_REASONS.items()]}
 
 
 def build_export_view(db: DB, sid: str) -> dict:

@@ -281,27 +281,41 @@ def routes(state) -> list[Route]:
             data = json.loads(await request.body() or b"{}")
         except json.JSONDecodeError:
             return err(400, "invalid JSON")
+        if not isinstance(data, dict):
+            return err(422, "send an object with ids and what to change")
         ids = data.get("ids")
         status = data.get("status")
         note = data.get("note")
-        if not isinstance(ids, list) or not ids or len(ids) > 5000 or not all(isinstance(i, int) for i in ids):
+        reason = data.get("reason")
+        if not isinstance(ids, list) or not ids or len(ids) > 5000 or not all(type(i) is int for i in ids):
             return err(422, "ids must be a non-empty list of finding ids")
         if status is not None and status not in FINDING_STATUSES:
             return err(422, f"status must be one of {', '.join(FINDING_STATUSES)}")
         if note is not None and (not isinstance(note, str) or len(note) > 2000):
             return err(422, "note must be text up to 2000 characters")
+        note = note.strip() if note is not None else None
+        if status == fmod.DISMISSED:
+            if not isinstance(reason, str) or reason not in fmod.FP_REASONS:
+                return err(422, f"a false positive needs a reason: one of {', '.join(fmod.FP_REASONS)}")
+            if reason == "other" and not note:
+                return err(422, "the reason 'other' needs a note that says what it is")
+        elif reason is not None:
+            return err(422, "a reason goes only with the status false_positive")
         if status is None and note is None:
             return err(422, "nothing to change")
         db = state.db()
         try:
             marks = ",".join("?" * len(ids))
             with db.tx():
+                rows = [fmod.as_dict(r) for r in db.all(f"SELECT * FROM findings WHERE scan_id = ? AND id IN ({marks})", sid, *ids)]
+                if refusal := fmod.dismissal_refusal(rows, ids, status, note):
+                    return err(422, refusal)
                 if status is not None:
                     was_resolved = [r["id"] for r in db.all(f"SELECT id FROM findings WHERE scan_id = ? AND id IN ({marks}) "
                                                             f"AND (status = 'resolved' OR {fmod.EVERY_HOST_RESOLVED})", sid, *ids)]
                     # a manual status clears any ticket link, so a reopened ticket never overrides a person's call
-                    db.run(f"UPDATE findings SET status = ?, status_at = ?, resolved_by = ?, resolved_from = NULL "
-                           f"WHERE scan_id = ? AND id IN ({marks})", status, now(), "manual" if status == "resolved" else None, sid, *ids)
+                    db.run(f"UPDATE findings SET status = ?, status_reason = ?, status_at = ?, resolved_by = ?, resolved_from = NULL "
+                           f"WHERE scan_id = ? AND id IN ({marks})", status, reason, now(), "manual" if status == "resolved" else None, sid, *ids)
                     # keep the per-host marks in step (#139): resolved resolves every host; a resolved finding set back to
                     # open reopens them, even by way of false positive (#423); any other change (verified, false positive) keeps the progress made so far
                     if status == "resolved":
@@ -309,7 +323,7 @@ def routes(state) -> list[Route]:
                     elif status not in fmod.CLOSED_STATUSES and was_resolved:
                         fmod.set_all_hosts_resolved(db, sid, was_resolved, False)
                 if note is not None:
-                    db.run(f"UPDATE findings SET note = ? WHERE scan_id = ? AND id IN ({marks})", note.strip() or None, sid, *ids)
+                    db.run(f"UPDATE findings SET note = ? WHERE scan_id = ? AND id IN ({marks})", note or None, sid, *ids)
             n = db.one(f"SELECT COUNT(*) AS n FROM findings WHERE scan_id = ? AND id IN ({marks})", sid, *ids)["n"]
         finally:
             db.close()

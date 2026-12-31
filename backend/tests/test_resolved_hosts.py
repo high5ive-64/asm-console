@@ -135,8 +135,8 @@ def test_resolved_then_false_positive_then_open_clears_the_marks(authed):
         fid = fmod.record(d, sid, "exposure", "high", ENV, list(BOTH), "webfiles")
         part = fmod.record(d, sid, "exposure", "high", "Exposed Git repository", list(BOTH), "webfiles")
         fmod.set_host_resolved(d, sid, part, HOST, True)
-        for status in ("resolved", "false_positive", "observation"):
-            assert client.request("PATCH", f"/api/scans/{sid}/findings", json={"ids": [fid], "status": status}, headers=h).status_code == 200
+        for change in ({"status": "resolved"}, {"status": "false_positive", "reason": "expected", "note": "a decoy"}, {"status": "observation"}):
+            assert client.request("PATCH", f"/api/scans/{sid}/findings", json={"ids": [fid], **change}, headers=h).status_code == 200
         assert client.request("PATCH", f"/api/scans/{sid}/findings", json={"ids": [part], "status": "verified"}, headers=h).status_code == 200
         assert fmod.resolved_hosts(d, sid) == {part: [HOST]}          # progress on a finding only partly done is kept
     finally:

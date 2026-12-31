@@ -63,7 +63,7 @@ function DetailTab(props: {
   return (
     <div className="fpage-cols">
       <div>
-        <RealCheck d={d} scanId={props.scanId} host={host || null} asset={b?.asset ?? null} gate={gate} onChanged={props.reload} />
+        <RealCheck d={d} scanId={props.scanId} host={host || null} asset={b?.asset ?? null} gate={gate} onChanged={props.reload} onOpen={(id) => props.onFinding("finding", id)} />
         <ThreatSummary d={d} />
         <Techniques paths={props.paths} />
         <Question n={4} label="How do I fix it?" answer={fixLine}>

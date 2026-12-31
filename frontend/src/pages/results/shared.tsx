@@ -284,7 +284,8 @@ export function Evidence(props: { scanId: string; f: Finding }) {
   return <span>{f.evidence_ref ?? ""}</span>;
 }
 
-export function NoteBox(props: { initial: string; placeholder: string; onSave: (n: string) => void; compact?: boolean }) {
+/** An onSave that answers false wasn't saved: the box goes back to the note that still stands. */
+export function NoteBox(props: { initial: string; placeholder: string; onSave: (n: string) => unknown; compact?: boolean }) {
   const [v, setV] = useState(props.initial);
   useEffect(() => setV(props.initial), [props.initial]);
   return (
@@ -295,7 +296,7 @@ export function NoteBox(props: { initial: string; placeholder: string; onSave: (
       placeholder={props.placeholder}
       maxLength={2000}
       onChange={(e) => setV(e.target.value)}
-      onBlur={() => v !== props.initial && props.onSave(v)}
+      onBlur={async () => { if (v !== props.initial && (await props.onSave(v)) === false) setV(props.initial); }}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
     />
   );

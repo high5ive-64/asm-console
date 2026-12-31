@@ -393,8 +393,8 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
     Forward-only, so a finding present before this ran keeps whatever the prior scan recorded (or the prior
     scan's date as a floor).
 
-    The previous verdict carries too (#88): a false positive stays one, with its note; so does a verified finding, until
-    the version seen changes (#515) or unless someone already judged it on this scan. A finding
+    The previous verdict carries too (#88): a false positive stays one, with its reason and note; so does a verified finding,
+    until the version seen changes (#515). A call someone already made on this scan wins over both. A finding
     that was resolved and is seen again is a regression, and stays one while it stays open.
 
     So does triage (#135), for the hosts this scan still found: decision, note, owner, team, criticality and the
@@ -453,10 +453,10 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
                        prev_fh.get((k, fh["host"]), now_date), r["id"], fh["host"])
             if not hit:
                 continue
-            if hit["status"] in CARRIED_STATUSES or (hit["status"] == "verified" and r["status_at"] is None
-                                                     and not _needs_new_check(db, scan, r, hit, versions_at)):
-                db.run("UPDATE findings SET status = ?, note = ?, status_at = ? WHERE id = ?",
-                       hit["status"], hit["status"] == "verified" and r["note"] or hit["note"], hit["status_at"], r["id"])
+            if r["status_at"] is None and (hit["status"] in CARRIED_STATUSES or (
+                    hit["status"] == "verified" and not _needs_new_check(db, scan, r, hit, versions_at))):
+                db.run("UPDATE findings SET status = ?, status_reason = ?, note = ?, status_at = ? WHERE id = ?", hit["status"],
+                       hit["status_reason"], hit["status"] == "verified" and r["note"] or hit["note"], hit["status_at"], r["id"])
             if hit["status"] == "resolved" or (hit["regression"] and hit["status"] not in fmod.CLOSED_STATUSES):
                 db.run("UPDATE findings SET regression = 1 WHERE id = ?", r["id"])
         for r in db.all("SELECT host FROM assets WHERE scan_id = ?", scan_id):
