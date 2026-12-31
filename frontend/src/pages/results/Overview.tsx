@@ -3,18 +3,18 @@ import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap, Gauge, Ring, SegBar, Sparkline } from "../../components/Charts";
 import { navigate } from "../../router";
-import { api, ApiError, AttackPathsResponse, Asset, WorkSummary, Changes, EmailsResponse, EmailCheckResult, NewHost, SignInPage, Tenant, ThirdParty, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
+import { api, ApiError, AttackPathsResponse, Asset, Changes, EmailsResponse, EmailCheckResult, NewHost, SignInPage, Tenant, ThirdParty, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
 import { useScan } from "../../scanData";
 import { AssetClass, CLASS_LABEL, inClass, rankIssues, tilesOf, findingsNetChange, hostsChange, earlierRating, TileChange } from "../../transforms";
-import { Chip, Button, Card, ConfirmButton, Empty, fmtDate, useToast, useTwoClick } from "../../components/ui";
+import { Chip, Button, Card, ConfirmButton, Empty, fmtDate, LoadError, useToast, useTwoClick } from "../../components/ui";
 import { ValidUntilEdit } from "../../components/ValidUntilEdit";
 import { SCHEDULE_END_DATE_RULE, scheduleBlockText } from "../../scheduleText";
 import { AiOverviewTeaser } from "./AiCards";
+import { Briefing, WorkRow, WorkRows } from "./Briefing";
 import { ExposedServices } from "./EntityDrawer";
 import { SurfaceMap } from "./SurfaceMap";
-import { WorkChips } from "./WorkState";
 import { usePrefs } from "../../designs";
-import { AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, NotCheckedNote, OV_SECTIONS, OpenEntity, OvSec, SEVS, SectionsCtx, SEV_TONE, SeriesPoint, VCONF_LABEL, VCONF_SUB, isClosed, pickAssets, pickFindings, pickIssues, pickSeries, useCardData } from "./shared";
+import { AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, NotCheckedNote, OV_SECTIONS, OpenEntity, OvSec, SEVS, SectionsCtx, SeriesPoint, VCONF_LABEL, VCONF_SUB, isClosed, pickAssets, pickFindings, pickIssues, pickSeries, pushView, readView, useCardData, useUrlFilter } from "./shared";
 
 // colour an at-a-glance tile when its number is worth noticing — red for exposure/exploitation, amber
 // for hygiene gaps, blue for the agent surface; plain when zero or neutral
@@ -572,7 +572,7 @@ function ScanCoverageCard({ o }: { o: Overview }) {
   const pct = Math.round((ok / passive.length) * 100);
   const failed = o.failed_stages ?? [];
   return (
-    <Card title="Scan coverage & not collected">
+    <Card title={<span id="ov-coverage" tabIndex={-1}>Scan coverage & not collected</span>}>
       <div className="covhead">
         <Ring segs={[{ key: "ok", value: ok, color: "var(--good)", label: "collected" }, { key: "miss", value: passive.length - ok, color: "var(--neutral)", label: "missing" }]} label={`${ok} of ${passive.length} passive sources collected`} centre={`${pct}%`} />
         <p className="muted small m-0">{ok} of {passive.length} passive sources collected · confidence {pct > 85 ? "high" : "medium"}</p>
@@ -690,9 +690,13 @@ function OverviewSkeleton() {
 export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity; sec?: OvSec }) {
   const sectioned = useContext(SectionsCtx);
   const chapters = usePrefs().layout === "chapters";
-  const o = useScan<Overview>(props.scanId, "/overview").data ?? null;
+  const overview = useScan<Overview>(props.scanId, "/overview");
+  const o = overview.data ?? null;
   const findings = useScan(props.scanId, "/findings", pickFindings, NONE).data ?? null;
-  const issues = useScan(props.scanId, "/findings", pickIssues, NONE).data ?? null;
+  const { data: issueData, error: issuesError, reload: reloadIssues } = useScan(props.scanId, "/findings", pickIssues, NONE);
+  const issues = issueData ?? null;
+  const work = useMemo(() => (o && issues && !issuesError ? workRows(o, issues, props.go, props.onEntity) : null), [o, issues, issuesError, props.go, props.onEntity]);
+  const [glanceOpen, setGlanceOpen] = useUrlFilter("glance", readView().filter.glance === "open" ? "open" : "");   // in the URL, so Back from a count finds them open
   const assets = useScan(props.scanId, "/assets", pickAssets, NONE).data ?? null;
   const series = useScan(props.scanId, "/series", pickSeries, NONE).data ?? null;
   const [scanWindow, setScanWindow] = useState<string>("4");
@@ -709,7 +713,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
       if (e instanceof ApiError && e.status === 409 && /no completed authorisation/.test(e.message)) navigate("/scans/new");
     }
   };
-  if (!o) return <OverviewSkeleton />;
+  if (!o) return overview.error ? <LoadError what="the overview" error={overview.error} onRetry={overview.reload} /> : <OverviewSkeleton />;
   const winSeries = scanWindow === "all" || !series ? series : series.slice(-Number(scanWindow));
   const banner = o.partial && (
     <div className="incomplete-banner">
@@ -733,9 +737,9 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
     </div>
   );
   const glance = (
-    <>
-      <h2 className="sec-head">At a glance</h2>
-      <div className="metrics-compact kpi-row">
+    <details className="secondary-detail ov-glance" open={glanceOpen === "open"} onToggle={(e) => setGlanceOpen(e.currentTarget.open ? "open" : "")}>
+      <summary>At a glance: {o.cards.length} counts <span className="small">each one is also on its own page</span></summary>
+      <div className="secondary-body"><div className="metrics-compact kpi-row">
         {o.cards.map((c) => {
           const tone = tileTone(c.key, c.value);
           const exposed = c.key === "open_ports" || c.key === "risky_services";
@@ -756,9 +760,22 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
             </button>
           );
         })}
-      </div>
-    </>
+      </div></div>
+    </details>
   );
+  const toCoverage = () => {   // the coverage card is in Hygiene where the sidebar splits the Overview, else further down this page
+    if (sectioned && !chapters) pushView({ tab: "overview", filter: {}, sec: "hygiene" });
+    requestAnimationFrame(() => {
+      const el = document.getElementById("ov-coverage");
+      el?.focus({ preventScroll: true });
+      el?.scrollIntoView({ block: "start" });
+    });
+  };
+  const rest = work?.slice(BRIEF_ROWS) ?? [];
+  const briefing = (
+    <Briefing scanId={props.scanId} o={o} rows={work && work.slice(0, BRIEF_ROWS)} all={!!work && !rest.length} error={issuesError} retry={reloadIssues} go={props.go} toCoverage={toCoverage} />
+  );
+  const nextInLine = rest.length > 0 && <Worklist rows={rest} go={props.go} />;
   const techBlock = (
     <details className="secondary-detail">
       <summary>Technologies</summary>
@@ -793,10 +810,11 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
     const body: Record<OvSec, ReactNode> = {
       posture: (
         <>
-          <AiOverviewTeaser scanId={props.scanId} go={props.go} />
+          {briefing}
           <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} />
-          <Worklist o={o} issues={issues} go={props.go} onEntity={props.onEntity} />
+          {nextInLine}
           {glance}
+          <AiOverviewTeaser scanId={props.scanId} go={props.go} />
         </>
       ),
       exposure: (
@@ -858,13 +876,13 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
   return (
     <div className="stack">
       {banner}
-      <AiOverviewTeaser scanId={props.scanId} go={props.go} />
       {filterbar}
+      {briefing}
       <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} />
 
       {/* Attack surface: full-width map above the worklist */}
       <SurfaceMap scanId={props.scanId} issues={issues} go={props.go} onEntity={props.onEntity} />
-      <Worklist o={o} issues={issues} go={props.go} onEntity={props.onEntity} />
+      {nextInLine}
 
       <HeatmapCard findings={findings} go={props.go} />
 
@@ -898,59 +916,36 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
       <AgentSurfaceCard scanId={props.scanId} onEntity={props.onEntity} go={props.go} />
 
       {techBlock}
+      <AiOverviewTeaser scanId={props.scanId} go={props.go} />
     </div>
   );
 }
 
-type WorkRow = { severity: string; title: string; meta: string; onClick: () => void; fid?: number; work?: WorkSummary };
+const BRIEF_ROWS = 3, LIST_ROWS = 14;   // the briefing's, and the briefing's and the list's together
 
-// the hero of the Overview: a single worst-first list that unifies finding groups with non-finding
-// actions (unknown hosts to triage, the agent surface to review). Each row drills into the detail pane
-// or the relevant workflow.
-function Worklist({ o, issues, go, onEntity }: { o: Overview; issues: ScanIssue[] | null; go: (l: NavLink) => void; onEntity: OpenEntity }) {
-  const items = useMemo<WorkRow[]>(() => {
-    const v = o.values || {};
-    const fitems: WorkRow[] = issues
-      ? rankIssues(tilesOf(issues), 2, 9999).head.map((i) => ({
-          severity: i.severity, title: i.title, meta: `${i.count} host${i.count === 1 ? "" : "s"} · ${AREA_LABEL[i.area] ?? i.area}`,
-          fid: i.fid, work: i.work, onClick: () => onEntity("finding", i.fid),
-        }))
-      : [];
-    const actions: WorkRow[] = [];
-    if (v.unknown_hosts) actions.push({ severity: "medium", title: `${v.unknown_hosts.toLocaleString()} hosts not in the CMDB — triage them`, meta: "unknown assets", onClick: () => go({ tab: "triage", filter: { stage: "identify", hide_cmdb: true } }) });
-    if (v.agent_surface) actions.push({ severity: "medium", title: `${v.agent_surface} AI-agent / MCP host${v.agent_surface === 1 ? "" : "s"} exposed — review auth & rate limits`, meta: "agent surface", onClick: () => go({ tab: "assets", filter: { tag: "agent" } }) });
-    return [...actions, ...fitems].sort((a, b) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity));
-  }, [issues, o, go, onEntity]);
-  const CAPW = 14;
-  const head = items.slice(0, CAPW);
-  const extra = items.length - head.length;
-  const fidOrder = head.filter((it) => it.fid !== undefined).map((it) => it.fid as number);
+// a single worst-first list that unifies finding groups with non-finding actions (unknown hosts to triage, the agent surface to
+// review). The briefing shows its first rows and the worklist the next. Each row drills into the detail pane or the workflow.
+function workRows(o: Overview, issues: ScanIssue[], go: (l: NavLink) => void, onEntity: OpenEntity): WorkRow[] {
+  const v = o.values || {};
+  const actions: (WorkRow & { fid?: number })[] = [];
+  if (v.unknown_hosts) actions.push({ severity: "medium", title: `${v.unknown_hosts.toLocaleString()} host${v.unknown_hosts === 1 ? "" : "s"} not in the CMDB — triage ${v.unknown_hosts === 1 ? "it" : "them"}`, meta: "unknown assets", onClick: () => go({ tab: "triage", filter: { stage: "identify", hide_cmdb: true } }) });
+  if (v.agent_surface) actions.push({ severity: "medium", title: `${v.agent_surface} AI-agent / MCP host${v.agent_surface === 1 ? "" : "s"} exposed — review auth & rate limits`, meta: "agent surface", onClick: () => go({ tab: "assets", filter: { tag: "agent" } }) });
+  const items = [...actions, ...rankIssues(tilesOf(issues), 2, 9999).head.map((i) => ({
+    severity: i.severity, title: i.title, meta: `${i.count} host${i.count === 1 ? "" : "s"} · ${AREA_LABEL[i.area] ?? i.area}`,
+    fid: i.fid, work: i.work, onClick: () => onEntity("finding", i.fid, fidOrder),
+  }))].sort((a, b) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity));
+  const fidOrder = items.slice(0, LIST_ROWS).flatMap((it) => it.fid ?? []);   // previous / next in the pane
+  return items;
+}
+
+/** The worklist from where the briefing's rows end. */
+function Worklist({ rows, go }: { rows: WorkRow[]; go: (l: NavLink) => void }) {
+  const shown = LIST_ROWS - BRIEF_ROWS, extra = rows.length - shown;
   return (
-    <Card className="ov-worklist" title="Needs attention — worst first" actions={<Button small kind="ghost" onClick={() => go({ tab: "findings", filter: {} })}>All findings</Button>}>
-      {issues === null ? (
-        <Empty>Loading…</Empty>
-      ) : items.length === 0 ? (
-        <Empty>Nothing above low severity — nice.</Empty>
-      ) : (
-        <>
-          <ul className="worklist">
-            {head.map((it, i) => (
-              <li key={i}>
-                <button className="wl-row" onClick={it.fid !== undefined ? () => onEntity("finding", it.fid as number, fidOrder) : it.onClick}>
-                  <span className={`wl-accent sev-bg-${SEV_TONE[it.severity]}`} aria-hidden="true" />
-                  <Chip tone={SEV_TONE[it.severity]}>{it.severity}</Chip>
-                  <span className="wl-title">{it.title}</span>
-                  <span className="muted small wl-meta">{it.meta}</span>
-                  <WorkChips work={it.work} />
-                  <span className="wl-chev">›</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {extra > 0 && (
-            <button className="linklike small wl-more" onClick={() => go({ tab: "findings", filter: {} })}>+{extra} more — view all in Findings →</button>
-          )}
-        </>
+    <Card className="ov-worklist" title="Next in line" actions={<Button small kind="ghost" onClick={() => go({ tab: "findings", filter: {} })}>All findings</Button>}>
+      <WorkRows rows={rows.slice(0, shown)} />
+      {extra > 0 && (
+        <button className="linklike small wl-more" onClick={() => go({ tab: "findings", filter: {} })}>+{extra} more — view all in Findings →</button>
       )}
     </Card>
   );

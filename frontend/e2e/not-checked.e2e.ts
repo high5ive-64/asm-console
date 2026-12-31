@@ -118,7 +118,7 @@ for (const scheme of ["light", "dark"] as const) for (const color of ["classic",
     for (const [tab, sel] of [["overview", ".covgap"], ["findings", ".covgap"], ["changes&show=not_checked", "#not-checked"]]) {
       await page.goto(`/scans/${LATEST}?tab=${tab}`);
       await expect(page.locator(sel).first()).toBeVisible();
-      if (sel === ".covgap") await expect(page.getByText(LINE)).toBeVisible();
+      if (sel === ".covgap") await expect(page.getByText(LINE).first()).toBeVisible();   // the Overview has it in the briefing and on the coverage card
       await page.locator(sel).first().evaluate((el) => el.querySelectorAll("[disabled]").forEach((b) => b.removeAttribute("disabled")));   // axe skips the contrast of disabled rows
       const { violations } = await new AxeBuilder({ page }).include(sel).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
       expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import type { Finding, MitreCoverage, NavLink, Overview } from "../../api";
 import { useScan } from "../../scanData";
+import { RATING_WORD } from "../../briefing";
 import { AssetClass, CLASS_LABEL, cveOf, fmtHosts, hostsOf, inClass, withConfidence, withTechnique, worstFirst, sevDotClass } from "../../transforms";
 import { Empty } from "../../components/ui";
 import { ConfBadge, NONE, OpenEntity, VCONF_LABEL, VCONF_SUB, hostSeverity, isClosed, pickAssets, pickFindings, useCardData } from "./shared";
@@ -156,8 +157,6 @@ export function VconfView(props: { scanId: string; id: string; go: (l: NavLink) 
     </div>
   );
 }
-
-export const RATING_WORD: Record<string, string> = { red: "At risk", amber: "Needs attention", green: "Looks clear" };
 
 /** "Why is it rated this way?": every rule the rating checks, what fired, what would change it, and how far to trust it (#193). */
 export function RatingView(props: { scanId: string; go: (l: NavLink) => void }) {

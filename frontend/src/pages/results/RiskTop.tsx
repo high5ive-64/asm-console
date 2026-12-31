@@ -4,10 +4,10 @@
 import { Fragment } from "react";
 import type { ReactNode } from "react";
 import { Asset, AttackPath, Changes, Finding, NavLink, Overview, ScanHistoryPoint } from "../../api";
+import { RATING_WORD, STOPPED } from "../../briefing";
 import { Button, Card, Empty } from "../../components/ui";
 import { countFixed, fixedText, observedVsTheoretical, openLine, servicesSummary } from "../../transforms";
 import { LikelihoodChip, PathChain, SevChip, useCrowns } from "./AttackPathCards";
-import { RATING_WORD } from "./OverviewDrawers";
 import { CAT_LABEL, OpenEntity, pushView } from "./shared";
 
 const RAG_GLYPH: Record<string, string> = { red: "✖", amber: "!", green: "✔" };
@@ -18,8 +18,6 @@ export type Reveal = (id: "why" | "new" | "sla") => void;
 
 /** `why_missing`'s words for a source someone chose not to run: no reason to doubt the rating. */
 const LEFT_OUT = ["turned off for this scan", "not part of this scan"];
-/** A scan that ended early, by its status: what it never reached is missing without a failed stage to show for it. */
-const STOPPED: Partial<Record<string, string>> = { cancelled: "the scan was cancelled", interrupted: "the scan was interrupted", failed: "the scan failed" };
 
 export function Hero(props: {
   o: Overview; open: Record<string, number>; changes: Changes | null; overdue: number; overdueTicketed: number; oldest: number | null; pathCount: number;

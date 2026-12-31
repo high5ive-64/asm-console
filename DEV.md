@@ -80,6 +80,9 @@ Charts (#179): the gauge, ring, segmented bar and sparkline in `components/Chart
 token (`var(--bad)` etc.), so they restyle with every design for free. Their arithmetic lives in `chartGeometry.ts`
 and is unit-tested; a new chart adds a helper there with a zero/empty case, and a text label (`aria-label`) naming its values.
 
+The Overview's briefing (`pages/results/Briefing.tsx`) gets its sentences from pure functions in `src/briefing.ts`: `verdict`, `sinceLast` and `unseen`. A new kind of gap goes in `unseen`
+and in `verdict`'s `gap`, so a green rating isn't called clear. `workRows()` in `Overview.tsx` builds one worst-first list: the briefing draws its first three rows and *Next in line* the rest.
+
 The Risk dashboard's top (`pages/results/RiskTop.tsx`) and the Surface map's Attack paths view (`AttackPathCards.tsx`, shared with the dashboard's featured path) count in the
 browser from data the other tabs already load: `observedVsTheoretical`, `servicesSummary`, `openBySeverity`, `openLine`, `pathBreak` and `sharedStart` in `transforms.ts` are the unit-tested arithmetic. Their
 classes are prefixed `rt-` (dashboard) and `pc-` (path chains) so they cannot collide with the older shared ones (`.rag-pill` is the Home table's). The Surface map reads `?map=paths`
@@ -90,7 +93,7 @@ hand-styled `<span>`; `.chip` is for things you click. One-off spacing uses the 
 `styles.css` (`mt-*`, `m-0`, `ta-left`, `break-all`) rather than inline `style={{}}`.
 
 Unit tests (Vitest) cover the data layer only, with coverage floors in `vitest.config.mjs` (`npm run test:coverage`): the scan data cache (`src/scanData.ts`), the demo
-snapshot adapter (`src/demoAdapter.ts`) and the display transforms (`src/transforms.ts`):
+snapshot adapter (`src/demoAdapter.ts`), the display transforms (`src/transforms.ts`) and the briefing's sentences (`src/briefing.ts`):
 
     cd frontend && npm test
 
