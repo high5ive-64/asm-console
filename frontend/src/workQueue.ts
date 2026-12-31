@@ -73,12 +73,12 @@ function place(f: Finding, byHost: ReadonlyMap<string, QueueHost>, now: Date): R
   return { placed: { view, item: f, reason }, by: [band, rank, -late || 0, -(f.risk ?? 0)] };
 }
 
-/** In Not checked, and in Needs you too when it is top priority or critical: nothing shows it is gone.
+/** In Not checked, and in Needs you too when it is top priority, critical or high: nothing shows it is gone.
  *  `/changes` names one host, so that host's owner, ticket or "not ours" can't settle it; only its clock is used. */
 function placeNotChecked(n: NotChecked, byHost: ReadonlyMap<string, QueueHost>, now: Date): Ranked[] {
   const band = bandRank(n.severity);
   const out: Ranked[] = [{ placed: { view: "not_checked", item: n, reason: n.why || "Not checked in this scan" }, by: [band, 0, 0, 0] }];
-  if (n.top_priority === true || n.severity === "critical") {
+  if (n.top_priority === true || !CALM.includes(n.severity)) {
     const late = daysLate({}, [byHost.get(n.host ?? "")], now);
     const reason = `Not checked this time: may still be there${late !== 0 ? ` (${lateText(late).toLowerCase()})` : ""}`;
     out.push({ placed: { view: "needs", item: n, reason }, by: [Math.min(band, 1), late !== 0 ? 0 : 4, -late || 0, 0] });

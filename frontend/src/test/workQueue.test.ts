@@ -110,14 +110,15 @@ describe("an emergency this scan didn't check", () => {
   const MAYBE = "Not checked this time: may still be there";
   const nc = (over: Partial<NotChecked> = {}): NotChecked => ({ area: "vulns", severity: "critical", title: "N", host: "a.example", tool: "intel-cve", why: "It gave no answer", top_priority: true, ...over });
   const views = (n: NotChecked, hosts: QueueHost[] = []) => all(workQueue([], hosts, NOW, [n])).map((p) => [p.view, p.reason]);
-  it("is in Needs you as well as Not checked, when it is top priority or critical", () => {
+  it("is in Needs you as well as Not checked, when it is top priority, or its severity isn't known to be calm", () => {
     const both = [["needs", MAYBE], ["not_checked", "It gave no answer"]];
     expect(views(nc())).toEqual(both);
     expect(views(nc({ severity: "medium" }))).toEqual(both);
     for (const top_priority of [false, undefined, null, "yes"]) expect(views(nc({ top_priority: top_priority as never }))).toEqual(both);
+    for (const severity of ["high", "??"]) expect(views(nc({ top_priority: false, severity }))).toEqual(both);   // an exposed database is high, with no floor
   });
   it("is only in Not checked when it is neither", () => {
-    for (const top_priority of [false, undefined]) expect(views(nc({ top_priority, severity: "high" }))).toEqual([["not_checked", "It gave no answer"]]);
+    for (const severity of ["medium", "low", "info"]) expect(views(nc({ top_priority: false, severity }))).toEqual([["not_checked", "It gave no answer"]]);
   });
   it("is late only by its host's own clock", () => {
     expect(views(nc(), [held({}, { sla: clock(-3) })])[0]).toEqual(["needs", `${MAYBE} (late by 3 days)`]);
@@ -213,7 +214,7 @@ describe("every combination, with missing, null and unknown values", () => {
     // the one double listing: an emergency that wasn't checked is in Not checked and in Needs you
     expect(q.not_checked.map((p) => p.item).sort(byTitle)).toEqual(missed);
     const twice = q.needs.filter((p) => !("id" in p.item));
-    expect(twice.map((p) => p.item).sort(byTitle)).toEqual(missed.filter((n) => n.top_priority === true || n.severity === "critical"));
+    expect(twice.map((p) => p.item).sort(byTitle)).toEqual(missed.filter((n) => n.top_priority === true || n.severity !== "low"));
     expect(twice.every((p) => p.reason.startsWith("Not checked this time: may still be there"))).toBe(true);
     const placed = everything.filter((p) => "id" in p.item);
     expect(everything).toHaveLength(cases.length + missed.length + twice.length);

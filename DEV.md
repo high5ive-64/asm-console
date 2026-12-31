@@ -107,7 +107,7 @@ snapshot and refuses anything not listed in `src/demo_paths.json`, the same list
 | Plan | Open, not urgent, and with nobody |
 | With owners | Every host still open has an owner, an open ticket and a clock. Urgent work leaves the moment it is late. Work that can wait stays, marked late |
 | Check the fix | Resolved, but not scanned again since |
-| Not checked | Earlier findings this scan didn't look for. Neither open nor fixed. One that is `top_priority` or critical is in Needs you as well |
+| Not checked | Earlier findings this scan didn't look for. Neither open nor fixed. One that is `top_priority`, critical or high is in Needs you as well |
 | Dismissed | False positives, and findings whose every host a person marked "not ours" |
 
 A regression, or a closed ticket with the problem still there, is never With owners. If it can wait, it goes to Plan. On several hosts the worst one decides; hosts already fixed or not ours have no say. Anything missing, unknown or
