@@ -916,7 +916,7 @@ function Worklist({ o, issues, go, onEntity }: { o: Overview; issues: ScanIssue[
         }))
       : [];
     const actions: WorkRow[] = [];
-    if (v.unknown_hosts) actions.push({ severity: "medium", title: `${v.unknown_hosts.toLocaleString()} hosts not in the CMDB — triage them`, meta: "unknown assets", onClick: () => go({ tab: "triage", filter: { decision: "undecided" } }) });
+    if (v.unknown_hosts) actions.push({ severity: "medium", title: `${v.unknown_hosts.toLocaleString()} hosts not in the CMDB — triage them`, meta: "unknown assets", onClick: () => go({ tab: "triage", filter: { stage: "identify", hide_cmdb: true } }) });
     if (v.agent_surface) actions.push({ severity: "medium", title: `${v.agent_surface} AI-agent / MCP host${v.agent_surface === 1 ? "" : "s"} exposed — review auth & rate limits`, meta: "agent surface", onClick: () => go({ tab: "assets", filter: { tag: "agent" } }) });
     return [...actions, ...fitems].sort((a, b) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity));
   }, [issues, o, go, onEntity]);

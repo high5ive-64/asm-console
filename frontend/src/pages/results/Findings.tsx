@@ -1,11 +1,12 @@
 // The Findings tab (Risk): findings grouped into issues, with filters and per-host status.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, Finding, FindingsResponse, Issue as ScanIssue, NavLink } from "../../api";
 import { toolLabel } from "../../stages";
 import { invalidateScan, useScan } from "../../scanData";
 import { fmtHosts, hostsOf, matchesStatus, openHostsOf, overdueText } from "../../transforms";
 import { Chip, Button, Empty, fmtDate, LoadError, SortTh, useToast } from "../../components/ui";
 import { Sort, sortRows } from "../../tableSort";
+import { DismissForm, FpReasonText } from "./DismissForm";
 import { WorkChips } from "./WorkState";
 import { AREA_LABEL, EmailPostureCard, Evidence, FactChips, HostProgress, NoteBox, REGRESSION_TIP, RiskChip, SEVS, SEV_TONE, STATUS_LABEL, TAG_LABEL, agePhrase, isClosed, useUrlFilter } from "./shared";
 
@@ -34,6 +35,8 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
   const status = statusParam || "open";
   const setStatus = (v: string) => setStatusParam(v === "open" ? "" : v);
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [dismiss, setDismiss] = useState<{ at: string; items: Finding[] } | null>(null); // the findings the false-positive form is open for, and where
+  const summary = useRef<HTMLParagraphElement>(null);
   const toast = useToast();
   // the shared scan cache, so a change made elsewhere (a host resolved in the drawer, #139) refreshes this list too
   const shared = useScan<FindingsResponse>(props.scanId, "/findings");
@@ -87,8 +90,13 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
       toast(body.status ? `${ids.length} finding${ids.length === 1 ? "" : "s"} marked ${STATUS_LABEL[body.status].toLowerCase()}` : "Note saved", "good");
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn't save", "bad");
+      return false;
     }
   };
+
+  const dismissForm = (at: string) => dismiss?.at === at && (
+    <DismissForm key={at} scanId={props.scanId} items={dismiss.items} after={summary} onOpen={(id) => openDetail(id)} onClose={() => setDismiss(null)} />
+  );
 
   return (
     <div className="stack">
@@ -165,7 +173,7 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
           </button>
         )}
       </div>
-      <p className="muted small">
+      <p className="muted small" ref={summary} tabIndex={-1}>
         {groups.length} issue{groups.length === 1 ? "" : "s"} ({total} finding{total === 1 ? "" : "s"}). Set a status on a whole issue or on single hosts; false
         positives and resolved findings drop out of the RAG and the counts.
       </p>
@@ -211,12 +219,13 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
                     <Button small onClick={() => openDetail(g.items[0].id)}>Open finding ›</Button>
                     <span className="small muted">Mark all {g.items.length}:</span>
                     {(["verified", "observation", "resolved", "false_positive"] as const).map((s) => (
-                      <Button key={s} small kind={s === "false_positive" ? "ghost" : "secondary"} onClick={() => patch(ids, { status: s })}>
-                        {STATUS_LABEL[s]}
+                      <Button key={s} small kind={s === "false_positive" ? "ghost" : "secondary"} onClick={() => (s === "false_positive" ? setDismiss({ at: g.key, items: g.items }) : patch(ids, { status: s }))}>
+                        {STATUS_LABEL[s]}{s === "false_positive" && "…"}
                       </Button>
                     ))}
                     <NoteBox initial={g.items.every((f) => f.note === g.items[0].note) ? g.items[0].note ?? "" : ""} placeholder="Note for all hosts in this issue" onSave={(n) => patch(ids, { note: n })} />
                   </div>
+                  {dismissForm(g.key)}
                   <table className="table compact stack-sm">
                     <thead>
                       <tr>
@@ -231,7 +240,8 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
                     </thead>
                     <tbody>
                       {sortRows(g.items, hostSort, { host: (f) => fmtHosts(hostsOf(f)), risk: (f) => f.risk ?? 0 }).map((f) => (
-                        <tr key={f.id}>
+                        <Fragment key={f.id}>
+                        <tr>
                           <td data-label="Host" className="mono small" title={hostsOf(f).join("\n")}>{fmtHosts(hostsOf(f)) || "-"}</td>
                           <td data-label="Risk" className="risk-cell"><RiskChip score={f.risk} band={f.risk_band} reasons={f.risk_reasons} /></td>
                           <td data-label="Why" className="why-cell">{f.risk_reasons?.length ? f.risk_reasons.join(" · ") : <span className="muted">—</span>}</td>
@@ -249,13 +259,14 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
                             <Evidence scanId={props.scanId} f={f} />
                           </td>
                           <td data-label="Status">
-                            <select value={f.status} onChange={(e) => patch([f.id], { status: e.target.value })} aria-label={`Status for ${f.host}`}>
+                            <select value={f.status} onChange={(e) => (e.target.value === "false_positive" ? setDismiss({ at: String(f.id), items: [f] }) : patch([f.id], { status: e.target.value }))} aria-label={`Status for ${f.host}`}>
                               {Object.entries(STATUS_LABEL).map(([k, v]) => (
                                 <option key={k} value={k}>
                                   {v}
                                 </option>
                               ))}
                             </select>
+                            {f.status === "false_positive" && <div className="small muted"><FpReasonText scanId={props.scanId} reason={f.status_reason} /></div>}
                             {f.status === "resolved" && f.fixed_by === "ticket" && <span className="small muted" title="Resolved when the host's linked ticket closed; reopening the ticket puts it back"> by ticket</span>}
                             {f.status === "resolved" && f.fixed_by === "hand" && <span className="small muted" title="Marked resolved by a person"> by hand</span>}
                           </td>
@@ -263,6 +274,8 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
                             <NoteBox initial={f.note ?? ""} placeholder="Add a note" onSave={(n) => patch([f.id], { note: n })} compact />
                           </td>
                         </tr>
+                        {dismiss?.at === String(f.id) && <tr><td colSpan={7}>{dismissForm(String(f.id))}</td></tr>}
+                        </Fragment>
                       ))}
                     </tbody>
                   </table>

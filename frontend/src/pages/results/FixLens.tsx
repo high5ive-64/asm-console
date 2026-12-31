@@ -11,8 +11,9 @@ export type Lens = "host" | "fix";
 const LENS_KEY = "asm-work-lens";
 
 /** The chosen lens, remembered in this browser. */
-export function useLens(): [Lens, (l: Lens) => void] {
-  const [lens, set] = useState<Lens>(() => { try { return localStorage.getItem(LENS_KEY) === "fix" ? "fix" : "host"; } catch { return "host"; } });
+/** `start` opens that view this once, for a link whose list needs it; the remembered choice stays. */
+export function useLens(start?: Lens): [Lens, (l: Lens) => void] {
+  const [lens, set] = useState<Lens>(() => { if (start) return start; try { return localStorage.getItem(LENS_KEY) === "fix" ? "fix" : "host"; } catch { return "host"; } });
   return [lens, (l) => { set(l); try { localStorage.setItem(LENS_KEY, l); } catch { /* private mode: the choice just isn't kept */ } }];
 }
 

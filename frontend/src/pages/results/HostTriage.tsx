@@ -34,7 +34,7 @@ function Step(props: { n: number; title: string; state: State; right?: React.Rea
 }
 
 /** One selectable answer: the radio, its label, the reason it is suggested and where the evidence comes from. */
-function Option(props: { name: string; label: string; on: boolean; suggested?: boolean; help?: string; reasons?: string[]; onPick: () => void }) {
+export function Option(props: { name: string; label: string; on: boolean; suggested?: boolean; help?: string; reasons?: string[]; onPick: () => void }) {
   return (
     <label className={`opt${props.on ? " opt-on" : ""}${props.suggested ? " opt-sug" : ""}`}>
       <input type="radio" name={props.name} checked={props.on} onChange={props.onPick} />

@@ -25,8 +25,9 @@ def test_overview_rag_reasons_and_false_positive(authed, tools):
     # marking the takeover finding as a false positive removes that red reason
     f = client.get(f"/api/scans/{sid}/findings").json()["findings"]
     takeover = [x["id"] for x in f if x["source_tool"] == "bbot:baddns"]
-    r = client.request("PATCH", f"/api/scans/{sid}/findings", json={"ids": takeover, "status": "false_positive", "note": "checked: CNAME removed"}, headers=h)
-    assert r.json()["updated"] == len(takeover)
+    for i in takeover:       # top priority: one at a time, with a note (#516)
+        r = client.request("PATCH", f"/api/scans/{sid}/findings", json={"ids": [i], "status": "false_positive", "reason": "version", "note": "checked: CNAME removed"}, headers=h)
+        assert r.json()["updated"] == 1
     o2 = client.get(f"/api/scans/{sid}/overview").json()
     assert "dangling DNS" not in " | ".join(x["text"] for x in o2["reasons"])
     f2 = {x["id"]: x for x in client.get(f"/api/scans/{sid}/findings").json()["findings"]}
@@ -160,7 +161,8 @@ def test_history_summary_is_cached_and_cleared_when_its_inputs_change(authed, to
     assert calls.count(sid) == 2
 
     ids = [x["id"] for x in client.get(f"/api/scans/{sid}/findings").json()["findings"] if x["severity"] == "high"]
-    client.request("PATCH", f"/api/scans/{sid}/findings", json={"ids": ids, "status": "false_positive"}, headers=h)
+    for i in ids:
+        assert client.request("PATCH", f"/api/scans/{sid}/findings", json={"ids": [i], "status": "false_positive", "reason": "version", "note": "checked"}, headers=h).status_code == 200
     after = hist()
     assert after == headline() and after["severity"] != first["severity"]
 
@@ -189,7 +191,7 @@ def test_a_resolved_finding_seen_again_is_a_regression_and_false_positives_carry
     patch = lambda sid, ids, status, **kw: client.request("PATCH", f"/api/scans/{sid}/findings",
                                                           json={"ids": ids, "status": status, **kw}, headers=h)
     assert patch(sid1, [fixed["id"]], "resolved").status_code == 200
-    assert patch(sid1, [wrong["id"]], "false_positive", note="our own test page").status_code == 200
+    assert patch(sid1, [wrong["id"]], "false_positive", reason="expected", note="our own test page").status_code == 200
 
     def same(sid, f):
         return next(x for x in client.get(f"/api/scans/{sid}/findings").json()["findings"]
@@ -198,7 +200,7 @@ def test_a_resolved_finding_seen_again_is_a_regression_and_false_positives_carry
     _, _, sid2 = finished_scan(authed, tools)
     back, fp = same(sid2, fixed), same(sid2, wrong)
     assert back["regression"] and "regression" in back["tags"] and back["status"] == "observation"
-    assert (fp["status"], fp["note"]) == ("false_positive", "our own test page")
+    assert (fp["status"], fp["status_reason"], fp["note"]) == ("false_positive", "expected", "our own test page")
     o = client.get(f"/api/scans/{sid2}/overview").json()
     assert o["values"]["regressions"] == 1
     assert any(r["text"].startswith("1 regression:") and r["link"]["filter"] == {"tag": "regression"} for r in o["reasons"])

@@ -1,34 +1,40 @@
 // The IPs tab (Inventory).
-import { Fragment, useEffect, useState } from "react";
-import { api, IpsResponse, NavLink } from "../../api";
+import { Fragment, useMemo, useState } from "react";
+import { IpsResponse } from "../../api";
 import { Chip, Empty, LoadError, SortTh } from "../../components/ui";
+import { useScan } from "../../scanData";
 import { ipKey, Sort, sortRows } from "../../tableSort";
+import { openIdsByHost } from "../../transforms";
+import { OpenEntity, clickRow, pickFindings } from "./shared";
 
-export function IpsTab(props: { scanId: string; go: (l: NavLink) => void; initial?: Record<string, string | boolean> }) {
+export function IpsTab(props: { scanId: string; onEntity: OpenEntity; initial?: Record<string, string | boolean> }) {
   const initialQ = typeof props.initial?.q === "string" ? props.initial.q : "";
-  const [data, setData] = useState<IpsResponse | null>(null);
   const [q, setQ] = useState(initialQ);
   const [onlyOwn, setOnlyOwn] = useState(!initialQ);
   const [open, setOpen] = useState<string | null>(null);
-  const [sort, setSort] = useState<Sort<"ip" | "hosts" | "netblock"> | null>(null);
-  const [err, setErr] = useState<unknown>(null);
-  const [tries, setTries] = useState(0);
-  useEffect(() => {
-    setErr(null);
-    api<IpsResponse>(`/api/scans/${props.scanId}/ips`).then(setData).catch(setErr);
-  }, [props.scanId, tries]);
-  if (err) return <LoadError what="the IPs" error={err} onRetry={() => setTries((n) => n + 1)} />;
+  const [sort, setSort] = useState<Sort<"ip" | "hosts" | "findings" | "netblock"> | null>(null);
+  const { data, error: err, reload } = useScan<IpsResponse>(props.scanId, "/ips");
+  const findings = useScan(props.scanId, "/findings", pickFindings);
+  // the same findings the address's drawer lists: open on a host there, or on the address itself
+  const openOn = useMemo(() => {
+    if (!data || !findings.data) return null;
+    const by = openIdsByHost(findings.data);
+    return new Map(data.ips.map((r) => [r.ip, new Set([r.ip, ...r.hosts].flatMap((h) => [...(by.get(h) ?? [])])).size]));
+  }, [data, findings.data]);
+  if (err) return <LoadError what="the IPs" error={err} onRetry={reload} />;
   if (!data) return <Empty>Loading…</Empty>;
   const ql = q.trim().toLowerCase();
   const rows = sortRows(
     data.ips.filter((r) => (!onlyOwn || !r.shared) && (!ql || r.ip.includes(ql) || r.hosts.some((h) => h.includes(ql)) || (r.owner ?? "").toLowerCase().includes(ql))),
-    sort, { ip: (r) => ipKey(r.ip), hosts: (r) => r.host_count, netblock: (r) => r.netblock ?? "" },
+    sort, { ip: (r) => ipKey(r.ip), hosts: (r) => r.host_count, findings: (r) => openOn?.get(r.ip) ?? 0, netblock: (r) => r.netblock ?? "" },
   );
   return (
     <div className="stack">
       <p className="muted small">
         {data.summary.own} of your own IPs · {data.summary.shared} on shared platforms · {data.summary.multi_host} carry more than one host. Shared-platform IPs
         (AWS, Cloudflare…) are the provider's, not yours.
+        Open findings are those on the hosts at an address, so a host with two addresses counts at both.
+        {!!findings.error && " The findings couldn't be loaded, so they aren't counted here."}
       </p>
       <div className="toolbar wrap">
         <input className="search" aria-label="Search IPs" placeholder="Search IP, host or owner…" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -47,6 +53,7 @@ export function IpsTab(props: { scanId: string; go: (l: NavLink) => void; initia
               <th />
               <SortTh k="ip" sort={sort} onSort={setSort}>IP</SortTh>
               <SortTh k="hosts" sort={sort} onSort={setSort} first="desc">Hosts</SortTh>
+              <SortTh k="findings" sort={sort} onSort={setSort} first="desc">Open findings</SortTh>
               <SortTh k="netblock" sort={sort} onSort={setSort}>Netblock / ASN</SortTh>
               <th>Ports</th>
               <th>Technologies</th>
@@ -55,11 +62,12 @@ export function IpsTab(props: { scanId: string; go: (l: NavLink) => void; initia
           <tbody>
             {rows.slice(0, 300).map((r) => {
               const isOpen = open === r.ip;
+              const n = openOn?.get(r.ip);
               return (
                 <Fragment key={r.ip}>
-                  <tr className={r.agent_hosts.length ? "row-agent" : ""}>
+                  <tr className={r.agent_hosts.length ? "row-agent" : ""} onClick={clickRow}>
                     <td>
-                      <button className="chev" onClick={() => setOpen(isOpen ? null : r.ip)}>
+                      <button className="chev" aria-label={`Details of ${r.ip}`} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : r.ip)}>
                         {isOpen ? "▾" : "▸"}
                       </button>
                     </td>
@@ -68,7 +76,13 @@ export function IpsTab(props: { scanId: string; go: (l: NavLink) => void; initia
                       {r.agent_hosts.length > 0 && <Chip tone="warn">agent</Chip>}
                     </td>
                     <td>
-                      {r.host_count === 1 ? <span className="mono small">{r.hosts[0]}</span> : <strong>{r.host_count} hosts</strong>}
+                      {r.host_count === 1
+                        ? <button type="button" className="linklike row-open" onClick={() => props.onEntity("host", r.hosts[0])}><span className="mono small">{r.hosts[0]}</span></button>
+                        : <button type="button" className="linklike row-open" onClick={() => props.onEntity("host", r.ip)} title={`See the hosts at ${r.ip}`}><strong>{r.host_count} hosts</strong></button>}
+                    </td>
+                    <td className="nowrap">
+                      {n ? <button type="button" className="linklike small" onClick={() => props.onEntity("host", r.ip)} title={`See the open findings at ${r.ip}`}>{n} finding{n === 1 ? "" : "s"}</button>
+                        : <span className="muted">{n === 0 ? "none" : "—"}</span>}
                     </td>
                     <td className="small">
                       {r.netblock ? (
@@ -86,12 +100,12 @@ export function IpsTab(props: { scanId: string; go: (l: NavLink) => void; initia
                   {isOpen && (
                     <tr className="detail-row">
                       <td />
-                      <td colSpan={5}>
+                      <td colSpan={6}>
                         <dl className="kv small">
                           <dt>Hosts ({r.host_count})</dt>
                           <dd>
                             {r.hosts.map((h) => (
-                              <button key={h} className="chip mono" onClick={() => props.go({ tab: "findings", filter: { q: h } })}>
+                              <button key={h} className="chip mono" onClick={() => props.onEntity("host", h)}>
                                 {h}
                               </button>
                             ))}

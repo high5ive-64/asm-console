@@ -606,6 +606,10 @@ export interface Finding {
   status: "observation" | "verified" | "false_positive" | "resolved";
   /** Who resolved it: "ticket" (the host's linked ticket closed) or "manual". */
   resolved_by?: "ticket" | "manual" | null;
+  /** Why it is a false positive: a key of FindingsResponse.fp_reasons; null when marked before reasons were asked for (#516). */
+  status_reason?: string | null;
+  /** Has a score floor while open: a false positive needs a note, and can't be set for a group. */
+  top_priority?: boolean;
   note: string | null;
   status_at: string | null;
   first_seen?: string | null;
@@ -660,10 +664,14 @@ export interface Issue {
   work?: WorkSummary;
 }
 
+export interface FpReason { key: string; label: string; help: string }
+
 export interface FindingsResponse {
   findings: Finding[];
   issues: Issue[];
   statuses: string[];
+  /** The reasons a false positive can have, in the order to offer them. */
+  fp_reasons: FpReason[];
 }
 
 export type RefKind = "cve" | "kev" | "epss" | "nist" | "cwe" | "owasp" | "ref" | "attack";
@@ -703,6 +711,8 @@ export interface FindingDetail {
   host: string | null;
   evidence_ref: string | null;
   status: string;
+  status_reason?: string | null;
+  note?: string | null;
   hosts: string[];
   /** hosts already resolved (#139) and, per host, the findings of this issue that name it */
   hosts_resolved?: string[];
@@ -730,7 +740,7 @@ export interface FindingDetail {
   raw: { evidence: string | null; tool: string; files_path: string; file: string | null };
   evidence?: FindingEvidence;
   version_confidence?: "confirmed" | "probable" | "unconfirmed" | null;
-  members: { id: number; severity: string; title: string; host: string | null; evidence_ref: string | null }[];
+  members: { id: number; severity: string; title: string; host: string | null; evidence_ref: string | null; top_priority?: boolean }[];
   /** The issue's work summary plus one row per host (#214). */
   work?: WorkSummary & { rows: WorkRow[] };
 }

@@ -185,7 +185,7 @@ export function ScanPage(props: { id: string }) {
   );
   const results = inRun && shown === 7;   // Results draws the header itself, in one row with its search
   const steps = (!setupLink || setupOpen) && (
-    <Stepper current={shown} reach={reach} onPick={pick} live={live} natural={view !== null ? natural : undefined} />
+    <Stepper current={shown} reach={reach} onPick={pick} live={live} natural={view !== null ? natural : undefined} setup={!inRun} />
   );
 
   return (
@@ -220,7 +220,7 @@ export function ScanPage(props: { id: string }) {
       {inRun && view === 3 && <RunSetupView scan={scan} section="auth" />}
       {inRun && view === 4 && <RunSetupView scan={scan} section="options" />}
       {inRun && view === 5 && <RunSetupView scan={scan} section="all" />}
-      {inRun && shown === 6 && view !== null && <LiveRun scan={scan} reload={load} />}
+      {inRun && shown === 6 && view !== null && <LiveRun scan={scan} reload={load} onReview={() => setView(null)} />}
       {results && <Results key={scan.id} scan={scan} head={head} actions={actions}>{steps}</Results>}
 
       {view === null && (
@@ -508,6 +508,10 @@ function ScopeStep(props: { data: CandidatesResponse; reload: () => void; onCont
         </div>
       )}
 
+      <div className="note">
+        <strong>In scope means the scan may send ordinary requests to it, and active tests, only if you turn them on and confirm them.</strong>{" "}
+        Names that point to someone else's service are looked at but never tested.
+      </div>
       <div className="toolbar">
         <input className="search" aria-label="Filter scope items" placeholder="Filter by name or reason…" value={filter} onChange={(e) => setFilter(e.target.value)} />
         <span className="muted small">

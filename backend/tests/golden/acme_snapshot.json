@@ -2466,11 +2466,13 @@
      "source_tool": "intel-cve",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [
       "kev",
       "always_critical"
      ],
      "title": "Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400",
+     "top_priority": true,
      "version_confidence": "probable"
     },
     {
@@ -2516,11 +2518,13 @@
      "source_tool": "intel-cve",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [
       "kev",
       "always_critical"
      ],
      "title": "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211",
+     "top_priority": true,
      "version_confidence": "confirmed"
     },
     {
@@ -2565,11 +2569,13 @@
      "source_tool": "intel-cve",
      "status": "verified",
      "status_at": "2026-12-04T15:03:47+00:00",
+     "status_reason": null,
      "tags": [
       "kev",
       "always_critical"
      ],
      "title": "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966",
+     "top_priority": true,
      "version_confidence": "confirmed"
     },
     {
@@ -2616,11 +2622,13 @@
      "source_tool": "intel-cve",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [
       "kev",
       "always_critical"
      ],
      "title": "Known-exploited vulnerability for vmware spring_framework 5.3.17: CVE-2022-22965",
+     "top_priority": true,
      "version_confidence": "probable"
     },
     {
@@ -2665,10 +2673,12 @@
      "source_tool": "bbot:baddns",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [
       "takeover"
      ],
      "title": "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover",
+     "top_priority": true,
      "version_confidence": null
     },
     {
@@ -2711,10 +2721,12 @@
      "source_tool": "webfiles",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [
       "always_critical"
      ],
      "title": "Exposed Git repository config",
+     "top_priority": true,
      "version_confidence": null
     },
     {
@@ -2757,10 +2769,12 @@
      "source_tool": "webfiles",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [
       "always_critical"
      ],
      "title": "Exposed environment file (.env)",
+     "top_priority": true,
      "version_confidence": null
     },
     {
@@ -2802,8 +2816,10 @@
      "source_tool": "agent-probe",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [],
      "title": "MCP server lists its tools without authentication (4 tools)",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -2846,10 +2862,12 @@
      "source_tool": "internetdb",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [
       "risky_service"
      ],
      "title": "PostgreSQL exposed on port 5432",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -2891,8 +2909,10 @@
      "source_tool": "bbot:lightfuzz",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [],
      "title": "Server-Side Request Forgery (OOB Interaction) Type: [GETPARAM] Parameter Name: [url] Probe: [http://] Interaction: [dns]",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -2936,10 +2956,12 @@
      "source_tool": "intel-cve",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [
       "likely_exploited"
      ],
      "title": "Likely-exploited vulnerability reported: CVE-2020-11022",
+     "top_priority": false,
      "version_confidence": "probable"
     },
     {
@@ -2980,11 +3002,13 @@
      "source_tool": "urlscan",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [
       "live_lookalike",
       "lookalike_mx"
      ],
      "title": "Live page on a lookalike domain: acme-login.example",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -3025,10 +3049,12 @@
      "source_tool": "dnstwist",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [
       "lookalike_mx"
      ],
      "title": "Registered lookalike with mail servers (look-alike characters): acrne-corp.example",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -3069,10 +3095,12 @@
      "source_tool": "checkdmarc",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [
       "dmarc_weak"
      ],
      "title": "DMARC policy is p=none: spoofed mail is not blocked",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -3113,10 +3141,12 @@
      "source_tool": "checkdmarc",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [
       "spf_broken"
      ],
      "title": "SPF needs flattening: 12 DNS lookups (limit 10)",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -3157,11 +3187,13 @@
      "source_tool": "tlsx",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [
       "cert_expiring",
       "cert_expiry"
      ],
      "title": "TLS certificate expires within 30 days",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -3208,8 +3240,10 @@
      "source_tool": "intel-cve",
      "status": "resolved",
      "status_at": "2026-12-04T15:03:47+00:00",
+     "status_reason": null,
      "tags": [],
      "title": "Vulnerability reported for nginx 1.18.0: CVE-2021-23017",
+     "top_priority": false,
      "version_confidence": "probable"
     },
     {
@@ -3251,10 +3285,12 @@
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [
       "zap_medium"
      ],
      "title": "Application Error Disclosure (2 instances)",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -3296,10 +3332,12 @@
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [
       "zap_medium"
      ],
      "title": "Application Error Disclosure (3 instances)",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -3349,10 +3387,12 @@
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [
       "zap_medium"
      ],
      "title": "Content Security Policy (CSP) Header Not Set (4 instances)",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -3396,11 +3436,13 @@
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [
       "zap_medium",
       "regression"
      ],
      "title": "Missing Anti-clickjacking Header (2 instances)",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -3441,8 +3483,10 @@
      "source_tool": "bbot:nuclei",
      "status": "false_positive",
      "status_at": "2026-12-04T15:03:47+00:00",
+     "status_reason": "expected",
      "tags": [],
      "title": "template: [swagger-api], name: [Public Swagger API - Detect]",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -3483,8 +3527,10 @@
      "source_tool": "checkdmarc",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [],
      "title": "No valid MTA-STS policy: mail to you can be downgraded to plaintext",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -3534,8 +3580,10 @@
      "source_tool": "testssl",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [],
      "title": "TLS (HSTS): not offered",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -3576,8 +3624,10 @@
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [],
      "title": "Cookie No HttpOnly Flag (2 instances)",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -3619,8 +3669,10 @@
      "source_tool": "zap",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [],
      "title": "Cookie Without Secure Flag (1 instances)",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -3661,8 +3713,10 @@
      "source_tool": "checkdmarc",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [],
      "title": "No TLS-RPT record (SMTP TLS failure reports)",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -3703,8 +3757,10 @@
      "source_tool": "reenrich",
      "status": "observation",
      "status_at": null,
+     "status_reason": null,
      "tags": [],
      "title": "Historical subdomain, no longer resolves (historical/unresolved)",
+     "top_priority": false,
      "version_confidence": null
     },
     {
@@ -3749,9 +3805,43 @@
      "source_tool": "intel-cve",
      "status": "resolved",
      "status_at": "2026-12-04T15:03:47+00:00",
+     "status_reason": null,
      "tags": [],
      "title": "12 CVEs listed for nginx 1.18.0 (low exploit likelihood)",
+     "top_priority": false,
      "version_confidence": null
+    }
+   ],
+   "fp_reasons": [
+    {
+     "help": "A package or hotfix fixed it without changing the version the scan sees",
+     "key": "backport",
+     "label": "The fix is already in"
+    },
+    {
+     "help": "The scan misread it, or it has changed since",
+     "key": "version",
+     "label": "Wrong product, version or date"
+    },
+    {
+     "help": "A shared address, or a name that only looks like ours",
+     "key": "shared",
+     "label": "Belongs to someone else"
+    },
+    {
+     "help": "Public on purpose, or a sample",
+     "key": "expected",
+     "label": "Expected and harmless"
+    },
+    {
+     "help": "Switched off, or only reachable from inside",
+     "key": "config",
+     "label": "The flawed part is off or blocked"
+    },
+    {
+     "help": "Say what in the note",
+     "key": "other",
+     "label": "Something else"
     }
    ],
    "issues": [
@@ -4629,9 +4719,11 @@
      "host": "portal.acme.com",
      "id": 70,
      "severity": "high",
-     "title": "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966"
+     "title": "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966",
+     "top_priority": true
     }
    ],
+   "note": "Confirmed on the gateway; patch window booked.",
    "overdue": true,
    "raw": {
     "evidence": "203.0.113.20:443",
@@ -4692,6 +4784,7 @@
    "severity": "high",
    "sla_days": 7,
    "status": "verified",
+   "status_reason": null,
    "title": "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966",
    "tool": "intel-cve",
    "version_confidence": "confirmed",
@@ -4858,9 +4951,11 @@
      "host": "billing.acme.com",
      "id": 71,
      "severity": "high",
-     "title": "Known-exploited vulnerability for vmware spring_framework 5.3.17: CVE-2022-22965"
+     "title": "Known-exploited vulnerability for vmware spring_framework 5.3.17: CVE-2022-22965",
+     "top_priority": true
     }
    ],
+   "note": null,
    "overdue": true,
    "raw": {
     "evidence": "203.0.113.30:443",
@@ -4923,6 +5018,7 @@
    "severity": "high",
    "sla_days": 7,
    "status": "observation",
+   "status_reason": null,
    "title": "Known-exploited vulnerability for vmware spring_framework 5.3.17: CVE-2022-22965",
    "tool": "intel-cve",
    "version_confidence": "probable",
@@ -5096,9 +5192,11 @@
      "host": "staging.acme.com",
      "id": 72,
      "severity": "high",
-     "title": "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211"
+     "title": "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211",
+     "top_priority": true
     }
    ],
+   "note": null,
    "overdue": true,
    "raw": {
     "evidence": "203.0.113.70:80",
@@ -5160,6 +5258,7 @@
    "severity": "high",
    "sla_days": 7,
    "status": "observation",
+   "status_reason": null,
    "title": "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211",
    "tool": "intel-cve",
    "version_confidence": "confirmed",
@@ -5333,9 +5432,11 @@
      "host": "portal.acme.com",
      "id": 73,
      "severity": "medium",
-     "title": "Likely-exploited vulnerability reported: CVE-2020-11022"
+     "title": "Likely-exploited vulnerability reported: CVE-2020-11022",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": true,
    "raw": {
     "evidence": "jQuery 3.4.1",
@@ -5385,6 +5486,7 @@
    "severity": "medium",
    "sla_days": 7,
    "status": "observation",
+   "status_reason": null,
    "title": "Likely-exploited vulnerability reported: CVE-2020-11022",
    "tool": "intel-cve",
    "version_confidence": "probable",
@@ -5466,9 +5568,11 @@
      "host": "api.acme.com",
      "id": 74,
      "severity": "medium",
-     "title": "Vulnerability reported for nginx 1.18.0: CVE-2021-23017"
+     "title": "Vulnerability reported for nginx 1.18.0: CVE-2021-23017",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": false,
    "raw": {
     "evidence": "203.0.113.40:443",
@@ -5512,6 +5616,7 @@
    "severity": "medium",
    "sla_days": null,
    "status": "resolved",
+   "status_reason": null,
    "title": "Vulnerability reported for nginx 1.18.0: CVE-2021-23017",
    "tool": "intel-cve",
    "version_confidence": "probable",
@@ -5592,9 +5697,11 @@
      "host": "api.acme.com",
      "id": 75,
      "severity": "info",
-     "title": "12 CVEs listed for nginx 1.18.0 (low exploit likelihood)"
+     "title": "12 CVEs listed for nginx 1.18.0 (low exploit likelihood)",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": false,
    "raw": {
     "evidence": null,
@@ -5633,6 +5740,7 @@
    "severity": "info",
    "sla_days": null,
    "status": "resolved",
+   "status_reason": null,
    "title": "12 CVEs listed for nginx 1.18.0 (low exploit likelihood)",
    "tool": "intel-cve",
    "version_confidence": null,
@@ -5715,9 +5823,11 @@
      "host": "billing.acme.com",
      "id": 76,
      "severity": "high",
-     "title": "PostgreSQL exposed on port 5432"
+     "title": "PostgreSQL exposed on port 5432",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": true,
    "raw": {
     "evidence": "203.0.113.30:5432",
@@ -5773,6 +5883,7 @@
    "severity": "high",
    "sla_days": 7,
    "status": "observation",
+   "status_reason": null,
    "title": "PostgreSQL exposed on port 5432",
    "tool": "internetdb",
    "version_confidence": null,
@@ -5855,9 +5966,11 @@
      "host": "staging.acme.com",
      "id": 77,
      "severity": "high",
-     "title": "Exposed Git repository config"
+     "title": "Exposed Git repository config",
+     "top_priority": true
     }
    ],
+   "note": null,
    "overdue": true,
    "raw": {
     "evidence": "http://staging.acme.com/.git/config",
@@ -5908,6 +6021,7 @@
    "severity": "high",
    "sla_days": 7,
    "status": "observation",
+   "status_reason": null,
    "title": "Exposed Git repository config",
    "tool": "webfiles",
    "version_confidence": null,
@@ -5990,9 +6104,11 @@
      "host": "staging.acme.com",
      "id": 78,
      "severity": "high",
-     "title": "Exposed environment file (.env)"
+     "title": "Exposed environment file (.env)",
+     "top_priority": true
     }
    ],
+   "note": null,
    "overdue": true,
    "raw": {
     "evidence": "http://staging.acme.com/.env (variables: DB_HOST, DB_PASSWORD, STRIPE_SECRET_KEY, JWT_SECRET)",
@@ -6043,6 +6159,7 @@
    "severity": "high",
    "sla_days": 7,
    "status": "observation",
+   "status_reason": null,
    "title": "Exposed environment file (.env)",
    "tool": "webfiles",
    "version_confidence": null,
@@ -6129,9 +6246,11 @@
      "host": "legacy.acme.com",
      "id": 79,
      "severity": "high",
-     "title": "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover"
+     "title": "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover",
+     "top_priority": true
     }
    ],
+   "note": null,
    "overdue": true,
    "raw": {
     "evidence": "legacy.acme.com CNAME acme-legacy.herokuapp.com",
@@ -6189,6 +6308,7 @@
    "severity": "high",
    "sla_days": 14,
    "status": "observation",
+   "status_reason": null,
    "title": "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover",
    "tool": "bbot:baddns",
    "version_confidence": null,
@@ -6347,9 +6467,11 @@
      "host": "vpn.acme.com",
      "id": 80,
      "severity": "critical",
-     "title": "Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400"
+     "title": "Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400",
+     "top_priority": true
     }
    ],
+   "note": null,
    "overdue": true,
    "raw": {
     "evidence": "203.0.113.100:443",
@@ -6409,6 +6531,7 @@
    "severity": "critical",
    "sla_days": 7,
    "status": "observation",
+   "status_reason": null,
    "title": "Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400",
    "tool": "intel-cve",
    "version_confidence": "probable",
@@ -6573,9 +6696,11 @@
      "host": "agent.acme.com",
      "id": 81,
      "severity": "low",
-     "title": "Cookie Without Secure Flag (1 instances)"
+     "title": "Cookie Without Secure Flag (1 instances)",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": false,
    "raw": {
     "evidence": null,
@@ -6630,6 +6755,7 @@
    "severity": "low",
    "sla_days": 14,
    "status": "observation",
+   "status_reason": null,
    "title": "Cookie Without Secure Flag (1 instances)",
    "tool": "zap",
    "version_confidence": null,
@@ -6712,9 +6838,11 @@
      "host": "vpn.acme.com",
      "id": 82,
      "severity": "medium",
-     "title": "TLS certificate expires within 30 days"
+     "title": "TLS certificate expires within 30 days",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": true,
    "raw": {
     "evidence": "vpn.acme.com:443 notAfter 2026-12-21",
@@ -6763,6 +6891,7 @@
    "severity": "medium",
    "sla_days": 7,
    "status": "observation",
+   "status_reason": null,
    "title": "TLS certificate expires within 30 days",
    "tool": "tlsx",
    "version_confidence": null,
@@ -6854,9 +6983,11 @@
      "host": "acme.com",
      "id": 83,
      "severity": "low",
-     "title": "TLS (HSTS): not offered"
+     "title": "TLS (HSTS): not offered",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": true,
    "raw": {
     "evidence": null,
@@ -6912,6 +7043,7 @@
    "severity": "low",
    "sla_days": 7,
    "status": "observation",
+   "status_reason": null,
    "title": "TLS (HSTS): not offered",
    "tool": "testssl",
    "version_confidence": null,
@@ -7073,9 +7205,11 @@
      "host": "acme.com",
      "id": 84,
      "severity": "medium",
-     "title": "DMARC policy is p=none: spoofed mail is not blocked"
+     "title": "DMARC policy is p=none: spoofed mail is not blocked",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": false,
    "raw": {
     "evidence": null,
@@ -7124,6 +7258,7 @@
    "severity": "medium",
    "sla_days": 30,
    "status": "observation",
+   "status_reason": null,
    "title": "DMARC policy is p=none: spoofed mail is not blocked",
    "tool": "checkdmarc",
    "version_confidence": null,
@@ -7337,9 +7472,11 @@
      "host": "acme.com",
      "id": 85,
      "severity": "medium",
-     "title": "SPF needs flattening: 12 DNS lookups (limit 10)"
+     "title": "SPF needs flattening: 12 DNS lookups (limit 10)",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": false,
    "raw": {
     "evidence": null,
@@ -7388,6 +7525,7 @@
    "severity": "medium",
    "sla_days": 30,
    "status": "observation",
+   "status_reason": null,
    "title": "SPF needs flattening: 12 DNS lookups (limit 10)",
    "tool": "checkdmarc",
    "version_confidence": null,
@@ -7490,9 +7628,11 @@
      "host": "acme.com",
      "id": 86,
      "severity": "low",
-     "title": "No valid MTA-STS policy: mail to you can be downgraded to plaintext"
+     "title": "No valid MTA-STS policy: mail to you can be downgraded to plaintext",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": false,
    "raw": {
     "evidence": null,
@@ -7526,6 +7666,7 @@
    "severity": "low",
    "sla_days": 30,
    "status": "observation",
+   "status_reason": null,
    "title": "No valid MTA-STS policy: mail to you can be downgraded to plaintext",
    "tool": "checkdmarc",
    "version_confidence": null,
@@ -7628,9 +7769,11 @@
      "host": "acme.com",
      "id": 87,
      "severity": "info",
-     "title": "No TLS-RPT record (SMTP TLS failure reports)"
+     "title": "No TLS-RPT record (SMTP TLS failure reports)",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": false,
    "raw": {
     "evidence": null,
@@ -7664,6 +7807,7 @@
    "severity": "info",
    "sla_days": 30,
    "status": "observation",
+   "status_reason": null,
    "title": "No TLS-RPT record (SMTP TLS failure reports)",
    "tool": "checkdmarc",
    "version_confidence": null,
@@ -7755,9 +7899,11 @@
      "host": "www.acme.com",
      "id": 88,
      "severity": "medium",
-     "title": "Content Security Policy (CSP) Header Not Set (4 instances)"
+     "title": "Content Security Policy (CSP) Header Not Set (4 instances)",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": true,
    "raw": {
     "evidence": null,
@@ -7808,6 +7954,7 @@
    "severity": "medium",
    "sla_days": 7,
    "status": "observation",
+   "status_reason": null,
    "title": "Content Security Policy (CSP) Header Not Set (4 instances)",
    "tool": "zap",
    "version_confidence": null,
@@ -7951,9 +8098,11 @@
      "host": "portal.acme.com",
      "id": 89,
      "severity": "medium",
-     "title": "Missing Anti-clickjacking Header (2 instances)"
+     "title": "Missing Anti-clickjacking Header (2 instances)",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": true,
    "raw": {
     "evidence": null,
@@ -8009,6 +8158,7 @@
    "severity": "medium",
    "sla_days": 7,
    "status": "observation",
+   "status_reason": null,
    "title": "Missing Anti-clickjacking Header (2 instances)",
    "tool": "zap",
    "version_confidence": null,
@@ -8109,9 +8259,11 @@
      "host": "portal.acme.com",
      "id": 90,
      "severity": "low",
-     "title": "Cookie No HttpOnly Flag (2 instances)"
+     "title": "Cookie No HttpOnly Flag (2 instances)",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": true,
    "raw": {
     "evidence": null,
@@ -8165,6 +8317,7 @@
    "severity": "low",
    "sla_days": 7,
    "status": "observation",
+   "status_reason": null,
    "title": "Cookie No HttpOnly Flag (2 instances)",
    "tool": "zap",
    "version_confidence": null,
@@ -8244,16 +8397,19 @@
      "host": "staging.acme.com",
      "id": 91,
      "severity": "medium",
-     "title": "Application Error Disclosure (3 instances)"
+     "title": "Application Error Disclosure (3 instances)",
+     "top_priority": false
     },
     {
      "evidence_ref": null,
      "host": "agent.acme.com",
      "id": 94,
      "severity": "medium",
-     "title": "Application Error Disclosure (2 instances)"
+     "title": "Application Error Disclosure (2 instances)",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": true,
    "raw": {
     "evidence": null,
@@ -8303,6 +8459,7 @@
    "severity": "medium",
    "sla_days": 7,
    "status": "observation",
+   "status_reason": null,
    "title": "Application Error Disclosure (3 instances)",
    "tool": "zap",
    "version_confidence": null,
@@ -8412,9 +8569,11 @@
      "host": "api.acme.com",
      "id": 92,
      "severity": "medium",
-     "title": "template: [swagger-api], name: [Public Swagger API - Detect]"
+     "title": "template: [swagger-api], name: [Public Swagger API - Detect]",
+     "top_priority": false
     }
    ],
+   "note": "Swagger is intentionally public (developer portal).",
    "overdue": false,
    "raw": {
     "evidence": "https://api.acme.com/swagger/index.html",
@@ -8448,6 +8607,7 @@
    "severity": "medium",
    "sla_days": null,
    "status": "false_positive",
+   "status_reason": "expected",
    "title": "template: [swagger-api], name: [Public Swagger API - Detect]",
    "tool": "bbot:nuclei",
    "version_confidence": null,
@@ -8528,9 +8688,11 @@
      "host": "agent.acme.com",
      "id": 93,
      "severity": "high",
-     "title": "Server-Side Request Forgery (OOB Interaction) Type: [GETPARAM] Parameter Name: [url] Probe: [http://] Interaction: [dns]"
+     "title": "Server-Side Request Forgery (OOB Interaction) Type: [GETPARAM] Parameter Name: [url] Probe: [http://] Interaction: [dns]",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": false,
    "raw": {
     "evidence": "https://agent.acme.com/tools/fetch?url=",
@@ -8580,6 +8742,7 @@
    "severity": "high",
    "sla_days": 14,
    "status": "observation",
+   "status_reason": null,
    "title": "Server-Side Request Forgery (OOB Interaction) Type: [GETPARAM] Parameter Name: [url] Probe: [http://] Interaction: [dns]",
    "tool": "bbot:lightfuzz",
    "version_confidence": null,
@@ -8666,16 +8829,19 @@
      "host": "staging.acme.com",
      "id": 91,
      "severity": "medium",
-     "title": "Application Error Disclosure (3 instances)"
+     "title": "Application Error Disclosure (3 instances)",
+     "top_priority": false
     },
     {
      "evidence_ref": null,
      "host": "agent.acme.com",
      "id": 94,
      "severity": "medium",
-     "title": "Application Error Disclosure (2 instances)"
+     "title": "Application Error Disclosure (2 instances)",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": true,
    "raw": {
     "evidence": null,
@@ -8725,6 +8891,7 @@
    "severity": "medium",
    "sla_days": 7,
    "status": "observation",
+   "status_reason": null,
    "title": "Application Error Disclosure (2 instances)",
    "tool": "zap",
    "version_confidence": null,
@@ -8830,9 +8997,11 @@
      "host": "agent.acme.com",
      "id": 95,
      "severity": "high",
-     "title": "MCP server lists its tools without authentication (4 tools)"
+     "title": "MCP server lists its tools without authentication (4 tools)",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": false,
    "raw": {
     "evidence": "An unauthenticated MCP initialize and tools/list on /mcp succeeded (acme-agent). Tools: read_ticket, search_docs, fetch_url, run_report. No tool was called.",
@@ -8902,6 +9071,7 @@
    "severity": "high",
    "sla_days": 14,
    "status": "observation",
+   "status_reason": null,
    "title": "MCP server lists its tools without authentication (4 tools)",
    "tool": "agent-probe",
    "version_confidence": null,
@@ -8984,9 +9154,11 @@
      "host": "acrne-corp.example",
      "id": 96,
      "severity": "medium",
-     "title": "Registered lookalike with mail servers (look-alike characters): acrne-corp.example"
+     "title": "Registered lookalike with mail servers (look-alike characters): acrne-corp.example",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": false,
    "raw": {
     "evidence": null,
@@ -9035,6 +9207,7 @@
    "severity": "medium",
    "sla_days": 30,
    "status": "observation",
+   "status_reason": null,
    "title": "Registered lookalike with mail servers (look-alike characters): acrne-corp.example",
    "tool": "dnstwist",
    "version_confidence": null,
@@ -9221,9 +9394,11 @@
      "host": "acme-login.example",
      "id": 97,
      "severity": "medium",
-     "title": "Live page on a lookalike domain: acme-login.example"
+     "title": "Live page on a lookalike domain: acme-login.example",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": false,
    "raw": {
     "evidence": null,
@@ -9272,6 +9447,7 @@
    "severity": "medium",
    "sla_days": 30,
    "status": "observation",
+   "status_reason": null,
    "title": "Live page on a lookalike domain: acme-login.example",
    "tool": "urlscan",
    "version_confidence": null,
@@ -9347,9 +9523,11 @@
      "host": "dev-old.acme.com",
      "id": 98,
      "severity": "info",
-     "title": "Historical subdomain, no longer resolves (historical/unresolved)"
+     "title": "Historical subdomain, no longer resolves (historical/unresolved)",
+     "top_priority": false
     }
    ],
+   "note": null,
    "overdue": false,
    "raw": {
     "evidence": null,
@@ -9383,6 +9561,7 @@
    "severity": "info",
    "sla_days": 30,
    "status": "observation",
+   "status_reason": null,
    "title": "Historical subdomain, no longer resolves (historical/unresolved)",
    "tool": "reenrich",
    "version_confidence": null,
@@ -9818,7 +9997,8 @@
      "label": "Unknown hosts",
      "link": {
       "filter": {
-       "decision": "undecided"
+       "hide_cmdb": true,
+       "stage": "identify"
       },
       "tab": "triage"
      },
@@ -10113,7 +10293,8 @@
      "level": "amber",
      "link": {
       "filter": {
-       "decision": "undecided"
+       "hide_cmdb": true,
+       "stage": "identify"
       },
       "tab": "triage"
      },
@@ -10300,7 +10481,8 @@
      "level": "amber",
      "link": {
       "filter": {
-       "decision": "undecided"
+       "hide_cmdb": true,
+       "stage": "identify"
       },
       "tab": "triage"
      },
