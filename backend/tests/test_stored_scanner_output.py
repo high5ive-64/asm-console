@@ -61,6 +61,7 @@ def before_the_clean_up(env):  # noqa: F811
     db = DB(env.db_path)
     db.run("DELETE FROM schema_version WHERE version >= 31")
     db.run("ALTER TABLE findings DROP COLUMN status_reason")          # added by 037
+    db.run("ALTER TABLE triage DROP COLUMN ticket_at")                # added by 038
     db.close()
 
 
