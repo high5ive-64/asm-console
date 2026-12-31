@@ -98,10 +98,10 @@ describe("the other views", () => {
     expect(place(top(), [{ ...notOurs(), decision: null }])[0]).toBe("needs");   // closed, but nobody said so
   });
   it("keeps what wasn't checked apart, with the server's words", () => {
-    const n: NotChecked = { area: "exposure", severity: "high", title: "SSH", host: "a.example", tool: "naabu", reason: "no_answer", why: "Its host gave no answer" };
+    const n: NotChecked = { area: "exposure", severity: "medium", title: "SSH", host: "a.example", tool: "naabu", reason: "no_answer", why: "Its host gave no answer" };
     const q = workQueue([], [], NOW, [{ ...n, severity: "low" }, n, { ...n, why: undefined }]);
     expect(all(q)).toHaveLength(3);
-    expect(q.not_checked.map((p) => [p.item.severity, p.reason])).toEqual([["high", "Its host gave no answer"], ["high", "Not checked in this scan"], ["low", "Its host gave no answer"]]);
+    expect(q.not_checked.map((p) => [p.item.severity, p.reason])).toEqual([["medium", "Its host gave no answer"], ["medium", "Not checked in this scan"], ["low", "Its host gave no answer"]]);
     expect(all(workQueue([], [], NOW, null))).toEqual([]);
   });
 });
