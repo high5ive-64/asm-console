@@ -60,6 +60,8 @@ export function ReportsTab(props: { scanId: string }) {
         window.open(blobUrl, "_blank", "noopener");
       }
       setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+      // what was built, not what the box says now: this tab may have been opened afresh meanwhile
+      toast(redact ? "Report ready, redacted." : "Report ready, with real host names and IPs: keep it inside your team.", redact ? "good" : "info");
     } catch (e) {
       const msg = e instanceof ApiError ? e.message : "Could not reach the server to build the report.";
       toast(msg.includes("typst") ? "PDF engine unavailable in this build — rebuild the image (make build) to enable reports." : msg, "bad");

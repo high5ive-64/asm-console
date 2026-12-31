@@ -51,6 +51,7 @@ test("Scans: a finished scan that is running a stage again says so, not that che
 test("Scans: each link opens a list with as many entries as it says, hosts under investigation included", async ({ page }) => {
   const statuses = page.locator('select[aria-label^="Asset status for "]');
   await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("asm-work-lens", "fix"));     // By fix leaves out hosts with no findings, so the link must not open there
   const unknown = latest(page).getByRole("link", { name: /unknown hosts?$/ });
   const n = parseInt((await unknown.textContent())!, 10);
   await unknown.click();
@@ -271,6 +272,21 @@ test("Reports: while a report is being built, neither the Redact box nor the cho
   finish();
   await expect(redactBox(page)).toBeEnabled();
   await expect(page.getByRole("button", { name: /Someone outside/ })).toBeEnabled();
+});
+
+test("Reports: when a report opens, a message says whether it has real names, even if you left the page meanwhile", async ({ page }) => {
+  await page.addInitScript(() => { window.open = () => null; });
+  let finish: () => void = () => {};
+  const held = new Promise<void>((go) => { finish = go; });
+  await page.route("**/report?*", async (r) => { await held; await r.fulfill({ body: "x", contentType: "application/octet-stream" }); });
+  await page.goto(`/scans/${LATEST}?tab=reports`);
+  await page.getByRole("button", { name: "Generate PDF" }).click();
+  await page.getByRole("button", { name: "Export report" }).click();     // opens the tab afresh, box and all
+  await redactBox(page).check();
+  finish();
+  await expect(page.getByText("Report ready, with real host names and IPs: keep it inside your team.")).toBeVisible();
+  await page.getByRole("button", { name: "Generate PDF" }).click();
+  await expect(page.getByText("Report ready, redacted.")).toBeVisible();
 });
 
 test("Reports: another scan starts from its own default, and a late answer about the last one changes nothing", async ({ page }) => {
