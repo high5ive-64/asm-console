@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { AttackPath, TriageHost } from "../../api";
 import { useScan } from "../../scanData";
 import { Chip } from "../../components/ui";
-import { fmtHosts, likeliestPaths } from "../../transforms";
+import { fmtHosts, likeliestPaths, pathBreak, stepHosts } from "../../transforms";
+import { ticketLabel } from "./TicketPanel";
 import { CAT_LABEL, NONE, OpenEntity, SEV_TONE, pickTriage } from "./shared";
 
 export const SEV_GLYPH: Record<string, string> = { critical: "◆", high: "▲", medium: "■", low: "●", info: "○" };
@@ -14,9 +15,6 @@ const word = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export const SevChip = ({ severity }: { severity: string }) => <Chip tone={SEV_TONE[severity] ?? "muted"}><span aria-hidden="true">{SEV_GLYPH[severity] ?? "○"} </span>{word(severity)}</Chip>;
 export const LikelihoodChip = ({ likelihood }: { likelihood: string }) => <Chip tone={LIK_TONE[likelihood] ?? "muted"}><span aria-hidden="true">{LIK_GLYPH[likelihood] ?? "◌"} </span>{word(likelihood)}</Chip>;
-
-/** The hosts a step touches. */
-const stepHosts = (st: AttackPath["steps"][number]): string[] => st.evidence.hosts ?? (st.evidence.host ? [st.evidence.host] : []);
 
 /** One path as a chain: the internet, then each step. A solid line means the weakness was seen; a dashed one means it is inferred. */
 export function PathChain(props: { p: AttackPath; crowns?: ReadonlySet<string>; onEntity: OpenEntity }) {
@@ -39,6 +37,28 @@ export function PathChain(props: { p: AttackPath; crowns?: ReadonlySet<string>; 
         );
       })}
     </div>
+  );
+}
+
+/** How to break a path (the server's own advice), the findings behind it, and who has the hosts it starts from. */
+export function BreakIt(props: { p: AttackPath; scanId: string; onFinding: (id: number) => void }) {
+  const { data: triage, error } = useScan<{ hosts: TriageHost[] }, TriageHost[]>(props.scanId, "/triage", pickTriage);   // no data while loading: no owner is claimed yet
+  const { findings, owners, unknown } = pathBreak(props.p, triage ?? NONE);
+  const many = owners.reduce((n, o) => n + o.hosts.length, 0) + unknown.length > 1;
+  const on = (hosts: string[]) => (many ? ` (${fmtHosts(hosts)})` : "");
+  const who = owners.map((o) => `${o.owner ?? "No owner yet"}${o.ticket ? `, ${ticketLabel(o.ticket)}${o.closed ? " (closed)" : ""}` : ""}${on(o.hosts)}`);
+  if (unknown.length) who.push(`Owner not known${on(unknown)}`);
+  return (
+    <p className="pc-break small">
+      <b>Break it:</b> {props.p.recommendation}{" "}
+      {findings.map((f, i) => {
+        const text = findings.length > 1 ? `Open finding ${i + 1}` : "Open the finding";
+        return <button type="button" key={f.id} className="linklike small" onClick={() => props.onFinding(f.id)} aria-label={`${text}: ${f.title}`}>{text}</button>;
+      })}
+      {findings.length === 0 && <span className="muted">No finding is linked to this path.</span>}
+      {!!error && <span className="pc-who">Couldn't load owners.</span>}
+      {triage && <span className="pc-who"><b>Who has the hosts it starts from:</b> {who.join(" · ") || "No host is named, so there is no owner to show."}</span>}
+    </p>
   );
 }
 
@@ -84,6 +104,7 @@ export function AttackPathCards(props: { paths: AttackPath[]; scanId: string; on
             </div>
           </header>
           <PathChain p={p} crowns={crowns} onEntity={props.onEntity} />
+          <BreakIt p={p} scanId={props.scanId} onFinding={(id) => props.onEntity("finding", id)} />
           <footer className="pc-foot small muted">
             <span>{p.steps.length} step{p.steps.length === 1 ? "" : "s"} · {p.likelihood === "observed" ? "the weakness was seen" : "inferred, verify before acting"}</span>
             <button type="button" className="linklike" onClick={() => props.onEntity("path", p.id, shown.map((x) => x.id))}>Open path details →</button>

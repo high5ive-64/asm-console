@@ -4,7 +4,7 @@
 import { Fragment } from "react";
 import type { ReactNode } from "react";
 import { Asset, AttackPath, Changes, Finding, NavLink, Overview, ScanHistoryPoint } from "../../api";
-import { Card, Empty } from "../../components/ui";
+import { Button, Card, Empty } from "../../components/ui";
 import { countFixed, fixedText, observedVsTheoretical, openLine, servicesSummary } from "../../transforms";
 import { LikelihoodChip, PathChain, SevChip, useCrowns } from "./AttackPathCards";
 import { RATING_WORD } from "./OverviewDrawers";
@@ -12,9 +12,14 @@ import { CAT_LABEL, OpenEntity, pushView } from "./shared";
 
 const RAG_GLYPH: Record<string, string> = { red: "✖", amber: "!", green: "✔" };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-const day = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "unknown");
+export const day = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "unknown");
 
 export type Reveal = (id: "why" | "new" | "sla") => void;
+
+/** `why_missing`'s words for a source someone chose not to run: no reason to doubt the rating. */
+const LEFT_OUT = ["turned off for this scan", "not part of this scan"];
+/** A scan that ended early, by its status: what it never reached is missing without a failed stage to show for it. */
+const STOPPED: Partial<Record<string, string>> = { cancelled: "the scan was cancelled", interrupted: "the scan was interrupted", failed: "the scan failed" };
 
 export function Hero(props: {
   o: Overview; open: Record<string, number>; changes: Changes | null; overdue: number; overdueTicketed: number; oldest: number | null; pathCount: number;
@@ -23,6 +28,8 @@ export function Hero(props: {
   const { o, open, changes } = props;
   const fired = o.reasons ?? [], redRules = fired.filter((r) => r.level === "red").length;
   const lead = fired[0];
+  const sources = o.sources ?? [], missing = sources.filter((s) => !s.ok && !LEFT_OUT.includes(s.why ?? "")).length;
+  const caveat = [STOPPED[o.status] ?? (o.partial && "the scan finished with errors"), missing > 0 && `${missing} of ${sources.length} sources didn't run or didn't finish`].filter(Boolean).join(", and ");
   const against = changes?.against ?? null;
   const newN = against ? changes?.findings?.new.length ?? 0 : null;
   const gone = changes?.findings?.resolved ?? [];
@@ -39,6 +46,7 @@ export function Hero(props: {
           <span aria-hidden="true">{RAG_GLYPH[o.rag]}</span>{RATING_WORD[o.rag]}
         </button>
         <h2 className="rt-headline">{lead ? <>{cap(lead.text)}{fired.length > 1 ? <span className="muted"> and {fired.length - 1} more rule{fired.length === 2 ? "" : "s"} fired</span> : null}</> : "No rating rule fired."}</h2>
+        {caveat && <p className="small m-0" data-testid="rd-caveat"><b>This rating may be missing something:</b> {caveat}. <button type="button" className="linklike small" onClick={() => props.reveal("why")}>See what wasn't checked</button></p>}
         <div className="chips">
           {redRules > 0 && <button type="button" className="chip" onClick={() => props.reveal("why")}>{redRules} red rule{redRules === 1 ? "" : "s"}</button>}
           {(open.critical ?? 0) > 0 && <button type="button" className="chip" onClick={sevLink("critical")}>{open.critical} critical</button>}
@@ -46,6 +54,7 @@ export function Hero(props: {
           {props.overdue > 0 && <button type="button" className="chip" onClick={() => props.reveal("sla")}>{props.overdue} past SLA</button>}
         </div>
         {o.what_if && <p className="small muted rt-whatif">Close the {o.what_if.rules} {o.what_if.level} rule{o.what_if.rules === 1 ? "" : "s"} ({o.what_if.findings} item{o.what_if.findings === 1 ? "" : "s"}) and this becomes <b>{RATING_WORD[o.what_if.becomes]}</b>.</p>}
+        {Object.values(open).some((n) => n > 0) && <div><Button kind="primary" small onClick={() => props.go({ tab: "findings", filter: {} })}>Work on these in Findings</Button></div>}
       </div>
       <div className="rt-hero-r">
         {big("critical", open.critical ?? 0, <SevChip severity="critical" />, "open now", sevLink("critical"), open.critical ? "rt-bad" : "")}
@@ -97,7 +106,7 @@ export function TrendCard(props: { history: ScanHistoryPoint[] }) {
           </Fragment>
         ))}
       </svg>
-      <div className="table-wrap">
+      <div className="table-wrap" role="region" aria-label="Each scan's findings" tabIndex={0}>
         <table className="table compact rt-trend-table small">
           <caption className="sr-only">Each scan's findings: open, new and how the fixed ones were fixed</caption>
           <thead>
