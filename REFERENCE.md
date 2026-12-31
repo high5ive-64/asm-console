@@ -90,7 +90,7 @@ Numbers and charts come first, then the explainers, *What this page can't tell y
 
 | Top section | Shows | Opens |
 |---|---|---|
-| Verdict | the rating, its lead reason, how many other rules fired, a caveat when the scan finished with errors or a source didn't run or finish, what closing the red rules would change | Why this verdict |
+| Verdict | the rating, its lead reason, how many other rules fired, a caveat when the scan finished with errors or a source failed or was skipped (not one left out on purpose), what closing the red rules would change | Why this verdict |
 | Four numbers | open critical and open high (counted as open, not total), new threats and resolved since the last scan, with how those were fixed (`/changes`; blank with no earlier scan), findings past SLA, the oldest, and how many have an open ticket | Findings by severity, New threats, Breaching SLA |
 | Attack path | the most likely path as a chain (the internet, then each step; solid line when the weakness was observed, dashed when inferred; ◈ marks a crown jewel) | the path drawer; *See all N attack paths* opens Overview → Exposure → Surface map → Attack paths |
 | Open findings over time | open findings per scan over the last four scans, with the fixed count marked; a table splits each scan's open findings by whether a ticket covers them, and its fixed ones into *with a ticket* (one closed it, or was open when it went), *by hand* and *no ticket* (`with_tickets` and `gone_since` in `scan_view/age.py`, #402) | |

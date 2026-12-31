@@ -162,6 +162,7 @@ test("the Surface map's path cards say how to break each path too", async ({ pag
 for (const [name, change, says] of [
   ["a source that failed", { partial: false, failed_stages: [], sources: [{ name: "Ports", short: "Ports", ok: false, why: "failed" }, { name: "DNS", short: "DNS", ok: true }] }, /1 of 2 sources didn't run or didn't finish/],
   ["a scan that finished with errors", { partial: true, failed_stages: ["ports"], sources: [{ name: "DNS", short: "DNS", ok: true }] }, /the scan finished with errors/],
+  ["sources left out on purpose", { partial: false, failed_stages: [], sources: [{ name: "Probe", short: "Probe", ok: false, why: "turned off for this scan" }, { name: "Buckets", short: "Buckets", ok: false, why: "not part of this scan" }] }, null],
   ["nothing missing", { partial: false, failed_stages: [], sources: [{ name: "DNS", short: "DNS", ok: true }] }, null],
 ] as const) {
   test(`a green verdict with ${name} ${says ? "says so" : "adds no caveat"} without opening anything`, async ({ page }) => {
