@@ -99,12 +99,12 @@ test("a finished scan's Run page opens with Ready to review, then what didn't ru
   await expect(ready).toContainText(/\d+ stages finished, 1 of them with gaps\. 1 failed or stopped early and \d+ didn't run, so what they look for is unknown, not clean\./);
 
   const groups = page.locator(".stage-group");
-  await expect(groups.locator("h3")).toHaveText([/^Failed \(1\)$/, /^Turned off for this scan \(\d+\)$/, /^Skipped \(\d+\)$/, /^Added to the app since this scan \(\d+\)$/]);
+  await expect(groups.locator("h3")).toHaveText([/^Failed \(1\)$/, /^Finished, but with gaps \(1\)$/, /^Turned off for this scan \(\d+\)$/, /^Skipped \(\d+\)$/, /^Added to the app since this scan \(\d+\)$/]);
   await expect(groups.first()).toContainText("tlsx exited with code 2");                     // why
   await expect(groups.first()).toContainText("Their results may be missing or incomplete");  // what that means
-  await expect(groups.nth(2)).toContainText("Skipped: no cloudlist upload and no cloud keys saved");
+  await expect(groups.nth(3)).toContainText("Skipped: no cloudlist upload and no cloud keys saved");
 
-  const done = page.locator(".stage-row.st-done");
+  const done = page.locator("details .stage-row.st-done");
   await expect(done.first()).toBeHidden();
   await page.getByText(/^\d+ stages finished, no gaps reported$/).click();
   await expect(done.first()).toBeVisible();
