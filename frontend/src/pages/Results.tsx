@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, capabilities, NavLink, ResultsTab, Scan, SearchResponse } from "../api";
+import { invalidateScan } from "../scanData";
 import { useStages } from "../stages";
 import { Chip, Button, ErrorBoundary } from "../components/ui";
 import { AiScanTab } from "./results/Ai";
@@ -80,6 +81,9 @@ export function Results(props: { scan: Scan }) {
   }, []);
   const goFromDrawer = useCallback((l: NavLink) => { setDetail([]); go(l); }, [go]);
   const running = props.scan.status === "running";
+  // stages change the shared answers (scanData): fetch them again on opening the results, on each tab while the scan runs, and when it ends
+  const runNav = running ? nav : 0;
+  useEffect(() => invalidateScan(props.scan.id), [running, runNav, props.scan.id]);
   const activeSection = SECTIONS.find((sec) => sec.tabs.includes(tab)) ?? SECTIONS[0];
   return (
     <div className="stack">
@@ -124,14 +128,14 @@ export function Results(props: { scan: Scan }) {
       {tab === "risk" && <RiskDashboard key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
       {tab === "ai" && <AiScanTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "changes" && <ChangesTab key={nav} scanId={props.scan.id} go={go} />}
-      {tab === "assets" && <AssetsTab key={nav} scanId={props.scan.id} initial={filter} go={go} onEntity={openEntity} />}
-      {tab === "ips" && <IpsTab key={nav} scanId={props.scan.id} go={go} initial={filter} />}
+      {tab === "assets" && <AssetsTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
+      {tab === "ips" && <IpsTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
       {tab === "paths" && <AttackPathsTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "findings" && <FindingsTab key={nav} scanId={props.scan.id} initial={filter} onOpen={openFinding} go={go} />}
       {tab === "finding" && <FindingPage key={nav} scanId={props.scan.id} initial={filter} go={go} onEntity={openEntity} />}
       {tab === "dashboard" && <WorkDashboard key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
       {tab === "triage" && <TriageTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
-      {tab === "dns" && <DnsTab key={nav} scanId={props.scan.id} />}
+      {tab === "dns" && <DnsTab key={nav} scanId={props.scan.id} onEntity={openEntity} />}
       {tab === "files" && <FilesTab key={nav} scanId={props.scan.id} initial={filter} />}
       {tab === "reports" && <ReportsTab key={nav} scanId={props.scan.id} />}
       </ErrorBoundary>

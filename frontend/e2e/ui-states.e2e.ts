@@ -90,3 +90,22 @@ test("optional Overview cards say they failed, with a retry, instead of vanishin
   await expect(page.getByText("agents is down")).toHaveCount(0);             // loaded (its title now carries a count)
   await expect(page.getByRole("heading", { name: /^Agent \/ NHI surface/ })).toBeVisible();
 });
+
+test("a scan that stopped early isn't called ready, and says its results are partial", async ({ page }) => {
+  await page.route(`**/api/scans/${LATEST}/stages`, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, status: "cancelled", stages: body.stages.map((s: { key: string }) =>
+      s.key === "zap" ? { ...s, status: "cancelled", summary: {} } : s.key === "webfiles" ? { ...s, status: "pending", summary: {} } : s) } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/scans/${LATEST}`);
+  await page.getByRole("button", { name: /Scan setup/ }).click();
+  await page.locator("button.step-btn", { hasText: "Run" }).click();
+  await expect(page.getByText("Ready to review")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Stopped early: partial results" })).toBeVisible();
+  const stopped = page.locator(".stage-group").first();
+  await expect(stopped.locator("h3")).toHaveText("Stopped before finishing (2)");
+  await expect(stopped).toContainText("Web hygiene (ZAP passive)");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

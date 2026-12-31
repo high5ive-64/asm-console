@@ -33,7 +33,7 @@ function AiChip({ path }: { path: string }) {
   if (!cfg) return null;
   const on = cfg.configured && !!cfg.model;
   return (
-    <Link to="/settings" className={`ai-chip ${on ? "on" : "off"}`} >
+    <Link to="/settings/ai" className={`ai-chip ${on ? "on" : "off"}`} >
       <span className="ai-chip-dot" aria-hidden="true" />
       {on ? <>AI · <b title={cfg.model}>{cfg.model}</b></> : <>Set up AI →</>}
     </Link>

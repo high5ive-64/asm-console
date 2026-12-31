@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Asset, AttackPath, Finding, Issue, TriageHost, WorkFix, WorkFixHost } from "../api";
-import { findingsOn, matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst, observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary, findingsNetChange, hostsChange, earlierRating, pathBreak, sharedStart } from "../transforms";
+import { dnsMarks, findingLabels, openIdsByHost, findingsOn, matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst, observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary, findingsNetChange, pathBreak, sharedStart, hostsChange, earlierRating, daysAgo } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -308,6 +308,60 @@ describe("findingsOn (#402)", () => {
   });
 });
 
+describe("openIdsByHost", () => {
+  const f = (o: Partial<Finding>): Finding => ({ status: "observation", host: "a", hosts: ["a"], ...o } as Finding);
+  it("gives each host the findings findingsOn() calls open there", () => {
+    const all = [f({ id: 1 }), f({ id: 2, hosts: ["a", "b"], hosts_resolved: ["b"] }), f({ id: 3, status: "resolved" }), f({ id: 4, hosts: ["b"], status: "false_positive" }), f({ id: 5, hosts: undefined, host: "c" })];
+    const by = openIdsByHost(all);
+    for (const h of ["a", "b", "c", "none"]) expect([...(by.get(h) ?? [])]).toEqual(findingsOn(all, [h]).open.map((x) => x.id));
+  });
+});
+
+describe("findingLabels", () => {
+  const f = (id: number, group: string, title: string, evidence_ref: string | null = null) => ({ id, group, title, evidence_ref } as Finding);
+  it("uses the short name, and adds only what tells two of the same name apart", () => {
+    const l = findingLabels([f(1, "CSP", "CSP (4 instances)"), f(2, "Weak TLS", "Weak TLS: RC4"), f(3, "Weak TLS", "Weak TLS: 3DES"), f(4, "Key", "Key", "a.js"), f(5, "Key", "Key", "b.js"), f(6, "Key", "Key")]);
+    expect([...l.values()]).toEqual(["CSP", "Weak TLS: RC4", "Weak TLS: 3DES", "Key (a.js)", "Key (b.js)", "Key"]);
+  });
+  it("names the host when two hosts' findings read the same and have no evidence", () => {
+    const l = findingLabels([{ ...f(1, "CSP", "CSP"), hosts: ["a.acme.com"] }, { ...f(2, "CSP", "CSP"), hosts: ["b.acme.com"] }]);
+    expect([...l.values()]).toEqual(["CSP (a.acme.com)", "CSP (b.acme.com)"]);
+  });
+});
+
+describe("dnsMarks", () => {
+  const f = (o: Partial<Finding>): Finding => ({ id: 1, area: "exposure", severity: "high", status: "observation", host: "x.acme.com", title: "", evidence_ref: null, tags: [], source_tool: "t", ...o } as Finding);
+  const rec = (host: string, rtype: string, value: string) => ({ host, rtype, value });
+  const marks = (records: ReturnType<typeof rec>[], fs: Finding[]) => { const m = dnsMarks(records, fs); return records.map((r) => (m.get(r) ?? []).map((x) => x.id)); };
+
+  it("marks the record a takeover finding names, by whole name only", () => {
+    const rs = [rec("x.acme.com", "CNAME", "app.host.io"), rec("x.acme.com", "CNAME", "my.app.host.io"), rec("y.acme.com", "CNAME", "app.host.io")];
+    expect(marks(rs, [f({ tags: ["takeover"], title: "Dangling CNAME to app.host.io, possible takeover" })])).toEqual([[1], [], []]);
+  });
+  it("marks the host's CNAME when the finding names no record, and nothing when it has none", () => {
+    const t = f({ tags: ["takeover"], title: "Possible subdomain takeover (heroku, potential) on x.acme.com" });
+    expect(marks([rec("x.acme.com", "CNAME", "app.host.io"), rec("x.acme.com", "A", "203.0.113.1")], [t])).toEqual([[1], []]);
+    expect(marks([rec("x.acme.com", "MX", "x.acme.com")], [t])).toEqual([[]]);
+  });
+  it("marks SPF text for SPF findings, not other TXT or other email findings", () => {
+    const rs = [rec("x.acme.com", "TXT", "v=spf1 -all"), rec("x.acme.com", "TXT", "site-verification=1")];
+    expect(marks(rs, [f({ area: "email", title: "SPF allows any sender (+all)" }), f({ id: 2, area: "email", title: "No TLS-RPT record" })])).toEqual([[1], []]);
+  });
+  it("marks the private address a dnsx finding lists", () => {
+    const rs = [rec("x.acme.com", "A", "10.0.0.5"), rec("x.acme.com", "A", "10.0.0.50"), rec("x.acme.com", "A", "203.0.113.1")];
+    expect(marks(rs, [f({ source_tool: "dnsx", title: "Public DNS name resolves to a private/internal address", evidence_ref: "10.0.0.5, 10.0.0.6" })])).toEqual([[1], [], []]);
+  });
+  it("doesn't mark a healthy record because dnsx's brute-force found the name", () => {
+    const brute = f({ source_tool: "dnsx", area: "surface", severity: "low", title: "Subdomain found by DNS brute-force (not in discovery)", evidence_ref: "203.0.113.1" });
+    expect(marks([rec("x.acme.com", "A", "203.0.113.1")], [brute])).toEqual([[]]);
+  });
+  it("ignores closed findings, hosts already resolved, and findings that aren't about a record", () => {
+    const rs = [rec("x.acme.com", "CNAME", "app.host.io"), rec("x.acme.com", "A", "203.0.113.1")];
+    const t = { tags: ["takeover"], title: "Dangling CNAME to app.host.io" };
+    expect(marks(rs, [f({ ...t, status: "false_positive" }), f({ ...t, status: "resolved" }), f({ ...t, hosts_resolved: ["x.acme.com"] }), f({ title: "PostgreSQL exposed", evidence_ref: "203.0.113.1:5432" })])).toEqual([[], []]);
+  });
+});
+
 describe("trendModel", () => {
   it("scales both bars to the tallest, labels by UTC date and says the numbers in a sentence", () => {
     const m = trendModel([{ scan_id: "a", date: "2026-11-16T09:00:00+00:00", new: 17, fixed: 0, fixed_by: { ticket: 0, hand: 0, none: 0 }, open: 17, on_ticket: 0 }, { scan_id: "b", date: null, new: 4, fixed: 8, fixed_by: { ticket: 5, hand: 0, none: 3 }, open: 13, on_ticket: 2 }]);
@@ -369,6 +423,19 @@ describe("findingsNetChange", () => {
     expect(findingsNetChange([p("a", 1), p("b", 4), p("c", 0)], "b").text).toBe("net 3 more (excl. info) vs previous scan");
     expect(findingsNetChange([p("a", 1), p("b", 4)], "a").text).toBe("no comparison available");
     expect(findingsNetChange(null, "a").text).toBe("");
+  });
+});
+
+describe("daysAgo", () => {
+  const now = new Date(2026, 11, 31, 9);
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString();
+  it("counts calendar days, not 24-hour blocks", () => {
+    expect(daysAgo(at(31, 1), now)).toBe("today");
+    expect(daysAgo(at(30, 23), now)).toBe("yesterday");
+    expect(daysAgo(at(4, 9), now)).toBe("27 days ago");
+  });
+  it("reads a time just ahead of this clock as today", () => {
+    expect(daysAgo(new Date(2027, 0, 1, 1).toISOString(), now)).toBe("today");
   });
 });
 

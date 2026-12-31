@@ -13,6 +13,8 @@ from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_d
 
 
 TURNED_OFF = "turned off in options"          # the reason scan_run/run.py stores for a stage nobody ticked
+# opens exactly the hosts unknown_hosts counts: those under investigation too, which decision=undecided leaves out
+UNKNOWN_HOSTS_LINK = {"tab": "triage", "filter": {"stage": "identify", "hide_cmdb": True}}
 KNOWN_DECISIONS = {"ours_unrecorded", "third_party_ours", "not_ours", "should_not_exist"}
 
 from ..stages import SOURCE_DEFS, STAGES  # noqa: E402  (the coverage card's sources come from the stage registry)
@@ -279,7 +281,7 @@ def _overview(v: ScanView) -> dict:
     reason("amber", regressions, f"{regressions} regression{'s' if regressions != 1 else ''}: resolved before, found again",
            F(tag="regression"), "Regressions (resolved before, found again)")
     reason("amber", len(unknown_hosts), f"{len(unknown_hosts)} host{'s' if len(unknown_hosts) != 1 else ''} not in the CMDB and not yet triaged",
-           {"tab": "triage", "filter": {"decision": "undecided"}}, "Hosts not in the CMDB and not yet triaged")
+           UNKNOWN_HOSTS_LINK, "Hosts not in the CMDB and not yet triaged")
     reason("amber", kev, f"{kev} known-exploited CVE{'s' if kev != 1 else ''} (CISA KEV) matched to your service versions: verify",
            F(tag="kev"), "Known-exploited CVEs (CISA KEV) matched to service versions")
     listed = count("attacker_list")
@@ -356,7 +358,7 @@ def _overview(v: ScanView) -> dict:
 CARDS = [
     ("hosts_in_scope", "Hosts in scope", "neutral", {"tab": "assets", "filter": {}}),
     ("live_web_hosts", "Live web hosts", "neutral", {"tab": "assets", "filter": {"live": True}}),
-    ("unknown_hosts", "Unknown hosts", "lower", {"tab": "triage", "filter": {"decision": "undecided"}}),
+    ("unknown_hosts", "Unknown hosts", "lower", UNKNOWN_HOSTS_LINK),
     ("takeover_risks", "Takeover risks", "lower", {"tab": "findings", "filter": {"tag": "takeover"}}),
     ("kev_cves", "Known-exploited CVEs (to verify)", "lower", {"tab": "findings", "filter": {"tag": "kev"}}),
     ("agent_surface", "AI-agent / MCP surface", "neutral", {"tab": "assets", "filter": {"tag": "agent"}}),
