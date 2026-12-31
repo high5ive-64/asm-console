@@ -76,3 +76,34 @@ test("clearing all known assets asks first (#110)", async ({ page }) => {
   await page.getByRole("button", { name: "Click again: remove all known assets" }).screenshot({ path: "e2e/screenshots/confirm-armed-390.png" });
   expect(deletes).toEqual([]);
 });
+
+test("running a stage again asks first, and an active stage still confirms on its own", async ({ page }) => {
+  const sent: string[] = [];
+  await page.route(/\/api\/scans\/[^/]+\/(stages\/[^/]+\/retry|run-new|rerun)/, (route) => {
+    const u = new URL(route.request().url());
+    sent.push(u.pathname.split(LATEST)[1] + u.search);
+    return route.fulfill({ status: 202, json: { ok: true } });
+  });
+  await page.goto(`/scans/${LATEST}`);
+  await page.getByRole("button", { name: /Scan setup/ }).click();
+  await page.locator("button.step-btn", { hasText: "Run" }).click();
+  await page.getByText(/^\d+ stages finished$/).click();
+  const stage = (title: string) => page.locator(".stage-row", { hasText: title });
+
+  await stage("Technology fingerprints").getByRole("button", { name: "Re-run", exact: true }).click();
+  const again = stage("Technology fingerprints").getByRole("button", { name: "Click again: re-run this stage" });
+  await expect(again).toBeVisible();
+  expect(sent).toEqual([]);
+  await again.click();
+  await expect.poll(() => sent).toEqual(["/stages/tech/retry"]);
+
+  await page.getByRole("button", { name: /^Run \d+ new stages?$/ }).click();
+  await expect(page.getByRole("button", { name: /^Click again: run \d+ new stages?$/ })).toBeVisible();
+  expect(sent).toHaveLength(1);
+
+  await stage("Confirm open ports").getByRole("button", { name: "Run", exact: true }).click();
+  await expect(stage("Confirm open ports").getByRole("button", { name: "Click again: start active scan" })).toBeVisible();
+  expect(sent).toHaveLength(1);
+  await stage("Confirm open ports").getByRole("button", { name: "Click again: start active scan" }).click();
+  await expect.poll(() => sent).toEqual(["/stages/tech/retry", "/stages/port_check/retry?confirm=active"]);
+});

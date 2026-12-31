@@ -72,9 +72,10 @@ Back up `secrets/master.key` together with `data/`: without the key, saved API k
 
 1. **New scan** — enter the root domain and pick discovery sources. Candidates are grouped (*resolves* / *third-party* / *no-DNS* / *wildcard*); review and confirm the scope.
 2. **Authorisation** — record who approved the test, the reference, the window, your source IP and SOC awareness. It is saved with the run as audit evidence, and active stages can't run without it.
-3. **Options** — choose stages (each labelled with its [traffic tier](#traffic-tiers)), set ZAP/TLS limits, optionally add public IPs. The time estimate updates live.
+3. **Options** — choose stages, grouped by the traffic they send ([traffic tiers](#traffic-tiers)) with active ones last, set ZAP/TLS limits, optionally add public IPs. The time estimate updates live.
 4. **Review → Start.** You can close the tab; the scan runs in the container. You confirm all active traffic before the scan starts. The agent probe, data-service check and leaked-secrets stages also pause at a checkpoint and ask you to **Confirm and start** or **Skip this stage** before they send anything; ZAP pauses so you can choose its hosts.
-5. **Control it.** **Cancel** stops cleanly, **Resume** continues from the first unfinished stage, **Retry** re-runs one failed stage. A container restart mid-scan marks the scan *interrupted*, and it can be resumed.
+5. **Control it.** **Cancel** stops cleanly, **Resume** continues from the first unfinished stage, **Retry** re-runs one failed stage. Running a finished scan's stages again asks you to click twice. A container restart mid-scan marks the scan *interrupted*, and it can be resumed.
+6. **Review it.** The Run step of a finished scan (under **Scan setup**) starts with **Ready to review**, then lists the stages that failed or didn't run, why, and what that means for the results. Finished stages are folded below.
 
 Run files live in `data/runs/<date>-<id>/`: the scope snapshot, `authorisation.json`, per-stage logs and raw tool output.
 
