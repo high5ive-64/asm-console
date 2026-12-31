@@ -120,6 +120,7 @@ test("the posture card explains its rating in the demo too (#193)", async ({ pag
   await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })));
   await page.goto("/index.html#/c/kestrel");
   await page.locator(".kpibig", { hasText: "Security posture" }).click();
+  await page.locator("#rd-why > summary").click();   // the explainers start folded
   await expect(page.getByRole("heading", { name: /^Red rules · \d+ of \d+ fired$/ })).toBeVisible();
   await expect(page.getByText(/Close the \d+ red rules?/).first()).toBeVisible();   // in the hero and again under "Why this verdict"
   await expect(page.getByTestId("risk-dashboard")).toBeVisible();
