@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Asset, AttackPath, Finding, Issue, TriageHost, WorkFix, WorkFixHost } from "../api";
-import { dnsMarks, openIdsByHost, findingsOn, matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst , observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary, findingsNetChange } from "../transforms";
+import { dnsMarks, findingLabels, openIdsByHost, findingsOn, matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst , observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary, findingsNetChange } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -278,6 +278,14 @@ describe("openIdsByHost", () => {
   });
 });
 
+describe("findingLabels", () => {
+  const f = (id: number, group: string, title: string, evidence_ref: string | null = null) => ({ id, group, title, evidence_ref } as Finding);
+  it("uses the short name, and adds only what tells two of the same name apart", () => {
+    const l = findingLabels([f(1, "CSP", "CSP (4 instances)"), f(2, "Weak TLS", "Weak TLS: RC4"), f(3, "Weak TLS", "Weak TLS: 3DES"), f(4, "Key", "Key", "a.js"), f(5, "Key", "Key", "b.js"), f(6, "Key", "Key")]);
+    expect([...l.values()]).toEqual(["CSP", "Weak TLS: RC4", "Weak TLS: 3DES", "Key (a.js)", "Key (b.js)", "Key"]);
+  });
+});
+
 describe("dnsMarks", () => {
   const f = (o: Partial<Finding>): Finding => ({ id: 1, area: "exposure", severity: "high", status: "observation", host: "x.acme.com", title: "", evidence_ref: null, tags: [], source_tool: "t", ...o } as Finding);
   const rec = (host: string, rtype: string, value: string) => ({ host, rtype, value });
@@ -298,7 +306,11 @@ describe("dnsMarks", () => {
   });
   it("marks the private address a dnsx finding lists", () => {
     const rs = [rec("x.acme.com", "A", "10.0.0.5"), rec("x.acme.com", "A", "10.0.0.50"), rec("x.acme.com", "A", "203.0.113.1")];
-    expect(marks(rs, [f({ source_tool: "dnsx", evidence_ref: "10.0.0.5, 10.0.0.6" })])).toEqual([[1], [], []]);
+    expect(marks(rs, [f({ source_tool: "dnsx", title: "Public DNS name resolves to a private/internal address", evidence_ref: "10.0.0.5, 10.0.0.6" })])).toEqual([[1], [], []]);
+  });
+  it("doesn't mark a healthy record because dnsx's brute-force found the name", () => {
+    const brute = f({ source_tool: "dnsx", area: "surface", severity: "low", title: "Subdomain found by DNS brute-force (not in discovery)", evidence_ref: "203.0.113.1" });
+    expect(marks([rec("x.acme.com", "A", "203.0.113.1")], [brute])).toEqual([[]]);
   });
   it("ignores closed findings, hosts already resolved, and findings that aren't about a record", () => {
     const rs = [rec("x.acme.com", "CNAME", "app.host.io"), rec("x.acme.com", "A", "203.0.113.1")];

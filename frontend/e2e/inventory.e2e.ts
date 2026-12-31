@@ -41,20 +41,29 @@ test("the host drawer shows the same evidence and findings as Triage", async ({ 
   await drawer(page).screenshot({ path: "e2e/screenshots/inventory-detail.png" });
   const inDrawer = await evidenceIn(drawer(page));
   expect(inDrawer.length).toBeGreaterThan(0);
-  const serious = await findingsList(page).locator(".rk", { hasText: /critical|high|medium/i }).count();
+  const names = async (l: Locator) => (await l.allInnerTexts()).map((t) => t.replace(/\s+/g, " ").replace(/ \(\d+ instances\)/, "").trim().toLowerCase()).sort();
+  const serious = (await names(findingsList(page).locator("button.reflink"))).filter((t) => /^(critical|high|medium) /.test(t));   // Triage lists these three
+  expect(serious.length).toBeGreaterThan(0);
 
   await page.goto(`/scans/${LATEST}?tab=triage`);
   const row = page.locator("tr", { has: page.getByLabel("Asset status for billing.acme.com") });
   await row.getByRole("button", { name: "Evidence ▸" }).click();
   const triage = page.locator("tr.triage-detail-row");
   expect(await evidenceIn(triage)).toEqual(inDrawer);
-  await expect(triage.locator(".td-findings li")).toHaveCount(serious);   // Triage lists critical, high and medium
+  expect(await names(triage.locator(".td-findings li"))).toEqual(serious);
 
   // a finding in the drawer opens the finding itself
   await page.locator("nav button.section", { hasText: "Inventory" }).click();
   await assetRow(page, "billing.acme.com").click();
-  await findingsList(page).locator("button.reflink").first().click();
-  await expect(drawer(page).getByText(/spring_framework|PostgreSQL/).first()).toBeVisible();
+  const first = findingsList(page).locator("button.reflink").first();
+  const title = await first.locator("span").last().innerText();
+  await first.click();
+  await expect(drawer(page).locator(".drawer-crumbs .cur")).toHaveText(/finding$/);
+  await expect(drawer(page).locator(".dtitle")).toContainText(title);
+  await expect(drawer(page).locator("button:focus")).toHaveCount(1);   // the button that was pressed is gone: focus stays in the drawer
+  await drawer(page).getByRole("button", { name: "‹ Back" }).click();
+  await expect(drawer(page).locator(".dtitle")).toHaveText("billing.acme.com");
+  await expect(drawer(page).getByRole("button", { name: "Close" })).toBeFocused();
 });
 
 test("a host opens from the keyboard, and closing the drawer returns focus to its row", async ({ page }) => {
@@ -150,6 +159,66 @@ test("an IP with several hosts opens the address, not one of its hosts", async (
   await expect(drawer(page).getByRole("button", { name: "Open in Findings ›" })).toHaveCount(0);   // Findings can't be searched by address
 });
 
+/** The latest scan's assets with some changed or added, for shapes the seed doesn't have. */
+const withAssets = (page: Page, change: (assets: Record<string, unknown>[]) => void) =>
+  page.route(`**/api/scans/${LATEST}/assets`, async (route) => {
+    const r = await route.fetch(), body = await r.json();
+    change(body.assets);
+    await route.fulfill({ response: r, json: body });
+  });
+
+test("an IP that is itself an asset still lists the hosts on it, and its count agrees", async ({ page }) => {
+  const ip = "203.0.113.30";
+  await withAssets(page, (as) => as.push({ ...as.find((a) => a.host === "mail.acme.com"), host: ip, ips: [ip] }));
+  await page.route(`**/api/scans/${LATEST}/ips`, async (route) => {
+    const r = await route.fetch(), body = await r.json();
+    Object.assign(body.ips.find((x: { ip: string }) => x.ip === ip), { hosts: [ip, "billing.acme.com"], host_count: 2 });
+    await route.fulfill({ response: r, json: body });
+  });
+  await page.goto(`/scans/${LATEST}?tab=ips`);
+  const count = page.locator("table tbody tr", { hasText: ip }).getByRole("button", { name: /^\d+ findings?$/ });
+  const n = parseInt(await count.innerText(), 10);
+  await count.click();
+  await expect(findingsList(page).getByRole("heading")).toHaveText(`Findings on this host (${n})`);
+  await expect(drawer(page).getByRole("heading", { name: "Resolves for 1 host" })).toBeVisible();
+  await expect(drawer(page).getByRole("heading", { name: "Summary" })).toBeVisible();
+  await expect(drawer(page).getByRole("button", { name: "Open in Findings ›" })).toBeVisible();   // an asset can be searched for by name
+});
+
+test("the drawer shows a listed port the check didn't confirm, and keeps risky ports red", async ({ page }) => {
+  await withAssets(page, (as) => {
+    const a = as.find((x) => x.host === "mail.acme.com")!;
+    Object.assign(a, { ports: [25, 587, 3389], risky_ports: [25, 3389], ports_confirmed: [25], evidence: { ...(a.evidence as object), ports: [25], port_severity: {} } });
+  });
+  await openInventory(page);
+  await assetRow(page, "mail.acme.com").click();
+  const listed = drawer(page).locator(".kv .k", { hasText: "Listed, not confirmed" }).locator("+ div");
+  await expect(listed.getByRole("button")).toHaveText(["587", "3389"]);
+  await expect(listed.getByRole("button", { name: "3389" })).toHaveClass(/tone-bad/);
+  await expect(drawer(page).locator(".td-row", { hasText: "Open ports" }).getByRole("button", { name: "25" })).toHaveClass(/tone-bad/);
+});
+
+test("counts are fetched again when you change tab while the scan runs", async ({ page }) => {
+  await page.route(`**/api/scans/${LATEST}/candidates`, async (route) => {
+    const r = await route.fetch(), body = await r.json();
+    body.scan.status = "running";
+    await route.fulfill({ response: r, json: body });
+  });
+  await page.goto(`/scans/${LATEST}?tab=ips`);
+  await page.locator("button.step-btn", { hasText: "Results" }).click();
+  await expect(page.getByText("The scan is still running")).toBeVisible();
+  const row = page.locator("table tbody tr", { hasText: "203.0.113.90" });
+  await expect(row.getByText("none", { exact: true })).toBeVisible();
+  await page.route(`**/api/scans/${LATEST}/findings`, async (route) => {   // a stage finishes and adds a finding
+    const r = await route.fetch(), body = await r.json();
+    body.findings.push({ ...body.findings[0], id: 9999, host: "mail.acme.com", hosts: ["mail.acme.com"], hosts_resolved: [], status: "observation" });
+    await route.fulfill({ response: r, json: body });
+  });
+  await page.getByRole("tab", { name: "DNS" }).click();
+  await page.getByRole("tab", { name: "IPs" }).click();
+  await expect(row.getByRole("button", { name: "1 finding" })).toBeVisible();
+});
+
 test("DNS marks the records an open finding is about and links to it", async ({ page }) => {
   await page.goto(`/scans/${LATEST}?tab=dns`);
   const cname = page.locator("table tbody tr", { hasText: "acme-legacy.herokuapp.com" });
@@ -206,6 +275,9 @@ test("the list stays inside the page at phone width and in the dark theme", asyn
   await page.screenshot({ path: "e2e/screenshots/inventory-dark.png", fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: "e2e/screenshots/inventory-390.png", fullPage: true });
+  const legacy = assetRow(page, "legacy.acme.com");   // no ports or technology: no bare label for them
+  await expect(legacy.locator("td[data-label='Ports']")).toBeHidden();
+  await expect(legacy.locator("td[data-label='Hosting']")).toBeVisible();
   // wide tables scroll inside their wrapper rather than widening the page (#81 covers the rest of the phone layout)
   const wrap = page.locator(".table-wrap").first();
   const box = await wrap.boundingBox();

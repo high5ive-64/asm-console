@@ -145,7 +145,7 @@ export function AssetsTab(props: { scanId: string; initial: Record<string, strin
                 <td data-label="Ports">
                   <span className="chips-wrap">
                     {a.ports.slice(0, 4).map((p) => (
-                      <EntityChip key={p} kind="port" value={p} mono sev={a.evidence?.port_severity?.[String(p)] ?? (a.risky_ports.includes(p) ? "high" : undefined)} />
+                      <EntityChip key={p} kind="port" value={p} mono sev={a.evidence?.port_severity?.[String(p)]} risky={a.risky_ports.includes(p)} />
                     ))}
                     {a.ports.length > 4 && <span className="muted small">+{a.ports.length - 4}</span>}
                   </span>

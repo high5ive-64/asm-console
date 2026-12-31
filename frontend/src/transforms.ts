@@ -308,6 +308,13 @@ export function openIdsByHost(findings: Finding[]): Map<string, Set<number>> {
   return by;
 }
 
+/** What to call each finding in one list: its short name, or what tells it apart when another has the same one. */
+export function findingLabels(fs: Finding[]): Map<number, string> {
+  const count = (k: (f: Finding) => string) => { const n = new Map<string, number>(); for (const f of fs) n.set(k(f), (n.get(k(f)) ?? 0) + 1); return n; };
+  const groups = count((f) => f.group), titles = count((f) => f.title);
+  return new Map(fs.map((f) => [f.id, groups.get(f.group) === 1 ? f.group : titles.get(f.title) === 1 || !f.evidence_ref ? f.title : `${f.title} (${f.evidence_ref})`]));
+}
+
 /** The DNS records an open finding is about. Only what the finding says: a takeover's named target (or, if it names none,
  *  the host's CNAME), the SPF text, and the private addresses dnsx listed. An open port on an A record's address is not one. */
 export function dnsMarks(records: DnsRecord[], findings: Finding[]): Map<DnsRecord, Finding[]> {
@@ -315,8 +322,9 @@ export function dnsMarks(records: DnsRecord[], findings: Finding[]): Map<DnsReco
   for (const r of records) byHost.set(r.host, [...(byHost.get(r.host) ?? []), r]);
   const out = new Map<DnsRecord, Finding[]>();
   for (const f of openOnly(findings)) {
+    const privateAddr = f.source_tool === "dnsx" && f.title.startsWith("Public DNS name resolves to a private");   // dnsx also reports names it guessed
     const takeover = f.tags.includes("takeover"), spf = f.area === "email" && f.title.startsWith("SPF ");
-    if (!takeover && !spf && f.source_tool !== "dnsx") continue;
+    if (!takeover && !spf && !privateAddr) continue;
     const words = new Set(`${f.title} ${f.evidence_ref ?? ""}`.toLowerCase().split(/[^a-z0-9._:-]+/).map((w) => w.replace(/[.:]+$/, "")));
     for (const h of hostsOf(f)) {
       if (f.hosts_resolved?.includes(h)) continue;

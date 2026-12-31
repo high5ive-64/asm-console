@@ -3,12 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, capabilities, ApiError, AttackPath, Asset, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, MitreLink, NavLink, RefLink } from "../../api";
 import { toolLabel } from "../../stages";
 import { invalidateScan, useScan } from "../../scanData";
-import { AssetClass, CLASS_LABEL, cveOf, findingsOn, fmtHosts, hostSummary, hostsOf, overdueText, rankIssues, RESOLVED_BY, tilesOf, sevDotClass } from "../../transforms";
+import { AssetClass, CLASS_LABEL, cveOf, findingLabels, findingsOn, fmtHosts, hostSummary, hostsOf, overdueText, rankIssues, RESOLVED_BY, tilesOf, sevDotClass } from "../../transforms";
 import { BriefView } from "./BriefView";
 import { WorkChips } from "./WorkState";
 import { ClassView, RatingView, TacticView, TechniqueView, VconfView } from "./OverviewDrawers";
 import { AiMark, Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
-import { AREA_LABEL, CAT_LABEL, AssetStatus, CRIT_LABEL, Capped, ConfBadge, Entity, HostEvidencePanel, HostingChips, RiskChip, TlsChip, Md, NONE, OpenEntity, PORT_SVC, RISKY_PORTS, SEVS, SEV_TONE, SMAP_CAP, agePhrase, fileUrl, hostSeverity, isClosed, parseVer, pickAssets, pickFindings, pickIssues, pickPaths, pickTriage, portGroups } from "./shared";
+import { AREA_LABEL, CAT_LABEL, AssetStatus, CRIT_LABEL, Capped, ConfBadge, Entity, EntityChip, HostEvidencePanel, HostingChips, RiskChip, TlsChip, Md, NONE, OpenEntity, PORT_SVC, RISKY_PORTS, SEVS, SEV_TONE, SMAP_CAP, agePhrase, fileUrl, hostSeverity, isClosed, parseVer, pickAssets, pickFindings, pickIssues, pickPaths, pickTriage, portGroups } from "./shared";
 
 const REF_KIND_LABEL: Record<RefLink["kind"], string> = {
   cve: "CVE",
@@ -113,6 +113,9 @@ export function EntityDrawer(props: {
     closeRef.current?.focus();
     return () => { if (from?.isConnected) from.focus(); };
   }, []);
+  useEffect(() => {   // what was pressed went away with the last entity: keep the keyboard in the drawer
+    if (!document.activeElement || document.activeElement === document.body) closeRef.current?.focus();
+  }, [top.kind, top.id]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector("aside.drawer-wide")) return;   // the ticket panel is on top and handles its own Escape (it asks before discarding)
@@ -361,11 +364,13 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
   const a = assets.find((x) => x.host === props.id);
   const shot = a?.screenshot ? fileUrl(props.scanId, a.screenshot) : undefined;
   const isIp = /^(\d{1,3}\.){3}\d{1,3}$/.test(props.id) || (props.id.includes(":") && /^[0-9a-f:]+$/i.test(props.id));
-  const onIp = !a && isIp ? assets.filter((x) => (x.ips ?? []).includes(props.id)) : [];
+  const onIp = isIp ? assets.filter((x) => x.host !== props.id && (x.ips ?? []).includes(props.id)) : [];
   const ipHosts = onIp.map((x) => x.host);
   const { open, resolved } = findingsOn(findings, [props.id, ...ipHosts]);
   const hf = open
     .sort((x, y) => SEVS.indexOf(x.severity) - SEVS.indexOf(y.severity));
+  const labels = findingLabels([...hf, ...resolved.map((r) => r.f)]);
+  const listed = a?.evidence ? a.ports.filter((p) => !a.evidence!.ports.map(Number).includes(p)) : [];   // the evidence has the confirmed ports only, once checked
   return (
     <div>
       <div className="dtype">{isIp ? "IP address" : "Host"}</div>
@@ -385,17 +390,23 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
             {a.criticality && (<><div className="k">Criticality</div><div>{CRIT_LABEL[a.criticality] ?? a.criticality}</div></>)}
             <div className="k">TLS</div><div className="xlinks">{a.tls_version ?? <span className="muted">not checked</span>} <TlsChip expiry={a.tls_expiry} flags={a.tls_flags} /></div>
             {a.ports_confirmed && (<><div className="k">Confirmed open</div><div className="mono">{a.ports_confirmed.join(", ") || "nothing answered the port check"}</div></>)}
+            {listed.length > 0 && (<><div className="k">Listed, not confirmed</div><div className="xlinks">{listed.map((p) => <EntityChip key={p} kind="port" value={p} risky={a.risky_ports.includes(p)} onEntity={props.onEntity} mono />)}</div></>)}
             <div className="k">Hosting</div><div className="xlinks"><HostingChips a={a} />{!a.third_party && !a.cdn && !a.edge?.cloud && <span className="muted">no CDN, WAF or cloud provider matched</span>}</div>
             {a.found_by?.length > 0 && (<><div className="k">Discovered via</div><div>{a.found_by.join(", ")}</div></>)}
           </div>
           {/* its findings are listed below, with the low and info ones too */}
-          {a.evidence ? <HostEvidencePanel d={{ ...a.evidence, findings: [] }} onEntity={props.onEntity} /> : <p className="muted small">No evidence collected for this host.</p>}
+          {a.evidence ? <HostEvidencePanel d={{ ...a.evidence, findings: [] }} risky={a.risky_ports} onEntity={props.onEntity} /> : <p className="muted small">No evidence collected for this host.</p>}
           {shot && <a href={shot} target="_blank" rel="noreferrer"><img className="shot" src={shot} alt={`Screenshot of ${a.host}`} /></a>}
         </div>
-      ) : onIp.length > 0 ? (
+      ) : onIp.length === 0 && (
+        <p className="muted small">{isIp
+          ? "No in-scope asset resolves to this IP — it was seen only in a finding's evidence (e.g. an exposed service on infrastructure outside the discovered asset set)."
+          : "This host isn't in the asset table (it may be a DNS-only or out-of-scope name referenced by a finding)."}</p>
+      )}
+      {onIp.length > 0 && (
         <div className="dsec">
           <h4>Resolves for {onIp.length} host{onIp.length === 1 ? "" : "s"}</h4>
-          <p className="muted small mt-0">This IP isn't an asset itself — it's the address these in-scope hosts resolve to. Findings below are aggregated across them.</p>
+          <p className="muted small mt-0">{a ? "These in-scope hosts resolve to this address too." : "This IP isn't an asset itself — it's the address these in-scope hosts resolve to."} Findings below are aggregated across them.</p>
           <div className="reflist">
             {onIp.map((x) => (
               <button key={x.host} className="reflink linklike ta-left" onClick={() => props.onEntity("host", x.host, onIp.map((y) => y.host))} title="Open host">
@@ -405,10 +416,6 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
             ))}
           </div>
         </div>
-      ) : (
-        <p className="muted small">{isIp
-          ? "No in-scope asset resolves to this IP — it was seen only in a finding's evidence (e.g. an exposed service on infrastructure outside the discovered asset set)."
-          : "This host isn't in the asset table (it may be a DNS-only or out-of-scope name referenced by a finding)."}</p>
       )}
       <div className="dsec">
         <h4>Findings on this host{findingsErr ? "" : ` (${hf.length})`}</h4>
@@ -420,7 +427,7 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
               {shown.map((f) => (
                 <button key={f.id} className="reflink linklike ta-left" onClick={() => props.onEntity("finding", f.id)} title="Open finding">
                   <span className="rk">{f.severity}</span>
-                  <span>{f.group}</span>
+                  <span>{labels.get(f.id)}</span>
                 </button>
               ))}
             </div>
@@ -434,7 +441,7 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
             {resolved.slice(0, 50).map(({ f, by }) => (
               <button key={f.id} className="reflink linklike ta-left" onClick={() => props.onEntity("finding", f.id)} title="Open finding">
                 <span className="rk">{f.severity}</span>
-                <span>{f.group} <span className="muted small">{by}</span></span>
+                <span>{labels.get(f.id)} <span className="muted small">{by}</span></span>
               </button>
             ))}
           </div>
@@ -479,7 +486,7 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
       )}
       <div className="dsec inline wrap">
         {a && <Button small onClick={() => props.go({ tab: "triage", filter: { q: a.host } })}>Set asset status</Button>}
-        {!isIp && <Button small kind="secondary" onClick={() => props.go({ tab: "findings", filter: { q: props.id } })}>Open in Findings ›</Button>}
+        {(a || !isIp) && <Button small kind="secondary" onClick={() => props.go({ tab: "findings", filter: { q: props.id } })}>Open in Findings ›</Button>}
         <Button small kind="secondary" onClick={() => props.go({ tab: "assets", filter: { q: props.id } })}>Open in Assets ›</Button>
       </div>
     </div>

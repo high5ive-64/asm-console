@@ -323,9 +323,9 @@ export function parseTriageHints(content: string): { host: string; suggestion: s
 const sevToneClass = (s?: string | null) => (s ? ` tone-${SEV_TONE[s] ?? "muted"}` : "");
 
 /** A technology or port as a chip, toned by its worst open finding; a link to every host sharing it when onEntity is given. */
-export function EntityChip({ kind, value, sev, vendor, onEntity, mono }: { kind: "tech" | "port"; value: string | number; sev?: string; vendor?: boolean; onEntity?: OpenEntity; mono?: boolean }) {
-  const cls = `chip chip-sm${mono ? " mono" : ""}${sevToneClass(sev)}`;
-  const title = sev ? `Worst open finding about it: ${sev}${vendor ? " (vendor match)" : ""}` : undefined;
+export function EntityChip({ kind, value, sev, vendor, risky, onEntity, mono }: { kind: "tech" | "port"; value: string | number; sev?: string; vendor?: boolean; risky?: boolean; onEntity?: OpenEntity; mono?: boolean }) {
+  const cls = `chip chip-sm${mono ? " mono" : ""}${sevToneClass(sev ?? (risky ? "high" : undefined))}`;
+  const title = sev ? `Worst open finding about it: ${sev}${vendor ? " (vendor match)" : ""}` : risky ? "A risky service to have open" : undefined;
   return onEntity
     ? <button type="button" className={cls + " chip-link"} title={title ?? (kind === "tech" ? `See hosts running ${value}` : `See hosts with ${value} open`)} onClick={() => onEntity(kind, value)}>{value}</button>
     : <span className={cls} title={title}>{value}</span>;
@@ -385,7 +385,7 @@ export function clickRow(e: React.MouseEvent<HTMLTableRowElement>) {
 
 /** The scan evidence about one host. Triage's Evidence and the host drawer both render this, from the
  *  same API payload, so the two can't disagree (#99). */
-export function HostEvidencePanel({ d, onEntity }: { d: HostEvidence; onEntity?: OpenEntity }) {
+export function HostEvidencePanel({ d, risky, onEntity }: { d: HostEvidence; risky?: number[]; onEntity?: OpenEntity }) {
   const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
     <div className="td-row"><span className="td-k">{label}</span><span className="td-v">{children}</span></div>
   );
@@ -400,7 +400,7 @@ export function HostEvidencePanel({ d, onEntity }: { d: HostEvidence; onEntity?:
       {d.asn.length > 0 && <Row label="Netblock / ASN">{d.asn.join(" · ")}</Row>}
       {d.ports.length > 0 && (
         <Row label="Open ports">
-          <span className="xlinks">{d.ports.map((p) => <EntityChip key={p} kind="port" value={p} sev={d.port_severity?.[String(p)]} onEntity={onEntity} mono />)}</span>
+          <span className="xlinks">{d.ports.map((p) => <EntityChip key={p} kind="port" value={p} sev={d.port_severity?.[String(p)]} risky={risky?.includes(Number(p))} onEntity={onEntity} mono />)}</span>
         </Row>
       )}
       {d.tech.length > 0 && (
