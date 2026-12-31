@@ -30,7 +30,7 @@ export function HomePage() {
     );
   }, []);
 
-  const latest = scans?.find((s) => s.finished_at && hist[s.id]);   // newest first; one still running has no result yet
+  const latest = scans?.find((s) => s.finished_at && hist[s.id]);    // newest first; a scan on its first run has no finish time
   return (
     <div className="page">
       <div className="page-head">
@@ -107,10 +107,11 @@ function LatestScan({ scan, hist }: { scan: Scan; hist: { rag: string; values: R
               Needs you:{" "}
               {high > 0 && <Link to={`${at}?tab=findings&severity=critical%2Chigh`}>{high} high or critical finding{high === 1 ? "" : "s"}</Link>}
               {high > 0 && unknown > 0 && " and "}
-              {unknown > 0 && <Link to={`${at}?tab=triage&decision=undecided`}>{unknown} unknown host{unknown === 1 ? "" : "s"}</Link>}.
+              {unknown > 0 && <Link to={`${at}?tab=triage&stage=identify&hide_cmdb=true`}>{unknown} unknown host{unknown === 1 ? "" : "s"}</Link>}.
             </>
           ) : "No high or critical findings and no unknown hosts."}
-          {scan.status !== "completed" && " Some checks didn't finish, so there may be more."}
+          {scan.status === "running" ? " It is running again, so these figures may change."
+            : scan.status !== "completed" && " Some checks didn't finish, so there may be more."}
         </p>
       </div>
     </section>

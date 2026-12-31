@@ -1,10 +1,13 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { LATEST } from "./helpers";
+import { LATEST, OLDEST } from "./helpers";
 
 // Small text on Scans, Settings, AI, Reports and Files: what each page says before you act. Answers are changed in the
 // response, never in the shared database.
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
+
+/** Let React draw what just arrived, so an "it isn't there" check can fail. */
+const twoFrames = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
 // ---- Scans
 const daysBack = (n: number) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return d.toISOString(); };
@@ -28,7 +31,7 @@ test("Scans: the latest finished scan says how old it is and what needs you, wit
   await expect(latest(page)).toContainText("27 days ago");
   await expect(latest(page)).toContainText("red");
   await expect(latest(page).getByRole("link", { name: "3 high or critical findings" })).toHaveAttribute("href", "/scans/s-done?tab=findings&severity=critical%2Chigh");
-  await expect(latest(page).getByRole("link", { name: "1 unknown host" })).toHaveAttribute("href", "/scans/s-done?tab=triage&decision=undecided");
+  await expect(latest(page).getByRole("link", { name: "1 unknown host" })).toHaveAttribute("href", "/scans/s-done?tab=triage&stage=identify&hide_cmdb=true");
   expect(asked).toEqual([]);
 });
 
@@ -37,6 +40,32 @@ test("Scans: nothing high or unknown is said plainly, and a scan that didn't fin
   await expect(latest(page)).toContainText("today");
   await expect(latest(page)).toContainText("No high or critical findings and no unknown hosts.");
   await expect(latest(page)).toContainText("Some checks didn't finish");
+});
+
+test("Scans: a finished scan that is running a stage again says so, not that checks didn't finish", async ({ page }) => {
+  await openHome(page, [scan("s1", "running", daysBack(3))], { s1: { rag: "amber", values: { high_findings: 2, unknown_hosts: 0 }, severity: {} } });
+  await expect(latest(page)).toContainText("It is running again, so these figures may change.");
+  await expect(latest(page)).not.toContainText("didn't finish");
+});
+
+test("Scans: each link opens a list with as many entries as it says, hosts under investigation included", async ({ page }) => {
+  const statuses = page.locator('select[aria-label^="Asset status for "]');
+  await page.goto("/");
+  const unknown = latest(page).getByRole("link", { name: /unknown hosts?$/ });
+  const n = parseInt((await unknown.textContent())!, 10);
+  await unknown.click();
+  await expect(statuses).toHaveCount(n);
+  expect(await statuses.evaluateAll((els) => els.map((e) => (e as HTMLSelectElement).value))).toContain("investigating");   // the seed has one: it is counted, so it is listed
+
+  await page.goto(`/scans/${LATEST}?tab=overview`);   // the Overview's own link opens the same list
+  await page.getByText(/hosts? not in the CMDB/).first().click();
+  await expect(statuses).toHaveCount(n);
+
+  await page.goto("/");
+  const high = latest(page).getByRole("link", { name: /high or critical findings?$/ });
+  const m = parseInt((await high.textContent())!, 10);
+  await high.click();
+  await expect(page.getByText(new RegExp(`\\(${m} findings?\\)`))).toBeVisible();
 });
 
 test("Scans: no finished scan, no summary", async ({ page }) => {
@@ -79,8 +108,20 @@ test("Settings: a copied link to a group opens there, and changing tabs doesn't 
   await expect(page.getByRole("tab", { name: "Sources & keys" })).toBeFocused();
 });
 
+test("Settings: Back from AI models returns to the group you were at", async ({ page }) => {
+  await page.route("**/api/ai/config", (r) => r.fulfill({ json: { configured: false, model: "" } }));
+  await page.goto("/settings#group-ticketing");
+  await expect(page.getByRole("heading", { name: "Ticketing (Mobilize)" })).toBeFocused();
+  await page.getByRole("link", { name: /Set up AI/ }).click();
+  await expect(page.getByRole("tab", { name: "AI models" })).toHaveAttribute("aria-selected", "true");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings#group-ticketing$/);
+  await expect(page.getByRole("tab", { name: "Sources & keys" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: "Ticketing (Mobilize)" })).toBeFocused();
+});
+
 // ---- AI
-const NO_MODEL = "No AI model is set up";
+const NO_MODEL = "No AI model is set up for these summaries, so Generate won't work yet.";
 const feature = (provider_id: string | null, model: string | null) => ({ provider_id, model });
 const providers = (features: object) => ({ providers: [], kinds: [], features });
 
@@ -110,14 +151,16 @@ test("AI: it says nothing with a model set up, while loading, or when the check 
   await expect(page.getByText(NO_MODEL)).toHaveCount(0);   // still loading
   const done = page.waitForResponse("**/api/ai/providers");
   answer();
-  await done;
+  await (await done).finished();
+  await twoFrames(page);
   await expect(page.getByText(NO_MODEL)).toHaveCount(0);   // one of the two has a model
   await page.unrouteAll({ behavior: "wait" });
   await page.route("**/api/ai/providers", (r) => r.fulfill({ status: 500, json: { error: "no" } }));
   const failed = page.waitForResponse("**/api/ai/providers");
   await page.reload();
-  await failed;
+  await (await failed).finished();
   await expect(page.getByRole("button", { name: "Generate" }).first()).toBeVisible();
+  await twoFrames(page);
   await expect(page.getByText(NO_MODEL)).toHaveCount(0);
 });
 
@@ -130,8 +173,10 @@ test("Reports: pick by reader, and the one for outsiders is always redacted", as
   const readers = page.getByRole("group", { name: "Who will read it?" });
   const team = readers.getByRole("button", { name: /Your team/ });
   const outside = readers.getByRole("button", { name: /Someone outside/ });
-  await expect(team).toContainText("stays inside");
+  await expect(team).toContainText("keep inside your team");
   await expect(outside).toContainText("leaves your team");
+  await expect(team).not.toContainText(/board/i);   // the board is named once, on the redacted one
+  await expect(outside).toContainText(/board/i);
   await expect(team).toHaveAttribute("aria-pressed", "true");
   const redact = page.getByRole("checkbox", { name: /Redact host names and IPs/ });
   await expect(redact).not.toBeChecked();
@@ -152,7 +197,6 @@ test("Reports: pick by reader, and the one for outsiders is always redacted", as
 
 // Redact must send what it shows, whenever a preview's answer arrives.
 const redactBox = (page: Page) => page.getByRole("checkbox", { name: /Redact host names and IPs/ });
-const twoFrames = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 /** Holds the first answer about the full report, and records what each Generate asks for. */
 async function slowFirstPreview(page: Page) {
   let release: () => void = () => {};
@@ -214,6 +258,34 @@ test("Reports: on a slow first load there is nothing to tick or generate until t
   await expect.poll(() => built).toEqual(["?kind=master&redacted=1"]);
 });
 
+test("Reports: while a report is being built, neither the Redact box nor the choice can change", async ({ page }) => {
+  await page.addInitScript(() => { window.open = () => null; });
+  let finish: () => void = () => {};
+  const held = new Promise<void>((go) => { finish = go; });
+  await page.route("**/report?*", async (r) => { await held; await r.fulfill({ body: "x", contentType: "application/octet-stream" }); });
+  await page.goto(`/scans/${LATEST}?tab=reports`);
+  await page.getByRole("button", { name: "Generate PDF" }).click();
+  await expect(page.getByRole("button", { name: "Generating…" })).toBeVisible();
+  await expect(redactBox(page)).toBeDisabled();
+  await expect(page.getByRole("button", { name: /Someone outside/ })).toBeDisabled();
+  finish();
+  await expect(redactBox(page)).toBeEnabled();
+  await expect(page.getByRole("button", { name: /Someone outside/ })).toBeEnabled();
+});
+
+test("Reports: another scan starts from its own default, and a late answer about the last one changes nothing", async ({ page }) => {
+  const { built, answer } = await slowFirstPreview(page);
+  await page.evaluate((to) => { history.pushState({}, "", to); dispatchEvent(new PopStateEvent("popstate")); }, `/scans/${OLDEST}?tab=reports`);
+  await expect(redactBox(page)).not.toBeChecked();
+  await redactBox(page).check();
+  await answer();
+  await expect(redactBox(page)).toBeChecked();
+  const asked = page.waitForRequest("**/report?*");
+  await page.getByRole("button", { name: "Generate PDF" }).click();
+  expect((await asked).url()).toContain(`/scans/${OLDEST}/report?kind=master&redacted=1`);
+  expect(built).toHaveLength(1);
+});
+
 test("Reports: a preview that failed says so, and Try again loads it", async ({ page }) => {
   let n = 0;
   await page.route("**/report/preview?kind=master", (r) => (n++ === 0 ? r.fulfill({ status: 500, json: { error: "no" } }) : r.continue()));
@@ -244,11 +316,12 @@ test("Files: a folder says which checks filled it, from the stage list; an unkno
   const dir = (path: string) => ({ name: path.split("/").at(-1), path, dir: true, size: null, modified: daysBack(1), children: 2 });
   await page.route("**/files?path=*", (r) => {
     const inside = new URL(r.request().url()).searchParams.get("path");
-    return r.fulfill({ json: { entries: inside ? [dir(`${inside}/tls`)] : [dir("logs"), dir("tls")] } });
+    return r.fulfill({ json: { entries: inside ? [dir(`${inside}/tls`)] : [dir("bbot"), dir("logs"), dir("tls")] } });
   });
   await page.goto(`/scans/${LATEST}?tab=files`);
   const rows = page.locator(".file-entries li");
   await expect(rows.filter({ hasText: "tls" }).locator(".fe-about")).toHaveText("TLS and certificates · Deep TLS review (testssl.sh)");
+  await expect(rows.filter({ hasText: "bbot" }).locator(".fe-about")).toContainText("Subdomain takeover (dnsReaper)");   // one of its tools writes here
   await expect(rows.filter({ hasText: "logs" }).locator(".fe-about")).toHaveCount(0);
   await rows.filter({ hasText: "logs" }).getByRole("button").click();
   await expect(rows).toHaveCount(1);

@@ -39,15 +39,9 @@ const GROUPS: { key: string; title: string; intro: string }[] = [
 
 export function SettingsPage() {
   const path = usePath();
-  // /settings/appearance and /settings/ai open that tab, for links from other pages; the tabs below stay one page
-  const linked = TABS.find((t) => path === `/settings/${t.key}`)?.key;
-  const [tab, setTab] = useState<Tab>(linked ?? "keys");
-  useEffect(() => { if (linked) setTab(linked); }, [linked]);
-  const pick = (k: Tab) => {
-    setTab(k);
-    if (path !== "/settings") navigate("/settings");
-    else if (window.location.hash) window.history.replaceState({}, "", path);   // or coming back to this tab would jump to the group again
-  };
+  // the address is the open tab, so links, Back and a reload all land on it: /settings/ai, and /settings for the first
+  const tab: Tab = TABS.find((t) => path === `/settings/${t.key}`)?.key ?? "keys";
+  const pick = (k: Tab) => navigate(k === "keys" ? "/settings" : `/settings/${k}`);
   return (
     <div className="page">
       <h1>Settings</h1>

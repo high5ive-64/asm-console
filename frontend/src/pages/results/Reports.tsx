@@ -9,7 +9,7 @@ const KIND_META: Record<string, { reader: string; leaves: boolean; desc: string;
     reader: "Your team",
     leaves: false,
     desc: "The full report: executive summary, what changed, every finding with embedded evidence, authoritative references (NVD/KEV/EPSS, CWE, OWASP, NIST 800-53) and remediation, full kill-chain attack paths, and appendices (CVE register, asset inventory, agent surface, email & brand, framework coverage, evidence index).",
-    audience: "Board → engineering (one document)",
+    audience: "Your own people, engineers included (one document)",
   },
   "share-zip": {
     reader: "Someone outside",
@@ -81,10 +81,10 @@ export function ReportsTab(props: { scanId: string }) {
           const m = KIND_META[k.kind];
           if (!m) return null;
           return (
-            <button key={k.kind} className={`report-card ${kind === k.kind ? "on" : ""}`} onClick={() => setKind(k.kind)} aria-pressed={kind === k.kind}>
+            <button key={k.kind} className={`report-card ${kind === k.kind ? "on" : ""}`} onClick={() => setKind(k.kind)} disabled={busy} aria-pressed={kind === k.kind}>
               <span className="report-card-title">
                 {m.reader}
-                <Chip size="sm" tone={m.leaves ? "warn" : "info"}>{m.leaves ? "leaves your team" : "stays inside"}</Chip>
+                <Chip size="sm" tone={m.leaves ? "warn" : "info"}>{m.leaves ? "leaves your team" : "keep inside your team"}</Chip>
               </span>
               <span className="report-card-title small">
                 {k.title || k.kind}
@@ -114,7 +114,7 @@ export function ReportsTab(props: { scanId: string }) {
               ))}
             </ul>
             <label className={`report-redact ${forcedRedact ? "muted" : ""}`}>
-              <input type="checkbox" checked={redact} disabled={forcedRedact || !capabilities().reports} onChange={(e) => setTick({ choice, on: e.target.checked })} />{" "}
+              <input type="checkbox" checked={redact} disabled={forcedRedact || busy || !capabilities().reports} onChange={(e) => setTick({ choice, on: e.target.checked })} />{" "}
               Redact host names and IPs (pseudonyms like asset-01, ip-07){forcedRedact ? " — always on for the share pack" : ""}
             </label>
             {!capabilities().reports ? (

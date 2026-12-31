@@ -16,7 +16,7 @@ export function AiScanTab(props: { scanId: string; go: (l: NavLink) => void }) {
     <div className="stack">
       {noModel && (
         <div className="banner banner-warn mb-0">
-          No AI model is set up, so Generate won't work yet. <Link to="/settings/ai">Set one up in Settings → AI models</Link>. Everything else in the app works without it.
+          No AI model is set up for these summaries, so Generate won't work yet. <Link to="/settings/ai">Set one up in Settings → AI models</Link>. Everything else in the app works without it.
         </div>
       )}
       <AiReportCard scanId={props.scanId} go={props.go} />

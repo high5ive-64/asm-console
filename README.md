@@ -100,7 +100,7 @@ A finished scan opens on **thirteen tabs**, grouped into five sections (Overview
 | **Dashboard** (Work) | Where Work opens: what is overdue or due soon, hosts with no owner, the bottleneck step, SLA health per priority, the five hosts to do next and workload by owner. Each tile opens Triage already filtered. See [Work → Dashboard](#seeing-it-at-a-glance). |
 | **Triage** (no tab; reached from Work dashboard tiles and `?tab=triage`) | Hosts not in your CMDB, with the evidence needed to decide what each is. Each finding's Triage tab carries the same per-host controls. See [Findings and triage](#findings-and-triage). |
 | **Files** | Read-only browser of the run folder. Each folder names the checks that write to it. HTML downloads rather than opens, since tool output can be hostile. |
-| **Reports** | Pick by who will read it. For your team, a full board-to-engineering document; for someone outside, a **redacted share-zip** (hosts, IPs and emails become `asset-01` / `ip-07` / `email-01`, the root domain hidden everywhere including the file name) safe to send outside the team. Both end with queries for hunting ARTEX activity in your own logs, which the app never runs itself. |
+| **Reports** | Pick by who will read it. For your team, the full document with real host names; for someone outside (a vendor, insurer or the board), a **redacted share-zip** (hosts, IPs and emails become `asset-01` / `ip-07` / `email-01`, the root domain hidden everywhere including the file name) safe to send outside the team. Both end with queries for hunting ARTEX activity in your own logs, which the app never runs itself. |
 
 ![Attack paths — kill chains grouped by type, with AI-agent threat tags, likelihood and MITRE mapping](screenshots/attack-paths.jpg)
 

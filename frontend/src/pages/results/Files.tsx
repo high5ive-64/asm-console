@@ -39,9 +39,10 @@ export function FilesTab(props: { scanId: string; initial: Record<string, string
       })
       .catch(() => setText("(couldn't load this file)"));
   }, [file, props.scanId]);
-  const stages = useStages()?.stages ?? [];
+  const reg = useStages();
   // the checks that write to a top-level folder; "" for one no stage claims, such as logs
-  const about = (e: FileEntry) => (e.dir ? stages.filter((s) => s.folder === e.path).map((s) => s.title).join(" · ") : "");
+  const writesTo = (stage: string, folder: string) => Object.values(reg?.tools ?? {}).some((t) => t.stage === stage && t.folder === folder);
+  const about = (e: FileEntry) => (e.dir ? (reg?.stages ?? []).filter((s) => s.folder === e.path || writesTo(s.key, e.path)).map((s) => s.title).join(" · ") : "");
   const crumbs = path ? path.split("/") : [];
   const fmtSize = (n: number | null) => (n === null ? "" : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
   return (
