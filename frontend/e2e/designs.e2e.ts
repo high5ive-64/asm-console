@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { contrast, parseColor } from "../src/themeFormat";
 import { LATEST } from "./helpers";
 
 // #177 / #181: layout × colour. The default is the Amber rail; Original is each colour's own shell from #177. The suite's saved
@@ -335,3 +336,23 @@ test("in the Original layout the footer button switches a new colour between lig
   await btn.click();
   await expect(html(page)).toHaveAttribute("data-theme", "dark");
 });
+
+for (const color of ["classic", "emerald", "violet", "amber"]) {
+  for (const mode of ["light", "dark"]) {
+    test(`${color} ${mode}: the high-severity colour reaches 3:1 on every surface it is drawn on (#519)`, async ({ page }) => {
+      await page.addInitScript((m) => localStorage.setItem("asm-theme", m), mode);
+      await saved(page, prefs("original", color));
+      await page.goto("/");
+      await expect(html(page)).toHaveAttribute("data-theme", mode);
+      const colours = await page.evaluate(() => ["--high", "--panel", "--panel-2", "--panel-3", "--bg"].map((t) => {
+        const el = document.body.appendChild(document.createElement("i"));
+        el.style.color = `var(${t})`;
+        const c = getComputedStyle(el).color;
+        el.remove();
+        return c;
+      }));
+      const [high, ...surfaces] = colours.map((c) => parseColor(c)!);
+      for (const s of surfaces) expect(contrast(high, s)).toBeGreaterThanOrEqual(3);
+    });
+  }
+}

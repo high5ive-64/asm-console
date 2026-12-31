@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ActionInput, exploitRefs, GateInput, hostActions, nextAction, nvdStatusText, ssvcText, urgencyGate } from "../findingFacts";
+import { ActionInput, exploitRefs, GateInput, headerShowsVersion, hostActions, nextAction, nvdStatusText, ssvcText, urgencyGate } from "../findingFacts";
 
 const gate = (over: Partial<GateInput> = {}): GateInput => ({
   status: "observation", confidence: "unconfirmed", kev: true, epss: 0.58, exploit: "act_now", likelihood: "observed", band: "critical",
@@ -99,5 +99,17 @@ describe("what NVD's record says beyond the score (#407)", () => {
     expect(nvdStatusText("No record")).toMatch(/no record/);
     expect(nvdStatusText("Rejected")).toMatch(/withdrawn/);
     for (const s of ["Analyzed", "Modified", null, undefined]) expect(nvdStatusText(s)).toBe("");
+  });
+});
+
+describe("headerShowsVersion (#519)", () => {
+  it("is true for a server or language that puts its version in a response header", () => {
+    for (const t of ["Known-exploited vulnerability for apache http_server 2.4.49: CVE-2021-41773", "Likely-exploited vulnerability for f5 nginx 1.18.0: CVE-2021-23017",
+      "3 CVEs listed for php php 7.4.3 (low exploit likelihood)", "Known-exploited vulnerability for microsoft internet_information_services 7.5: CVE-2010-3972"]) expect(headerShowsVersion(t), t).toBe(true);
+  });
+  it("is false for any other product, one with a similar name, and a finding that names none", () => {
+    for (const t of ["Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400", "Known-exploited vulnerability for vmware spring_framework 5.3.17: CVE-2022-22965",
+      "Known-exploited vulnerability for oracle http_server 12.2: CVE-2021-1234", "Likely-exploited vulnerability for f5 nginx_ingress_controller 1.0: CVE-2025-1974",
+      "Known-exploited vulnerability reported: CVE-2021-41773", "2 CVEs suggested by service banners (low exploit likelihood)"]) expect(headerShowsVersion(t), t).toBe(false);
   });
 });

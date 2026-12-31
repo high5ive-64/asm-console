@@ -21,3 +21,29 @@ for (const design of ["classic", "emerald", "violet", "amber"]) {
     await expect(page).toHaveURL(/tab=findings/);
   });
 }
+
+test("an Overview card has an arrow only for a change since the previous scan (#519)", async ({ page }) => {
+  let changed = false;
+  await page.route(`**/api/scans/${LATEST}/overview`, async (route) => {
+    const response = await route.fetch();
+    const o = await response.json();
+    if (changed) {
+      o.previous.rag = "amber";
+      const hosts = o.cards.find((c: { key: string }) => c.key === "hosts_in_scope");
+      hosts.previous = hosts.value - 2;
+    }
+    return route.fulfill({ response, json: o });
+  });
+  const line = (title: string) => page.locator("button.kpibig", { hasText: title }).locator(".ktr");
+  await page.goto(`/scans/${LATEST}`);
+  await expect(line("Findings")).toHaveText(/^▼ net 1 fewer \(excl\. info\) vs previous scan$/);
+  await expect(line("Security posture")).toHaveText("RED · needs action");
+  await expect(line("Assets in scope")).toHaveText("8 live web");
+  await expect(line("Attack paths")).toHaveText(/^\d+ agent-related$/);
+  changed = true;
+  await page.reload();
+  await expect(line("Security posture")).toHaveText("▼ worse than previous scan (was AMBER)");
+  await expect(line("Assets in scope")).toHaveText("▲ 2 more than previous scan · 8 live web");
+  await expect(line("Attack paths")).toHaveText(/^\d+ agent-related$/);
+  await expect(page.getByRole("button", { name: /Assets in scope.*2 more than previous scan/ })).toBeVisible();
+});

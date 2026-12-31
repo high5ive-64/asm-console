@@ -76,3 +76,17 @@ test("clearing all known assets asks first (#110)", async ({ page }) => {
   await page.getByRole("button", { name: "Click again: remove all known assets" }).screenshot({ path: "e2e/screenshots/confirm-armed-390.png" });
   expect(deletes).toEqual([]);
 });
+
+test("Re-run scan asks first and says what it will do (#519)", async ({ page }) => {
+  const posts = await spy(page, "POST", `**/api/scans/${LATEST}/rescan`, { started: OLDEST });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/scans/${LATEST}`);
+  await page.getByRole("button", { name: /Re-run scan/ }).click();
+  const armed = page.getByRole("button", { name: "Click again: start a new scan now, same scope, no active stages" });
+  await expect(armed).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(posts).toEqual([]);
+  await armed.click();
+  await expect.poll(() => posts).toEqual([`/api/scans/${LATEST}/rescan`]);
+  await expect(page).toHaveURL(new RegExp(`/scans/${OLDEST}`));
+});

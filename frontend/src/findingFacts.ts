@@ -35,6 +35,11 @@ export function exploitRefs(d: Pick<FindingDetail, "cves" | "cve_facts">): numbe
 }
 export const exploitRefsText = (n: number): string => `NVD lists ${n} exploit reference${n === 1 ? "" : "s"}`;
 
+// Named as the CVE lookup titles them, CPE vendor then product: only these put their own version in Server or X-Powered-By.
+const HEADER_PRODUCT = / for (?:apache http_server|(?:f5|nginx) nginx|openresty openresty|lighttpd lighttpd|php php|microsoft internet_information_(?:server|services)) \S+(?:: CVE-| \()/;
+/** Whether a response header can show the version of the product a CVE finding is about (#519). A title that names none is a no. */
+export const headerShowsVersion = (title: string): boolean => HEADER_PRODUCT.test(title);
+
 /** CISA's SSVC assessment in words; "" when there is none. */
 export function ssvcText(s: CveFact["ssvc"]): string {
   if (!s) return "";

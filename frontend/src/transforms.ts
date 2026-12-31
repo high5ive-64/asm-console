@@ -401,8 +401,11 @@ export function openLine(history: ScanHistoryPoint[], w = 640, h = 160, pad = 24
   return { pts, path: pts.map((q, i) => `${i ? "L" : "M"}${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(" ") };
 }
 
+/** What an Overview tile says changed since the previous scan; "" as the arrow means nothing did, or nothing to compare with. */
+export interface TileChange { tone: "up" | "dn" | "muted"; arrow: string; text: string }
+
 /** The Findings card's comparison (#477): the net change in low-and-above findings from the scan before the viewed one. */
-export function findingsNetChange(series: { id: string; high_critical: number; medium: number; low: number }[] | null, scanId: string): { tone: "up" | "dn" | "muted"; arrow: string; text: string } {
+export function findingsNetChange(series: { id: string; high_critical: number; medium: number; low: number }[] | null, scanId: string): TileChange {
   const i = series?.findIndex((s) => s.id === scanId) ?? -1;
   if (!series) return { tone: "muted", arrow: "", text: "" };     // still loading
   if (i < 1) return { tone: "muted", arrow: "", text: "no comparison available" };     // /series holds only the newest 12
@@ -410,4 +413,20 @@ export function findingsNetChange(series: { id: string; high_critical: number; m
   const diff = total(series[i]) - total(series[i - 1]);
   if (diff === 0) return { tone: "muted", arrow: "", text: "no net change (excl. info) vs previous scan" };
   return { tone: diff > 0 ? "dn" : "up", arrow: diff > 0 ? "▲" : "▼", text: `net ${Math.abs(diff).toLocaleString()} ${diff > 0 ? "more" : "fewer"} (excl. info) vs previous scan` };
+}
+
+/** The Assets card's change in hosts in scope (#519). More hosts is neither good nor bad. */
+export function hostsChange(cards: { key: string; value: number; previous: number | null }[]): TileChange | null {
+  const c = cards.find((x) => x.key === "hosts_in_scope");
+  if (!c || c.previous === null || c.value === c.previous) return null;
+  const diff = c.value - c.previous;
+  return { tone: "muted", arrow: diff > 0 ? "▲" : "▼", text: `${Math.abs(diff).toLocaleString()} ${diff > 0 ? "more" : "fewer"} than previous scan` };
+}
+
+/** The Security posture card's change in rating (#519): up is better. */
+export function ratingChange(rag: string, previous: { rag: string } | null): TileChange | null {
+  const order = ["red", "amber", "green"];
+  const was = order.indexOf(previous?.rag ?? ""), is = order.indexOf(rag);
+  if (was < 0 || is < 0 || was === is) return null;
+  return { tone: is > was ? "up" : "dn", arrow: is > was ? "▲" : "▼", text: `${is > was ? "better" : "worse"} than previous scan (was ${order[was].toUpperCase()})` };
 }

@@ -5,8 +5,8 @@ import { AreaTrend, StackedBars, Radar, Heatmap, Gauge, Ring, SegBar, Sparkline 
 import { navigate } from "../../router";
 import { api, ApiError, AttackPathsResponse, Asset, WorkSummary, Changes, EmailsResponse, EmailCheckResult, NewHost, SignInPage, Tenant, ThirdParty, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
 import { useScan } from "../../scanData";
-import { AssetClass, CLASS_LABEL, inClass, rankIssues, tilesOf, findingsNetChange } from "../../transforms";
-import { Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
+import { AssetClass, CLASS_LABEL, inClass, rankIssues, tilesOf, findingsNetChange, hostsChange, ratingChange, TileChange } from "../../transforms";
+import { Chip, Button, Card, ConfirmButton, Empty, fmtDate, useToast } from "../../components/ui";
 import { ValidUntilEdit } from "../../components/ValidUntilEdit";
 import { SCHEDULE_END_DATE_RULE, scheduleBlockText } from "../../scheduleText";
 import { AiOverviewTeaser } from "./AiCards";
@@ -624,6 +624,8 @@ function KpiCards({ o, series, scanId, go }: { o: Overview; series: SeriesPoint[
   const ragLabel: Record<string, string> = { red: "At risk", amber: "Needs attention", green: "Looks clear" };
   const ragReason: Record<string, string> = { red: "RED · needs action", amber: "AMBER · needs attention", green: "GREEN · nothing significant" };
   const net = findingsNetChange(series, scanId);
+  const rating = ratingChange(o.rag, o.previous);
+  const hosts = hostsChange(o.cards);
   const bc = paths?.summary.by_category ?? {};
   type KRow = [string, number];
   const sevSegs = SEV_RING.map(([key, color, label]) => ({ key, color, label, value: sev[key] ?? 0 }));
@@ -631,17 +633,17 @@ function KpiCards({ o, series, scanId, go }: { o: Overview; series: SeriesPoint[
   const inScope = v.hosts_in_scope ?? 0;
   const pathSegs = [["breach", "var(--bad)", "breach"], ["phishing", "var(--warn)", "phishing"], ["ddos", "var(--info)", "denial of service"]].map(([key, color, label]) => ({ key, color, label, value: bc[key] ?? 0 }));
   const totals = (series ?? []).map((sp) => sp.high_critical + sp.medium + sp.low);
-  const cards: { ico: string; title: string; big: string | React.JSX.Element; up: boolean; trend: string; mark?: { tone: string; arrow: string }; rows: KRow[]; viz?: React.JSX.Element; tab?: ResultsTab; rating?: boolean }[] = [
-    { ico: "◎", rating: true, title: "Security posture", big: <span className={`rag-text-${o.rag}`}>{ragLabel[o.rag] ?? o.rag}</span>, up: false, trend: ragReason[o.rag] ?? o.rag.toUpperCase(),
+  const cards: { ico: string; title: string; big: string | React.JSX.Element; trend: string; mark?: TileChange | null; rows: KRow[]; viz?: React.JSX.Element; tab?: ResultsTab; rating?: boolean }[] = [
+    { ico: "◎", rating: true, title: "Security posture", big: <span className={`rag-text-${o.rag}`}>{ragLabel[o.rag] ?? o.rag}</span>, mark: rating, trend: rating?.text ?? ragReason[o.rag] ?? o.rag.toUpperCase(),
       rows: [["High / critical", (sev.critical ?? 0) + (sev.high ?? 0)], ["KEV CVEs", v.kev_cves ?? 0], ["Risky services", v.risky_services ?? 0]],
       viz: <Gauge band={o.rag} label={`Security posture gauge: ${ragLabel[o.rag] ?? o.rag}`} /> },
-    { ico: "⚑", title: "Findings", big: total.toLocaleString(), up: true, mark: net, trend: net.text,
+    { ico: "⚑", title: "Findings", big: total.toLocaleString(), mark: net, trend: net.text,
       rows: [["Critical", sev.critical ?? 0], ["High", sev.high ?? 0], ["Medium", sev.medium ?? 0]], tab: "findings",
       viz: <Ring segs={sevSegs} label={`Findings by severity: ${sevSegs.filter((x) => x.value > 0).map((x) => `${x.value} ${x.label}`).join(", ") || "none"}`} centre={String(total)} /> },
-    { ico: "▣", title: "Assets in scope", big: (v.hosts_in_scope ?? 0).toLocaleString(), up: true, trend: `${(v.live_web_hosts ?? 0).toLocaleString()} live web`,
+    { ico: "▣", title: "Assets in scope", big: (v.hosts_in_scope ?? 0).toLocaleString(), mark: hosts, trend: `${hosts ? `${hosts.text} · ` : ""}${live.toLocaleString()} live web`,
       rows: [["Untriaged", v.unknown_hosts ?? 0], ["Own public IPs", v.own_public_ips ?? 0], ["Open ports", v.open_ports ?? 0]], tab: "assets",
       viz: <Ring segs={[{ key: "live", value: live, color: "var(--accent)", label: "live web" }]} label={`${live} of ${inScope} hosts in scope are live web`} centre={inScope > 0 ? `${Math.round((live / inScope) * 100)}%` : "0%"} /> },
-    { ico: "⛓", title: "Attack paths", big: (paths?.summary.total ?? 0).toLocaleString(), up: false, trend: `${paths?.summary.agent_related ?? 0} agent-related`,
+    { ico: "⛓", title: "Attack paths", big: (paths?.summary.total ?? 0).toLocaleString(), trend: `${paths?.summary.agent_related ?? 0} agent-related`,
       rows: [["Breach / initial", bc["breach"] ?? 0], ["Phishing", bc["phishing"] ?? 0], ["Denial of service", bc["ddos"] ?? 0]], tab: "paths",
       viz: <SegBar segs={pathSegs} label={`Attack paths by category: ${pathSegs.filter((x) => x.value > 0).map((x) => `${x.value} ${x.label}`).join(", ") || "none"}`} /> },
   ];
@@ -654,7 +656,7 @@ function KpiCards({ o, series, scanId, go }: { o: Overview; series: SeriesPoint[
           <div className="kmain">
             <div>
               <div className="kv">{c.big}</div>
-              <div className={`ktr ${c.mark?.tone ?? (c.up ? "up" : "dn")}`}>{c.mark ? c.mark.arrow : c.up ? "▲" : "▼"} {c.trend}</div>
+              <div className={`ktr ${c.mark?.tone ?? "muted"}`}>{c.mark?.arrow && <span aria-hidden="true">{c.mark.arrow} </span>}{c.trend}</div>
             </div>
             {c.viz && <div className="kviz">{c.viz}</div>}
           </div>
@@ -723,7 +725,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
       </select>
       <span className="fb-spacer" />
       <Button small kind="secondary" onClick={() => props.go({ tab: "reports", filter: {} })}>Share</Button>
-      <Button small kind="primary" onClick={rerun}>▶ Re-run scan</Button>
+      <ConfirmButton small kind="primary" onConfirm={rerun} armedLabel="Click again: start a new scan now, same scope, no active stages">▶ Re-run scan</ConfirmButton>
     </div>
   );
   const glance = (

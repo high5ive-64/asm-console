@@ -4,7 +4,7 @@
 import { ReactNode, useState } from "react";
 import { api, ApiError, Brief, FindingDetail, MitreLink, WorkRow } from "../../api";
 import { Button, Chip, useToast } from "../../components/ui";
-import { exploitRefsText, HostAction, Light, nvdStatusText, ssvcText, Tone, UrgencyGate } from "../../findingFacts";
+import { exploitRefsText, headerShowsVersion, HostAction, Light, nvdStatusText, ssvcText, Tone, UrgencyGate } from "../../findingFacts";
 import { invalidateScan } from "../../scanData";
 import { slaText, WORK_STAGES } from "../../transforms";
 import { KillChainRef } from "./EntityDrawer";
@@ -43,7 +43,8 @@ export function RealCheck(props: { d: FindingDetail; scanId: string; host: strin
   const conf = d.version_confidence;
   const rung = d.status === "verified" ? 2 : conf ? LADDER.findIndex((l) => l.id === conf) : -1;
   const fact = d.cve_facts?.[0];
-  const cmd = asset?.is_live && host ? `curl -sI https://${host}/ | grep -iE 'server|x-powered-by'` : "";
+  // behind a CDN the headers are the CDN's
+  const cmd = asset?.is_live && !asset.cdn && host && headerShowsVersion(d.title) ? `curl -sI https://${host}/ | grep -iE 'server|x-powered-by'` : "";
   const set = async (status: string, note?: string) => {
     setBusy(true);
     try {

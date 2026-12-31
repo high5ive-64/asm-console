@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Asset, AttackPath, Finding, Issue, TriageHost, WorkFix, WorkFixHost } from "../api";
-import { findingsOn, matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst , observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary, findingsNetChange } from "../transforms";
+import { findingsOn, matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst , observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary, findingsNetChange, hostsChange, ratingChange } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -330,5 +330,25 @@ describe("findingsNetChange", () => {
     expect(findingsNetChange([p("a", 1), p("b", 4), p("c", 0)], "b").text).toBe("net 3 more (excl. info) vs previous scan");
     expect(findingsNetChange([p("a", 1), p("b", 4)], "a").text).toBe("no comparison available");
     expect(findingsNetChange(null, "a").text).toBe("");
+  });
+});
+
+describe("the other Overview tiles' changes (#519)", () => {
+  const card = (value: number, previous: number | null) => [{ key: "live_web_hosts", value: 1, previous: 9 }, { key: "hosts_in_scope", value, previous }];
+  it("marks a change in hosts, neither good nor bad", () => {
+    expect(hostsChange(card(12, 10))).toEqual({ tone: "muted", arrow: "▲", text: "2 more than previous scan" });
+    expect(hostsChange(card(9, 1010))).toEqual({ tone: "muted", arrow: "▼", text: "1,001 fewer than previous scan" });
+  });
+  it("says nothing when hosts didn't change or there is nothing to compare with", () => {
+    expect(hostsChange(card(10, 10))).toBeNull();
+    expect(hostsChange(card(10, null))).toBeNull();
+    expect(hostsChange([])).toBeNull();
+  });
+  it("marks a better or worse rating, and nothing else", () => {
+    expect(ratingChange("red", { rag: "amber" })).toEqual({ tone: "dn", arrow: "▼", text: "worse than previous scan (was AMBER)" });
+    expect(ratingChange("green", { rag: "red" })).toEqual({ tone: "up", arrow: "▲", text: "better than previous scan (was RED)" });
+    expect(ratingChange("red", { rag: "red" })).toBeNull();
+    expect(ratingChange("red", { rag: "unknown" })).toBeNull();
+    expect(ratingChange("red", null)).toBeNull();
   });
 });
