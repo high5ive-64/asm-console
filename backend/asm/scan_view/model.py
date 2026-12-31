@@ -17,7 +17,7 @@ TURNED_OFF = "turned off in options"          # the reason scan_run/run.py store
 UNKNOWN_HOSTS_LINK = {"tab": "triage", "filter": {"stage": "identify", "hide_cmdb": True}}
 KNOWN_DECISIONS = {"ours_unrecorded", "third_party_ours", "not_ours", "should_not_exist"}
 
-from ..stages import SOURCE_DEFS, STAGES  # noqa: E402  (the coverage card's sources come from the stage registry)
+from ..stages import SOURCE_DEFS, STAGES, StageDef  # noqa: E402  (the coverage card's sources come from the stage registry)
 
 
 class ScanView:
@@ -164,6 +164,31 @@ def why_missing(row) -> str | None:
         return "didn't finish"
     reason = summary.get("reason")
     return "turned off for this scan" if reason == TURNED_OFF else f"skipped: {reason}" if reason else "skipped"
+
+
+# A scan with one of these statuses will do no more: a stage it has no record of never ran.
+FINISHED = ("completed", "completed_with_errors", "cancelled", "failed", "interrupted")
+
+
+def unrecorded(stage: StageDef, finished: bool) -> tuple[str, dict]:
+    """(status, summary) of a stage this scan has no record of: still to come, or added to the app after it finished."""
+    if not finished:
+        return "pending", {}
+    # an off-by-default stage added later wasn't chosen for this scan: "turned off", not offered as new
+    return ("not_run", {"reason": "added after this scan ran"}) if stage.default else ("skipped", {"reason": TURNED_OFF})
+
+
+def didnt_run(status: str, stages: dict) -> list[dict]:
+    """The stages that never looked, with why: the ones the Run step counts as "didn't run". Says nothing of the rating."""
+    out = []
+    for s in STAGES:
+        row = stages.get(s.key)
+        if row is None:
+            st, summary = unrecorded(s, status in FINISHED)
+            row = {"status": st, "summary": json.dumps(summary)}
+        if row["status"] in ("skipped", "not_run"):
+            out.append({"title": s.title, "why": "added to the app since this scan" if row["status"] == "not_run" else why_missing(row)})
+    return out
 
 
 def coverage_gaps(stages: dict) -> list[str]:
@@ -347,7 +372,7 @@ def _overview(v: ScanView) -> dict:
     partial = bool(failed_stages) or scan["status"] == "completed_with_errors"
     added = set(json.loads(scan["options"] or "{}").get("stages_added") or ())
     return {**({"added_stages": [s.title for s in STAGES if s.key in added]} if added else {}), "rag": rag, "reasons": reasons, "rules": rules, "what_if": what_if, "values": values, "top_risks": top, "not_collected": not_collected,
-            "partial": partial, "failed_stages": failed_stages,
+            "partial": partial, "failed_stages": failed_stages, "didnt_run": didnt_run(scan["status"], stages),
             "sources": [{"name": n, "short": sh, "ok": not (why := why_missing(stages.get(k))), "why": why, "active": act, "detail": det}
                         for k, n, sh, act, det in SOURCE_DEFS],
             "severity": sev, "status": scan["status"], "finished_at": scan["finished_at"],

@@ -8,11 +8,12 @@ const scan = (over: Partial<Scan> = {}) => ({ root_domain: "acme.com", created_a
 const source = (name: string, why: string | null = null, active = false) => ({ name, short: name, ok: !why, why, active });
 const overview = (over: Partial<Overview> = {}) => ({
   rag: "red", reasons: [{ level: "red", count: 1, text: "1 risky service exposed", link: { tab: "findings", filter: {} } }], what_if: null,
-  not_collected: [], failed_stages: [], partial: false, status: "completed", sources: [source("DNS")], ...over,
+  not_collected: [], failed_stages: [], partial: false, status: "completed", didnt_run: [], sources: [source("DNS")], ...over,
 }) as unknown as Overview;
 const f = (title: string, over: Partial<ChangeFinding> = {}): ChangeFinding => ({ area: "web", severity: "high", title, host: "www.acme.com", tool: "zap", ...over });
 const changes = (findings: Partial<NonNullable<Changes["findings"]>> = {}): Changes => ({
-  against: { id: "s1", finished_at: "2026-11-30T10:00:00+00:00", rag: "red" }, options: [], findings: { new: [], resolved: [], changed: [], not_checked: [], ...findings },
+  against: { id: "s1", finished_at: "2026-11-30T10:00:00+00:00", rag: "red" }, options: [], ports: { opened: [], closed: [], not_checked: [] },
+  findings: { new: [], resolved: [], changed: [], not_checked: [], seen_before: [], ...findings },
 });
 const host = (name: string, stage: string, left: number | null = 3, over: Partial<TriageHost> = {}) => ({
   host: name, issues: 1, is_live: true, ...over,
@@ -31,10 +32,10 @@ describe("the handover note", () => {
   });
 
   it("says the rating, what changed and what wasn't seen in the briefing's own words", () => {
-    const o = overview({ status: "cancelled", failed_stages: ["web_files"], partial: true }), c = changes({ new: [f("a")], resolved: [f("b", { fixed_by: "ticket" })] });
+    const o = overview({ status: "cancelled", failed_stages: ["web_files"], partial: true }), c = changes({ new: [f("a")], resolved: [f("b", { fixed_by: "ticket" })], changed: [f("c")], seen_before: [f("d")] });
     const text = note(o, c), v = verdict(o, c);
     expect(text).toContain(`Rating: ${v.word} ${say(v.why)}`);
-    for (const l of [...sinceLast(c), ...unseen(o)]) expect(text).toContain(say(l.parts));
+    for (const l of [...sinceLast(c), ...unseen(o, c)]) expect(text).toContain(say(l.parts));
   });
 
   it.each([[0, ["None among the hosts this scan found."]], [1, ["- h1 (P1): 3 d left of 7"]],
@@ -71,9 +72,34 @@ describe("the handover note", () => {
     const text = note(overview({ failed_stages: ["web_files", "zap"], partial: true, sources: [source("DNS"), source("Buckets", "not part of this scan"), source("Port probe", "turned off for this scan", true)],
       not_collected: many(7, (i) => `gap ${i}`) }), changes({ not_checked: [f("SSH", { host: null, why: "The stage didn't finish" })] }));
     expect(under(text, "Failed stages (2)")).toEqual(["- web files", "- zap"]);
-    expect(under(text, "Sources without results (2)")).toEqual(["- Buckets: not part of this scan", "- Port probe: turned off for this scan"]);
+    expect(under(text, "Sources without results (1)")).toEqual(["- Buckets: not part of this scan"]);   // an active one is a check that didn't run
     expect(under(text, "Not collected (7)")).toEqual([...many(5, (i) => `- gap ${i}`), "- and 2 more"]);
     expect(under(text, "1 earlier finding wasn't checked in this scan: neither fixed nor confirmed.")).toEqual(["- high: SSH: The stage didn't finish"]);
+  });
+
+  it("names the checks that didn't run, with why, and says how many more", () => {
+    const off = (n: number) => note(overview({ didnt_run: many(n, (i) => ({ title: `Check ${i}`, why: "turned off for this scan" })) }));
+    expect(off(0)).not.toContain("didn't run");
+    expect(under(off(1), "Checks that didn't run (1)")).toEqual(["- Check 1: turned off for this scan"]);
+    expect(under(off(8), "Checks that didn't run (8)")).toEqual([...many(5, (i) => `- Check ${i}: turned off for this scan`), "- and 3 more"]);
+  });
+
+  it("says unchecked ports, severity changes and older findings, and never calls a green rating complete with a gap", () => {
+    const c = { ...changes({ changed: [f("a")], seen_before: [f("b"), f("c")] }), ports: { opened: [], closed: [], not_checked: [{ host: "h", port: 22 }] } };
+    const text = note(overview({ rag: "green", reasons: [] }), c);
+    expect(text).toContain("Rating: Green, but not everything was checked.");
+    for (const l of ["1 changed severity", "2 seen before, in an older scan", "1 earlier port wasn't checked in this scan, so it may still be open."]) expect(text.split("\n")).toContain(l);
+  });
+
+  it("says a missing answer is not known, never an empty list", () => {
+    const text = note(overview({ not_collected: undefined, didnt_run: undefined, sources: undefined }), { ...changes(), findings: undefined, ports: undefined });
+    expect(text).toContain("Not known: which sources were collected; which checks didn't run; what wasn't collected; which earlier findings and ports weren't checked.");
+    expect(text).toContain("Part of this comparison is missing, so more may have changed.");
+    expect(text).not.toMatch(/\(0\)\n(?!None)|Nothing came back/);
+  });
+
+  it("carries no link wording", () => {
+    for (const n of [1, 7]) expect(note(overview({ not_collected: many(n, (i) => `gap ${i}`) }))).not.toMatch(/See (all|coverage|which)/i);
   });
 
   it("keeps hostile text on its own line, without control or direction characters", () => {
@@ -91,6 +117,15 @@ describe("the handover note", () => {
     const text = note(overview(), changes({ new: [key], not_checked: [key] }));
     expect(text).toContain("- high: Key in public JavaScript: Stripe (www.acme.com)");
     expect(text).not.toMatch(/SHA-256|ab12cd34/);
+  });
+
+  it("leaves out an ID a title quotes, and what a web address carries", () => {
+    const id = "eu-west-1:0a1b2c3d-0000-4000-8000-123456789abc";
+    const text = note(overview(), changes({ new: [f(`AWS Cognito identity pool in the site's public code: ${id}`, { tool: "js-keys" }), f("Open redirect at https://bob:pw1@www.acme.com/go?token=abc123#x found", { tool: "bbot:x" }), f("CVE: CVE-2024-1")] }));
+    expect(text).toContain("- high: AWS Cognito identity pool in the site's public code (www.acme.com)");
+    expect(text).toContain("- high: Open redirect at https://www.acme.com/go?… found (www.acme.com)");
+    expect(text).toContain("- high: CVE: CVE-2024-1 (www.acme.com)");
+    expect(text).not.toMatch(/0a1b2c3d|abc123|pw1/);
   });
 
   it("claims no one decided anything, and carries no note or evidence", () => {

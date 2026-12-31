@@ -3,7 +3,8 @@ import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { AreaTrend, StackedBars, Radar, Heatmap, Gauge, Ring, SegBar, Sparkline } from "../../components/Charts";
 import { navigate } from "../../router";
-import { api, ApiError, AttackPathsResponse, Asset, Changes, EmailsResponse, EmailCheckResult, NewHost, SignInPage, Tenant, ThirdParty, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
+import { api, ApiError, AttackPathsResponse, Asset, Changes, EmailsResponse, EmailCheckResult, FindingsResponse, NewHost, SignInPage, Tenant, ThirdParty, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
+import { gap, RATING_WORD, verdict } from "../../briefing";
 import { useScan } from "../../scanData";
 import { AssetClass, CLASS_LABEL, inClass, rankIssues, tilesOf, findingsNetChange, hostsChange, earlierRating, TileChange } from "../../transforms";
 import { Chip, Button, Card, ConfirmButton, Empty, fmtDate, LoadError, useToast, useTwoClick } from "../../components/ui";
@@ -14,7 +15,7 @@ import { Briefing, WorkRow, WorkRows } from "./Briefing";
 import { ExposedServices } from "./EntityDrawer";
 import { SurfaceMap } from "./SurfaceMap";
 import { usePrefs } from "../../designs";
-import { AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, NotCheckedNote, OV_SECTIONS, OpenEntity, OvSec, SEVS, SectionsCtx, SeriesPoint, VCONF_LABEL, VCONF_SUB, isClosed, pickAssets, pickFindings, pickIssues, pickSeries, pushView, readView, useCardData, useUrlFilter } from "./shared";
+import { AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, NotCheckedNote, OV_SECTIONS, OpenEntity, OvSec, SEVS, SectionsCtx, SeriesPoint, VCONF_LABEL, VCONF_SUB, isClosed, pickAssets, pickFindings, pickSeries, pushView, readView, useCardData, useUrlFilter } from "./shared";
 
 // colour an at-a-glance tile when its number is worth noticing — red for exposure/exploitation, amber
 // for hygiene gaps, blue for the agent surface; plain when zero or neutral
@@ -473,7 +474,7 @@ function CoverageCard({ o, assets, scanId, go }: { o: Overview; assets: Asset[] 
         return <div className="covgap">security.txt: {have.length} of {live.length} live hosts</div>;
       })()}
       {o.added_stages && <div className="covgap">Turned on because the app gained them after this scan's stages were chosen: {o.added_stages.join(", ")}</div>}
-      {o.not_collected.length > 0 && <div className="covgap">Not collected: {o.not_collected.join("; ")}</div>}
+      {o.not_collected?.length > 0 && <div className="covgap">Not collected: {o.not_collected.join("; ")}</div>}
       <NotCheckedNote scanId={scanId} go={go} />
     </Card>
   );
@@ -585,7 +586,12 @@ function ScanCoverageCard({ o }: { o: Overview }) {
           </div>
         ))}
       </div>
-      {o.not_collected.length > 0 && <div className="gap">Not collected in this run: {o.not_collected.join("; ")}</div>}
+      {o.not_collected?.length > 0 && <div className="gap">Not collected in this run: {o.not_collected.join("; ")}</div>}
+      {!!o.didnt_run?.length && (
+        <div className="gap">{o.didnt_run.length} check{o.didnt_run.length === 1 ? "" : "s"} didn't run, so what {o.didnt_run.length === 1 ? "it looks" : "they look"} for is unknown:
+          <ul className="cov" aria-label="Checks that didn't run">{o.didnt_run.map((x) => <li key={x.title} className="src">{x.title} <span className="faint small">— {x.why}</span></li>)}</ul>
+        </div>
+      )}
       {failed.length > 0 && <p className="small mt-8"><strong className="vconf-bad-text">{failed.length} stage{failed.length === 1 ? "" : "s"} failed</strong> — re-run to complete coverage.</p>}
     </Card>
   );
@@ -625,8 +631,11 @@ function KpiCards({ o, series, scanId, go }: { o: Overview; series: SeriesPoint[
   const v = o.values || {};
   const sev = o.severity || {};
   const total = Object.values(sev).reduce((n, x) => n + (x || 0), 0);
-  const ragLabel: Record<string, string> = { red: "At risk", amber: "Needs attention", green: "Looks clear" };
-  const ragReason: Record<string, string> = { red: "RED · needs action", amber: "AMBER · needs attention", green: "GREEN · nothing significant" };
+  const changes = useScan<Changes>(scanId, "/changes").data;
+  // the briefing's words, so the two can't disagree: a green rating never stands for more than was checked
+  const ragLabel = o.rag === "green" ? "Green" : RATING_WORD[o.rag] ?? o.rag;
+  const gaps = o.rag === "green" && gap(o, changes);
+  const ragReason: Record<string, string> = { red: "needs action", amber: "needs attention", green: "no rating rule fired" };
   const net = findingsNetChange(series, scanId);
   const was = earlierRating(o.rag, o.previous);
   const hosts = hostsChange(o.cards);
@@ -638,9 +647,10 @@ function KpiCards({ o, series, scanId, go }: { o: Overview; series: SeriesPoint[
   const pathSegs = [["breach", "var(--bad)", "breach"], ["phishing", "var(--warn)", "phishing"], ["ddos", "var(--info)", "denial of service"]].map(([key, color, label]) => ({ key, color, label, value: bc[key] ?? 0 }));
   const totals = (series ?? []).map((sp) => sp.high_critical + sp.medium + sp.low);
   const cards: { ico: string; title: string; big: string | React.JSX.Element; trend: string; mark?: TileChange | null; rows: KRow[]; viz?: React.JSX.Element; tab?: ResultsTab; rating?: boolean }[] = [
-    { ico: "◎", rating: true, title: "Security posture", big: <span className={`rag-text-${o.rag}`}>{ragLabel[o.rag] ?? o.rag}</span>, trend: was ? `${o.rag.toUpperCase()} · ${was}` : ragReason[o.rag] ?? o.rag.toUpperCase(),
+    { ico: "◎", rating: true, title: "Security posture", big: <span className={`rag-text-${verdict(o, changes).tone}`}>{ragLabel}</span>,
+      trend: [o.rag.toUpperCase(), gaps && "not everything was checked", was ?? (!gaps && ragReason[o.rag])].filter(Boolean).join(" · "),
       rows: [["High / critical", (sev.critical ?? 0) + (sev.high ?? 0)], ["KEV CVEs", v.kev_cves ?? 0], ["Risky services", v.risky_services ?? 0]],
-      viz: <Gauge band={o.rag} label={`Security posture gauge: ${ragLabel[o.rag] ?? o.rag}`} /> },
+      viz: <Gauge band={o.rag} label={`Security posture gauge: ${ragLabel}`} /> },
     { ico: "⚑", title: "Findings", big: total.toLocaleString(), mark: net, trend: net.text,
       rows: [["Critical", sev.critical ?? 0], ["High", sev.high ?? 0], ["Medium", sev.medium ?? 0]], tab: "findings",
       viz: <Ring segs={sevSegs} label={`Findings by severity: ${sevSegs.filter((x) => x.value > 0).map((x) => `${x.value} ${x.label}`).join(", ") || "none"}`} centre={String(total)} /> },
@@ -693,8 +703,9 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
   const overview = useScan<Overview>(props.scanId, "/overview");
   const o = overview.data ?? null;
   const findings = useScan(props.scanId, "/findings", pickFindings, NONE).data ?? null;
-  const { data: issueData, error: issuesError, reload: reloadIssues } = useScan(props.scanId, "/findings", pickIssues, NONE);
+  const { data: issueData, error: loadError, reload: reloadIssues } = useScan(props.scanId, "/findings", issueList, NONE);
   const issues = issueData ?? null;
+  const issuesError = loadError ?? (issueData === null ? NO_ISSUE_LIST : undefined);
   const work = useMemo(() => (o && issues && !issuesError ? workRows(o, issues, props.go, props.onEntity) : null), [o, issues, issuesError, props.go, props.onEntity]);
   const [glanceOpen, setGlanceOpen] = useUrlFilter("glance", readView().filter.glance === "open" ? "open" : "");   // in the URL, so Back from a count finds them open
   const assets = useScan(props.scanId, "/assets", pickAssets, NONE).data ?? null;
@@ -922,6 +933,10 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
 }
 
 const BRIEF_ROWS = 3, LIST_ROWS = 14;   // the briefing's, and the briefing's and the list's together
+
+/** null when the answer has no issue list: that is not the same as none. */
+const issueList = (r: FindingsResponse) => r.issues ?? null;
+const NO_ISSUE_LIST = new Error("the answer has no list of issues");
 
 // a single worst-first list that unifies finding groups with non-finding actions (unknown hosts to triage, the agent surface to
 // review). The briefing shows its first rows and the worklist the next. Each row drills into the detail pane or the workflow.

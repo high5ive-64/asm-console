@@ -54,7 +54,7 @@ export function WorkDashboard(props: { scanId: string; go: (l: NavLink) => void;
   const triaged = useScan(scanId, "/triage", pickTriage), changes = useScan<Changes>(scanId, "/changes"), overview = useScan<Overview>(scanId, "/overview");
   useEffect(() => invalidateScan(scanId, ["/triage", "/changes", "/overview"]), [scanId]);   // the lists these numbers open fetch afresh, so they do too
   const hosts = triaged.data;
-  const fixed = changes.data?.against ? changes.data.findings?.resolved ?? [] : null;   // null: not loaded, or no earlier scan to compare with
+  const fixed = changes.data?.against ? changes.data.findings?.resolved ?? null : null;   // null: not known, or no earlier scan to compare with
   const d = useMemo(() => (hosts ? workDashboard(hosts) : null), [hosts]);
   if (triaged.error) return <LoadError what="the work queue" error={triaged.error} onRetry={triaged.reload} />;
   if (!d) return <Empty>Loading…</Empty>;
@@ -73,7 +73,7 @@ export function WorkDashboard(props: { scanId: string; go: (l: NavLink) => void;
         {kpi("due", d.dueSoon, "Due in 3 days", "not yet overdue", () => triage({ due: true }), d.dueSoon ? "wd-warn" : "")}
         {kpi("noowner", d.noOwner, "No owner", "nobody to escalate to", () => triage({ owner: "none" }), d.noOwner ? "wd-warn" : "")}
         {kpi("waiting", d.waiting, "Waiting on owner", "ticket sent, no fix yet", () => triage({ stage: "waiting" }))}
-        {kpi("fixed", fixed?.length ?? "–", "Fixed since last scan", changes.error ? "couldn't load what changed" : !changes.data ? "loading…" : fixed ? fixedText(countFixed(fixed)) || "findings resolved" : "no earlier scan to compare",
+        {kpi("fixed", fixed?.length ?? "–", "Fixed since last scan", changes.error ? "couldn't load what changed" : !changes.data ? "loading…" : fixed ? fixedText(countFixed(fixed)) || "findings resolved" : changes.data.against ? "not known" : "no earlier scan to compare",
           fixed && (() => props.go({ tab: "changes", filter: {} })), fixed?.length ? "wd-good" : "")}
       </div>
       <div className="grid-2">

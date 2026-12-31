@@ -132,7 +132,11 @@ test("the note agrees with the dashboard, and Copy puts exactly that text on the
   for (const [step, title] of [["Identify", "Identify: Is it ours?"], ["Find owner", "Find owner: Who owns it?"]])
     expect(text).toContain(`${title} (${await page.locator(".wd-row", { hasText: step }).locator(".wd-row-n").innerText()})`);
   expect(text).toContain("1 earlier finding wasn't checked in this scan: neither fixed nor confirmed.");
-  expect(text).not.toMatch(/decided/i);
+  const { didnt_run: off } = await (await page.request.get(`/api/scans/${LATEST}/overview`)).json();
+  expect(off.length).toBeGreaterThan(5);
+  expect(text).toContain(`Checks that didn't run (${off.length})\n- ${off[0].title}: ${off[0].why}\n`);
+  expect(text).toContain(`- and ${off.length - 5} more`);
+  expect(text).not.toMatch(/decided|See (all|coverage)|looks clear/i);
   await expect(card(page, "Hand over this shift")).toContainText("It holds real host names");
   await copy(page).focus();
   await page.keyboard.press("Enter");
@@ -158,10 +162,10 @@ test("what changed elsewhere shows in the note on coming back, without a reload"
 });
 
 for (const [path, what] of [["changes", "what changed"], ["overview", "the overview"], ["", "the scan"]]) test(`no note and no Copy while ${what} is loading or has failed, and Try again brings both`, async ({ page }) => {
-  let answer = () => {}, down = true, first = !path;   // the page itself asks for the scan first
+  let answer = () => {}, down = true;
   const held = new Promise<void>((r) => { answer = r; });
   await page.route(new RegExp(`/api/scans/${LATEST}${path && `/${path}`}$`), async (r) => {
-    if (first || !down) { first = false; return r.fallback(); }
+    if (!down) return r.fallback();
     await held;
     return r.fulfill({ status: 500, json: { error: "boom" } });
   });

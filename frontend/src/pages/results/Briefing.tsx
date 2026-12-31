@@ -66,7 +66,7 @@ export function Briefing(props: {
           {error ? <LoadError compact what="what changed, or what this scan didn't check" error={error} onRetry={reload} />
             : !changes ? <p className="muted m-0">Loading…</p> : list("What changed", sinceLast(changes))}
           <h3>Can you trust this?</h3>
-          {list("What this scan couldn't see", unseen(o))}
+          {list("What this scan couldn't see", unseen(o, changes))}
           {!error && <NotCheckedNote scanId={props.scanId} go={go} />}
         </div>
       </div>

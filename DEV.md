@@ -80,9 +80,9 @@ Charts (#179): the gauge, ring, segmented bar and sparkline in `components/Chart
 token (`var(--bad)` etc.), so they restyle with every design for free. Their arithmetic lives in `chartGeometry.ts`
 and is unit-tested; a new chart adds a helper there with a zero/empty case, and a text label (`aria-label`) naming its values.
 
-The Overview's briefing (`pages/results/Briefing.tsx`) gets its sentences from pure functions in `src/briefing.ts`: `verdict`, `sinceLast` and `unseen`. A new kind of gap goes in `unseen`
-and in `verdict`'s `gap`, so a green rating isn't called clear. `workRows()` in `Overview.tsx` builds one worst-first list: the briefing draws its first three rows and *Next in line* the rest.
-The Work dashboard's handover note (`src/handover.ts`) uses the same three functions, so a new kind of gap reaches it too. Every line of it goes through `oneLine`, because titles and host names come from scanned hosts.
+The Overview's briefing (`pages/results/Briefing.tsx`) gets its sentences from pure functions in `src/briefing.ts`: `verdict`, `gap`, `sinceLast` and `unseen`. A new kind of gap is a
+"?" line in `unseen`: `gap` reads those, so the verdict and the *Security posture* card then say "Green, but not everything was checked". `workRows()` in `Overview.tsx` builds one worst-first list: the briefing draws its first three rows and *Next in line* the rest.
+The Work dashboard's handover note (`src/handover.ts`) uses `verdict`, `sinceLast` and `unseen` too, so a new kind of gap reaches it too. Every line of it goes through `oneLine`, because titles and host names come from scanned hosts.
 
 The Risk dashboard's top (`pages/results/RiskTop.tsx`) and the Surface map's Attack paths view (`AttackPathCards.tsx`, shared with the dashboard's featured path) count in the
 browser from data the other tabs already load: `observedVsTheoretical`, `servicesSummary`, `openBySeverity`, `openLine`, `pathBreak` and `sharedStart` in `transforms.ts` are the unit-tested arithmetic. Their
@@ -112,7 +112,7 @@ snapshot and refuses anything not listed in `src/demo_paths.json`, the same list
 |---|---|
 | Needs you | Urgent and open, unless its owner has it in time |
 | Plan | Open, not urgent, and with nobody |
-| With owners | Every host still open has an owner, a ticket not known to be closed (any typed text counts as a ticket) and a clock. Urgent work must also have been there when the host was handed over, and leaves the moment it is late. Work that can wait stays, marked late |
+| With owners | Every host still open has an owner, a ticket not known to be closed (any typed text counts as a ticket) and a clock. Urgent work must also have been there, and urgent, when the host was handed over, and leaves the moment it is late. Work that can wait stays, marked late |
 | Check the fix | Marked resolved, by hand or by a closed ticket. Never shown as fixed |
 | Not checked | Findings open in the scan before that this scan didn't look for, and only those: one missed twice running drops out (#542, to fix before a screen uses this). Neither open nor fixed. An urgent one is in Needs you as well |
 | Dismissed | False positives, and findings whose every open host a person marked "not ours". As on the server, that covers later findings on the host too |
@@ -120,10 +120,19 @@ snapshot and refuses anything not listed in `src/demo_paths.json`, the same list
 A regression, or a closed ticket with the problem still there, is never With owners. If it can wait, it goes to Plan. On several hosts the worst one decides; hosts already fixed or not ours have no say. Anything missing, unknown or
 contradictory goes to the more visible view: keep it that way, and add a test with any change. The order is risk band, then late, came back, new since the handover, known exploited, likely exploited, then days late and risk score. Urgent work in a calm band sorts with the high ones.
 
-The handover is the host's `decided_at`, compared with the finding's `first_seen`. It is the only date sent. A missing date means not handed over. Known limits, to fix before a screen uses this (#544):
+The handover is the host's `ticket_at`: when its ticket was linked. It moves only when the ticket becomes a different one, never with a note, owner or status. Urgent work counts as handed over only if all of these are no later than that date; a missing one means it wasn't:
 
-- Saving anything about the host moves the date, so a later note also counts as a handover. Creating a ticket for a host already on file doesn't move it, so that work stays in Needs you.
-- A finding that became urgent after the handover, or an old one that reached the host after it, still counts as handed over until it is late.
+- the finding's `first_seen`, its `hosts_first_seen` for that host, and the host's own `work.first_seen`
+- `urgent_since`, the first scan in the unbroken run up to this one that recorded it as urgent and not as a false positive, or its last status change in that run if later (`scan_view/age.py`, read from the earlier scans' stored findings)
+
+So urgent work on a ticket linked before migration `038` stays in Needs you, until another ticket is linked. `ticket_at` is not a second clock: never show a deadline from it. Known limits:
+
+- The risk band isn't stored per scan, so a finding that is urgent by its band alone has no `urgent_since` and stays in Needs you.
+- A comment on a ticket doesn't hand over what is new since, and nothing else in the app does short of linking another ticket.
+- Running a stage again on a scan moves that scan's end date, so findings first seen in it read as newer than a ticket linked before the re-run.
+- `status_at` doesn't say what the status was before, so any change of status after the ticket was linked counts as a dismissal undone: a finding marked verified, or put back by reopening its ticket, returns to Needs you.
+- Two reversals aren't dated, so the work can look handed over (#551): a host marked not ours and then changed back, and a finding reopened on one host while it stayed open on another.
+- An urgent finding that got worse after the handover still counts as handed over until it is late.
 
 ### The finding's Triage tab
 

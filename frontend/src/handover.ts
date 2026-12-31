@@ -15,8 +15,10 @@ const capped = (items: string[]) => [...items.slice(0, CAP).map((x) => `- ${x}`)
 /** A capped list under a heading that carries the full count; nothing at all when it is empty and `none` isn't given. */
 const section = (title: string, items: string[], none?: string) => (items.length || none ? ["", `${title} (${items.length})`, ...(items.length ? capped(items) : [none!])] : []);
 
-/** The JavaScript key check puts the start of the key's hash in its title: a hint about the secret, so it stays out. */
-const finding = (f: ChangeFinding) => `${f.severity}: ${f.title.replace(/\s*\(SHA-256 [0-9a-f]+\)/gi, "")}${f.host ? ` (${f.host})` : ""}${f.why ? `: ${f.why}` : ""}`;
+/** A title without what could help someone use a secret: the start of a key's hash or the ID that the JavaScript key check adds, and the login or query of a web address. */
+const safeTitle = (f: ChangeFinding) => (f.tool === "js-keys" ? f.title.replace(/: \S*\d\S*$/, "") : f.title)
+  .replace(/\s*\(SHA-256 [0-9a-f]+\)/gi, "").replace(/(https?:\/\/)[^\s/?#@]*@/gi, "$1").replace(/(https?:\/\/[^\s?#]*)[?#]\S*/gi, "$1?…");
+const finding = (f: ChangeFinding) => `${f.severity}: ${safeTitle(f)}${f.host ? ` (${f.host})` : ""}${f.why ? `: ${f.why}` : ""}`;
 const clock = (h: TriageHost) => `${h.host}${h.work?.priority ? ` (${h.work.priority})` : ""}: ${slaText(h.work?.sla)}`;
 const holder = (h: TriageHost) => `${h.owner || h.team ? `with ${h.owner || h.team}` : "no owner"}, ${h.ticket ? `ticket ${h.ticket}${h.ticket_state ? ` (${h.ticket_state})` : ""}` : "no ticket"}`;
 
@@ -33,10 +35,11 @@ export function handover(scan: Pick<Scan, "root_domain" | "created_at" | "finish
     "", c.against?.finished_at ? `Since the scan of ${date(c.against.finished_at)}` : "Since the last scan", ...texts(sinceLast(c)),
     ...section("Came back", found.filter((f) => f.regression).map(finding)),
     ...section("New", found.filter((f) => !f.regression).map(finding)),
-    "", "What this scan couldn't see", ...texts(unseen({ ...o, not_collected: [] })),   // listed in full below, not as "See all"
+    "", "What this scan couldn't see", ...texts(unseen({ ...o, not_collected: o.not_collected && [] }, c)),   // listed below, not as "See all"; a missing one stays missing, so it reads "Not known"
     ...section("Failed stages", (o.failed_stages ?? []).map((s) => s.replace(/_/g, " "))),
-    ...section("Sources without results", (o.sources ?? []).filter((x) => !x.ok).map((x) => `${x.name}: ${x.why ?? "not collected"}`)),
-    ...section("Not collected", o.not_collected),
+    ...section("Sources without results", (o.sources ?? []).filter((x) => !x.ok && !x.active).map((x) => `${x.name}: ${x.why ?? "not collected"}`)),
+    ...section("Checks that didn't run", (o.didnt_run ?? []).map((x) => `${x.title}: ${x.why}`)),
+    ...section("Not collected", o.not_collected ?? []),
     ...(unchecked.length ? ["", notCheckedText(unchecked.length), ...capped(unchecked.map(finding))] : []),
   ].map(oneLine).join("\n");
 }
