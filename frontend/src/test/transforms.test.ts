@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Asset, AttackPath, Finding, Issue, TriageHost, WorkFix, WorkFixHost } from "../api";
-import { findingsOn, matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst , observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary, findingsNetChange } from "../transforms";
+import { daysAgo, findingsOn, matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst , observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary, findingsNetChange } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -330,5 +330,18 @@ describe("findingsNetChange", () => {
     expect(findingsNetChange([p("a", 1), p("b", 4), p("c", 0)], "b").text).toBe("net 3 more (excl. info) vs previous scan");
     expect(findingsNetChange([p("a", 1), p("b", 4)], "a").text).toBe("no comparison available");
     expect(findingsNetChange(null, "a").text).toBe("");
+  });
+});
+
+describe("daysAgo", () => {
+  const now = new Date(2026, 11, 31, 9);
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString();
+  it("counts calendar days, not 24-hour blocks", () => {
+    expect(daysAgo(at(31, 1), now)).toBe("today");
+    expect(daysAgo(at(30, 23), now)).toBe("yesterday");
+    expect(daysAgo(at(4, 9), now)).toBe("27 days ago");
+  });
+  it("reads a time just ahead of this clock as today", () => {
+    expect(daysAgo(new Date(2027, 0, 1, 1).toISOString(), now)).toBe("today");
   });
 });

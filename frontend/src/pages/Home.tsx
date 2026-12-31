@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, Scan, SecretStatus } from "../api";
 import { Chip, Button, Card, Empty, fmtDate, Link } from "../components/ui";
 import { navigate } from "../router";
+import { daysAgo } from "../transforms";
 
 const STATUS_TONE: Record<string, "good" | "warn" | "bad" | "info" | "muted"> = {
   draft: "muted",
@@ -29,6 +30,7 @@ export function HomePage() {
     );
   }, []);
 
+  const latest = scans?.find((s) => s.finished_at && hist[s.id]);   // newest first; one still running has no result yet
   return (
     <div className="page">
       <div className="page-head">
@@ -38,12 +40,7 @@ export function HomePage() {
         </Button>
       </div>
 
-      {missing.length > 0 && (
-        <div className="banner banner-warn">
-          Discovery works best with API keys. Not set: {missing.join(", ")}. <Link to="/settings">Add keys in Settings</Link>.
-        </div>
-      )}
-
+      {latest && <LatestScan scan={latest} hist={hist[latest.id]} />}
       <Card>
         {scans === null ? (
           <Empty>Loading…</Empty>
@@ -82,6 +79,40 @@ export function HomePage() {
           </table>
         )}
       </Card>
+
+      {missing.length > 0 && (
+        <div className="banner banner-warn gap-top">
+          Discovery works best with API keys. Not set: {missing.join(", ")}. <Link to="/settings">Add keys in Settings</Link>.
+        </div>
+      )}
     </div>
+  );
+}
+
+/** How old the newest result is and what in it needs you, from the figures the list below already has. */
+function LatestScan({ scan, hist }: { scan: Scan; hist: { rag: string; values: Record<string, number> } }) {
+  const { high_findings: high, unknown_hosts: unknown } = hist.values;
+  const at = `/scans/${scan.id}`;
+  return (
+    <section className="card" aria-label="Latest scan">
+      <div className="card-body">
+        <div className="inline wrap">
+          <strong className="mono">{scan.root_domain}</strong>
+          <span className={`rag-pill rag-pill-${hist.rag}`}>{hist.rag}</span>
+          <span className="muted">Last scanned {fmtDate(scan.finished_at)}, {daysAgo(scan.finished_at!)}.</span>
+        </div>
+        <p className="mb-0">
+          {high || unknown ? (
+            <>
+              Needs you:{" "}
+              {high > 0 && <Link to={`${at}?tab=findings&severity=critical%2Chigh`}>{high} high or critical finding{high === 1 ? "" : "s"}</Link>}
+              {high > 0 && unknown > 0 && " and "}
+              {unknown > 0 && <Link to={`${at}?tab=triage&decision=undecided`}>{unknown} unknown host{unknown === 1 ? "" : "s"}</Link>}.
+            </>
+          ) : "No high or critical findings and no unknown hosts."}
+          {scan.status !== "completed" && " Some checks didn't finish, so there may be more."}
+        </p>
+      </div>
+    </section>
   );
 }

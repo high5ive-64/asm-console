@@ -2,6 +2,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { api, apiBlob, ApiError, FileEntry } from "../../api";
 import { Empty, fmtDate } from "../../components/ui";
+import { useStages } from "../../stages";
 import { fileUrl } from "./shared";
 
 const PREVIEW_TEXT = /\.(txt|log|json|ya?ml|csv|tsv|md|xml|nmap|conf)$/i;
@@ -38,6 +39,9 @@ export function FilesTab(props: { scanId: string; initial: Record<string, string
       })
       .catch(() => setText("(couldn't load this file)"));
   }, [file, props.scanId]);
+  const stages = useStages()?.stages ?? [];
+  // the checks that write to a top-level folder; "" for one no stage claims, such as logs
+  const about = (e: FileEntry) => (e.dir ? stages.filter((s) => s.folder === e.path).map((s) => s.title).join(" · ") : "");
   const crumbs = path ? path.split("/") : [];
   const fmtSize = (n: number | null) => (n === null ? "" : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
   return (
@@ -72,6 +76,7 @@ export function FilesTab(props: { scanId: string; initial: Record<string, string
                   <span aria-hidden="true">{e.dir ? "📁" : PREVIEW_IMG.test(e.name) ? "🖼" : "📄"}</span>
                   <span className="mono fe-name">{e.name}</span>
                   <span className="muted small">{e.dir ? `${e.children} item${e.children === 1 ? "" : "s"}` : fmtSize(e.size)}</span>
+                  {about(e) && <span className="fe-about muted small">{about(e)}</span>}
                 </button>
               </li>
             ))}
