@@ -80,6 +80,7 @@ export function RealCheck(props: { d: FindingDetail; scanId: string; host: strin
       {conf && conf !== "confirmed" && d.status === "observation" && (
         <div className="fv-confirm small">
           <b>Confirm it yourself.</b> Read the product's version from the host (a response header, a file's header comment or an admin page) and compare it with the affected versions. That alone can't settle it: an old version can already carry a backported fix, and a header without a version proves nothing, so check the installed package.
+          {cmd && " The scan follows redirects and this command doesn't, so if the answer is a redirect, the version may have come from the page it points to."}
           {cmd && (
             <div className="fv-cmd"><code className="mono">{cmd}</code>
               <Button small kind="ghost" onClick={() => navigator.clipboard?.writeText(cmd).then(() => toast("Copied", "good"))}>Copy</Button></div>

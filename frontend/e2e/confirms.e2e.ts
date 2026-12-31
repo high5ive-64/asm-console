@@ -99,7 +99,13 @@ test("a schedule's Run now asks first too (#519)", async ({ page }) => {
   await page.goto(`/scans/${LATEST}`);
   await page.getByRole("button", { name: /^Scheduled: every 1d/ }).click();
   await page.getByRole("button", { name: "Run now" }).click();
-  const armed = page.getByRole("button", { name: "Click again: start a scan now, no active stages" });
+  const armed = page.getByRole("button", { name: "Click again: start a scan now, the schedule's scope plus your New hosts choices, no active stages" });
+  await expect(armed).toBeVisible();
+  // closing the menu calls it off: reopening must not leave a scan one click away
+  await page.getByRole("button", { name: /^Scheduled:/ }).click();
+  await page.getByRole("button", { name: /^Scheduled:/ }).click();
+  await expect(armed).toHaveCount(0);
+  await page.getByRole("button", { name: "Run now" }).click();
   await expect(armed).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(posts).toEqual([]);

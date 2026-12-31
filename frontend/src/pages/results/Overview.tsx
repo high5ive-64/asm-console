@@ -164,7 +164,7 @@ export function ScheduleControl({ scanId, root }: { scanId: string; root: string
   };
   return (
     <div className="sched-control">
-      <Button kind={sched ? "primary" : "secondary"} small onClick={() => setOpen((o) => !o)}>
+      <Button kind={sched ? "primary" : "secondary"} small onClick={() => { runTwo.disarm(); setOpen((o) => !o); }}>
         {sched ? `Scheduled: ${label}${block ? ` · ${block.tag}` : ""}` : "Schedule"} ▾
       </Button>
       {open && (
@@ -191,7 +191,7 @@ export function ScheduleControl({ scanId, root }: { scanId: string; root: string
               <button className="sched-item" onClick={() => create(24 * 7)}>Every 7 days{sched.interval_hours === 168 ? " ✓" : ""}</button>
               <div className="sched-sep" />
               <button className={`sched-item${runTwo.armed ? " sched-danger" : ""}`} onClick={() => runTwo.press(runNow)}>
-                {runTwo.armed ? "Click again: start a scan now, no active stages" : "Run now"}
+                {runTwo.armed ? "Click again: start a scan now, the schedule's scope plus your New hosts choices, no active stages" : "Run now"}
               </button>
               <button className="sched-item sched-danger" onClick={remove}>Turn off schedule</button>
             </>

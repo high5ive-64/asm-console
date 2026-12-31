@@ -38,7 +38,7 @@ export const exploitRefsText = (n: number): string => `NVD lists ${n} exploit re
 // Named as the CVE lookup titles them, CPE vendor then product: only these put their own version in Server or X-Powered-By.
 const HEADER_PRODUCT = / for (?:apache http_server|(?:f5|nginx) nginx|openresty openresty|lighttpd lighttpd|php php|microsoft internet_information_(?:server|services)) \S+(?:: CVE-| \()/;
 /** The command that reads that version by hand, or "" where it can't answer (#519): another product, headers that a CDN or a third
- *  party's server sends, or a page the scan didn't read at the address the command asks. */
+ *  party's server sends, or an address the scan didn't ask. The scan follows redirects and the command doesn't, so the card says so. */
 export function headerCommand(title: string, asset: Pick<NonNullable<Brief["asset"]>, "is_live" | "cdn" | "third_party" | "web_url"> | null, host: string | null): string {
   if (!host || !asset?.is_live || asset.cdn || asset.third_party || !HEADER_PRODUCT.test(title)) return "";
   // compared, never copied into the command: web_url is tool output. origin drops the default port
