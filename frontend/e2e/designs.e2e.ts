@@ -266,6 +266,21 @@ test("on a phone the logo pill is a full pill beside its name, not the collapsed
   await expect(page.locator(".rail-brand .brand-name")).toBeVisible();
 });
 
+test("on a phone the menu bar keeps the full width when touched or focused (#520)", async ({ page }) => {
+  await saved(page, prefs("rail", "amber"));
+  await page.emulateMedia({ reducedMotion: "reduce" });   // no width transition to wait for
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const rail = page.locator("nav.rail");
+  const width = async () => (await rail.boundingBox())!.width;
+  expect(await width()).toBe(390);
+  await rail.hover();
+  expect(await width(), "hovered").toBe(390);
+  await page.mouse.move(200, 840);
+  await rail.getByRole("link", { name: "Settings", exact: true }).focus();
+  expect(await width(), "focused").toBe(390);
+});
+
 // #201: Emerald, Violet and Amber have a light version. Dark stays the default, even on a light OS.
 const lum = (rgb: string) => { const [r, g, b] = rgb.match(/\d+/g)!.map(Number); return (r + g + b) / 3; };
 const cardBg = (page: Page) => page.locator(".card, .kpibig").first().evaluate((el) => getComputedStyle(el).backgroundColor);

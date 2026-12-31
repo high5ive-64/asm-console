@@ -18,6 +18,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
+from .config import run_folder
 from .db import now
 from .surface import AGENT_TAGS, classify_host, is_agent_surface
 from .graph import build_graph, graph_summary, to_payload
@@ -143,11 +144,7 @@ def routes(state) -> list[Route]:
     from .web import err
 
     def _run_dir(scan) -> Path:
-        base = state.cfg.runs_dir.resolve()
-        d = (state.cfg.runs_dir / Path(scan["run_dir"]).name).resolve()
-        if base not in d.parents:
-            raise PermissionError("run folder outside the data folder")
-        return d
+        return run_folder(state.cfg.data_dir, scan["run_dir"])
 
     async def overview(request: Request) -> Response:
         sid = request.path_params["id"]
