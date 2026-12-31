@@ -23,7 +23,7 @@ def _seed(authed, tools):  # noqa: F811
         }
     finally:
         db.close()
-    client.request("PATCH", f"/api/scans/{sid}/findings", json={"ids": [ids["crit_fp"]], "status": "false_positive"}, headers=h)
+    client.request("PATCH", f"/api/scans/{sid}/findings", json={"ids": [ids["crit_fp"]], "status": "false_positive", "reason": "version"}, headers=h)
     return client, h, sid, ids
 
 

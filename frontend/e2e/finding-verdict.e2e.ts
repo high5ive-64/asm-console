@@ -57,10 +57,15 @@ test("'Not affected' asks for a reason and saves nothing without one", async ({ 
   const open = q.getByRole("button", { name: "Not affected…" });
   test.skip(!(await open.count()), "this finding is already closed, so there is no verdict to give");
   await open.click();
-  await q.getByRole("button", { name: "Mark not affected" }).click();
-  await expect(q.getByRole("alert")).toHaveText("Say why it is not affected");
-  await q.getByRole("button", { name: "Cancel" }).click();
-  await expect(q.getByLabel("Why it is not affected")).toHaveCount(0);
+  const form = q.getByRole("form", { name: /as false positive/ });
+  await form.getByRole("button", { name: "Mark false positive" }).click();
+  await expect(form.getByRole("alert")).toHaveText("Choose a reason.");
+  await form.getByRole("radio", { name: /The fix is already in/ }).check();
+  await form.getByRole("button", { name: "Mark false positive" }).click();
+  await expect(form.getByRole("alert")).toHaveText("Say what you checked.");      // a known-exploited finding is top priority
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(open).toBeFocused();
 });
 
 test("the Triage tab opens with the actions required, who does each and when, and the buttons jump to the steps", async ({ page }) => {

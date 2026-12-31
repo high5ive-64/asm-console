@@ -37,7 +37,7 @@ class Company:
     hosts: list
     findings: list
     triage: list = field(default_factory=list)       # last scan: (host, decision, criticality, owner, team, ticket, note)
-    statuses: list = field(default_factory=list)     # last scan: (title LIKE, status, note) for verified / false_positive findings
+    statuses: list = field(default_factory=list)     # last scan: (title LIKE, status, note, reason or None) for verified / false_positive findings
     regress: tuple | None = None                     # (title LIKE, note): resolved in the next-to-last scan, back in the last
     approver: tuple = ("Jordan Reyes", "CISO")
     scope_ref: str = "SEC-1042"
@@ -114,7 +114,7 @@ BRIGHTLANE = Company(
           ["brightlane-shop.example"], "dnstwist", 3),
         F("surface", "info", "Historical subdomain, no longer resolves (historical/unresolved)", [f"dev-old.{_B}"], "reenrich", 1),
     ],
-    statuses=[("%swagger-api%", "false_positive", "Partner API docs are public by design.")],
+    statuses=[("%swagger-api%", "false_positive", "Partner API docs are public by design.", "expected")],
     triage=[
         (f"api.{_B}", "investigating", None, "Sam Okafor", "API Platform", "BL-318", "Put the Swagger UI behind SSO."),
         (f"admin.{_B}", "ours_unrecorded", "crown_jewel", "Mei Tanaka", "Store Operations", "BL-322",
@@ -182,7 +182,7 @@ KESTREL = Company(
           ["kestrelhealth.example"], "dnstwist", 2),
         F("brand", "medium", "Live page on a lookalike domain: kestrel-patient-login.example", ["kestrel-patient-login.example"], "urlscan", 4),
     ],
-    statuses=[("%CVE-2020-1938%", "verified", "Confirmed on the records system; patch scheduled for the next window.")],
+    statuses=[("%CVE-2020-1938%", "verified", "Confirmed on the records system; patch scheduled for the next window.", None)],
     triage=[
         (f"rdp.{_K}", "should_not_exist", "crown_jewel", "Tomas Reyes", "Infrastructure", "KH-905", "Close RDP at the edge; use the VPN."),
         (f"pacs.{_K}", "investigating", "crown_jewel", "Ingrid Larsen", "Imaging IT", "KH-911", "Put the imaging server behind authentication."),

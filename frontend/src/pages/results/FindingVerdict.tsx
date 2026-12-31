@@ -1,12 +1,13 @@
 // The finding page's answers in the order an analyst asks them: is it real here, how bad is it, how would it be used. Each piece takes
 // facts the server already sent (the finding, its CVE facts, its kill chains, the lead host's brief); the urgency gate and the action
 // list are worked out in findingFacts.ts. The one thing written from here is a person's verdict on the finding (verified, or not affected).
-import { ReactNode, useState } from "react";
+import { ReactNode, useRef, useState } from "react";
 import { api, ApiError, Brief, FindingDetail, MitreLink, WorkRow } from "../../api";
 import { Button, Chip, useToast } from "../../components/ui";
 import { exploitRefsText, HostAction, Light, nvdStatusText, ssvcText, Tone, UrgencyGate } from "../../findingFacts";
 import { invalidateScan } from "../../scanData";
 import { slaText, WORK_STAGES } from "../../transforms";
+import { DismissForm, FpReasonText } from "./DismissForm";
 import { KillChainRef } from "./EntityDrawer";
 import { RiskChip } from "./shared";
 import { ticketLabel } from "./TicketPanel";
@@ -32,26 +33,26 @@ const LADDER = [
 ] as const;
 
 /** Question 1: is the finding real on this environment? The version ladder, what the scan saw, how to check it by hand, and the person's verdict. */
-export function RealCheck(props: { d: FindingDetail; scanId: string; host: string | null; asset: Brief["asset"] | null; gate: UrgencyGate; onChanged: () => void }) {
+export function RealCheck(props: { d: FindingDetail; scanId: string; host: string | null; asset: Brief["asset"] | null; gate: UrgencyGate; onChanged: () => void; onOpen: (id: number) => void }) {
   const { d, gate, asset, host } = props;
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [reason, setReason] = useState("");
-  const [err, setErr] = useState("");
+  const verdict = useRef<HTMLDivElement>(null);
+  const self = d.members.find((m) => m.id === d.id);
+  const alone = self?.top_priority ? d.members.length - 1 : 0;      // a top-priority finding is decided without the rest of its issue
   const ids = [...new Set([d.id, ...d.members.map((m) => m.id)])];
   const conf = d.version_confidence;
   const rung = d.status === "verified" ? 2 : conf ? LADDER.findIndex((l) => l.id === conf) : -1;
   const fact = d.cve_facts?.[0];
   const cmd = asset?.is_live && host ? `curl -sI https://${host}/ | grep -iE 'server|x-powered-by'` : "";
-  const set = async (status: string, note?: string) => {
+  const set = async (status: string) => {
     setBusy(true);
     try {
-      await api(`/api/scans/${props.scanId}/findings`, { method: "PATCH", json: { ids, status, ...(note ? { note } : {}) } });
+      await api(`/api/scans/${props.scanId}/findings`, { method: "PATCH", json: { ids, status } });
       invalidateScan(props.scanId);
-      toast(status === "verified" ? "Marked verified" : status === "false_positive" ? "Marked not affected" : "Reopened", "good");
+      toast(status === "verified" ? "Marked verified" : "Reopened", "good");
       setAsking(false);
-      setReason("");
       props.onChanged();
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn't save", "bad");
@@ -86,9 +87,11 @@ export function RealCheck(props: { d: FindingDetail; scanId: string; host: strin
           )}
         </div>
       )}
+      <div ref={verdict} tabIndex={-1}>
       {d.status === "verified" || d.status === "false_positive" ? (
         <p className="small fv-verdict">Marked <b>{d.status === "verified" ? "verified" : "not affected"}</b> by a person, for every host of this finding.{" "}
-          <Button small kind="ghost" disabled={busy} onClick={() => set("observation")}>Reopen</Button></p>
+          <Button small kind="ghost" disabled={busy} onClick={() => set("observation")}>Reopen</Button>
+          {d.status === "false_positive" && <span><b>Reason:</b> <FpReasonText scanId={props.scanId} reason={d.status_reason} />{d.note && <> · {d.note}</>}</span>}</p>
       ) : d.status === "observation" ? (
         <div className="fv-verdict small">
           <span className="muted">Your call, for every host of this finding</span>
@@ -96,13 +99,12 @@ export function RealCheck(props: { d: FindingDetail; scanId: string; host: strin
           <Button small kind="ghost" disabled={busy} onClick={() => setAsking(true)}>Not affected…</Button>
         </div>
       ) : null}
+      </div>
       {asking && (
-        <div className="fv-reason">
-          <input value={reason} maxLength={500} placeholder="Why it is not affected (required)" aria-label="Why it is not affected" onChange={(e) => { setReason(e.target.value); setErr(""); }} />
-          <Button small disabled={busy} onClick={() => (reason.trim() ? set("false_positive", reason.trim()) : setErr("Say why it is not affected"))}>Mark not affected</Button>
-          <Button small kind="ghost" onClick={() => { setAsking(false); setErr(""); }}>Cancel</Button>
-          {err && <span className="field-error" role="alert">{err}</span>}
-        </div>
+        <DismissForm scanId={props.scanId} items={self?.top_priority ? [self] : d.members} after={verdict} onOpen={props.onOpen}
+          onClose={(saved) => { setAsking(false); if (saved) props.onChanged(); }}>
+          {alone > 0 && <p className="m-0">This covers only this finding. The other {alone} in the issue stay{alone === 1 ? "s" : ""} as {alone === 1 ? "it is" : "they are"}.</p>}
+        </DismissForm>
       )}
     </Question>
   );

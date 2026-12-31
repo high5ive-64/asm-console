@@ -88,7 +88,8 @@ def test_false_positive_takeover_no_longer_marks_the_asset(authed, tools):
     body = client.get(f"/api/scans/{sid}/findings").json()
     tk = [f for f in body["findings"] if "takeover" in f["tags"]]
     assert tk
-    client.request("PATCH", f"/api/scans/{sid}/findings", json={"ids": [f["id"] for f in tk], "status": "false_positive"}, headers=h)
+    for f in tk:
+        assert client.request("PATCH", f"/api/scans/{sid}/findings", json={"ids": [f["id"]], "status": "false_positive", "reason": "version", "note": "checked"}, headers=h).status_code == 200
     db = state.db()
     try:
         assert ScanView.load(db, sid).hosts_tagged("takeover") == set()

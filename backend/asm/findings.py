@@ -31,6 +31,16 @@ CONFIDENCES = ("confirmed", "probable", "unconfirmed")
 EPSS_LIKELY = 0.10            # 10%+ chance of exploitation in the next 30 days: worth a person's time
 STATUSES = ("observation", "verified", "false_positive", "resolved")
 CLOSED_STATUSES = ("false_positive", "resolved")
+DISMISSED = "false_positive"          # for the rules about a dismissal itself; an "open" filter uses CLOSED_STATUSES
+# why a finding is a false positive (#516): the key kept in findings.status_reason -> its label and help. The page reads this list.
+FP_REASONS = {
+    "backport": ("The fix is already in", "A package or hotfix fixed it without changing the version the scan sees"),
+    "version": ("Wrong product, version or date", "The scan misread it, or it has changed since"),
+    "shared": ("Belongs to someone else", "A shared address, or a name that only looks like ours"),
+    "expected": ("Expected and harmless", "Public on purpose, or a sample"),
+    "config": ("The flawed part is off or blocked", "Switched off, or only reachable from inside"),
+    "other": ("Something else", "Say what in the note"),
+}
 OPEN_SQL = "status NOT IN ('false_positive', 'resolved')"   # the SQL twin of `status not in CLOSED_STATUSES`
 
 
@@ -261,6 +271,25 @@ def p0_floor(f: dict) -> tuple[int, str] | None:
     port = str(f.get("evidence_ref") or "").rpartition(":")[2]
     if tool in ("internetdb", "internetdb-extra", "censys", "naabu") and port.isdigit() and int(port) in DATA_SERVICE_PORTS:
         return HIGH_FLOOR, "data service reachable from the internet; authentication not checked"
+    return None
+
+
+def top_priority(f: dict) -> bool:
+    """Whether the finding has a score floor while it is open, whatever its status is now."""
+    return p0_floor({**f, "status": "observation"}) is not None
+
+
+def dismissal_refusal(rows: list[dict], ids: list[int], status: str | None, note: str | None) -> str | None:
+    """Why this change to a false positive, or to its note, can't be made (#516); None when it can. `note` is stripped."""
+    top = [r for r in rows if top_priority(r)]
+    if status == DISMISSED and top:
+        if len(set(ids)) > 1:
+            return ("a top-priority finding can't be marked as a false positive with others: decide it on its own "
+                    f"(finding {', '.join(str(r['id']) for r in top[:20])}{' and more' if len(top) > 20 else ''})")
+        if not note:
+            return "a top-priority finding needs a note to be a false positive: say what you checked"
+    if status is None and note == "" and any(r["status_reason"] and (r["status_reason"] == "other" or top_priority(r)) for r in rows):
+        return "a false positive marked 'other', or on a top-priority finding, needs its note: change it, or set another status first"
     return None
 
 

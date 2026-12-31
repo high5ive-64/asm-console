@@ -24,9 +24,9 @@ def _seed(authed, tools, http):  # noqa: F811
         }
     finally:
         db.close()
-    patch = lambda key, st: client.request("PATCH", f"/api/scans/{sid}/findings", json={"ids": [ids[key]], "status": st}, headers=h)  # noqa: E731
+    patch = lambda key, st, **kw: client.request("PATCH", f"/api/scans/{sid}/findings", json={"ids": [ids[key]], "status": st, **kw}, headers=h)  # noqa: E731
     assert patch("ver", "verified").status_code == 200
-    assert patch("fp", "false_positive").status_code == 200
+    assert patch("fp", "false_positive", reason="expected").status_code == 200
     assert patch("man", "resolved").status_code == 200
     assert client.put(f"/api/scans/{sid}/triage", json={"hosts": ["acme.com"], "ticket": URL}, headers=h).status_code == 200
     return client, h, sid, ids
