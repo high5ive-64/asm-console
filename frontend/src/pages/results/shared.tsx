@@ -323,17 +323,69 @@ export function parseTriageHints(content: string): { host: string; suggestion: s
 const sevToneClass = (s?: string | null) => (s ? ` tone-${SEV_TONE[s] ?? "muted"}` : "");
 
 /** A technology or port as a chip, toned by its worst open finding; a link to every host sharing it when onEntity is given. */
-export function EntityChip({ kind, value, sev, vendor, onEntity, mono }: { kind: "tech" | "port"; value: string | number; sev?: string; vendor?: boolean; onEntity?: OpenEntity; mono?: boolean }) {
-  const cls = `chip chip-sm${mono ? " mono" : ""}${sevToneClass(sev)}`;
-  const title = sev ? `Worst open finding about it: ${sev}${vendor ? " (vendor match)" : ""}` : undefined;
+export function EntityChip({ kind, value, sev, vendor, risky, onEntity, mono }: { kind: "tech" | "port"; value: string | number; sev?: string; vendor?: boolean; risky?: boolean; onEntity?: OpenEntity; mono?: boolean }) {
+  const cls = `chip chip-sm${mono ? " mono" : ""}${sevToneClass(sev ?? (risky ? "high" : undefined))}`;
+  const title = sev ? `Worst open finding about it: ${sev}${vendor ? " (vendor match)" : ""}` : risky ? "A risky service to have open" : undefined;
   return onEntity
     ? <button type="button" className={cls + " chip-link"} title={title ?? (kind === "tech" ? `See hosts running ${value}` : `See hosts with ${value} open`)} onClick={() => onEntity(kind, value)}>{value}</button>
     : <span className={cls} title={title}>{value}</span>;
 }
 
-/** The scan evidence about one host. Triage's Evidence and Inventory's asset detail both render this, from the
+/** An asset's status, shown the same way in Inventory as it is set in Triage: in the CMDB, a triage
+ *  status, or needing review (with the evidence-based suggestion, if there is one). */
+export function AssetStatus({ inCmdb, status, suggestion, labels }: {
+  inCmdb: boolean; status: string | null | undefined; labels: Record<string, string>;
+  suggestion?: { decision: string; confidence: string; reasons: string[] } | null;
+}) {
+  if (status) return <span className={`cat cat-${status}`}>{labels[status] ?? status}{inCmdb && <span className="cat-note"> · in CMDB</span>}</span>;
+  if (inCmdb) return <span className="cat cat-cmdb">In CMDB</span>;
+  return (
+    <span className="cat-stack">
+      <span className="cat cat-review">Needs review</span>
+      {suggestion && (
+        <span className="cat-suggest" title={suggestion.reasons.join(" · ")}>
+          <span className={`sg-dot sg-${suggestion.confidence}`} aria-hidden="true" />
+          suggested: {labels[suggestion.decision] ?? suggestion.decision}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** A certificate as one chip: expired is bad, a self-signed or mismatched certificate or under 30 days left is warn. */
+export function TlsChip({ expiry, flags }: { expiry: string | null | undefined; flags: string[] }) {
+  if (!expiry && !flags.length) return null;
+  const days = expiry ? Math.floor((new Date(expiry).getTime() - Date.now()) / 86400000) : NaN;
+  const expired = flags.includes("expired") || days < 0;
+  const other = flags.filter((f) => f !== "expired").map((f) => f.replace("_", "-"));
+  const label = expired ? "expired" : other.length ? other[0] : isNaN(days) ? "certificate" : `${days} d left`;
+  const tone = expired ? "bad" : other.length || days < 30 ? "warn" : "muted";
+  return <span className={`chip chip-sm tone-${tone}`} title={[expiry && `Certificate expires ${expiry}`, ...flags].filter(Boolean).join(" · ")}>{label}</span>;
+}
+
+/** Where a host is served from: third-party hosting, CDN / WAF, or the cloud provider. */
+export function HostingChips({ a }: { a: Asset }) {
+  const edge = a.cdn ? (a.edge?.waf ? `WAF ${a.edge.waf}` : a.edge?.cdn ? `CDN ${a.edge.cdn}` : "CDN") : a.edge?.cloud ?? null;
+  return (
+    <>
+      {a.third_party && <span className="chip chip-sm tone-muted" title="Hosted by a third party">3rd party</span>}
+      {edge && <span className="chip chip-sm tone-muted">{edge}</span>}
+    </>
+  );
+}
+
+/** A table row's click opens what its .row-open button opens, leaving the row's own links and controls (and text being
+ *  selected) alone. The button is what the keyboard and screen readers use, and where focus returns. */
+export function clickRow(e: React.MouseEvent<HTMLTableRowElement>) {
+  if ((e.target as Element).closest("a, button, input, select, label") || window.getSelection()?.toString()) return;
+  const b = e.currentTarget.querySelector<HTMLButtonElement>(".row-open");
+  b?.focus();
+  b?.click();
+}
+
+/** The scan evidence about one host. Triage's Evidence and the host drawer both render this, from the
  *  same API payload, so the two can't disagree (#99). */
-export function HostEvidencePanel({ d, onEntity }: { d: HostEvidence; onEntity?: OpenEntity }) {
+export function HostEvidencePanel({ d, risky, onEntity }: { d: HostEvidence; risky?: number[]; onEntity?: OpenEntity }) {
   const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
     <div className="td-row"><span className="td-k">{label}</span><span className="td-v">{children}</span></div>
   );
@@ -348,7 +400,7 @@ export function HostEvidencePanel({ d, onEntity }: { d: HostEvidence; onEntity?:
       {d.asn.length > 0 && <Row label="Netblock / ASN">{d.asn.join(" · ")}</Row>}
       {d.ports.length > 0 && (
         <Row label="Open ports">
-          <span className="xlinks">{d.ports.map((p) => <EntityChip key={p} kind="port" value={p} sev={d.port_severity?.[String(p)]} onEntity={onEntity} mono />)}</span>
+          <span className="xlinks">{d.ports.map((p) => <EntityChip key={p} kind="port" value={p} sev={d.port_severity?.[String(p)]} risky={risky?.includes(Number(p))} onEntity={onEntity} mono />)}</span>
         </Row>
       )}
       {d.tech.length > 0 && (
