@@ -339,20 +339,29 @@ test("in the Original layout the footer button switches a new colour between lig
 
 for (const color of ["classic", "emerald", "violet", "amber"]) {
   for (const mode of ["light", "dark"]) {
-    test(`${color} ${mode}: the high-severity colour reaches 3:1 on every surface it is drawn on (#519)`, async ({ page }) => {
+    test(`${color} ${mode}: the high-severity colour reaches 3:1 on the panel and page colours, plain and tinted, in Original and Rail (#519)`, async ({ page }) => {
       await page.addInitScript((m) => localStorage.setItem("asm-theme", m), mode);
-      await saved(page, prefs("original", color));
       await page.goto("/");
-      await expect(html(page)).toHaveAttribute("data-theme", mode);
-      const colours = await page.evaluate(() => ["--high", "--panel", "--panel-2", "--panel-3", "--bg"].map((t) => {
-        const el = document.body.appendChild(document.createElement("i"));
-        el.style.color = `var(${t})`;
-        const c = getComputedStyle(el).color;
-        el.remove();
-        return c;
-      }));
-      const [high, ...surfaces] = colours.map((c) => parseColor(c)!);
-      for (const s of surfaces) expect(contrast(high, s)).toBeGreaterThanOrEqual(3);
+      for (const layout of ["original", "rail"]) {
+        await page.evaluate((p) => localStorage.setItem("asm-theme-prefs", p), prefs(layout, color));
+        await page.reload();
+        await expect(html(page)).toHaveAttribute("data-theme", mode);
+        if (layout === "rail") await expect(html(page)).toHaveAttribute("data-layout", "rail");
+        const [high, soft, ...surfaces] = await page.evaluate(() => ["--high", "--high-soft", "--panel", "--panel-2", "--panel-3", "--bg"].map((t) => {
+          const el = document.body.appendChild(document.createElement("i"));
+          el.style.color = `var(${t})`;
+          const c = getComputedStyle(el).color;
+          el.remove();
+          return c;
+        }));
+        const alpha = Number(/([\d.]+)\)$/.exec(soft)![1]), tint = parseColor(soft)!;
+        for (const s of surfaces) {
+          const base = parseColor(s)!;
+          const tinted = base.map((v, i) => v * (1 - alpha) + tint[i] * alpha) as typeof base;
+          expect(contrast(parseColor(high)!, base), `${layout} on ${s}`).toBeGreaterThanOrEqual(3);
+          expect(contrast(parseColor(high)!, tinted), `${layout} on tinted ${s}`).toBeGreaterThanOrEqual(3);
+        }
+      }
     });
   }
 }

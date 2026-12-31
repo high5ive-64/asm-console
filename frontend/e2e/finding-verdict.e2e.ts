@@ -100,8 +100,8 @@ test("a CVE scored only with CVSS v4 shows that score, the vendor's versions, CI
   await page.unrouteAll({ behavior: "wait" });
 });
 
-test("the header command shows only for a product whose version a header carries, and not behind a CDN (#519)", async ({ page }) => {
-  let title = "", cdn = false;
+test("the header command shows only for a product whose version a header carries, at an address the scan read it from (#519)", async ({ page }) => {
+  let title = "", over = {};
   await page.route(/\/api\/scans\/[^/]+\/findings\/\d+$/, async (route) => {
     const r = await route.fetch();
     const body = await r.json();
@@ -110,7 +110,7 @@ test("the header command shows only for a product whose version a header carries
   await page.route("**/triage/brief?*", async (route) => {
     const r = await route.fetch();
     const b = await r.json();
-    return route.fulfill({ response: r, json: { ...b, asset: { ...b.asset, is_live: true, cdn } } });
+    return route.fulfill({ response: r, json: { ...b, asset: { ...b.asset, is_live: true, cdn: false, third_party: false, web_url: `https://${b.host}/`, ...over } } });
   });
   const view = await openFinding(page);
   const light = view.locator(".fv-lights li", { hasText: /^Reachable/ });   // read from the brief, so the command could show by now
@@ -119,11 +119,13 @@ test("the header command shows only for a product whose version a header carries
   await expect(view.locator(".fv-cmd")).toHaveCount(0);                     // PAN-OS
   title = "Known-exploited vulnerability for f5 nginx 1.18.0: CVE-2021-23017";
   await page.reload();
-  await expect(view.locator(".fv-cmd code")).toHaveText(/^curl -sI https:\/\/\S+\/ \| grep -iE 'server\|x-powered-by'$/);
-  cdn = true;
-  await page.reload();
-  await expect(light).not.toContainText("Unknown");
-  await expect(view.getByText("Confirm it yourself.")).toBeVisible();
-  await expect(view.locator(".fv-cmd")).toHaveCount(0);
+  await expect(view.locator(".fv-cmd code")).toHaveText(/^curl -sSI https:\/\/\S+\/ \| grep -iE 'server\|x-powered-by'$/);
+  await expect(view.getByText(/backported fix.*check the installed package/)).toBeVisible();
+  for (over of [{ cdn: true }, { third_party: true }, { web_url: "http://vpn.acme.com/" }, { web_url: "https://vpn.acme.com:8443/" }]) {
+    await page.reload();
+    await expect(light).not.toContainText("Unknown");
+    await expect(view.getByText("Confirm it yourself.")).toBeVisible();
+    await expect(view.locator(".fv-cmd"), JSON.stringify(over)).toHaveCount(0);
+  }
   await page.unrouteAll({ behavior: "wait" });
 });

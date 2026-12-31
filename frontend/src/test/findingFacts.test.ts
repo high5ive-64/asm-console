@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ActionInput, exploitRefs, GateInput, headerShowsVersion, hostActions, nextAction, nvdStatusText, ssvcText, urgencyGate } from "../findingFacts";
+import { ActionInput, exploitRefs, GateInput, headerCommand, hostActions, nextAction, nvdStatusText, ssvcText, urgencyGate } from "../findingFacts";
 
 const gate = (over: Partial<GateInput> = {}): GateInput => ({
   status: "observation", confidence: "unconfirmed", kev: true, epss: 0.58, exploit: "act_now", likelihood: "observed", band: "critical",
@@ -102,14 +102,26 @@ describe("what NVD's record says beyond the score (#407)", () => {
   });
 });
 
-describe("headerShowsVersion (#519)", () => {
-  it("is true for a server or language that puts its version in a response header", () => {
-    for (const t of ["Known-exploited vulnerability for apache http_server 2.4.49: CVE-2021-41773", "Likely-exploited vulnerability for f5 nginx 1.18.0: CVE-2021-23017",
-      "3 CVEs listed for php php 7.4.3 (low exploit likelihood)", "Known-exploited vulnerability for microsoft internet_information_services 7.5: CVE-2010-3972"]) expect(headerShowsVersion(t), t).toBe(true);
+describe("headerCommand (#519)", () => {
+  const nginx = "Known-exploited vulnerability for f5 nginx 1.18.0: CVE-2021-23017";
+  const asset = { is_live: true, cdn: false, third_party: false, web_url: "https://a.acme.com/login?x=1" };
+  const cmd = "curl -sSI https://a.acme.com/ | grep -iE 'server|x-powered-by'";
+  it("is given for a server or language that puts its version in a response header", () => {
+    for (const t of [nginx, "Known-exploited vulnerability for apache http_server 2.4.49: CVE-2021-41773", "3 CVEs listed for php php 7.4.3 (low exploit likelihood)",
+      "Known-exploited vulnerability for microsoft internet_information_services 7.5: CVE-2010-3972"]) expect(headerCommand(t, asset, "a.acme.com"), t).toBe(cmd);
   });
-  it("is false for any other product, one with a similar name, and a finding that names none", () => {
+  it("is left out for any other product, one with a similar name, and a finding that names none", () => {
     for (const t of ["Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400", "Known-exploited vulnerability for vmware spring_framework 5.3.17: CVE-2022-22965",
       "Known-exploited vulnerability for oracle http_server 12.2: CVE-2021-1234", "Likely-exploited vulnerability for f5 nginx_ingress_controller 1.0: CVE-2025-1974",
-      "Known-exploited vulnerability reported: CVE-2021-41773", "2 CVEs suggested by service banners (low exploit likelihood)"]) expect(headerShowsVersion(t), t).toBe(false);
+      "Known-exploited vulnerability reported: CVE-2021-41773", "2 CVEs suggested by service banners (low exploit likelihood)"]) expect(headerCommand(t, asset, "a.acme.com"), t).toBe("");
+  });
+  it("is left out unless the scan read the page over https on the default port of that host", () => {
+    for (const web_url of ["http://a.acme.com/", "https://a.acme.com:8443/", "https://b.acme.com/", "not a url", "", null]) expect(headerCommand(nginx, { ...asset, web_url }, "a.acme.com"), String(web_url)).toBe("");
+    expect(headerCommand(nginx, { ...asset, web_url: "https://a.acme.com:443" }, "a.acme.com")).toBe(cmd);
+  });
+  it("is left out for a host that is down, behind a CDN, on a third party's servers or not loaded", () => {
+    for (const o of [{ is_live: false }, { cdn: true }, { third_party: true }]) expect(headerCommand(nginx, { ...asset, ...o }, "a.acme.com")).toBe("");
+    expect(headerCommand(nginx, null, "a.acme.com")).toBe("");
+    expect(headerCommand(nginx, asset, null)).toBe("");
   });
 });

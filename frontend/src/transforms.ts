@@ -423,10 +423,8 @@ export function hostsChange(cards: { key: string; value: number; previous: numbe
   return { tone: "muted", arrow: diff > 0 ? "▲" : "▼", text: `${Math.abs(diff).toLocaleString()} ${diff > 0 ? "more" : "fewer"} than previous scan` };
 }
 
-/** The Security posture card's change in rating (#519): up is better. */
-export function ratingChange(rag: string, previous: { rag: string } | null): TileChange | null {
-  const order = ["red", "amber", "green"];
-  const was = order.indexOf(previous?.rag ?? ""), is = order.indexOf(rag);
-  if (was < 0 || is < 0 || was === is) return null;
-  return { tone: is > was ? "up" : "dn", arrow: is > was ? "▲" : "▼", text: `${is > was ? "better" : "worse"} than previous scan (was ${order[was].toUpperCase()})` };
+/** The earlier scan's rating when it differs (#519). Never "better" or "worse": the overview doesn't say what the earlier scan
+ *  checked, and a scan that checks less can only look better. */
+export function earlierRating(rag: string, previous: { rag: string } | null): string | null {
+  return previous && previous.rag !== rag && ["red", "amber", "green"].includes(previous.rag) ? `was ${previous.rag.toUpperCase()} in the previous scan` : null;
 }
