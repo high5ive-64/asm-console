@@ -53,6 +53,19 @@ test("a Findings row's stage chip opens the finding on its Triage tab, and the t
   await expect(page.getByRole("tab", { name: "Triage", selected: true })).toBeVisible();
 });
 
+test("the email card sits below the findings list, and its links still filter the list (#519)", async ({ page }) => {
+  await page.goto(`/scans/${LATEST}?tab=findings`);
+  const email = page.locator("section.card", { has: page.getByRole("heading", { name: "Email security posture" }) });
+  await expect(email).toBeVisible();
+  const [list, card] = [await page.locator(".fgroups").boundingBox(), await email.boundingBox()];
+  expect(card!.y).toBeGreaterThanOrEqual(list!.y + list!.height);
+  await email.getByRole("button", { name: "acme.com", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/area=email/);
+  await expect(page.getByLabel("Search findings")).toHaveValue("acme.com");
+  await expect(page.locator(".fgroup").first()).toBeInViewport();
+});
+
 test.describe("narrow screen", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 

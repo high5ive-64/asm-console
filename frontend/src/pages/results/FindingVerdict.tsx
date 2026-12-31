@@ -4,7 +4,7 @@
 import { ReactNode, useState } from "react";
 import { api, ApiError, Brief, FindingDetail, MitreLink, WorkRow } from "../../api";
 import { Button, Chip, useToast } from "../../components/ui";
-import { exploitRefsText, HostAction, Light, nvdStatusText, ssvcText, Tone, UrgencyGate } from "../../findingFacts";
+import { exploitRefsText, headerCommand, HostAction, Light, nvdStatusText, ssvcText, Tone, UrgencyGate } from "../../findingFacts";
 import { invalidateScan } from "../../scanData";
 import { slaText, WORK_STAGES } from "../../transforms";
 import { KillChainRef } from "./EntityDrawer";
@@ -43,7 +43,7 @@ export function RealCheck(props: { d: FindingDetail; scanId: string; host: strin
   const conf = d.version_confidence;
   const rung = d.status === "verified" ? 2 : conf ? LADDER.findIndex((l) => l.id === conf) : -1;
   const fact = d.cve_facts?.[0];
-  const cmd = asset?.is_live && host ? `curl -sI https://${host}/ | grep -iE 'server|x-powered-by'` : "";
+  const cmd = headerCommand(d.title, asset, host);
   const set = async (status: string, note?: string) => {
     setBusy(true);
     try {
@@ -79,7 +79,8 @@ export function RealCheck(props: { d: FindingDetail; scanId: string; host: strin
       </dl>
       {conf && conf !== "confirmed" && d.status === "observation" && (
         <div className="fv-confirm small">
-          <b>Confirm it yourself.</b> Read the product's version from the host (a response header, a file's header comment or an admin page) and compare it with the affected versions.
+          <b>Confirm it yourself.</b> Read the product's version from the host (a response header, a file's header comment or an admin page) and compare it with the affected versions. That alone can't settle it: an old version can already carry a backported fix, and a header without a version proves nothing, so check the installed package.
+          {cmd && " The scan follows redirects and this command doesn't, so if the answer is a redirect, the version may have come from the page it points to."}
           {cmd && (
             <div className="fv-cmd"><code className="mono">{cmd}</code>
               <Button small kind="ghost" onClick={() => navigator.clipboard?.writeText(cmd).then(() => toast("Copied", "good"))}>Copy</Button></div>

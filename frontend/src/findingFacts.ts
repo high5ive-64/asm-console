@@ -35,6 +35,17 @@ export function exploitRefs(d: Pick<FindingDetail, "cves" | "cve_facts">): numbe
 }
 export const exploitRefsText = (n: number): string => `NVD lists ${n} exploit reference${n === 1 ? "" : "s"}`;
 
+// Named as the CVE lookup titles them, CPE vendor then product: only these put their own version in Server or X-Powered-By.
+const HEADER_PRODUCT = / for (?:apache http_server|(?:f5|nginx) nginx|openresty openresty|lighttpd lighttpd|php php|microsoft internet_information_(?:server|services)) \S+(?:: CVE-| \()/;
+/** The command that reads that version by hand, or "" where it can't answer (#519): another product, headers that a CDN or a third
+ *  party's server sends, or an address the scan didn't ask. The scan follows redirects and the command doesn't, so the card says so. */
+export function headerCommand(title: string, asset: Pick<NonNullable<Brief["asset"]>, "is_live" | "cdn" | "third_party" | "web_url"> | null, host: string | null): string {
+  if (!host || !asset?.is_live || asset.cdn || asset.third_party || !HEADER_PRODUCT.test(title)) return "";
+  // compared, never copied into the command: web_url is tool output. origin drops the default port
+  if (!URL.canParse(asset.web_url ?? "") || new URL(asset.web_url!).origin !== `https://${host}`) return "";
+  return `curl -sSI https://${host}/ | grep -iE 'server|x-powered-by'`;
+}
+
 /** CISA's SSVC assessment in words; "" when there is none. */
 export function ssvcText(s: CveFact["ssvc"]): string {
   if (!s) return "";

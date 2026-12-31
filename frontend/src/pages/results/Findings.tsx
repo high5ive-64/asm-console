@@ -92,7 +92,6 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
 
   return (
     <div className="stack">
-      <EmailPostureCard scanId={props.scanId} go={props.go} />
       <div className="toolbar wrap">
         <input className="search" aria-label="Search findings" placeholder="Search title or host…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="chips">
@@ -274,6 +273,7 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
         })}
         {groups.length === 0 && <Empty>No findings match these filters.</Empty>}
       </div>
+      <EmailPostureCard scanId={props.scanId} go={props.go} />
     </div>
   );
 }
