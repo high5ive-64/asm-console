@@ -1,15 +1,19 @@
 // The Reports tab (Outputs): generated reports and their previews.
 import { useEffect, useState } from "react";
 import { api, apiBlob, capabilities, ApiError, ReportPreview } from "../../api";
-import { Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
+import { Chip, Button, Card, Empty, fmtDate, LoadError, useToast } from "../../components/ui";
 
 // ---- reports (M6: board-ready PDF export with a review step) -----------------------------------
-const KIND_META: Record<string, { desc: string; audience: string; download?: boolean }> = {
+const KIND_META: Record<string, { reader: string; leaves: boolean; desc: string; audience: string; download?: boolean }> = {
   master: {
+    reader: "Your team",
+    leaves: false,
     desc: "The full report: executive summary, what changed, every finding with embedded evidence, authoritative references (NVD/KEV/EPSS, CWE, OWASP, NIST 800-53) and remediation, full kill-chain attack paths, and appendices (CVE register, asset inventory, agent surface, email & brand, framework coverage, evidence index).",
-    audience: "Board → engineering (one document)",
+    audience: "Your own people, engineers included (one document)",
   },
   "share-zip": {
+    reader: "Someone outside",
+    leaves: true,
     desc: "The full report, redacted (host names and IPs pseudonymised to asset-01 / ip-07), plus a README — zipped so it's safe to send to a vendor, insurer or the board. CVE ids, severities and all mappings are kept.",
     audience: "Vendors / insurers / board",
     download: true,
@@ -18,26 +22,32 @@ const KIND_META: Record<string, { desc: string; audience: string; download?: boo
 
 export function ReportsTab(props: { scanId: string }) {
   const [kind, setKind] = useState<string>("master");
-  const [prev, setPrev] = useState<ReportPreview | null>(null);
-  const [redact, setRedact] = useState(false);
+  const choice = `${props.scanId}/${kind}`;
+  const [loaded, setLoaded] = useState<{ choice: string; preview: ReportPreview } | null>(null);
+  const prev = loaded?.choice === choice ? loaded.preview : null;
+  // the tick is the reader's alone: an answer from the server, however late, only supplies the default
+  const [tick, setTick] = useState<{ choice: string; on: boolean } | null>(null);
+  const [failed, setFailed] = useState<{ choice: string; error: unknown } | null>(null);
+  const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const forcedRedact = kind === "share-zip";
+  const redact = forcedRedact || (tick?.choice === choice ? tick.on : prev?.redacted_by_default ?? true);
   useEffect(() => {
-    setPrev(null);
+    let current = true;
+    setFailed(null);
     api<ReportPreview>(`/api/scans/${props.scanId}/report/preview?kind=${kind}`)
       .then((p) => {
-        setPrev(p);
-        setRedact(p.redacted_by_default);
+        if (current) setLoaded({ choice, preview: p });
       })
-      .catch(() => setPrev(null));
-  }, [props.scanId, kind]);
+      .catch((error: unknown) => { if (current) setFailed({ choice, error }); });   // no preview: no Redact box and no Generate button
+    return () => { current = false; };
+  }, [props.scanId, kind, choice, tries]);
 
   async function generate() {
-    const red = forcedRedact || redact;
     setBusy(true);
     try {
-      const { blob, filename } = await apiBlob(`/api/scans/${props.scanId}/report?kind=${kind}${red ? "&redacted=1" : ""}`);
+      const { blob, filename } = await apiBlob(`/api/scans/${props.scanId}/report?kind=${kind}${redact ? "&redacted=1" : ""}`);
       const blobUrl = URL.createObjectURL(blob);
       if (KIND_META[kind]?.download) {
         const a = document.createElement("a");
@@ -50,6 +60,8 @@ export function ReportsTab(props: { scanId: string }) {
         window.open(blobUrl, "_blank", "noopener");
       }
       setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+      // what was built, not what the box says now: this tab may have been opened afresh meanwhile
+      toast(redact ? "Report ready, redacted." : "Report ready, with real host names and IPs: keep it inside your team.", redact ? "good" : "info");
     } catch (e) {
       const msg = e instanceof ApiError ? e.message : "Could not reach the server to build the report.";
       toast(msg.includes("typst") ? "PDF engine unavailable in this build — rebuild the image (make build) to enable reports." : msg, "bad");
@@ -65,13 +77,18 @@ export function ReportsTab(props: { scanId: string }) {
         <strong>Review before you share.</strong> Pick a report, check the summary of what it will contain, then generate the PDF. Reports are built
         from the same data as this dashboard, so nothing here will disagree with the figures above.
       </div>
-      <div className="report-grid">
+      <h2 id="report-reader">Who will read it?</h2>
+      <div className="report-grid" role="group" aria-labelledby="report-reader">
         {kinds.map((k) => {
           const m = KIND_META[k.kind];
           if (!m) return null;
           return (
-            <button key={k.kind} className={`report-card ${kind === k.kind ? "on" : ""}`} onClick={() => setKind(k.kind)} aria-pressed={kind === k.kind}>
+            <button key={k.kind} className={`report-card ${kind === k.kind ? "on" : ""}`} onClick={() => setKind(k.kind)} disabled={busy} aria-pressed={kind === k.kind}>
               <span className="report-card-title">
+                {m.reader}
+                <Chip size="sm" tone={m.leaves ? "warn" : "info"}>{m.leaves ? "leaves your team" : "keep inside your team"}</Chip>
+              </span>
+              <span className="report-card-title small">
                 {k.title || k.kind}
                 {m.download && <Chip tone="muted">zip</Chip>}
               </span>
@@ -84,7 +101,7 @@ export function ReportsTab(props: { scanId: string }) {
 
       <Card title="What this report will contain">
         {!prev ? (
-          <Empty>Loading…</Empty>
+          failed?.choice === choice ? <LoadError what="what the report will contain" error={failed.error} onRetry={() => setTries((n) => n + 1)} /> : <Empty>Loading…</Empty>
         ) : (
           <div className="stack">
             <div className="toolbar wrap">
@@ -99,7 +116,7 @@ export function ReportsTab(props: { scanId: string }) {
               ))}
             </ul>
             <label className={`report-redact ${forcedRedact ? "muted" : ""}`}>
-              <input type="checkbox" checked={forcedRedact || redact} disabled={forcedRedact || !capabilities().reports} onChange={(e) => setRedact(e.target.checked)} />{" "}
+              <input type="checkbox" checked={redact} disabled={forcedRedact || busy || !capabilities().reports} onChange={(e) => setTick({ choice, on: e.target.checked })} />{" "}
               Redact host names and IPs (pseudonyms like asset-01, ip-07){forcedRedact ? " — always on for the share pack" : ""}
             </label>
             {!capabilities().reports ? (
