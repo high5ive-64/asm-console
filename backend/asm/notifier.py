@@ -15,7 +15,7 @@ from html import escape
 
 from .db import DB, now
 from .findings import exploit_tag
-from .scan_view import ScanView, previous_scan
+from .scan_view import ScanView, look_back, previous_scan
 
 EVENT_TYPE = "finding.critical.new"
 EVENT_VERSION = 1
@@ -37,7 +37,7 @@ def _summary(db: DB, sid: str) -> dict | None:
         prev = ScanView.load(db, prev_id)
         if prev is None:
             return None
-        ch = cur.changes(prev)
+        ch = cur.changes(prev, past=look_back(db, cur.scan, prev.scan))
         new_f = ch["findings"]["new"]
         hi = [f for f in new_f if f["severity"] in ("critical", "high")]
         new_live = ch["live"]["added"]

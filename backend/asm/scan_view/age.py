@@ -11,6 +11,7 @@ from .. import findings as fmod
 from ..findings import CENSYS_MARK
 from ..config import run_folder
 from ..db import DB
+from ..scope import in_scope
 from collections.abc import Collection, Iterator, Mapping
 from datetime import datetime, UTC
 from .grouping import SEV_ORDER, aligned_keys, finding_keys, first_match, lookup_keys
@@ -338,6 +339,70 @@ def earlier_findings(db: DB, scan) -> list[dict]:
     want = {st.key for r in db.all("SELECT DISTINCT f.source_tool, f.evidence_file FROM findings f JOIN scans s ON s.id = f.scan_id WHERE s.root_domain = ? "
                                    "AND s.rowid < (SELECT rowid FROM scans WHERE id = ?)", scan["root_domain"], scan["id"]) if (st := stage_of_finding(r))}
     return [{**f, "moved": moved} for back, rows in last_checked(db, scan, want) for moved in [moved_hosts(db, back, scan["id"])] for f in rows]
+
+
+def out_of_scope(db: DB, scan, hosts: Collection[str]) -> set[str]:
+    """Those of `hosts` that `scan` excluded, or that an earlier scan had on its target list and it doesn't. A host that never was
+    on one (a lookalike domain, a netblock, a name BBOT found) leaves only with the related domain it is under."""
+    rows = db.all("SELECT DISTINCT i.value, i.kind, i.decision, i.scan_id = ? AS now FROM scope_items i JOIN scans s ON s.id = i.scan_id "
+                  "WHERE s.root_domain = ? AND s.rowid <= (SELECT rowid FROM scans WHERE id = ?)", scan["id"], scan["root_domain"], scan["id"])
+    barred = {r["value"] for r in rows if r["now"] and (r["kind"] == "exclusion" or r["decision"] == "excluded")}
+    listed = [r for r in rows if r["decision"] == "included" and r["kind"] != "exclusion"]
+    targets = {r["value"] for r in listed if r["now"]} | {scan["root_domain"]}
+    roots = {r["value"] for r in listed if r["now"] and r["kind"] == "related"} | {scan["root_domain"]}
+    dropped = {r["value"] for r in listed if r["kind"] == "related"} - targets
+    return ({r["value"] for r in listed} - targets) & set(hosts) | set(in_scope(hosts, barred)) | (set(in_scope(hosts, dropped)) - set(in_scope(hosts, roots)))
+
+
+# The stages that need a host to be there: a name that is gone for good leaves them nothing to look at.
+NEEDS_A_HOST = VISITING.union(*NEEDS.values())
+
+
+def _needs_a_host(f) -> bool:
+    st = stage_of_finding(f)
+    return bool(st and st.key in NEEDS_A_HOST and f["source_tool"] != "bbot:baddns" and bbot_pass_of(f) != "dnsonly")
+
+
+def host_gone(db: DB, seen_in: str, later: list[str]) -> set[str]:
+    """The hosts of scan `seen_in` that the last two of the `later` scans whose discovery finished have no record of (#504): one can be
+    a passing DNS failure. A record in any scan starts the count again."""
+    missed = dict.fromkeys((r["host"] for r in db.all("SELECT host FROM assets WHERE scan_id = ?", seen_in)), 0)
+    for sid in later:
+        here = {r["host"] for r in db.all("SELECT host FROM assets WHERE scan_id = ?", sid)}
+        statuses = stage_statuses(db, sid)
+        looked = statuses.get("bbot_light") == "done" and not any(k.startswith("bbot_light/") for k in statuses)
+        missed = {h: 0 if h in here else n + looked for h, n in missed.items()}
+    return {h for h, n in missed.items() if n > 1}
+
+
+def look_back(db: DB, scan, against) -> list[dict]:
+    """earlier_findings(), each with `last_seen`, the date of the scan it is from, and `waiting`: whether a comparison with the scan
+    `against` lists it if this scan didn't check it either, though `against` doesn't have it open (#542). That is one from `against`
+    or a scan before it that no scan has checked since, not dismissed, on a host still in scope and not gone (host_gone). One marked
+    resolved counts: that is a claim for a scan to check."""
+    past = earlier_findings(db, scan)
+    scans = db.all("SELECT s.id, COALESCE(NULLIF(s.finished_at, ''), s.created_at) AS d, m.scan_id IS NOT NULL AS has_results FROM scans s "
+                   "LEFT JOIN metrics m ON m.scan_id = s.id WHERE s.root_domain = ? ORDER BY s.rowid", scan["root_domain"])
+    at, nth = {r["id"]: r["d"] for r in scans}, {r["id"]: n for n, r in enumerate(scans)}
+    upto = nth[against["id"]] if nth[against["id"]] < nth[scan["id"]] else -1      # against a later scan, nothing was waiting
+    gone = out_of_scope(db, scan, {h for f in past for h in f["hosts"]})
+    by_scan: dict[str, list[dict]] = {}
+    for f in past:
+        if nth[f["scan_id"]] <= upto and f["status"] not in CARRIED_STATUSES and not (f["hosts"] and gone.issuperset(fmod.open_hosts(f) or f["hosts"])):
+            by_scan.setdefault(f["scan_id"], []).append(f)
+    # last_checked() looks past a scan that left a stage's host out, though it may have covered this finding there (a DNS check, say)
+    statuses = cache(partial(stage_statuses, db))
+    waiting: set[int] = set()
+    for back, rows in by_scan.items():
+        later = [r["id"] for r in scans[nth[back] + 1:nth[scan["id"]]] if r["has_results"]]
+        lost = host_gone(db, back, [*later, scan["id"]]) if later else set()
+        rows = [f for f in rows if not (f["hosts"] and lost.issuperset(fmod.open_hosts(f) or f["hosts"]) and _needs_a_host(f))]
+        for sid in later:
+            if rows:
+                moved = moved_hosts(db, back, sid)
+                rows = [f for f in rows if not checked(f, statuses(sid), moved)]
+        waiting |= {f["id"] for f in rows}
+    return [{**f, "last_seen": at[f["scan_id"]], "waiting": f["id"] in waiting} for f in past]
 
 
 def is_latest(db: DB, scan) -> bool:

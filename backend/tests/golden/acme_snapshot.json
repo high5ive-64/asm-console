@@ -2081,6 +2081,7 @@
      {
       "area": "exposure",
       "host": "staging.acme.com",
+      "last_seen": "2026-11-30T10:12:05+00:00",
       "reason": "not_finished",
       "regression": false,
       "severity": "medium",
