@@ -133,6 +133,7 @@ test("each attack path says how to break it and who has it, without opening it",
   await page.goto(`/scans/${LATEST}?tab=paths`);
   const path = (title: string) => page.locator(".paths .fgroup", { hasText: title });
   const breaks = page.locator(".paths .pc-break");
+  await expect(breaks.first()).toBeVisible();   // count() below doesn't wait
   await expect(breaks).toHaveCount(await page.locator(".paths .fgroup").count());
   await expect(path("(vpn.acme.com)").locator(".pc-break")).toContainText(/Break it: Verify the running version.*No owner yet/);
   await expect(path("(legacy.acme.com)").locator(".pc-break")).toContainText(/Marcus Webb, ACME-471/);
