@@ -921,7 +921,7 @@ export interface Brief {
   ticket?: { url: string | null; state: string | null };
 }
 
-/** The scan evidence about one host: the same payload in Triage's Evidence and Inventory's asset detail (#99). */
+/** The scan evidence about one host: the same payload in Host decisions' Evidence and Inventory's asset detail (#99). */
 export interface HostEvidence {
   ips: string[];
   ports: (number | string)[];
