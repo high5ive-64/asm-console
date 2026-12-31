@@ -23,14 +23,14 @@ def db(tmp_path):
     d.close()
 
 
-def scan(db, n, title=CVE, *, ip=IP, cpes=(), products=(), found=True, **facts):
+def scan(db, n, title=CVE, *, ip=IP, cpes=(), products=(), found=True, root="acme.com", **facts):
     """Scan number n with one CVE finding, where the lookup of `ip` read these versions. Not yet stamped."""
     sid = f"s{n}"
-    run = db.tmp / sid
+    run = db.tmp / "runs" / sid
     (run / "intel").mkdir(parents=True)
     (run / "intel" / "cves.json").write_text(json.dumps({ip: {"hosts": [HOST], "cpes": list(cpes), "products": list(products)}, "by_host": {}}))
-    db.run("INSERT INTO scans (id, root_domain, status, created_at, finished_at, run_dir) VALUES (?, 'acme.com', 'completed', ?, ?, ?)",
-           sid, f"2026-0{n}-01T00:00:00+00:00", f"2026-0{n}-01T01:00:00+00:00", str(run))
+    db.run("INSERT INTO scans (id, root_domain, status, created_at, finished_at, run_dir) VALUES (?, ?, 'completed', ?, ?, ?)",
+           sid, root, f"2026-0{n}-01T00:00:00+00:00", f"2026-0{n}-01T01:00:00+00:00", str(run))
     db.run("INSERT INTO metrics (scan_id, metrics) VALUES (?, '{}')", sid)
     db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'intel', 'done')", sid)
     if found:
@@ -98,7 +98,7 @@ def test_it_stays_verified_without_two_versions_to_compare(db, before, after):
     assert rescan(db, before, after) == VERIFIED
 
 
-def test_a_finding_that_is_not_about_a_version_carries(db):
+def test_a_finding_that_is_not_a_cve_ignores_the_versions_read(db):
     for n in (1, 2):
         scan(db, n, found=False, cpes=[cpe(f"2.4.{n}")])
         fid = fmod.record(db, f"s{n}", "email", "medium", "No DMARC record", HOST, "checkdmarc")
@@ -115,12 +115,65 @@ def test_a_version_missed_once_is_compared_with_the_last_one_read(db):
     assert verdict(db, fid) == OPEN
 
 
-def test_missing_or_broken_run_files_read_as_no_version(db):
+@pytest.mark.parametrize("sid", ["s1", "s2"])
+@pytest.mark.parametrize("text", ["[", "[]", "3", "null", json.dumps({IP: "x"}), json.dumps({IP: None}), json.dumps({IP: {"cpes": 5}}),
+                                  json.dumps({IP: {"cpes": [None, 4, {}], "products": 7}}), None, "no folder"])
+def test_run_files_that_cannot_be_read_count_as_no_version(db, sid, text):
     mark(db, scan(db, 1, cpes=[cpe("2.4.49")]))
     fid = scan(db, 2, cpes=[cpe("2.4.50")])
-    (db.tmp / "s1" / "intel" / "cves.json").write_text("[")
+    file = db.tmp / "runs" / sid / "intel" / "cves.json"
+    if text in (None, "no folder"):
+        file.unlink()
+    else:
+        file.write_text(text)
+    if text == "no folder":
+        file.parent.rmdir()
+        file.parent.parent.rmdir()
     stamp_first_seen(db, "s2")
     assert verdict(db, fid) == VERIFIED
+
+
+def test_run_folders_are_found_after_the_data_folder_moved(db):
+    mark(db, scan(db, 1, cpes=[cpe("2.4.49")]))
+    fid = scan(db, 2, cpes=[cpe("2.4.50")])
+    db.run("UPDATE scans SET run_dir = '/old/data/runs/' || id")
+    stamp_first_seen(db, "s2")
+    assert verdict(db, fid) == OPEN
+
+
+def test_a_change_first_read_by_a_scan_that_did_not_report_the_cve_still_opens_it(db):
+    mark(db, scan(db, 1, cpes=[cpe("2.4.49")]))
+    scan(db, 2, cpes=[cpe("2.4.50")], found=False)      # EPSS was down: the lookup worked, the CVE isn't a finding of its own
+    db.run("UPDATE stages SET summary = ? WHERE scan_id = 's2'", json.dumps({"not_targeted": [f"ip:{IP}"]}))
+    stamp_first_seen(db, "s2")
+    fid = scan(db, 3, cpes=[cpe("2.4.50")])
+    stamp_first_seen(db, "s3")
+    assert db.one("SELECT first_seen FROM findings WHERE id = ?", fid)["first_seen"].startswith("2026-01")      # it was matched
+    assert verdict(db, fid) == OPEN
+
+
+def test_another_targets_scan_is_not_compared(db):
+    mark(db, scan(db, 1))
+    scan(db, 2, cpes=[cpe("2.4.49")], root="other.example")
+    fid = scan(db, 3, cpes=[cpe("2.4.50")])
+    stamp_first_seen(db, "s3")
+    assert verdict(db, fid) == VERIFIED
+
+
+@pytest.mark.parametrize("cves, want", [(["CVE-2020-1", "CVE-2020-2"], VERIFIED), (["CVE-2020-1"], VERIFIED),
+                                        (["CVE-2020-1", "CVE-2020-2", "CVE-2020-3"], OPEN), (["CVE-2020-1", "CVE-2020-3"], OPEN)])
+def test_a_roll_up_opens_again_when_it_names_another_cve(db, cves, want):
+    title = "{} CVEs suggested by service banners (low exploit likelihood)"
+    assert rescan(db, {"title": title.format(2), "cves": ["CVE-2020-1", "CVE-2020-2"]}, {"title": title.format(len(cves)), "cves": cves}) == want
+
+
+@pytest.mark.parametrize("status, note", [("verified", "typed today"), ("false_positive", VERIFIED[1])])
+def test_a_note_typed_on_this_scan_outlasts_a_carried_verified_note(db, status, note):
+    mark(db, scan(db, 1), status)
+    fid = scan(db, 2)
+    db.run("UPDATE findings SET note = 'typed today' WHERE id = ?", fid)
+    stamp_first_seen(db, "s2")
+    assert verdict(db, fid) == (status, note, VERIFIED[2])
 
 
 def test_resolved_then_seen_again_is_still_a_regression(db):
@@ -154,6 +207,39 @@ def test_a_copy_nobody_checked_keeps_the_finding_open(db, first):
     again = [scan(db, 2), record(db, "s2", ip="192.0.2.2")]
     stamp_first_seen(db, "s2")
     assert [verdict(db, i) for i in again] == [OPEN, OPEN]
+
+
+def test_each_address_is_compared_with_its_own_last_reading(db):
+    """Both copies verified: neither is measured against the other's versions or CVEs."""
+    def both(n):
+        ids = [scan(db, n, cves=["CVE-2020-1"]), record(db, f"s{n}", ip="192.0.2.2", cves=["CVE-2020-2"])]
+        file = db.tmp / "runs" / f"s{n}" / "intel" / "cves.json"
+        file.write_text(json.dumps({IP: {"cpes": [cpe("2.4.49")]}, "192.0.2.2": {"cpes": [cpe("2.4.50")]}}))
+        return ids
+    for fid in both(1):
+        mark(db, fid)
+    again = both(2)
+    stamp_first_seen(db, "s2")
+    assert [verdict(db, i) for i in again] == [VERIFIED, VERIFIED]
+
+
+def test_a_copy_judged_otherwise_does_not_turn_verified(db):
+    mark(db, scan(db, 1))
+    mark(db, record(db, "s1", ip="192.0.2.2"), "false_positive")
+    again = [scan(db, 2), record(db, "s2", ip="192.0.2.2")]
+    stamp_first_seen(db, "s2")
+    assert [verdict(db, i) for i in again] == [VERIFIED, OPEN]
+
+
+@pytest.mark.parametrize("kept, want", [([IP, "192.0.2.2"], OPEN), (["192.0.2.2"], VERIFIED)])
+def test_a_copy_at_an_added_address_is_not_verified_but_a_move_is(db, kept, want):
+    mark(db, scan(db, 1))
+    again = [*([scan(db, 2)] if IP in kept else [scan(db, 2, found=False)]), record(db, "s2", ip="192.0.2.2")]
+    db.run("INSERT INTO assets (scan_id, host, ips, is_live, tech, tls, ports) VALUES ('s2', ?, ?, 1, '[]', '{}', '[]')", HOST, json.dumps(kept))
+    stamp_first_seen(db, "s2")
+    assert verdict(db, again[1]) == want
+    if IP in kept:
+        assert verdict(db, again[0]) == VERIFIED
 
 
 def test_a_verified_finding_that_goes_away_in_between_still_counts_as_fixed(db):
