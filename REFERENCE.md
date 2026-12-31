@@ -232,7 +232,7 @@ gate: it fails the build and blocks merge.
 | | Lint | `npm run lint`: ESLint (`eslint.config.mjs`) with typescript-eslint and the React hook rules (`rules-of-hooks`, `exhaustive-deps`). `fetch` is allowed only in `src/api.ts` and the demo, so every request goes through the one data seam |
 | | Architecture | `npm run depcruise`: `.dependency-cruiser.cjs`. No cycles; components never import pages; the data layer never imports UI; pages import only the known page edges; Results tabs never import each other, and its panels and `shared.tsx` never import a tab; no unresolvable imports |
 | | Build | `node build.mjs`: the esbuild production bundle |
-| | Unit tests | `npm run test:coverage`: Vitest (demo adapter, scan cache, transforms, table sort) with coverage floors on those files in `vitest.config.mjs` |
+| | Unit tests | `npm run test:coverage`: Vitest (demo adapter, scan cache, transforms, table sort, the Work queue's rule) with coverage floors on those files in `vitest.config.mjs` |
 | | Dependency audit, shipped deps | `npm audit --omit=dev` |
 | | Dependency audit, everything | `npm audit`: the full tree, dev tooling included |
 | **e2e** · Python 3.12 + Node 22 | Browser tests | `npm run e2e`: Playwright in Chromium against the built app and a seeded synthetic database. Desktop and phone screenshots, the report and traces are uploaded as artifacts |
