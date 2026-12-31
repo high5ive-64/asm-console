@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 import json
 import re
-from .age import _age_days
+from .age import _age_days, urgent_since
 from .grouping import SEV_ORDER, affected_hosts, member_facts
 from .model import censys_older, compute_overview
 from ..db import now
@@ -543,6 +543,10 @@ def build_findings_view(db: DB, sid: str) -> dict:
     for f in view.open:
         open_by_issue.setdefault(f["issue"], []).append(f)
     issue_rk: dict[str, dict] = {}
+    urgent = urgent_since(db, view.scan, view.findings)
+    reached: dict[int, dict[str, str | None]] = {}
+    for h in db.all("SELECT fh.finding_id, fh.host, fh.first_seen FROM finding_hosts fh JOIN findings f ON f.id = fh.finding_id WHERE f.scan_id = ? ORDER BY fh.rowid", sid):
+        reached.setdefault(h["finding_id"], {})[h["host"]] = h["first_seen"]
     out = []
     for r in view.findings:
         ex = exploit_tag(r)
@@ -553,6 +557,7 @@ def build_findings_view(db: DB, sid: str) -> dict:
                 issue_rk[r["issue"]] = _issue_risk(open_by_issue[r["issue"]], crit, abh, risky, takeover, weights)
             rk = issue_rk[r["issue"]]
         out.append({**{k: r[k] for k in keep}, "top_priority": fmod.top_priority(r), "version_confidence": r["confidence"], "exploit": ex,
+                    "hosts_first_seen": reached.get(r["id"], {}), "urgent_since": urgent.get(r["id"]),
                     "attack": refs.attack_for(r["group"], r["area"], r["source_tool"]),
                     "risk": rk["score"], "risk_band": rk["band"], "risk_reasons": rk["reasons"],
                     **finding_sla(r, rows)})
@@ -760,6 +765,7 @@ def build_triage_view(db: DB, sid: str) -> dict:
             "cdn": bool(a and a["cdn"]), "in_cmdb": cmdb, "issues": fcount.get(h, 0),
             "decision": d["decision"] if d else None, "note": d["note"] if d else None, "decided_at": d["decided_at"] if d else None,
             "owner": d["owner"] if d else None, "team": d["team"] if d else None, "ticket": d["ticket"] if d else None, "ticket_state": d["ticket_state"] if d else None,
+            "ticket_at": d["ticket_at"] if d else None,
             "criticality": d["criticality"] if d else None, "work": work[h],
             "suggestion": None if cmdb else suggest_triage(a, h in takeover),
             "detail": _host_evidence(dict(a) if a else {}, h, evidence),

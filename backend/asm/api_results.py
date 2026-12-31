@@ -410,12 +410,13 @@ def routes(state) -> list[Route]:
                     tm = _txt("team" in data, data.get("team"), cur["team"] if cur else None)
                     tk = _txt("ticket" in data, data.get("ticket"), cur["ticket"] if cur else None)
                     cv = _txt("criticality" in data, data.get("criticality"), cur["criticality"] if cur else None)
-                    db.run("INSERT INTO triage (scan_id, host, decision, note, owner, team, ticket, criticality, actions, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                    db.run("INSERT INTO triage (scan_id, host, decision, note, owner, team, ticket, criticality, actions, decided_at, ticket_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                            "ON CONFLICT(scan_id, host) DO UPDATE SET decision = excluded.decision, note = excluded.note, "
                            "owner = excluded.owner, team = excluded.team, ticket = excluded.ticket, "
                            "ticket_state = CASE WHEN triage.ticket IS excluded.ticket THEN triage.ticket_state END, "
+                           "ticket_at = CASE WHEN triage.ticket IS excluded.ticket THEN triage.ticket_at ELSE excluded.ticket_at END, "
                            "criticality = excluded.criticality, actions = excluded.actions, decided_at = excluded.decided_at",
-                           sid, h, dec, nt, ow, tm, tk, cv, ac, now())
+                           sid, h, dec, nt, ow, tm, tk, cv, ac, now(), now() if tk else None)
                     if cur and cur["ticket"] != tk:      # another ticket, or none: the old one's fixes no longer stand (#424)
                         reopened += fmod.reopen_ticket_resolved(db, sid, h)
         finally:
@@ -573,9 +574,9 @@ def routes(state) -> list[Route]:
         try:
             with db.tx():
                 old = db.one("SELECT ticket FROM triage WHERE scan_id = ? AND host = ?", sid, host)
-                db.run("INSERT INTO triage (scan_id, host, ticket, decided_at) VALUES (?, ?, ?, ?) "
-                       "ON CONFLICT(scan_id, host) DO UPDATE SET ticket = excluded.ticket, ticket_state = NULL",
-                       sid, host, res["url"], now())
+                db.run("INSERT INTO triage (scan_id, host, ticket, decided_at, ticket_at) VALUES (?, ?, ?, ?, ?) "
+                       "ON CONFLICT(scan_id, host) DO UPDATE SET ticket = excluded.ticket, ticket_state = NULL, ticket_at = excluded.ticket_at",
+                       sid, host, res["url"], now(), now())
                 if old:      # linked meanwhile, or unlinked before #424: whatever that resolved no longer stands
                     fmod.reopen_ticket_resolved(db, sid, host)
         finally:
