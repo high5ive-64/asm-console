@@ -98,7 +98,7 @@ snapshot and refuses anything not listed in `src/demo_paths.json`, the same list
 
 ### The Work queue's rule
 
-`workQueue()` in `src/workQueue.ts` puts each finding in exactly one view, in order, with the reason it is there. No screen uses it yet. It reads what `/findings`, `/triage` and (for "Not checked")
+`workQueue()` in `src/workQueue.ts` puts each finding in exactly one view, in order, with the reason it is there. The finding it returns already carries `risk_band` and `kev`, for the band and a "Known exploited" tag beside the reason; a not-checked item has only its `severity`. No screen uses it yet. It reads what `/findings`, `/triage` and (for "Not checked")
 `/changes` already send, and adds no score and no clock: urgent is `top_priority`, `kev` or a critical or high `risk_band`, and late is the host priority clock at the `now` it is given.
 
 | View | What is in it |
@@ -107,10 +107,10 @@ snapshot and refuses anything not listed in `src/demo_paths.json`, the same list
 | Plan | Open, not urgent, and with nobody |
 | With owners | Every host still open has an owner, an open ticket and a clock. Urgent work leaves the moment it is late. Work that can wait stays, marked late |
 | Check the fix | Resolved, but not scanned again since |
-| Not checked | Earlier findings this scan didn't look for. Neither open nor fixed |
+| Not checked | Earlier findings this scan didn't look for. Neither open nor fixed. One that is `top_priority` or critical is in Needs you as well |
 | Dismissed | False positives, and findings whose every host a person marked "not ours" |
 
-A regression, or a closed ticket with the problem still there, is never With owners. On several hosts the worst one decides; hosts already fixed or not ours have no say. Anything missing, unknown or
+A regression, or a closed ticket with the problem still there, is never With owners. If it can wait, it goes to Plan. On several hosts the worst one decides; hosts already fixed or not ours have no say. Anything missing, unknown or
 contradictory goes to the more visible view: keep it that way, and add a test with any change. The order is risk band, then late, came back, known exploited, likely exploited, then days late and risk score.
 
 ### The finding's Triage tab

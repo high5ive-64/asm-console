@@ -2,16 +2,21 @@
 // It never hides an emergency: anything missing, unknown or contradictory sends a finding to the more visible view.
 // It adds no score and no clock. Urgent is the server's `top_priority`, `kev` and `risk_band` (the band is all that urgencyGate's
 // verdict goes by), and late is the host priority clock: `work.sla` per host, and the finding's own `overdue`, taken from the same clock.
+// Meant, not mistakes:
+// - An emergency this scan didn't check is in two views, Not checked and Needs you. Everything else is in exactly one.
+// - Work that can wait never enters Needs you: late with its owner it stays in With owners, and back after a fix it goes to Plan.
+// - A regression is never With owners, even with a new ticket: the server keeps the flag while it is open, and nothing says which came first.
 import type { Finding, TriageHost } from "./api";
 import { openHostsOf, SEVS } from "./transforms";
 
 export type QueueHost = Pick<TriageHost, "host" | "decision" | "owner" | "team" | "ticket" | "ticket_state" | "work">;
 /** An earlier finding this scan didn't look for (`/changes`, findings.not_checked), so neither open nor fixed. */
-export interface NotChecked { area: string; severity: string; title: string; host: string | null; tool: string; reason?: string; why?: string }
-/** `reason` says why it is where it is: "Late by 3 days", "Known to be exploited". */
+export interface NotChecked { area: string; severity: string; title: string; host: string | null; tool: string; reason?: string; why?: string; top_priority?: boolean }
+/** `reason` says why it is where it is: "Late by 3 days", "Known to be exploited". A Finding (it has an `id`) also carries `risk_band` and
+ *  `kev`, to show beside it; a NotChecked has only its `severity`. */
 export type Placed =
   | { view: "needs" | "plan" | "owners" | "fix" | "dismissed"; item: Finding; reason: string }
-  | { view: "not_checked"; item: NotChecked; reason: string };
+  | { view: "not_checked" | "needs"; item: NotChecked; reason: string };
 export type QueueView = Placed["view"];
 /** What the order goes by, most important first: risk band, kind of reason, days late, risk score. The title, host and id settle a tie. */
 type Ranked = { placed: Placed; by: number[] };
@@ -22,7 +27,7 @@ const CALM = ["medium", "low", "info"];
 const bandRank = (band: string | null | undefined): number => { const i = SEVS.indexOf(band ?? ""); return i < 0 ? 1 : i; };
 
 /** Days past the due date at `now`, 0 when in time. The server's own "overdue" counts even if the numbers are missing (NaN). */
-function daysLate(f: Finding, hosts: (QueueHost | undefined)[], now: Date): number {
+function daysLate(f: Pick<Finding, "overdue" | "age_days" | "sla_days">, hosts: (QueueHost | undefined)[], now: Date): number {
   const days = hosts.flatMap((h) => {
     const s = h?.work?.sla;
     return s ? [-s.left_days, Math.floor((+now - Date.parse(s.due)) / DAY)] : [];
@@ -31,6 +36,8 @@ function daysLate(f: Finding, hosts: (QueueHost | undefined)[], now: Date): numb
   const late = Math.max(0, ...days.filter((d) => d > 0));
   return late || (f.overdue || hosts.some((h) => h?.work?.sla?.overdue) ? NaN : 0);
 }
+
+const lateText = (days: number): string => (days ? `Late by ${days} day${days === 1 ? "" : "s"}` : "Late");
 
 /** Someone is on it: a named owner with a ticket that isn't closed, and a clock that would say if it were late. */
 const isHeld = (h: QueueHost | undefined): boolean =>
@@ -54,7 +61,7 @@ function place(f: Finding, byHost: ReadonlyMap<string, QueueHost>, now: Date): R
 
   const names = [...new Set(hosts.map((h) => h?.owner || h?.team))];
   const [rank, reason] =
-    late !== 0 ? [0, late ? `Late by ${late} day${late === 1 ? "" : "s"}` : "Late"]
+    late !== 0 ? [0, lateText(late)]
     : f.regression ? [1, "Came back after being fixed"]
     : reopened ? [1, "Ticket closed, but still open"]
     : view === "owners" ? [4, names.length === 1 ? `With ${names[0]}` : `With ${names.length} owners`]
@@ -66,13 +73,26 @@ function place(f: Finding, byHost: ReadonlyMap<string, QueueHost>, now: Date): R
   return { placed: { view, item: f, reason }, by: [band, rank, -late || 0, -(f.risk ?? 0)] };
 }
 
+/** In Not checked, and in Needs you too when it is top priority or critical: nothing shows it is gone.
+ *  `/changes` names one host, so that host's owner, ticket or "not ours" can't settle it; only its clock is used. */
+function placeNotChecked(n: NotChecked, byHost: ReadonlyMap<string, QueueHost>, now: Date): Ranked[] {
+  const band = bandRank(n.severity);
+  const out: Ranked[] = [{ placed: { view: "not_checked", item: n, reason: n.why || "Not checked in this scan" }, by: [band, 0, 0, 0] }];
+  if (n.top_priority === true || n.severity === "critical") {
+    const late = daysLate({}, [byHost.get(n.host ?? "")], now);
+    const reason = `Not checked this time: may still be there${late !== 0 ? ` (${lateText(late).toLowerCase()})` : ""}`;
+    out.push({ placed: { view: "needs", item: n, reason }, by: [Math.min(band, 1), late !== 0 ? 0 : 4, -late || 0, 0] });
+  }
+  return out;
+}
+
 /** Each finding in exactly one view, in order. A finding, not an issue, is the unit: one issue can hold a dismissed finding and an open one.
  *  `hosts` is the `/triage` list; a host it doesn't have counts as nobody's. */
 export function workQueue(findings: Finding[], hosts: QueueHost[], now: Date, notChecked?: NotChecked[] | null): Record<QueueView, Placed[]> {
   const byHost = new Map(hosts.map((h) => [h.host, h]));
   const ranked = [
     ...findings.map((f) => place(f, byHost, now)),
-    ...(notChecked ?? []).map((n): Ranked => ({ placed: { view: "not_checked", item: n, reason: n.why || "Not checked in this scan" }, by: [bandRank(n.severity), 0, 0, 0] })),
+    ...(notChecked ?? []).flatMap((n) => placeNotChecked(n, byHost, now)),
   ];
   const last = ({ item }: Placed) => `${item.title}|${item.host}|${"id" in item ? String(item.id).padStart(12, "0") : `${item.area}|${item.tool}`}`;
   ranked.sort((a, b) => {

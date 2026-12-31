@@ -38,6 +38,11 @@ describe("an emergency is never hidden", () => {
     expect(place(top({ overdue: true, age_days: 10, sla_days: 7 }), [held()])).toEqual(["needs", "Late by 3 days"]);
     expect(place(top({ overdue: true, age_days: null, sla_days: null }), [held()])).toEqual(["needs", "Late"]);
   });
+  it("believes any sign that a host is late, even with the other numbers missing", () => {
+    const bad = held({ host: "b.example" }, { sla: { overdue: true, left_days: undefined, due: "??" } as never });
+    expect(place(top({ hosts: ["a.example", "b.example"] }), [held(), bad])).toEqual(["needs", "Late"]);
+    expect(place(top(), [held({}, { sla: { ...clock(-3), due: "??" } })])).toEqual(["needs", "Late by 3 days"]);
+  });
   it("goes by the due date at `now`, so a page left open turns late too", () => {
     const h = [held({}, { sla: clock(1) })];
     expect(place(top(), h, new Date("2026-12-11T23:59:59Z"))[0]).toBe("owners");
@@ -101,6 +106,32 @@ describe("the other views", () => {
   });
 });
 
+describe("an emergency this scan didn't check", () => {
+  const MAYBE = "Not checked this time: may still be there";
+  const nc = (over: Partial<NotChecked> = {}): NotChecked => ({ area: "vulns", severity: "critical", title: "N", host: "a.example", tool: "intel-cve", why: "It gave no answer", top_priority: true, ...over });
+  const views = (n: NotChecked, hosts: QueueHost[] = []) => all(workQueue([], hosts, NOW, [n])).map((p) => [p.view, p.reason]);
+  it("is in Needs you as well as Not checked, when it is top priority or critical", () => {
+    const both = [["needs", MAYBE], ["not_checked", "It gave no answer"]];
+    expect(views(nc())).toEqual(both);
+    expect(views(nc({ severity: "medium" }))).toEqual(both);
+    for (const top_priority of [false, undefined, null, "yes"]) expect(views(nc({ top_priority: top_priority as never }))).toEqual(both);
+  });
+  it("is only in Not checked when it is neither", () => {
+    for (const top_priority of [false, undefined]) expect(views(nc({ top_priority, severity: "high" }))).toEqual([["not_checked", "It gave no answer"]]);
+  });
+  it("is late only by its host's own clock", () => {
+    expect(views(nc(), [held({}, { sla: clock(-3) })])[0]).toEqual(["needs", `${MAYBE} (late by 3 days)`]);
+    expect(views(nc(), [held({}, { sla: clock(2) })])[0]).toEqual(["needs", MAYBE]);
+    expect(views(nc(), [held({ host: "b.example" }, { sla: clock(-3) })])[0]).toEqual(["needs", MAYBE]);
+    expect(views(nc({ host: null }), [held({}, { sla: clock(-3) })])[0]).toEqual(["needs", MAYBE]);
+  });
+  it("sorts with the findings of its band", () => {
+    const fs = [finding({ title: "high", risk_band: "high", overdue: true, age_days: 90 }), top({ title: "late", overdue: true, age_days: 9 }), top({ title: "kev", kev: true })];
+    const q = workQueue(fs, [held({ host: "l.example" }, { sla: clock(-5) })], NOW, [nc({ title: "low nc", severity: "low" }), nc({ title: "nc" }), nc({ title: "late nc", host: "l.example" })]);
+    expect(q.needs.map((p) => p.item.title)).toEqual(["late nc", "late", "kev", "nc", "high", "low nc"]);
+  });
+});
+
 describe("a finding on several hosts", () => {
   const two = (over: Partial<Finding> = {}) => top({ hosts: ["a.example", "b.example"], ...over });
   it("goes by its worst host", () => {
@@ -135,6 +166,10 @@ describe("the order", () => {
     [5, "Critical risk"], [3, "Critical risk"], [4, "Critical risk"], [2, "Critical risk"], [1, "Late by 83 days"]];
   const order = (x: Finding[]) => workQueue(x, [], NOW).needs.map((p) => [(p.item as Finding).id, p.reason]);
   it("is the band, then the reason, then the days late, then the score", () => expect(order(fs)).toEqual(want));
+  it("puts a finding with no known band among the high ones", () => {
+    const fs = [finding({ id: 1, risk_band: "high", risk: 50 }), finding({ id: 2, risk_band: undefined, risk: 60 }), top({ id: 3 }), finding({ id: 4, risk_band: "high", risk: 65 })];
+    expect(order(fs).map(([id]) => id)).toEqual([3, 4, 2, 1]);
+  });
   it("doesn't depend on the order it came in, and leaves the input alone", () => {
     const before = JSON.stringify(fs);
     for (let i = 0; i < fs.length; i++) expect(order([...fs.slice(i), ...fs.slice(0, i)].reverse())).toEqual(want);
@@ -169,8 +204,19 @@ describe("every combination, with missing, null and unknown values", () => {
     hosts: [[A], [A, B], [], undefined, null], hosts_resolved: [[], [B], [A, B], undefined],
   })].map((over, id) => finding({ ...over, id, host: id % 3 ? A : null, title: (id % 5 ? "A" : null) as string, risk: id % 7 ? 75 : undefined }));
 
+  const missed = [...product<Partial<NotChecked>>({ top_priority: [true, false, undefined, null, "??"], severity: ["critical", "high", "low", undefined, null, "??"], host: [A, B, null, undefined], why: ["No answer", undefined] })]
+    .map((over, i) => ({ area: "vulns", tool: "naabu", ...over, title: String(i).padStart(4, "0") }) as NotChecked);
+  const byTitle = (a: { title: string }, b: { title: string }) => (a.title < b.title ? -1 : 1);
+
   it.each(HOSTS.map((h, i) => [i, h] as const))("loses nothing and hides no emergency (hosts %i)", (_, hosts) => {
-    const q = workQueue(cases, hosts, NOW), placed = all(q);
+    const q = workQueue(cases, hosts, NOW, missed), everything = all(q);
+    // the one double listing: an emergency that wasn't checked is in Not checked and in Needs you
+    expect(q.not_checked.map((p) => p.item).sort(byTitle)).toEqual(missed);
+    const twice = q.needs.filter((p) => !("id" in p.item));
+    expect(twice.map((p) => p.item).sort(byTitle)).toEqual(missed.filter((n) => n.top_priority === true || n.severity === "critical"));
+    expect(twice.every((p) => p.reason.startsWith("Not checked this time: may still be there"))).toBe(true);
+    const placed = everything.filter((p) => "id" in p.item);
+    expect(everything).toHaveLength(cases.length + missed.length + twice.length);
     expect(placed).toHaveLength(cases.length);
     expect(new Set(placed.map((p) => (p.item as Finding).id)).size).toBe(cases.length);
     const said = new Set(hosts.filter((h) => h.decision === "not_ours").map((h) => h.host));
@@ -197,12 +243,12 @@ describe("the demo companies", () => {
     const { findings } = snap.endpoints["/findings"] as FindingsResponse, { hosts } = snap.endpoints["/triage"] as { hosts: TriageHost[] };
     const nc = (snap.endpoints["/changes"] as Changes).findings?.not_checked ?? [];
     const q = workQueue(findings, hosts, new Date(snap.exported_at), nc);
-    expect(all(q)).toHaveLength(findings.length + nc.length);
+    expect(all(q)).toHaveLength(findings.length + nc.length + q.needs.filter((p) => !("id" in p.item)).length);
     expect(q.not_checked).toHaveLength(nc.length);
     expect(q.plan.filter((p) => (p.item as Finding).top_priority)).toEqual([]);
     const notOursHosts = new Set(hosts.filter((h) => h.decision === "not_ours").map((h) => h.host));
     expect(q.dismissed.filter((p) => { const f = p.item as Finding; return f.top_priority && f.status !== "false_positive" && !f.hosts!.every((h) => notOursHosts.has(h)); })).toEqual([]);
     // on the day the server answered, late here is late there
-    for (const p of [...q.needs, ...q.plan]) expect([p.item.title, p.reason.startsWith("Late")]).toEqual([p.item.title, (p.item as Finding).overdue]);
+    for (const p of [...q.needs, ...q.plan].filter((x) => "id" in x.item)) expect([p.item.title, p.reason.startsWith("Late")]).toEqual([p.item.title, (p.item as Finding).overdue]);
   });
 });
