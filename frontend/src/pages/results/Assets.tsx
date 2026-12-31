@@ -1,6 +1,6 @@
 // The Assets tab (Inventory): hosts, their status, TLS and hosting, and the row that opens each host.
-import { useEffect, useMemo, useState } from "react";
-import { api, Asset } from "../../api";
+import { useMemo, useState } from "react";
+import { Asset } from "../../api";
 import { Chip, Button, Empty, LoadError } from "../../components/ui";
 import { AssetStatus, EntityChip, HostingChips, NONE, OpenEntity, RiskChip, SEVS, SEV_TONE, TlsChip, clickRow, fileUrl, pickTriage, useUrlFilter } from "./shared";
 import { useScan } from "../../scanData";
@@ -22,7 +22,8 @@ const ASSET_FILTERS: { key: string; label: string; test: (a: Asset) => boolean }
 const assetStatusKey = (a: Asset) => a.triage || (a.in_cmdb ? "cmdb" : "undecided");
 
 export function AssetsTab(props: { scanId: string; initial: Record<string, string | boolean>; onEntity: OpenEntity }) {
-  const [assets, setAssets] = useState<Asset[] | null>(null);
+  const { data, error: err, reload } = useScan<{ assets: Asset[]; decisions?: Record<string, string> }>(props.scanId, "/assets");
+  const assets = data?.assets, decisions = data?.decisions ?? {};
   const [on, setOn] = useState<Set<string>>(
     new Set([
       ...Object.keys(props.initial).filter((k) => props.initial[k] === true),
@@ -33,18 +34,8 @@ export function AssetsTab(props: { scanId: string; initial: Record<string, strin
   const [status, setStatus] = useUrlFilter("status", typeof props.initial.status === "string" ? props.initial.status : "");
   const [sort, setSort] = useState<"host" | "issues" | "expiry">("issues");
   const [limit, setLimit] = useState(100);
-  const [decisions, setDecisions] = useState<Record<string, string>>({});
-  const [err, setErr] = useState<unknown>(null);
   const triage = useScan(props.scanId, "/triage", pickTriage, NONE).data;
   const workOf = useMemo(() => new Map((triage ?? []).map((h) => [h.host, hostSummary(h)])), [triage]);
-  const [tries, setTries] = useState(0);
-  useEffect(() => {
-    setErr(null);
-    api<{ assets: Asset[]; decisions?: Record<string, string> }>(`/api/scans/${props.scanId}/assets`).then((r) => {
-      setAssets(r.assets);
-      if (r.decisions) setDecisions(r.decisions);
-    }).catch(setErr);
-  }, [props.scanId, tries]);
   const rows = useMemo(() => {
     if (!assets) return [];
     const ql = q.trim().toLowerCase();
@@ -57,7 +48,7 @@ export function AssetsTab(props: { scanId: string; initial: Record<string, strin
         sort === "host" ? a.host.localeCompare(b.host) : sort === "expiry" ? (a.tls_expiry ?? "9999").localeCompare(b.tls_expiry ?? "9999") : sevScore(b) - sevScore(a) || a.host.localeCompare(b.host)
       );
   }, [assets, on, q, sort, status]);
-  if (err) return <LoadError what="the assets" error={err} onRetry={() => setTries((n) => n + 1)} />;
+  if (err) return <LoadError what="the assets" error={err} onRetry={reload} />;
   if (!assets) return <Empty>Loading…</Empty>;
   const shots = assets.some((a) => a.screenshot && fileUrl(props.scanId, a.screenshot));
   const toggle = (k: string) => {

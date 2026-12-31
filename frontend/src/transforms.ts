@@ -312,7 +312,10 @@ export function openIdsByHost(findings: Finding[]): Map<string, Set<number>> {
 export function findingLabels(fs: Finding[]): Map<number, string> {
   const count = (k: (f: Finding) => string) => { const n = new Map<string, number>(); for (const f of fs) n.set(k(f), (n.get(k(f)) ?? 0) + 1); return n; };
   const groups = count((f) => f.group), titles = count((f) => f.title);
-  return new Map(fs.map((f) => [f.id, groups.get(f.group) === 1 ? f.group : titles.get(f.title) === 1 || !f.evidence_ref ? f.title : `${f.title} (${f.evidence_ref})`]));
+  return new Map(fs.map((f) => {
+    const tell = f.evidence_ref || fmtHosts(hostsOf(f));
+    return [f.id, groups.get(f.group) === 1 ? f.group : titles.get(f.title) === 1 || !tell ? f.title : `${f.title} (${tell})`];
+  }));
 }
 
 /** The DNS records an open finding is about. Only what the finding says: a takeover's named target (or, if it names none,

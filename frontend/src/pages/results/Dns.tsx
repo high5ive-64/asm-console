@@ -1,6 +1,6 @@
 // The DNS tab (Inventory).
-import { useEffect, useMemo, useState } from "react";
-import { api, DnsResponse, Finding } from "../../api";
+import { useMemo, useState } from "react";
+import { DnsResponse, Finding } from "../../api";
 import { Card, Empty, LoadError, SortTh } from "../../components/ui";
 import { useScan } from "../../scanData";
 import { Sort, sortRows } from "../../tableSort";
@@ -10,19 +10,13 @@ import { OpenEntity, SEV_TONE, TAG_LABEL, clickRow, pickFindings } from "./share
 const markLabel = (f: Finding) => TAG_LABEL[["takeover", "spf_broken"].find((t) => f.tags.includes(t)) ?? ""] ?? f.group;
 
 export function DnsTab(props: { scanId: string; onEntity: OpenEntity }) {
-  const [data, setData] = useState<DnsResponse | null>(null);
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
   const [sort, setSort] = useState<Sort<"host" | "type" | "value"> | null>(null);
-  const [err, setErr] = useState<unknown>(null);
-  const [tries, setTries] = useState(0);
-  useEffect(() => {
-    setErr(null);
-    api<DnsResponse>(`/api/scans/${props.scanId}/dns`).then(setData).catch(setErr);   // a failure is not "no records"
-  }, [props.scanId, tries]);
+  const { data, error: err, reload } = useScan<DnsResponse>(props.scanId, "/dns");   // a failure is not "no records"
   const findings = useScan(props.scanId, "/findings", pickFindings);
   const marks = useMemo(() => (data && findings.data ? dnsMarks(data.records, findings.data) : null), [data, findings.data]);
-  if (err) return <LoadError what="the DNS records" error={err} onRetry={() => setTries((n) => n + 1)} />;
+  if (err) return <LoadError what="the DNS records" error={err} onRetry={reload} />;
   if (!data) return <Empty>Loading…</Empty>;
   const ql = q.trim().toLowerCase();
   const rows = sortRows(

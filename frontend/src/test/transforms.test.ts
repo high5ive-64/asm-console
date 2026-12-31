@@ -284,6 +284,10 @@ describe("findingLabels", () => {
     const l = findingLabels([f(1, "CSP", "CSP (4 instances)"), f(2, "Weak TLS", "Weak TLS: RC4"), f(3, "Weak TLS", "Weak TLS: 3DES"), f(4, "Key", "Key", "a.js"), f(5, "Key", "Key", "b.js"), f(6, "Key", "Key")]);
     expect([...l.values()]).toEqual(["CSP", "Weak TLS: RC4", "Weak TLS: 3DES", "Key (a.js)", "Key (b.js)", "Key"]);
   });
+  it("names the host when two hosts' findings read the same and have no evidence", () => {
+    const l = findingLabels([{ ...f(1, "CSP", "CSP"), hosts: ["a.acme.com"] }, { ...f(2, "CSP", "CSP"), hosts: ["b.acme.com"] }]);
+    expect([...l.values()]).toEqual(["CSP (a.acme.com)", "CSP (b.acme.com)"]);
+  });
 });
 
 describe("dnsMarks", () => {

@@ -81,8 +81,9 @@ export function Results(props: { scan: Scan }) {
   }, []);
   const goFromDrawer = useCallback((l: NavLink) => { setDetail([]); go(l); }, [go]);
   const running = props.scan.status === "running";
-  // stages finishing change the shared answers (scanData): fetch them again on the next tab, and once the scan ends
-  useEffect(() => (running ? () => invalidateScan(props.scan.id) : undefined), [running, nav, props.scan.id]);
+  // stages change the shared answers (scanData): fetch them again on opening the results, on each tab while the scan runs, and when it ends
+  const runNav = running ? nav : 0;
+  useEffect(() => invalidateScan(props.scan.id), [running, runNav, props.scan.id]);
   const activeSection = SECTIONS.find((sec) => sec.tabs.includes(tab)) ?? SECTIONS[0];
   return (
     <div className="stack">

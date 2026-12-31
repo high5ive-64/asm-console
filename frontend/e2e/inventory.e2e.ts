@@ -14,7 +14,7 @@ const assetRow = (page: Page, h: string) =>
   page.locator("table.assets tbody tr", { has: page.getByText(h, { exact: true }) }).first();
 const drawer = (page: Page) => page.getByRole("dialog", { name: "Detail" });
 const hostButton = (page: Page, h: string) => page.locator("main").getByRole("button", { name: h, exact: true }).first();
-const findingsList = (page: Page) => drawer(page).locator(".dsec", { has: page.getByRole("heading", { name: /^Findings on this host/ }) });
+const findingsList = (page: Page) => drawer(page).locator(".dsec", { has: page.getByRole("heading", { name: /^Findings (on this host|at this address)/ }) });
 /** The evidence rows (label and value), without Triage's own findings list: the drawer lists findings itself. */
 const evidenceIn = async (scope: Locator) => (await scope.locator(".td-row").allInnerTexts()).filter((t) => !/^Findings\b/i.test(t));
 
@@ -63,6 +63,15 @@ test("the host drawer shows the same evidence and findings as Triage", async ({ 
   await expect(drawer(page).locator("button:focus")).toHaveCount(1);   // the button that was pressed is gone: focus stays in the drawer
   await drawer(page).getByRole("button", { name: "‹ Back" }).click();
   await expect(drawer(page).locator(".dtitle")).toHaveText("billing.acme.com");
+  await expect(drawer(page).getByRole("button", { name: "Close" })).toBeFocused();
+});
+
+test("going from one finding to another keeps focus in the drawer", async ({ page }) => {
+  await openInventory(page);
+  await assetRow(page, "staging.acme.com").click();
+  await findingsList(page).locator("button", { hasText: "Application Error Disclosure" }).click();
+  await drawer(page).getByRole("button", { name: /agent\.acme\.com/ }).and(page.getByTitle("Open this instance")).click();
+  await expect(drawer(page).locator(".drawer-crumbs .cur")).toHaveText(/finding$/);
   await expect(drawer(page).getByRole("button", { name: "Close" })).toBeFocused();
 });
 
@@ -121,7 +130,7 @@ test("IPs count the open findings on each address and link to them", async ({ pa
   expect(n).toBeGreaterThan(0);
   await count.click();
   await expect(drawer(page).locator(".dtitle")).toHaveText("203.0.113.30");
-  await expect(findingsList(page).getByRole("heading")).toHaveText(`Findings on this host (${n})`);
+  await expect(findingsList(page).getByRole("heading")).toHaveText(`Findings at this address (${n})`);
   await expect(findingsList(page).locator("button.reflink")).toHaveCount(n);
   await page.keyboard.press("Escape");
   await expect(count).toBeFocused();
@@ -179,7 +188,7 @@ test("an IP that is itself an asset still lists the hosts on it, and its count a
   const count = page.locator("table tbody tr", { hasText: ip }).getByRole("button", { name: /^\d+ findings?$/ });
   const n = parseInt(await count.innerText(), 10);
   await count.click();
-  await expect(findingsList(page).getByRole("heading")).toHaveText(`Findings on this host (${n})`);
+  await expect(findingsList(page).getByRole("heading")).toHaveText(`Findings at this address (${n})`);
   await expect(drawer(page).getByRole("heading", { name: "Resolves for 1 host" })).toBeVisible();
   await expect(drawer(page).getByRole("heading", { name: "Summary" })).toBeVisible();
   await expect(drawer(page).getByRole("button", { name: "Open in Findings ›" })).toBeVisible();   // an asset can be searched for by name
@@ -217,6 +226,35 @@ test("counts are fetched again when you change tab while the scan runs", async (
   await page.getByRole("tab", { name: "DNS" }).click();
   await page.getByRole("tab", { name: "IPs" }).click();
   await expect(row.getByRole("button", { name: "1 finding" })).toBeVisible();
+});
+
+test("when the scan ends, rows and counts refresh together and keep the search and sort", async ({ page }) => {
+  let ended = false;
+  const change = (path: string, edit: (body: any) => void) => page.route(`**/api/scans/${LATEST}/${path}`, async (route) => {   // eslint-disable-line @typescript-eslint/no-explicit-any
+    const r = await route.fetch(), body = await r.json();
+    edit(body);
+    await route.fulfill({ response: r, json: body });
+  });
+  await change("candidates", (b) => { b.scan.status = ended ? "completed" : "running"; });
+  await change("assets", (b) => { if (ended) b.assets.push({ ...b.assets[0], host: "new.acme.com" }); });
+  await change("ips", (b) => { if (ended) b.ips.push({ ...b.ips[0], ip: "203.0.113.200", hosts: ["new.acme.com"] }); });
+  await change("dns", (b) => { if (ended) b.records.push({ host: "new.acme.com", rtype: "A", value: "203.0.113.200" }); });
+  await change("findings", (b) => { if (ended) b.findings.push({ ...b.findings[0], id: 9999, host: "new.acme.com", hosts: ["new.acme.com"], hosts_resolved: [], status: "observation" }); });
+  for (const [tab, box, th] of [["assets", "Search this scan by host, IP or technology", ""], ["ips", "Search IPs", "Hosts"], ["dns", "Filter DNS records", "Host"]]) {
+    ended = false;
+    await page.goto(`/scans/${LATEST}?tab=${tab}`);
+    await page.locator("button.step-btn", { hasText: "Results" }).click();
+    const rows = page.locator("main table tbody tr");
+    await page.getByLabel(box).fill("e");
+    if (th) await page.locator("main th", { hasText: th }).first().getByRole("button").click();
+    await expect(rows.first()).toBeVisible();
+    await expect(rows.filter({ hasText: "new.acme.com" })).toHaveCount(0);
+    ended = true;
+    await expect(rows.filter({ hasText: "new.acme.com" })).toHaveCount(1, { timeout: 10_000 });   // the page asks every 4 seconds
+    await expect(page.getByLabel(box)).toHaveValue("e");
+    if (th) await expect(page.locator("main th", { hasText: th }).first()).not.toHaveAttribute("aria-sort", "none");
+    if (tab === "ips") await expect(rows.filter({ hasText: "new.acme.com" }).getByRole("button", { name: "1 finding" })).toBeVisible();
+  }
 });
 
 test("DNS marks the records an open finding is about and links to it", async ({ page }) => {

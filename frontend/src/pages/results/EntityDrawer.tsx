@@ -154,7 +154,7 @@ export function EntityDrawer(props: {
           <button ref={closeRef} className="drawer-close" onClick={props.onClose} aria-label="Close">×</button>
         </div>
         <div className="drawer-body">
-          {top.kind === "finding" && <FindingBody scanId={props.scanId} id={Number(top.id)} go={props.go} onEntity={props.onEntity} />}
+          {top.kind === "finding" && <FindingBody key={top.id} scanId={props.scanId} id={Number(top.id)} go={props.go} onEntity={props.onEntity} />}
           {top.kind === "path" && <PathDetailView scanId={props.scanId} id={top.id} go={props.go} onEntity={props.onEntity} />}
           {top.kind === "host" && <HostDetailView scanId={props.scanId} id={top.id} go={props.go} onEntity={props.onEntity} />}
           {top.kind === "more" && <MoreView scanId={props.scanId} minSev={Number(top.id)} onEntity={props.onEntity} />}
@@ -369,6 +369,7 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
   const { open, resolved } = findingsOn(findings, [props.id, ...ipHosts]);
   const hf = open
     .sort((x, y) => SEVS.indexOf(x.severity) - SEVS.indexOf(y.severity));
+  const where = onIp.length > 0 ? "at this address" : "on this host";
   const labels = findingLabels([...hf, ...resolved.map((r) => r.f)]);
   const listed = a?.evidence ? a.ports.filter((p) => !a.evidence!.ports.map(Number).includes(p)) : [];   // the evidence has the confirmed ports only, once checked
   return (
@@ -418,9 +419,9 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
         </div>
       )}
       <div className="dsec">
-        <h4>Findings on this host{findingsErr ? "" : ` (${hf.length})`}</h4>
+        <h4>Findings {where}{findingsErr ? "" : ` (${hf.length})`}</h4>
         {hf.length === 0 ? (
-          <p className="muted small">{findingsErr ? "The findings couldn't be loaded." : "No open findings on this host."}</p>
+          <p className="muted small">{findingsErr ? "The findings couldn't be loaded." : `No open findings ${where}.`}</p>
         ) : (
           <Capped items={hf} step={50}>{(shown) => (
             <div className="reflist">

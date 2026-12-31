@@ -1,6 +1,6 @@
 // The IPs tab (Inventory).
-import { Fragment, useEffect, useMemo, useState } from "react";
-import { api, IpsResponse } from "../../api";
+import { Fragment, useMemo, useState } from "react";
+import { IpsResponse } from "../../api";
 import { Chip, Empty, LoadError, SortTh } from "../../components/ui";
 import { useScan } from "../../scanData";
 import { ipKey, Sort, sortRows } from "../../tableSort";
@@ -9,17 +9,11 @@ import { OpenEntity, clickRow, pickFindings } from "./shared";
 
 export function IpsTab(props: { scanId: string; onEntity: OpenEntity; initial?: Record<string, string | boolean> }) {
   const initialQ = typeof props.initial?.q === "string" ? props.initial.q : "";
-  const [data, setData] = useState<IpsResponse | null>(null);
   const [q, setQ] = useState(initialQ);
   const [onlyOwn, setOnlyOwn] = useState(!initialQ);
   const [open, setOpen] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort<"ip" | "hosts" | "findings" | "netblock"> | null>(null);
-  const [err, setErr] = useState<unknown>(null);
-  const [tries, setTries] = useState(0);
-  useEffect(() => {
-    setErr(null);
-    api<IpsResponse>(`/api/scans/${props.scanId}/ips`).then(setData).catch(setErr);
-  }, [props.scanId, tries]);
+  const { data, error: err, reload } = useScan<IpsResponse>(props.scanId, "/ips");
   const findings = useScan(props.scanId, "/findings", pickFindings);
   // the same findings the address's drawer lists: open on a host there, or on the address itself
   const openOn = useMemo(() => {
@@ -27,7 +21,7 @@ export function IpsTab(props: { scanId: string; onEntity: OpenEntity; initial?: 
     const by = openIdsByHost(findings.data);
     return new Map(data.ips.map((r) => [r.ip, new Set([r.ip, ...r.hosts].flatMap((h) => [...(by.get(h) ?? [])])).size]));
   }, [data, findings.data]);
-  if (err) return <LoadError what="the IPs" error={err} onRetry={() => setTries((n) => n + 1)} />;
+  if (err) return <LoadError what="the IPs" error={err} onRetry={reload} />;
   if (!data) return <Empty>Loading…</Empty>;
   const ql = q.trim().toLowerCase();
   const rows = sortRows(
