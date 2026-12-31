@@ -6,8 +6,10 @@ import pytest
 from asm import findings as fmod
 from asm.db import DB, migrate
 from asm.scan_view import build_findings_view, compute_changes, stamp_first_seen
+from asm.scan_view.age import stage_of_finding
 
 HOST, IP = "www.acme.com", "192.0.2.1"
+STAGE = stage_of_finding({"source_tool": "internetdb", "evidence_file": None}).key
 CVE = "Known-exploited vulnerability reported: CVE-2021-41773"
 PAGE = "Known-exploited vulnerability for apache http_server {}: CVE-2021-41773"
 VERIFIED = ("verified", "checked by Ana", "2026-01-02T09:00:00+00:00")
@@ -227,6 +229,20 @@ def test_a_copy_judged_otherwise_does_not_turn_verified(db):
     mark(db, scan(db, 1))
     mark(db, record(db, "s1", ip="192.0.2.2"), "false_positive")
     again = [scan(db, 2), record(db, "s2", ip="192.0.2.2")]
+    stamp_first_seen(db, "s2")
+    assert [verdict(db, i) for i in again] == [VERIFIED, OPEN]
+
+
+def test_a_port_judged_otherwise_at_another_address_does_not_turn_verified(db):
+    def both(n):
+        scan(db, n, found=False)
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, ?, 'done')", f"s{n}", STAGE)
+        return [fmod.record(db, f"s{n}", "exposure", "high", "PostgreSQL exposed on port 5432", HOST, "internetdb", f"{ip}:5432")
+                for ip in (IP, "192.0.2.2")]
+    first, second = both(1)
+    mark(db, first)
+    mark(db, second, "false_positive")
+    again = both(2)
     stamp_first_seen(db, "s2")
     assert [verdict(db, i) for i in again] == [VERIFIED, OPEN]
 

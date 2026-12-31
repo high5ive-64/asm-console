@@ -368,7 +368,7 @@ def _needs_new_check(db: DB, scan, f, was, versions_at) -> bool:
     if ip and ip not in was["copies"] and not was["cpe"] and not own_addresses(
             db.all("SELECT ips, cdn FROM assets WHERE scan_id = ?", scan["id"])).isdisjoint(was["copies"]):
         return True      # the address that was checked is still there, so this one was added, not moved to
-    was = was["copies"].get(ip, was) if ip else was
+    was = was["copies"].get(fmod.found_ip(f["evidence_ref"]), was)      # its own earlier row, whichever tool reported it
     if was["status"] != "verified" or not set(json.loads(f["cves"])) <= set(was["cves"]):
         return True
     if f["source_tool"] != "intel-cve":
