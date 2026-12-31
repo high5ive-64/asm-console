@@ -5,6 +5,8 @@ import { LATEST } from "./helpers";
 // #99: Inventory → Assets reads one way per column, colours technology and ports by their worst open finding,
 // and a row opens the host's drawer, with the same host evidence Triage shows. Read-only against the latest seeded scan.
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
+
 const openInventory = async (page: Page) => {
   await page.goto(`/scans/${LATEST}`);
   await page.locator("nav button.section", { hasText: "Inventory" }).click();
