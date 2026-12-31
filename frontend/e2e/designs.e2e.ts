@@ -208,6 +208,7 @@ for (const layout of ["rail", "sidebar", "chapters"]) {
         await page.setViewportSize({ width, height: 800 });
         await page.goto(`/scans/${LATEST}`);
         const nav = page.getByRole("navigation", { name: "Main" });
+        if (width === 390) await nav.getByRole("button", { name: "Menu", exact: true }).click();   // closed on a phone until asked for (#518)
         for (const name of ["New scan", "About", "Demo", "Settings"]) await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
         for (const name of ["Posture", "Exposure", "Threats", "Change", "Hygiene", "Inventory", "Risk", "Work", "Outputs"]) await expect(nav.getByRole("button", { name: new RegExp(`^${name}`) })).toBeVisible();
         await expect(nav.getByRole("button", { name: /Search/ })).toBeVisible();
@@ -278,6 +279,7 @@ test("on a phone the menu bar keeps the full width when touched or focused (#520
   await rail.hover();
   expect(await width(), "hovered").toBe(390);
   await page.mouse.move(200, 840);
+  await rail.getByRole("button", { name: "Menu", exact: true }).click();
   await rail.getByRole("link", { name: "Settings", exact: true }).focus();
   expect(await width(), "focused").toBe(390);
 });

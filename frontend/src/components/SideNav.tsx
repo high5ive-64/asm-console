@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { api, Scan } from "../api";
 import { LAYOUTS, RailMode, setPrefs, usePrefs } from "../designs";
 import { navigate } from "../router";
 import type { Mode } from "../colorMode";
 import { OV_SECTIONS, OvSec, pushView, useResultsOpen, useViewParams } from "../viewState";
-import { Brand, Link } from "./ui";
+import { Brand, Link, NavMenuButton, useMenu } from "./ui";
 import { DesignPicker } from "./DesignPicker";
 
 const I = (d: string) => (
@@ -43,10 +43,10 @@ export function SideNav(props: { path: string; scanId: string | null; onLogout?:
   const { tab, sec } = useViewParams(props.path);
   const resultsOpen = useResultsOpen();
   const [scan, setScan] = useState<Scan | null>(null);
-  const [pop, setPop] = useState(false);
   const [spy, setSpy] = useState<OvSec>("posture");
-  const popRef = useRef<HTMLDivElement>(null);
-  const popBtn = useRef<HTMLButtonElement>(null);
+  const { open: pop, setOpen: setPop, btn: popBtn, box: popRef } = useMenu(true);
+  const menu = useMenu();
+  const setMenu = menu.setOpen;
 
   useEffect(() => {
     setScan(null);
@@ -54,15 +54,7 @@ export function SideNav(props: { path: string; scanId: string | null; onLogout?:
     api<{ scans: Scan[] }>("/api/scans").then((r) => setScan(r.scans.find((x) => x.id === props.scanId) ?? null)).catch(() => {});
   }, [props.scanId, props.demo]);
 
-  useEffect(() => {   // the popover closes on Escape (focus returns to its button) and on a click outside it
-    if (!pop) return;
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setPop(false); popBtn.current?.focus(); } };
-    const down = (e: MouseEvent) => { if (!popRef.current?.contains(e.target as Node) && !popBtn.current?.contains(e.target as Node)) setPop(false); };
-    document.addEventListener("keydown", key);
-    document.addEventListener("mousedown", down);
-    return () => { document.removeEventListener("keydown", key); document.removeEventListener("mousedown", down); };
-  }, [pop]);
-  useEffect(() => setPop(false), [props.path]);
+  useEffect(() => { setPop(false); setMenu(false); }, [props.path, setPop, setMenu]);
 
   const chapters = layout === "chapters";
   useEffect(() => {   // Chapters: the section being read lights up in the sidebar
@@ -80,7 +72,7 @@ export function SideNav(props: { path: string; scanId: string | null; onLogout?:
   const openSec = (id: OvSec) => {
     if (chapters) {
       const go = () => document.getElementById(`sec-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-      if (tab !== "overview") { pushView({ tab: "overview", filter: {} }); setTimeout(go, 250); } else go();
+      if (tab !== "overview") { pushView({ tab: "overview", filter: {} }); setTimeout(go, 250); } else setTimeout(go);   // after the phone menu has closed and the page moved up
     } else pushView({ tab: "overview", filter: {}, sec: id });
   };
   const here = (id: OvSec) => tab === "overview" && (chapters ? spy === id : sec === id);
@@ -91,8 +83,10 @@ export function SideNav(props: { path: string; scanId: string | null; onLogout?:
   const linkOn = (to: string) => (to === "/" ? props.path === "/" : props.path.startsWith(to));
 
   return (
-    <nav className={`rail${pop ? " pop-open" : ""}`} aria-label="Main" data-wide={wide || undefined}>
+    <nav className={`rail${pop ? " pop-open" : ""}${menu.open ? " menu-open" : ""}`} aria-label="Main" data-wide={wide || undefined}
+      onClick={(e) => { if (menu.open && (e.target as Element).closest("a, .rail-link")) menu.close(); }}>
       <Link to="/" className="rail-brand" title="All scans"><Brand /></Link>
+      <NavMenuButton open={menu.open} onToggle={() => setMenu(!menu.open)} ref={menu.btn} />
       <div className="rail-scroll">
         {showSecs && (
           <>
