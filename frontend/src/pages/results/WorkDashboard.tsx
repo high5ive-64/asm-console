@@ -157,7 +157,7 @@ export function WorkDashboard(props: { scanId: string; go: (l: NavLink) => void;
       </div>
       {trend.bars.length > 0 && (
         <Card title="New versus fixed, last four scans" actions={<span className="wd-legend small muted"><i className="wd-sw wd-over" />new <i className="wd-sw wd-ok" />fixed</span>}>
-          <svg className="wd-trend" viewBox={`0 0 ${trend.bars.length * 80} 130`} role="img" aria-label={trend.summary}>
+          <svg className="wd-trend" viewBox={`0 -14 ${trend.bars.length * 80} 144`} role="img" aria-label={trend.summary}>
             {trend.bars.map((b, i) => (
               <g key={b.id} transform={`translate(${i * 80 + 12} 0)`}>
                 <rect className="wd-bar-new" x={0} y={104 - b.newH} width={24} height={b.newH} rx={2} />
