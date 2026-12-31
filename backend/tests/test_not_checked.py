@@ -7,6 +7,8 @@ from asm import findings as fmod
 from asm.db import DB, migrate
 from asm.scan_run.intake import REENRICH_EVIDENCE, _clear, _clear_prefix, _upsert_asset
 from asm.scan_view import compute_changes, scan_history, scan_row, stamp_first_seen
+from asm.scan_view.age import CENSYS_MARK, NOT_CHECKED, gone_since, why_not_checked
+from asm.scan_view.grouping import finding_keys
 from asm.scan_view.model import ScanView
 from asm.scan_view.serialise import _outcomes
 from asm.stages import stage_of_finding
@@ -365,3 +367,100 @@ def test_a_probe_that_got_no_answer_in_a_later_scan_checked_nothing(db, stage, t
         db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, ?, 'done', ?)", sid, stage, json.dumps(summary))
     ch = compute_changes(db, "b", "a")["findings"]
     assert len(ch["not_checked"]) == kept and len(ch["resolved"]) == (not kept)
+
+
+# ---- #517: each one says why -------------------------------------------------------------------
+
+def _why(db, sid="b", against="a"):
+    return [(f["reason"], f["why"]) for f in compute_changes(db, sid, against)["findings"]["not_checked"]]
+
+
+def _two(db, tool, stage, summary, status="done", evidence=None, efile=None, title="Problem", theirs=False):
+    """A finding, then a scan where its stage had `status` and `summary` and didn't report it."""
+    for sid, month in (("a", "01"), ("b", "02")):
+        scan(db, sid, month, None)
+        later = sid == "b"
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, ?, ?, ?)", sid, stage, status if later else "done", json.dumps(summary if later else {}))
+        with db.tx():
+            _upsert_asset(db, sid, HOST, third_party=theirs and later)
+    fmod.record(db, "a", "web", "high", title, HOST, tool, evidence, efile=efile)
+
+
+@NOT_RUN
+def test_the_reason_is_a_stage_that_did_not_finish(db, status):
+    scan(db, "a", "01", "done", found=True)
+    scan(db, "b", "02", status)
+    assert _why(db) == [("not_finished", NOT_CHECKED["not_finished"])]
+
+
+@pytest.mark.parametrize("reason,args", [
+    ("no_answer", dict(tool="agent-probe", stage="agent_probe", summary={"no_answer": [HOST]})),
+    ("no_answer", dict(tool="webfiles", stage="webfiles", summary={"no_answer_titles": [f"{HOST} {TITLE}"]}, title=TITLE)),
+    ("no_answer", dict(tool="agent-probe", stage="agent_probe", summary={"no_answer": [HOST]}, theirs=True)),
+    ("broke_off", dict(tool="bbot:nuclei", stage="bbot_light", summary={"partial_passes": ["light"]}, efile="bbot/light/output.json")),
+    ("third_party", dict(tool="webfiles", stage="webfiles", summary={}, theirs=True)),
+    ("left_out", dict(tool="zap", stage="zap", summary={"not_crawled": [HOST]})),
+    ("left_out", dict(tool="internetdb", stage="ports", summary={"not_targeted": ["ip:192.0.2.1"]}, evidence="192.0.2.1:22")),
+    ("not_finished", dict(tool="webfiles", stage="webfiles", summary={}, status="failed", theirs=True)),
+])
+def test_the_reason_says_what_kept_the_scan_from_looking(db, reason, args):
+    _two(db, **args)
+    assert _why(db) == [(reason, NOT_CHECKED[reason])]
+
+
+def test_the_reason_never_quotes_the_scanned_host(db):
+    """Its words are fixed: a title or host is tool output, and stays in its own field."""
+    evil = "<img src=x onerror=alert(1)>"
+    scan(db, "a", "01", "done")
+    fmod.record(db, "a", "exposure", "high", evil, HOST, "webfiles")
+    scan(db, "b", "02", "failed")
+    [f] = compute_changes(db, "b", "a")["findings"]["not_checked"]
+    assert f["title"] == evil and f["why"] in NOT_CHECKED.values()
+
+
+def test_the_summary_counts_the_same_reasons_as_the_list(db):
+    _two(db, "agent-probe", "agent_probe", {"no_answer": [HOST]})
+    fmod.record(db, "a", "exposure", "high", TITLE, HOST, "webfiles")
+    ch = compute_changes(db, "b", "a")
+    assert sorted(f["reason"] for f in ch["findings"]["not_checked"]) == ["no_answer", "not_finished"]
+    assert sum(line.startswith("1 earlier finding wasn't checked") for line in ch["headline"]) == 2
+
+
+def test_a_duplicate_the_scan_did_look_for_does_not_hide_the_reason(db):
+    """Two findings on one key, one IP each: only the less severe one's lookup was left out."""
+    def on(ip, sev):
+        return {"source_tool": "censys", "evidence_file": "services/censys.json", "evidence_ref": f"{ip}:6379", "hosts": [HOST],
+                "host": HOST, "severity": sev, "title": "Redis", "area": "services", "fixed_by": "none", "fingerprint": None}
+    before = [(on("192.0.2.1", "high"), "k"), (on("192.0.2.2", "low"), "k")]
+    _, [(f, why)] = gone_since(before, set(), [], {"ports": "done"}, {("ports", "censys:192.0.2.2")})
+    assert (f["severity"], why) == ("high", "left_out")
+
+
+def test_a_censys_port_needs_the_ports_stage_too(db):
+    """Only the ports stage asks Censys, so the later check's own success doesn't cover a port Censys listed (#406)."""
+    f = {"source_tool": "service-auth", "evidence_file": None, "evidence_ref": f"{CENSYS_MARK}192.0.2.1) 192.0.2.1:6379 auth_required: no", "hosts": [HOST],
+         "host": HOST, "severity": "high", "title": "Redis", "area": "services", "fixed_by": "none", "fingerprint": None}
+    assert why_not_checked(f, {"service_auth": "done", "ports": "failed"}) == "not_finished"
+    assert why_not_checked(f, {"service_auth": "done", "ports": "done"}) is None
+
+
+def test_the_reason_can_come_from_an_older_scans_copy(db):
+    """The scan before saw the port on one IP; an older scan saw it on another, which this scan left out (#453)."""
+    def on(ip):
+        return {"source_tool": "censys", "evidence_file": "services/censys.json", "evidence_ref": f"{ip}:6379", "hosts": [HOST],
+                "host": HOST, "severity": "high", "title": "Redis", "area": "services", "fixed_by": "none", "fingerprint": None}
+    before = on("192.0.2.1")
+    older = [{**on("192.0.2.2"), "moved": {("ports", "censys:192.0.2.2")}}]
+    _, [(f, why)] = gone_since([(before, finding_keys(before)[0])], set(), [], {"ports": "done"}, set(), older=older)
+    assert (f["evidence_ref"], why) == ("192.0.2.1:6379", "left_out")
+
+
+def test_a_top_priority_one_is_marked(db):
+    """The queue puts it in front of people although no scan has seen it since (#517)."""
+    scan(db, "a", "01", "done")
+    fmod.record(db, "a", "exposure", "high", "Exposed environment file", HOST, "webfiles")
+    fmod.record(db, "a", "exposure", "low", "Directory listing", HOST, "webfiles")
+    scan(db, "b", "02", "failed")
+    rows = {f["title"]: f["top_priority"] for f in compute_changes(db, "b", "a")["findings"]["not_checked"]}
+    by_rule = {f["title"]: fmod.top_priority(dict(f)) for f in db.all("SELECT * FROM findings WHERE scan_id = 'a'")}
+    assert rows == by_rule and set(rows.values()) == {True, False}
