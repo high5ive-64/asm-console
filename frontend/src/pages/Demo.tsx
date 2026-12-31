@@ -29,12 +29,14 @@ export function DemoView({ snap: frozen, standalone }: { snap: Snapshot; standal
   const root = (demoScan() as { root_domain: string }).root_domain;
   return (
     <div className="page">
-      <div className="results-head">
-        <h1 className="mono">{root}</h1>
-        <span className="muted small">Sample data (synthetic)</span>
-      </div>
-      <DemoBanner domain={root} />
-      <Results scan={demoScan()} />
+      <Results scan={demoScan()} head={
+        <div className="results-head scan-id">
+          <h1 className="mono">{root}</h1>
+          <span className="muted small">Sample data (synthetic)</span>
+        </div>
+      }>
+        <DemoBanner domain={root} />
+      </Results>
     </div>
   );
 }

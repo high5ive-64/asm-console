@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, setCsrf, setUnauthorisedHandler } from "./api";
-import { Chip, Link, Brand } from "./components/ui";
+import { Chip, Link, Brand, NavMenuButton, useMenu } from "./components/ui";
 import { ScanList } from "./components/ScanList";
 import { DesignPicker } from "./components/DesignPicker";
 import { setPrefs, usePrefs } from "./designs";
@@ -46,6 +46,10 @@ export function App() {
   const [theme, setTheme] = useColorMode();
   const { layout, color: design, theme: installedTheme } = usePrefs();
   const cycleTheme = () => setTheme((t) => (design === "classic" ? (t === "auto" ? "light" : t === "light" ? "dark" : "auto") : t === "light" ? "dark" : "light"));   // the other colours have no Auto (#201)
+
+  const menu = useMenu();   // the Original layout's phone menu; the others have SideNav's
+  const setMenu = menu.setOpen;
+  useEffect(() => setMenu(false), [path, setMenu]);
 
   useEffect(() => {
     setUnauthorisedHandler(() => {
@@ -101,8 +105,10 @@ export function App() {
 
   return (
     <div className="shell">
-      <nav className="sidebar" aria-label="Main">
+      <nav className={menu.open ? "sidebar menu-open" : "sidebar"} aria-label="Main"
+        onClick={(e) => { if (menu.open && (e.target as Element).closest("a")) menu.close(); }}>
         <Brand />
+        <NavMenuButton open={menu.open} onToggle={() => setMenu(!menu.open)} ref={menu.btn} />
         <ul>
           {NAV.map((n) => {
             const active = n.to === "/" ? path === "/" : path.startsWith(n.to);

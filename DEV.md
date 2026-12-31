@@ -73,6 +73,8 @@ Each colour also sets `--well` and `--well-border` (a recessed chart well and th
 The sidebar (`components/SideNav.tsx`) drives the Overview sections through `src/viewState.ts` (the open tab, filters and
 `?sec=` live in the URL); `pages/Results.tsx` and `OverviewTab` read the same state, and the sections only render when
 the shell provides `SectionsCtx` (so the Original layout keeps the single-page Overview; the static public demo has the Rail shell too, #185).
+At 900px and below, every layout's navigation closes to `NavMenuButton` (#518). Menus share `useMenu` in `components/ui.tsx` (Escape, focus return, a press outside); a
+scan's rarer actions go in its `MoreMenu`. `Results` draws the scan header, from the `head` and `actions` its page passes. `e2e/shell.e2e.ts` checks all of this in every layout and colour.
 
 Charts (#179): the gauge, ring, segmented bar and sparkline in `components/Charts.tsx` take plain data and colour by
 token (`var(--bad)` etc.), so they restyle with every design for free. Their arithmetic lives in `chartGeometry.ts`

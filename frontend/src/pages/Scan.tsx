@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError, Candidate, CandidatesResponse, SecretStatus, Settings } from "../api";
-import { Chip, Button, Card, ConfirmButton, elapsed, Empty, fmtDate, fmtDur, Link, useNow, useToast } from "../components/ui";
+import { Chip, Button, Card, ConfirmButton, elapsed, Empty, fmtDate, fmtDur, Link, MoreMenu, useNow, useToast } from "../components/ui";
 import { navigate } from "../router";
+import { daysAgo } from "../transforms";
 import { Stepper } from "./NewScan";
 import { LiveRun, PreRun, RunSetupView } from "./Run";
 import { Results } from "./Results";
@@ -152,37 +153,51 @@ export function ScanPage(props: { id: string }) {
 
   const live = scan.status === "running" ? 6 : scan.status === "discovering" ? 1 : null;
 
-  return (
-    <div className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="mono">{scan.root_domain}</h1>
-          <span className="muted small">Created {fmtDate(scan.created_at)}</span>
-        </div>
-        <div className="inline">
+  const setupLink = finishedScan && view === null;   // a finished scan opens on its results, with the steps behind a link
+  const ran = scan.finished_at ?? scan.created_at;
+  const head = (
+    <div className="scan-id">
+      <h1 className="mono">{scan.root_domain}</h1>
+      <div className="scan-meta">
+        {finishedScan ? (
+          <>
+            <span title={`Created ${fmtDate(scan.created_at)}, finished ${fmtDate(scan.finished_at)}`}>Scanned {new Date(ran).toLocaleDateString(undefined, { dateStyle: "medium" })}</span>
+            <span className="scan-age">{daysAgo(ran)}</span>
+          </>
+        ) : <span>Created {fmtDate(scan.created_at)}</span>}
+        {scan.status !== "completed" && (
           <Chip tone={scan.status === "discovering" || scan.status === "running" ? "info" : scan.status === "scope_confirmed" ? "good" : "muted"}>
             {scan.status.replace(/_/g, " ")}
           </Chip>
-          {scan.status !== "discovering" && scan.status !== "running" && (
-            <ConfirmButton kind="danger" small onConfirm={remove} armedLabel={`Click again: delete ${scan.root_domain} and its run folder`}>
-              Delete scan
-            </ConfirmButton>
-          )}
-        </div>
-      </div>
-      {finishedScan && view === null ? (
-        setupOpen ? (
-          <div className="setup-expand">
-            <button className="setup-toggle linklike" onClick={() => setSetupOpen(false)}>Scan setup ▾</button>
-            <Stepper current={shown} reach={reach} onPick={pick} live={live} natural={view !== null ? natural : undefined} />
-          </div>
-        ) : (
-          <button className="setup-chip" onClick={() => setSetupOpen(true)} title="Show the scan setup steps">
-            Scan setup <span className="muted">· completed</span> <span aria-hidden="true">▸</span>
+        )}
+        {setupLink && (
+          <button className="linklike small scan-setup" aria-expanded={setupOpen} onClick={() => setSetupOpen(!setupOpen)} title="The scan's setup steps">
+            Scan setup <span aria-hidden="true">{setupOpen ? "▾" : "▸"}</span>
           </button>
-        )
-      ) : (
-        <Stepper current={shown} reach={reach} onPick={pick} live={live} natural={view !== null ? natural : undefined} />
+        )}
+      </div>
+    </div>
+  );
+  const actions = scan.status !== "discovering" && scan.status !== "running" && (
+    <ConfirmButton kind="danger" small onConfirm={remove} armedLabel={`Click again: delete ${scan.root_domain} and its run folder`}>
+      Delete scan
+    </ConfirmButton>
+  );
+  const results = inRun && shown === 7;   // Results draws the header itself, in one row with its search
+  const steps = (!setupLink || setupOpen) && (
+    <Stepper current={shown} reach={reach} onPick={pick} live={live} natural={view !== null ? natural : undefined} />
+  );
+
+  return (
+    <div className="page">
+      {!results && (
+        <>
+          <div className="page-head">
+            {head}
+            {actions && <MoreMenu>{() => actions}</MoreMenu>}
+          </div>
+          {steps}
+        </>
       )}
 
       {view !== null && live !== null && view !== 7 && (
@@ -206,7 +221,7 @@ export function ScanPage(props: { id: string }) {
       {inRun && view === 4 && <RunSetupView scan={scan} section="options" />}
       {inRun && view === 5 && <RunSetupView scan={scan} section="all" />}
       {inRun && shown === 6 && view !== null && <LiveRun scan={scan} reload={load} />}
-      {inRun && shown === 7 && <Results key={scan.id} scan={scan} />}
+      {results && <Results key={scan.id} scan={scan} head={head} actions={actions}>{steps}</Results>}
 
       {view === null && (
         <>

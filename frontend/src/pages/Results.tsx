@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { api, capabilities, NavLink, ResultsTab, Scan, SearchResponse } from "../api";
 import { useStages } from "../stages";
-import { Chip, Button, ErrorBoundary } from "../components/ui";
+import { Chip, Button, ErrorBoundary, MoreMenu, useNarrow } from "../components/ui";
 import { AiScanTab } from "./results/Ai";
 import { AssetsTab } from "./results/Assets";
 import { AttackPathsTab } from "./results/AttackPaths";
@@ -30,7 +30,10 @@ const SECTIONS: { key: string; label: string; tabs: ResultsTab[] }[] = [
 
 const NO_SUBTAB: ResultsTab[] = ["finding", "triage"];
 
-export function Results(props: { scan: Scan }) {
+/** `head` is the scan's title and `actions` what its More menu holds; the header puts both in one row with the search (#518).
+ *  `children` go between that row and the tabs. */
+export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNode; children?: ReactNode }) {
+  const narrow = useNarrow();
   useStages(); // tool labels come from the stage registry; re-render once it has loaded
   const [view0] = useState(readView);
   const [tab, setTab] = useState<ResultsTab>(view0.tab);
@@ -81,16 +84,24 @@ export function Results(props: { scan: Scan }) {
   const goFromDrawer = useCallback((l: NavLink) => { setDetail([]); go(l); }, [go]);
   const running = props.scan.status === "running";
   const activeSection = SECTIONS.find((sec) => sec.tabs.includes(tab)) ?? SECTIONS[0];
+  const share = (close?: () => void) => (
+    <>
+      <Button kind="secondary" small onClick={() => { close?.(); go({ tab: "reports", filter: {} }); }}>
+        Export report
+      </Button>
+      <ScheduleControl scanId={props.scan.id} root={props.scan.root_domain} />
+    </>
+  );
   return (
     <div className="stack">
-      {running && <div className="banner banner-info">The scan is still running: these results are partial and fill in as stages finish.</div>}
       <div className="results-header">
+        {props.head}
+        {narrow && <MoreMenu>{(close) => <>{share(close)}{props.actions}</>}</MoreMenu>}
         <GlobalSearch scanId={props.scan.id} go={go} />
-        <Button kind="secondary" small onClick={() => go({ tab: "reports", filter: {} })}>
-          Export report
-        </Button>
-        <ScheduleControl scanId={props.scan.id} root={props.scan.root_domain} />
+        {!narrow && <div className="inline header-tools">{share()}{props.actions && <MoreMenu>{() => props.actions}</MoreMenu>}</div>}
       </div>
+      {props.children}
+      {running && <div className="banner banner-info">The scan is still running: these results are partial and fill in as stages finish.</div>}
       <nav className="sections" aria-label="Sections">
         {SECTIONS.map((sec) => (
           <button
