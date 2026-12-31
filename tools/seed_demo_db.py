@@ -321,8 +321,9 @@ def seed_scan(db, fmod, stamp, out: Path, co: Company, n: int) -> str:
             db.run("UPDATE findings SET status = ?, status_reason = ?, status_at = ?, note = ? WHERE scan_id = ? AND title LIKE ?",
                    status_, reason, finished, note_, sid, like)
         for host, decision, crit, owner, team, ticket, note in co.triage:
-            db.run("INSERT INTO triage (scan_id, host, decision, note, decided_at, owner, team, ticket, criticality) "
-                   "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", sid, host, decision, note, finished, owner, team, ticket, crit)
+            db.run("INSERT INTO triage (scan_id, host, decision, note, decided_at, owner, team, ticket, criticality, ticket_at) "
+                   "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", sid, host, decision, note, finished, owner, team, ticket, crit,
+                   iso(co.scans[n - 2][0], co.scans[n - 2][2]) if ticket == TICKET_REFOUND else finished if ticket else None)
             if ticket in TICKET_STATES:
                 fmod.apply_ticket_state(db, sid, host, TICKET_STATES[ticket])
             elif ticket == TICKET_REFOUND:      # already closed when this scan ran, so nothing here is resolved by it
@@ -348,7 +349,7 @@ def seed_scan(db, fmod, stamp, out: Path, co: Company, n: int) -> str:
                "WHERE scan_id = ? AND title LIKE ?", finished, co.regress[1], sid, co.regress[0])
     for host, *_, ticket, _note in co.triage if n == last - 1 else ():
         if ticket == TICKET_REFOUND:
-            db.run("INSERT INTO triage (scan_id, host, ticket) VALUES (?, ?, ?)", sid, host, ticket)
+            db.run("INSERT INTO triage (scan_id, host, ticket, ticket_at) VALUES (?, ?, ?, ?)", sid, host, ticket, finished)
             fmod.apply_ticket_state(db, sid, host, "closed")
     if n == 1:        # a few findings and hosts predate the first retained scan: the age logic carries them forward
         for f in co.findings:

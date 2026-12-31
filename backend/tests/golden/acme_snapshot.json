@@ -2448,6 +2448,9 @@
      "hosts": [
       "vpn.acme.com"
      ],
+     "hosts_first_seen": {
+      "vpn.acme.com": "2026-11-30T10:12:05+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 80,
@@ -2476,6 +2479,7 @@
      ],
      "title": "Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400",
      "top_priority": true,
+     "urgent_since": "2026-11-30T10:12:05+00:00",
      "version_confidence": "probable"
     },
     {
@@ -2498,6 +2502,9 @@
      "hosts": [
       "staging.acme.com"
      ],
+     "hosts_first_seen": {
+      "staging.acme.com": "2026-11-23T10:48:31+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 72,
@@ -2528,6 +2535,7 @@
      ],
      "title": "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211",
      "top_priority": true,
+     "urgent_since": "2026-11-23T10:48:31+00:00",
      "version_confidence": "confirmed"
     },
     {
@@ -2550,6 +2558,9 @@
      "hosts": [
       "portal.acme.com"
      ],
+     "hosts_first_seen": {
+      "portal.acme.com": "2026-11-16T09:41:12+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 70,
@@ -2579,6 +2590,7 @@
      ],
      "title": "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966",
      "top_priority": true,
+     "urgent_since": "2026-12-04T15:03:47+00:00",
      "version_confidence": "confirmed"
     },
     {
@@ -2601,6 +2613,9 @@
      "hosts": [
       "billing.acme.com"
      ],
+     "hosts_first_seen": {
+      "billing.acme.com": "2026-10-21T09:00:00+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 71,
@@ -2632,6 +2647,7 @@
      ],
      "title": "Known-exploited vulnerability for vmware spring_framework 5.3.17: CVE-2022-22965",
      "top_priority": true,
+     "urgent_since": "2026-11-16T09:41:12+00:00",
      "version_confidence": "probable"
     },
     {
@@ -2652,6 +2668,9 @@
      "hosts": [
       "legacy.acme.com"
      ],
+     "hosts_first_seen": {
+      "legacy.acme.com": "2026-10-06T09:00:00+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 79,
@@ -2682,6 +2701,7 @@
      ],
      "title": "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover",
      "top_priority": true,
+     "urgent_since": "2026-11-16T09:41:12+00:00",
      "version_confidence": null
     },
     {
@@ -2702,6 +2722,9 @@
      "hosts": [
       "staging.acme.com"
      ],
+     "hosts_first_seen": {
+      "staging.acme.com": "2026-11-23T10:48:31+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 77,
@@ -2730,6 +2753,7 @@
      ],
      "title": "Exposed Git repository config",
      "top_priority": true,
+     "urgent_since": "2026-11-23T10:48:31+00:00",
      "version_confidence": null
     },
     {
@@ -2750,6 +2774,9 @@
      "hosts": [
       "staging.acme.com"
      ],
+     "hosts_first_seen": {
+      "staging.acme.com": "2026-11-30T10:12:05+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 78,
@@ -2778,6 +2805,7 @@
      ],
      "title": "Exposed environment file (.env)",
      "top_priority": true,
+     "urgent_since": "2026-11-30T10:12:05+00:00",
      "version_confidence": null
     },
     {
@@ -2798,6 +2826,9 @@
      "hosts": [
       "agent.acme.com"
      ],
+     "hosts_first_seen": {
+      "agent.acme.com": "2026-11-30T10:12:05+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 95,
@@ -2823,6 +2854,7 @@
      "tags": [],
      "title": "MCP server lists its tools without authentication (4 tools)",
      "top_priority": false,
+     "urgent_since": "2026-11-30T10:12:05+00:00",
      "version_confidence": null
     },
     {
@@ -2843,6 +2875,9 @@
      "hosts": [
       "billing.acme.com"
      ],
+     "hosts_first_seen": {
+      "billing.acme.com": "2026-11-16T09:41:12+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 76,
@@ -2871,6 +2906,7 @@
      ],
      "title": "PostgreSQL exposed on port 5432",
      "top_priority": false,
+     "urgent_since": "2026-11-16T09:41:12+00:00",
      "version_confidence": null
     },
     {
@@ -2891,6 +2927,9 @@
      "hosts": [
       "agent.acme.com"
      ],
+     "hosts_first_seen": {
+      "agent.acme.com": "2026-11-30T10:12:05+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 93,
@@ -2916,6 +2955,7 @@
      "tags": [],
      "title": "Server-Side Request Forgery (OOB Interaction) Type: [GETPARAM] Parameter Name: [url] Probe: [http://] Interaction: [dns]",
      "top_priority": false,
+     "urgent_since": "2026-11-30T10:12:05+00:00",
      "version_confidence": null
     },
     {
@@ -2938,6 +2978,9 @@
      "hosts": [
       "portal.acme.com"
      ],
+     "hosts_first_seen": {
+      "portal.acme.com": "2026-11-16T09:41:12+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 73,
@@ -2965,6 +3008,7 @@
      ],
      "title": "Likely-exploited vulnerability reported: CVE-2020-11022",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": "probable"
     },
     {
@@ -2985,6 +3029,9 @@
      "hosts": [
       "acme-login.example"
      ],
+     "hosts_first_seen": {
+      "acme-login.example": "2026-11-30T10:12:05+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 97,
@@ -3012,6 +3059,7 @@
      ],
      "title": "Live page on a lookalike domain: acme-login.example",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": null
     },
     {
@@ -3032,6 +3080,9 @@
      "hosts": [
       "acrne-corp.example"
      ],
+     "hosts_first_seen": {
+      "acrne-corp.example": "2026-11-23T10:48:31+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 96,
@@ -3058,6 +3109,7 @@
      ],
      "title": "Registered lookalike with mail servers (look-alike characters): acrne-corp.example",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": null
     },
     {
@@ -3078,6 +3130,9 @@
      "hosts": [
       "acme.com"
      ],
+     "hosts_first_seen": {
+      "acme.com": "2026-11-30T10:12:05+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 84,
@@ -3104,6 +3159,7 @@
      ],
      "title": "DMARC policy is p=none: spoofed mail is not blocked",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": null
     },
     {
@@ -3124,6 +3180,9 @@
      "hosts": [
       "acme.com"
      ],
+     "hosts_first_seen": {
+      "acme.com": "2026-11-23T10:48:31+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 85,
@@ -3150,6 +3209,7 @@
      ],
      "title": "SPF needs flattening: 12 DNS lookups (limit 10)",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": null
     },
     {
@@ -3170,6 +3230,9 @@
      "hosts": [
       "vpn.acme.com"
      ],
+     "hosts_first_seen": {
+      "vpn.acme.com": "2026-11-30T10:12:05+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 82,
@@ -3197,6 +3260,7 @@
      ],
      "title": "TLS certificate expires within 30 days",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": null
     },
     {
@@ -3219,6 +3283,9 @@
      "hosts": [
       "api.acme.com"
      ],
+     "hosts_first_seen": {
+      "api.acme.com": "2026-11-16T09:41:12+00:00"
+     },
      "hosts_resolved": [
       "api.acme.com"
      ],
@@ -3247,6 +3314,7 @@
      "tags": [],
      "title": "Vulnerability reported for nginx 1.18.0: CVE-2021-23017",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": "probable"
     },
     {
@@ -3267,6 +3335,9 @@
      "hosts": [
       "agent.acme.com"
      ],
+     "hosts_first_seen": {
+      "agent.acme.com": "2026-11-30T10:12:05+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 94,
@@ -3294,6 +3365,7 @@
      ],
      "title": "Application Error Disclosure (2 instances)",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": null
     },
     {
@@ -3314,6 +3386,9 @@
      "hosts": [
       "staging.acme.com"
      ],
+     "hosts_first_seen": {
+      "staging.acme.com": "2026-11-23T10:48:31+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 91,
@@ -3341,6 +3416,7 @@
      ],
      "title": "Application Error Disclosure (3 instances)",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": null
     },
     {
@@ -3364,6 +3440,12 @@
       "api.acme.com",
       "billing.acme.com"
      ],
+     "hosts_first_seen": {
+      "api.acme.com": "2026-11-16T09:41:12+00:00",
+      "billing.acme.com": "2026-11-16T09:41:12+00:00",
+      "portal.acme.com": "2026-11-16T09:41:12+00:00",
+      "www.acme.com": "2026-11-16T09:41:12+00:00"
+     },
      "hosts_resolved": [
       "api.acme.com"
      ],
@@ -3396,6 +3478,7 @@
      ],
      "title": "Content Security Policy (CSP) Header Not Set (4 instances)",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": null
     },
     {
@@ -3417,6 +3500,10 @@
       "portal.acme.com",
       "billing.acme.com"
      ],
+     "hosts_first_seen": {
+      "billing.acme.com": "2026-11-16T09:41:12+00:00",
+      "portal.acme.com": "2026-11-16T09:41:12+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 89,
@@ -3446,6 +3533,7 @@
      ],
      "title": "Missing Anti-clickjacking Header (2 instances)",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": null
     },
     {
@@ -3466,6 +3554,9 @@
      "hosts": [
       "api.acme.com"
      ],
+     "hosts_first_seen": {
+      "api.acme.com": "2026-11-16T09:41:12+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 92,
@@ -3490,6 +3581,7 @@
      "tags": [],
      "title": "template: [swagger-api], name: [Public Swagger API - Detect]",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": null
     },
     {
@@ -3510,6 +3602,9 @@
      "hosts": [
       "acme.com"
      ],
+     "hosts_first_seen": {
+      "acme.com": "2026-11-16T09:41:12+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 86,
@@ -3534,6 +3629,7 @@
      "tags": [],
      "title": "No valid MTA-STS policy: mail to you can be downgraded to plaintext",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": null
     },
     {
@@ -3557,6 +3653,12 @@
       "api.acme.com",
       "billing.acme.com"
      ],
+     "hosts_first_seen": {
+      "acme.com": "2026-11-16T09:41:12+00:00",
+      "api.acme.com": "2026-11-16T09:41:12+00:00",
+      "billing.acme.com": "2026-11-16T09:41:12+00:00",
+      "portal.acme.com": "2026-11-16T09:41:12+00:00"
+     },
      "hosts_resolved": [
       "api.acme.com"
      ],
@@ -3587,6 +3689,7 @@
      "tags": [],
      "title": "TLS (HSTS): not offered",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": null
     },
     {
@@ -3607,6 +3710,9 @@
      "hosts": [
       "portal.acme.com"
      ],
+     "hosts_first_seen": {
+      "portal.acme.com": "2026-11-16T09:41:12+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 90,
@@ -3631,6 +3737,7 @@
      "tags": [],
      "title": "Cookie No HttpOnly Flag (2 instances)",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": null
     },
     {
@@ -3651,6 +3758,9 @@
      "hosts": [
       "agent.acme.com"
      ],
+     "hosts_first_seen": {
+      "agent.acme.com": "2026-12-04T15:03:47+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 81,
@@ -3676,6 +3786,7 @@
      "tags": [],
      "title": "Cookie Without Secure Flag (1 instances)",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": null
     },
     {
@@ -3696,6 +3807,9 @@
      "hosts": [
       "acme.com"
      ],
+     "hosts_first_seen": {
+      "acme.com": "2026-11-16T09:41:12+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 87,
@@ -3720,6 +3834,7 @@
      "tags": [],
      "title": "No TLS-RPT record (SMTP TLS failure reports)",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": null
     },
     {
@@ -3740,6 +3855,9 @@
      "hosts": [
       "dev-old.acme.com"
      ],
+     "hosts_first_seen": {
+      "dev-old.acme.com": "2026-11-16T09:41:12+00:00"
+     },
      "hosts_resolved": [],
      "hosts_resolved_by": {},
      "id": 98,
@@ -3764,6 +3882,7 @@
      "tags": [],
      "title": "Historical subdomain, no longer resolves (historical/unresolved)",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": null
     },
     {
@@ -3784,6 +3903,9 @@
      "hosts": [
       "api.acme.com"
      ],
+     "hosts_first_seen": {
+      "api.acme.com": "2026-11-16T09:41:12+00:00"
+     },
      "hosts_resolved": [
       "api.acme.com"
      ],
@@ -3812,6 +3934,7 @@
      "tags": [],
      "title": "12 CVEs listed for nginx 1.18.0 (low exploit likelihood)",
      "top_priority": false,
+     "urgent_since": null,
      "version_confidence": null
     }
    ],
@@ -11885,6 +12008,7 @@
      "team": null,
      "third_party": false,
      "ticket": null,
+     "ticket_at": null,
      "ticket_state": null,
      "work": {
       "crown_links": [
@@ -11981,6 +12105,7 @@
      "team": "AI Platform",
      "third_party": false,
      "ticket": "https://tickets.acme.example/browse/ACME-497",
+     "ticket_at": "2026-12-04T15:03:47+00:00",
      "ticket_state": "open",
      "work": {
       "crown_links": [
@@ -12061,6 +12186,7 @@
      "team": "API Platform",
      "third_party": false,
      "ticket": "https://tickets.acme.example/browse/ACME-502",
+     "ticket_at": "2026-12-04T15:03:47+00:00",
      "ticket_state": "closed",
      "work": {
       "crown_links": [
@@ -12156,6 +12282,7 @@
      "team": "Payments Platform",
      "third_party": false,
      "ticket": "ACME-482",
+     "ticket_at": "2026-12-04T15:03:47+00:00",
      "ticket_state": null,
      "work": {
       "crown_links": [],
@@ -12224,6 +12351,7 @@
      "team": "Web Engineering",
      "third_party": true,
      "ticket": "ACME-471",
+     "ticket_at": "2026-12-04T15:03:47+00:00",
      "ticket_state": null,
      "work": {
       "crown_links": [],
@@ -12287,6 +12415,7 @@
      "team": null,
      "third_party": false,
      "ticket": null,
+     "ticket_at": null,
      "ticket_state": null,
      "work": {
       "crown_links": [],
@@ -12378,6 +12507,7 @@
      "team": null,
      "third_party": false,
      "ticket": null,
+     "ticket_at": null,
      "ticket_state": null,
      "work": {
       "crown_links": [
@@ -12474,6 +12604,7 @@
      "team": "Platform Engineering",
      "third_party": false,
      "ticket": "ACME-490",
+     "ticket_at": "2026-12-04T15:03:47+00:00",
      "ticket_state": null,
      "work": {
       "crown_links": [
@@ -12562,6 +12693,7 @@
      "team": null,
      "third_party": false,
      "ticket": null,
+     "ticket_at": null,
      "ticket_state": null,
      "work": {
       "crown_links": [
@@ -12641,6 +12773,7 @@
      "team": "Web Engineering",
      "third_party": false,
      "ticket": "https://tickets.acme.example/browse/ACME-479",
+     "ticket_at": "2026-11-30T10:12:05+00:00",
      "ticket_state": "closed",
      "work": {
       "crown_links": [],
