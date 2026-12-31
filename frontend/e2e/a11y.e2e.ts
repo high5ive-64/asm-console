@@ -5,7 +5,7 @@ import { LATEST, OLDEST } from "./helpers";
 
 // Accessibility: axe-core (WCAG 2.1 A/AA) on every screen, light and dark. Fails on a serious or critical
 // violation unless it is in KNOWN below, and fails when a KNOWN entry stops occurring, so the list only shrinks.
-const TABS = ["overview", "ai", "changes", "assets", "ips", "dns", "paths", "findings", "dashboard", "triage", "files", "reports"];
+const TABS = ["overview", "ai", "changes", "assets", "ips", "dns", "risk", "paths", "findings", "dashboard", "triage", "files", "reports"];
 
 const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
   { name: "home", open: async (p) => { await p.goto("/"); } },
@@ -45,6 +45,10 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
     await p.getByRole("dialog", { name: "Detail" }).getByRole("button", { name: /View full detail/ }).click();
     await expect(p.locator(".finding-page .fpage-cols")).toBeVisible();
   } },
+  { name: "results-risk-unfolded", open: async (p) => {
+    await p.goto(`/scans/${LATEST}?tab=risk`);
+    for (const s of await p.getByTestId("risk-dashboard").locator("details > summary").all()) await s.click();
+  } },
   ...TABS.map((t) => ({ name: `results-${t}`, open: async (p: Page) => { await p.goto(`/scans/${LATEST}?tab=${t}`); } })),
 ];
 
@@ -54,10 +58,14 @@ const KNOWN: Record<string, string> = {};
 // #177, #181, #201: the three alternative designs are dark by default and light when the light / dark button says so (pinned here
 // through asm-theme, as the button does); each is checked on the screens that exercise every shared component,
 // in the Original shell and in the new layouts (the Settings → Appearance page is new).
-const DESIGN_SCREENS = ["home", "new-scan", "run", "settings", "ticket-panel", "results-overview", "results-risk", "results-assets", "results-findings", "results-dashboard", "results-triage", "results-triage-by-fix", "finding-work"];
+const DESIGN_SCREENS = ["home", "new-scan", "run", "settings", "ticket-panel", "results-overview", "results-risk", "results-risk-unfolded", "results-paths", "results-assets", "results-findings", "results-dashboard", "results-triage", "results-triage-by-fix", "finding-work"];
 const LAYOUT_SCREENS = ["home", "settings", "settings-appearance", "results-overview", "results-risk", "results-findings"];
 type Mode = { theme: string; scheme: "light" | "dark"; layout: string; design: string; screens: typeof SCREENS; pin?: boolean };
-const pick = (names: string[]) => SCREENS.filter((s) => names.includes(s.name));
+const pick = (names: string[]) => names.map((n) => {
+  const s = SCREENS.find((x) => x.name === n);
+  if (!s) throw new Error(`a11y: no screen named "${n}"`);   // a typo must not drop a screen silently
+  return s;
+});
 const MODES: Mode[] = [
   { theme: "light", scheme: "light", layout: "original", design: "classic", screens: SCREENS },
   { theme: "dark", scheme: "dark", layout: "original", design: "classic", screens: SCREENS },

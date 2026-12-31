@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { LATEST } from "./helpers";
+import { LATEST, card } from "./helpers";
 
 // #218: the Security posture card opens the Risk dashboard, which explains the rating. Redesign: numbers and charts first, explainers below.
 test.beforeEach(async ({ page }) => {
@@ -21,6 +21,8 @@ test("the posture card opens the Risk dashboard, not a slide-out, and Risk is hi
 test("the dashboard answers: why the rating, where the score comes from, attack paths, crown jewels, SLA, regressions", async ({ page }) => {
   await page.goto(`/scans/${LATEST}?tab=risk`);
   const d = page.getByTestId("risk-dashboard");
+  await d.locator("#rd-why > summary").click();
+  await d.locator("#rd-more > summary").click();
   await expect(d.getByRole("heading", { name: /^Red rules · \d+ of \d+ fired$/ })).toBeVisible();
   await expect(d.getByRole("heading", { name: "Highest scores" })).toBeVisible();
   await expect(d.getByRole("heading", { name: "Is there a clear attack path?" })).toBeVisible();
@@ -32,6 +34,7 @@ test("the dashboard answers: why the rating, where the score comes from, attack 
 
 test("a number on the dashboard opens where it comes from", async ({ page }) => {
   await page.goto(`/scans/${LATEST}?tab=risk`);
+  await page.locator("#rd-more > summary").click();
   // named, not the page's first list: until the services card loads, that one is hidden in a closed explainer (#286)
   await page.getByTestId("risk-dashboard").locator(".dsec", { hasText: "Highest scores" }).locator("button.reflink").first().click();
   await expect(page.getByRole("dialog", { name: "Detail" })).toBeVisible();
@@ -97,4 +100,59 @@ test("the Surface map has an Attack paths view next to Treemap and Attack graph"
   await expect(tabs.getByRole("button")).toHaveText([/Treemap/, /Attack graph/, /Attack paths/]);
   await tabs.getByRole("button", { name: /Attack paths/ }).click();
   await expect(page.getByTestId("attack-path-cards")).toBeVisible();
+});
+
+test("the long explanations start folded, and open from the keyboard", async ({ page }) => {
+  await page.goto(`/scans/${LATEST}?tab=risk`);
+  const d = page.getByTestId("risk-dashboard");
+  await expect(d.locator("details")).toHaveCount(5);
+  await expect(d.locator("details[open]")).toHaveCount(0);
+  await expect(d.getByRole("heading", { name: "Why it says this" })).toBeVisible();
+  await expect(d.getByRole("heading", { name: "Highest scores" })).toBeHidden();
+  for (const [id, inside] of [["why", /^Red rules/], ["more", "Highest scores"]] as const) {
+    await d.locator(`#rd-${id} > summary`).focus();
+    await page.keyboard.press("Enter");
+    await expect(d.getByRole("heading", { name: inside })).toBeVisible();
+    await page.keyboard.press("Space");
+    await expect(d.getByRole("heading", { name: inside })).toBeHidden();
+  }
+  await d.getByRole("button", { name: /^Rating: / }).click();   // the verdict still opens its reasons
+  await expect(d.locator("#rd-why")).toHaveAttribute("open", "");
+});
+
+test("the dashboard names what it can't tell you, and leads to the findings", async ({ page }) => {
+  await page.goto(`/scans/${LATEST}?tab=risk`);
+  const gaps = card(page, "What this page can't tell you");
+  for (const t of ["How much was checked.", "Passive or active.", "How long fixes take.", "Which steps of an attack path were seen.", "Older history.", "Whether anyone has tried.", "Personal data."]) await expect(gaps.getByText(t, { exact: true })).toBeVisible();
+  await expect(gaps.getByText(/^Anything after \d+ [A-Z][a-z]+\.$/)).toBeVisible();
+  await page.getByTestId("rd-hero").getByRole("button", { name: "Work on these in Findings" }).click();
+  await expect(page).toHaveURL(/tab=findings/);
+});
+
+test("each attack path says how to break it and who has it, without opening it", async ({ page }) => {
+  await page.goto(`/scans/${LATEST}?tab=paths`);
+  const path = (title: string) => page.locator(".paths .fgroup", { hasText: title });
+  const breaks = page.locator(".paths .pc-break");
+  await expect(breaks).toHaveCount(await page.locator(".paths .fgroup").count());
+  await expect(path("(vpn.acme.com)").locator(".pc-break")).toContainText(/Break it: Verify the running version.*No owner yet/);
+  await expect(path("(legacy.acme.com)").locator(".pc-break")).toContainText(/Marcus Webb, ACME-471/);
+  const ddos = path("Direct-to-origin denial of service").locator(".pc-break");   // several hosts, several owners, no finding behind it
+  await expect(ddos).toContainText("No finding is linked to this path.");
+  await expect(ddos).toContainText(/Priya Shah, ACME-482 \(billing\.acme\.com\)/);
+  await expect(ddos).toContainText(/No owner yet \([^)]*vpn\.acme\.com/);
+  await expect(page.locator(".change-stats")).toHaveCount(0);   // the two tiles repeated the filters
+  await expect(page.getByText(/^4 of the 8 start the same way:/)).toBeVisible();
+  // observed and inferred stay marked on the row
+  await expect(path("(vpn.acme.com)").locator(".fgroup-head")).toContainText("observed");
+  await expect(path("Direct-to-origin").locator(".fgroup-head")).toContainText("plausible");
+  await path("(vpn.acme.com)").getByRole("button", { name: /^Open the finding: .*CVE-2024-3400/ }).click();
+  await expect(page).toHaveURL(/tab=finding&id=\d+/);
+});
+
+test("the Surface map's path cards say how to break each path too", async ({ page }) => {
+  await page.goto(`/scans/${LATEST}?sec=exposure&map=paths`);
+  const c = page.getByTestId("attack-path-cards").locator(".pc-card", { hasText: "(legacy.acme.com)" });
+  await expect(c.locator(".pc-break")).toContainText(/Break it: Remove the dangling record.*Marcus Webb, ACME-471/);
+  await c.getByRole("button", { name: /^Open the finding: / }).click();
+  await expect(page.getByRole("dialog", { name: "Detail" })).toBeVisible();
 });

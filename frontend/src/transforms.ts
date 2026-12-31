@@ -155,8 +155,8 @@ export function narrowFixes(fixes: WorkFix[], keep: ReadonlySet<string>, live: R
 }
 
 /** A fix's hosts grouped by who owns them (owner, else team), "No owner" (owner null) last. */
-export function groupByOwner(hosts: WorkFixHost[]): { owner: string | null; hosts: WorkFixHost[] }[] {
-  const m = new Map<string | null, WorkFixHost[]>();
+export function groupByOwner<T extends { owner?: string | null; team?: string | null }>(hosts: T[]): { owner: string | null; hosts: T[] }[] {
+  const m = new Map<string | null, T[]>();
   for (const h of hosts) { const k = h.owner || h.team || null; m.set(k, [...(m.get(k) ?? []), h]); }
   return [...m].map(([owner, hs]) => ({ owner, hosts: hs })).sort((a, b) => Number(a.owner === null) - Number(b.owner === null) || (a.owner ?? "").localeCompare(b.owner ?? ""));
 }
@@ -200,6 +200,29 @@ const LIKELIHOOD = ["observed", "plausible", "theoretical"];
 /** Attack paths, most likely first, then by score. */
 export const likeliestPaths = (ps: AttackPath[], n: number): AttackPath[] =>
   [...ps].sort((a, b) => LIKELIHOOD.indexOf(a.likelihood) - LIKELIHOOD.indexOf(b.likelihood) || b.score - a.score).slice(0, n);
+
+/** The hosts a path's step touches. */
+export const stepHosts = (st: AttackPath["steps"][number]): string[] => st.evidence.hosts ?? (st.evidence.host ? [st.evidence.host] : []);
+
+/** What breaking a path needs: the findings it is built on, and who has the hosts it starts from. `unknown`: hosts the triage list doesn't have. */
+export function pathBreak(p: AttackPath, triage: TriageHost[]): { findings: { id: number; title: string }[]; owners: { owner: string | null; hosts: TriageHost[] }[]; unknown: string[] } {
+  const findings = new Map<number, string>();
+  for (const { evidence: { finding_id: id }, description } of p.steps) if (id != null && !findings.has(id)) findings.set(id, description);
+  const byHost = new Map(triage.map((h) => [h.host, h])), start = p.steps[0] ? stepHosts(p.steps[0]) : [];
+  return {
+    findings: [...findings].map(([id, title]) => ({ id, title })),
+    owners: groupByOwner(start.flatMap((h) => byHost.get(h) ?? [])),
+    unknown: start.filter((h) => !byHost.has(h)),
+  };
+}
+
+/** The first step most paths share, when more than one path starts with it. */
+export function sharedStart(ps: AttackPath[]): { technique: string; n: number } | null {
+  const by = new Map<string, number>();
+  for (const p of ps) if (p.steps[0]) by.set(p.steps[0].technique, (by.get(p.steps[0].technique) ?? 0) + 1);
+  const [technique, n] = [...by].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
+  return n > 1 ? { technique, n } : null;
+}
 
 /** Crown jewels with open issues, or that another host shares a server or attack path with (`work.crown_links`). */
 export function crownRisk(hosts: TriageHost[]): { host: string; issues: number; via: string[] }[] {

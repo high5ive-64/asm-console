@@ -86,7 +86,7 @@ the tool output that produced it.
 ## Risk dashboard
 
 Risk → Dashboard (`?tab=risk`, #218) explains the rating. It adds no API: it reads `/overview`, `/changes`, `/findings`, `/assets`, `/attack-paths` and `/triage`.
-Numbers and charts come first, the explainers next, the detail cards last. Severity is always a glyph and a word as well as a colour (◆ critical, ▲ high, ■ medium, ● low).
+Numbers and charts come first, then the explainers, *What this page can't tell you* (data the server doesn't send, #240, or a scan can't see) and the detail cards under *More detail*. The explainers and *More detail* start folded. Severity is always a glyph and a word as well as a colour (◆ critical, ▲ high, ■ medium, ● low).
 
 | Top section | Shows | Opens |
 |---|---|---|

@@ -4,7 +4,7 @@
 import { Fragment } from "react";
 import type { ReactNode } from "react";
 import { Asset, AttackPath, Changes, Finding, NavLink, Overview, ScanHistoryPoint } from "../../api";
-import { Card, Empty } from "../../components/ui";
+import { Button, Card, Empty } from "../../components/ui";
 import { countFixed, fixedText, observedVsTheoretical, openLine, servicesSummary } from "../../transforms";
 import { LikelihoodChip, PathChain, SevChip, useCrowns } from "./AttackPathCards";
 import { RATING_WORD } from "./OverviewDrawers";
@@ -12,7 +12,7 @@ import { CAT_LABEL, OpenEntity, pushView } from "./shared";
 
 const RAG_GLYPH: Record<string, string> = { red: "✖", amber: "!", green: "✔" };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-const day = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "unknown");
+export const day = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "unknown");
 
 export type Reveal = (id: "why" | "new" | "sla") => void;
 
@@ -46,6 +46,7 @@ export function Hero(props: {
           {props.overdue > 0 && <button type="button" className="chip" onClick={() => props.reveal("sla")}>{props.overdue} past SLA</button>}
         </div>
         {o.what_if && <p className="small muted rt-whatif">Close the {o.what_if.rules} {o.what_if.level} rule{o.what_if.rules === 1 ? "" : "s"} ({o.what_if.findings} item{o.what_if.findings === 1 ? "" : "s"}) and this becomes <b>{RATING_WORD[o.what_if.becomes]}</b>.</p>}
+        {Object.values(open).some((n) => n > 0) && <div><Button kind="primary" small onClick={() => props.go({ tab: "findings", filter: {} })}>Work on these in Findings</Button></div>}
       </div>
       <div className="rt-hero-r">
         {big("critical", open.critical ?? 0, <SevChip severity="critical" />, "open now", sevLink("critical"), open.critical ? "rt-bad" : "")}
@@ -97,7 +98,7 @@ export function TrendCard(props: { history: ScanHistoryPoint[] }) {
           </Fragment>
         ))}
       </svg>
-      <div className="table-wrap">
+      <div className="table-wrap" role="region" aria-label="Each scan's findings" tabIndex={0}>
         <table className="table compact rt-trend-table small">
           <caption className="sr-only">Each scan's findings: open, new and how the fixed ones were fixed</caption>
           <thead>

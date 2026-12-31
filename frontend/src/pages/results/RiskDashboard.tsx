@@ -1,6 +1,6 @@
 // The Risk dashboard (#218, redesigned): the verdict and the numbers behind it first, then the likeliest attack path, the trend,
-// observed against theoretical findings and the services the internet can reach, then the explainers and the detail cards. Everything is
-// worked out here from data the other tabs already load; every number opens the place it comes from.
+// observed against theoretical findings and the services the internet can reach, then the folded explainers, what the page can't tell
+// you, and the folded detail cards. Everything is worked out here from data the other tabs already load; every number opens the place it comes from.
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { AttackPathsResponse, Changes, FindingsResponse, NavLink, Overview, TriageHost } from "../../api";
@@ -12,8 +12,8 @@ import { ageing, crownRisk, fmtHosts, likeliestPaths, openBySeverity, openRegres
 import { SevChip } from "./AttackPathCards";
 import { mitreChips } from "./EntityDrawer";
 import { RatingView } from "./OverviewDrawers";
-import { FeaturedPath, Hero, ObservedCard, Reveal, ServicesCard, TrendCard } from "./RiskTop";
-import { AREA_LABEL, CAT_LABEL, NONE, OpenEntity, RiskChip, SEV_TONE, pickAssets } from "./shared";
+import { FeaturedPath, Hero, ObservedCard, Reveal, ServicesCard, TrendCard, day } from "./RiskTop";
+import { AREA_LABEL, CAT_LABEL, NONE, OpenEntity, RiskChip, SEV_TONE, agePhrase, pickAssets } from "./shared";
 
 const BAND_COLOR: Record<string, string> = { critical: "var(--bad)", high: "var(--warn)", medium: "var(--info)", low: "var(--muted)", unscored: "var(--panel-3)" };
 const BANDS = ["critical", "high", "medium", "low", "unscored"];
@@ -28,8 +28,8 @@ export function RiskDashboard(props: { scanId: string; go: (l: NavLink) => void;
   const assets = useScan(scanId, "/assets", pickAssets, NONE).data ?? null;
   const findings = fd?.findings;
   const hosts = td?.hosts;
-  // the explainers open from the numbers above them: "Why this verdict" starts open, the others on a click
-  const [open, setOpen] = useState<Record<string, boolean>>({ why: true });
+  // the explainers start folded; the numbers above open them
+  const [open, setOpen] = useState<Record<string, boolean>>({});
   const reveal: Reveal = (id) => {
     setOpen((s) => ({ ...s, [id]: true }));
     requestAnimationFrame(() => document.getElementById(`rd-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
@@ -49,7 +49,7 @@ export function RiskDashboard(props: { scanId: string; go: (l: NavLink) => void;
       </div>
       {assets ? <ServicesCard assets={assets} onEntity={onEntity} go={go} /> : <Card title="What the internet can see"><Empty>Loading…</Empty></Card>}
 
-      <h2 className="rt-sec">Explainers</h2>
+      <h2 className="rt-sec">Why it says this</h2>
       <Card className="rt-explain">
         <Explain id="why" title="Why this verdict" sub={`${(o.reasons ?? []).length} rule${(o.reasons ?? []).length === 1 ? "" : "s"} fired`} open={open} setOpen={setOpen}><RatingView scanId={scanId} go={go} /></Explain>
         <Explain id="new" title="New threats" sub={newF ? `${newF.length} since the last scan` : "no earlier scan"} open={open} setOpen={setOpen}>
@@ -75,19 +75,44 @@ export function RiskDashboard(props: { scanId: string; go: (l: NavLink) => void;
         <Explain id="score" title="How a finding's risk score is worked out" sub="0 to 100, every part shown" open={open} setOpen={setOpen}><ScoreHow /></Explain>
       </Card>
 
-      <h2 className="rt-sec">More detail</h2>
-      <div className="rd-grid">
-        <Card title="Where the score comes from"><Score findings={findings} go={go} onEntity={onEntity} /></Card>
-        <Card title="Is there a clear attack path?" actions={<button className="linklike small" onClick={() => go({ tab: "paths", filter: {} })}>All attack paths →</button>}>
-          {pd ? <Paths data={pd} onEntity={onEntity} /> : <Empty>Loading…</Empty>}
-        </Card>
-        <Card title="Crown jewels and sensitive data">
-          {hosts ? <Crowns hosts={hosts} leaks={findings.filter((f) => (f.tags ?? []).includes("leak") && f.status !== "resolved" && f.status !== "false_positive").length} go={go} onEntity={onEntity} /> : <Empty>Loading…</Empty>}
-        </Card>
-        <Card title="Ageing and SLA">{hosts ? <Aged findings={findings} hosts={hosts} go={go} onEntity={onEntity} /> : <Empty>Loading…</Empty>}</Card>
-        <Card title="Regressions"><Regress findings={findings} go={go} onEntity={onEntity} /></Card>
-      </div>
+      <CantTell finishedAt={o.finished_at} />
+
+      <details id="rd-more" className="secondary-detail">
+        <summary>More detail <small className="muted">score make-up, attack paths, crown jewels, ageing, regressions</small></summary>
+        <div className="secondary-body">
+          <div className="rd-grid">
+            <Card title="Where the score comes from"><Score findings={findings} go={go} onEntity={onEntity} /></Card>
+            <Card title="Is there a clear attack path?" actions={<button className="linklike small" onClick={() => go({ tab: "paths", filter: {} })}>All attack paths →</button>}>
+              {pd ? <Paths data={pd} onEntity={onEntity} /> : <Empty>Loading…</Empty>}
+            </Card>
+            <Card title="Crown jewels and sensitive data">
+              {hosts ? <Crowns hosts={hosts} leaks={findings.filter((f) => (f.tags ?? []).includes("leak") && f.status !== "resolved" && f.status !== "false_positive").length} go={go} onEntity={onEntity} /> : <Empty>Loading…</Empty>}
+            </Card>
+            <Card title="Ageing and SLA">{hosts ? <Aged findings={findings} hosts={hosts} go={go} onEntity={onEntity} /> : <Empty>Loading…</Empty>}</Card>
+            <Card title="Regressions"><Regress findings={findings} go={go} onEntity={onEntity} /></Card>
+          </div>
+        </div>
+      </details>
     </div>
+  );
+}
+
+/** What the server doesn't send (#240) or a scan can't see, said once. */
+function CantTell(p: { finishedAt: string | null }) {
+  const gaps = [
+    ["How much was checked.", "There is no figure for the share of your systems assessed, or for when each host was last scanned."],
+    ["Passive or active.", "The scan as a whole isn't marked as one or the other."],
+    ["How long fixes take.", "Not collected yet."],
+    ["Which steps of an attack path were seen.", "A path is marked observed or inferred as a whole, not step by step."],
+    ["Older history.", "The trend goes back four scans at most."],
+    ["Whether anyone has tried.", "The scan sees weak points from outside. It can't see attacks."],
+    ["Personal data.", "The scan doesn't look for it, so there is no verdict."],
+    ...(p.finishedAt ? [[`Anything after ${day(p.finishedAt)}.`, `The scan finished ${agePhrase(p.finishedAt)}.`]] : []),
+  ];
+  return (
+    <Card title="What this page can't tell you">
+      <ul className="rd-gaps small">{gaps.map(([what, why]) => <li key={what}><b>{what}</b> {why}</li>)}</ul>
+    </Card>
   );
 }
 
