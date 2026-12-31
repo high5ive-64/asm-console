@@ -36,7 +36,7 @@
 .rail-ai { min-width: 0; }
 
 /* Rail: a narrow icon strip that opens over the page on hover or focus, unless pinned open */
-:root[data-layout="rail"][data-rail="hover"] .rail:hover, :root[data-layout="rail"][data-rail="hover"] .rail:focus-within, :root[data-layout="rail"][data-rail="hover"] .rail.pop-open { width: 276px; box-shadow: var(--elev-2); }
+@media (min-width: 901px) { :root[data-layout="rail"][data-rail="hover"] .rail:hover, :root[data-layout="rail"][data-rail="hover"] .rail:focus-within, :root[data-layout="rail"][data-rail="hover"] .rail.pop-open { width: 276px; box-shadow: var(--elev-2); } }   /* wide screens only: below, the rail is a bar across the top (#520) */
 :root[data-layout="rail"][data-rail="hover"] .rail:not(:hover):not(:focus-within):not(.pop-open) { padding-inline: 10px; }
 :root[data-layout="rail"][data-rail="hover"] .rail:not(:hover):not(:focus-within):not(.pop-open) :is(.rail-txt, .rail-cap, .rail-brand .brand-name, .rail-ai) { display: none; }
 :root[data-layout="rail"][data-rail="hover"] .rail:not(:hover):not(:focus-within):not(.pop-open) .rail-icons { flex-direction: column; }
