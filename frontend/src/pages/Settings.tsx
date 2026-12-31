@@ -39,10 +39,9 @@ const GROUPS: { key: string; title: string; intro: string }[] = [
 
 export function SettingsPage() {
   const path = usePath();
-  // /settings/appearance opens that tab (the sidebar's "More theme settings" link); the tabs below stay one page
-  const [tab, setTab] = useState<Tab>(path.endsWith("/appearance") ? "appearance" : "keys");
-  useEffect(() => { if (path.endsWith("/appearance")) setTab("appearance"); }, [path]);
-  const pick = (k: Tab) => { setTab(k); if (path !== "/settings") navigate("/settings"); };
+  // the address is the open tab, so links, Back and a reload all land on it: /settings/ai, and /settings for the first
+  const tab: Tab = TABS.find((t) => path === `/settings/${t.key}`)?.key ?? "keys";
+  const pick = (k: Tab) => navigate(k === "keys" ? "/settings" : `/settings/${k}`);
   return (
     <div className="page">
       <h1>Settings</h1>
@@ -73,13 +72,22 @@ function KeysTab() {
   useEffect(() => {
     load();
   }, []);
+  const ready = !!secrets;
+  useEffect(() => {   // the browser looks for a link's #group before the groups have loaded
+    const group = ready && window.location.hash ? document.getElementById(window.location.hash.slice(1)) : null;
+    group?.focus({ preventScroll: true });
+    group?.scrollIntoView();
+  }, [ready]);
   if (!secrets) return <Empty>Loading…</Empty>;
   return (
     <div className="stack">
+      <nav className="chips" aria-label="Groups on this page">
+        {GROUPS.map((g) => <a key={g.key} className="chip chip-link" href={`#group-${g.key}`}>{g.title}</a>)}
+      </nav>
       {GROUPS.map((g) => (
         <section key={g.key} className="stack">
           <div>
-            <h2 className="h2">{g.title}</h2>
+            <h2 className="h2" id={`group-${g.key}`} tabIndex={-1}>{g.title}</h2>
             <p className="muted small">{g.intro}</p>
           </div>
           {g.key === "cloud" && <CloudlistCard />}

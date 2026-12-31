@@ -24,6 +24,12 @@ export const withConfidence = (fs: Finding[], conf: string, sev?: string): Findi
 
 /** The finding's CVE when it is about exactly one. */
 export const cveOf = (f: Finding): string | null => (f.cves?.length === 1 ? f.cves[0] : null);
+/** How long ago an ISO time was, in calendar days on the reader's clock. */
+export function daysAgo(iso: string, now = new Date()): string {
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const n = Math.round((day(now) - day(new Date(iso))) / 864e5);
+  return n <= 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`;
+}
 /** Every affected host (older payloads only carry `host`). */
 export const hostsOf = (f: Finding): string[] => f.hosts ?? (f.host ? [f.host] : []);
 export const fmtHosts = (hs: string[]): string => (hs.length <= 3 ? hs.join(", ") : `${hs.slice(0, 3).join(", ")} +${hs.length - 3}`);

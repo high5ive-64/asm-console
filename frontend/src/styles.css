@@ -458,6 +458,7 @@ button.step-pill { font-family: inherit; line-height: inherit; cursor: pointer; 
 .file-entries { list-style: none; padding: 0; margin: 0; max-height: 560px; overflow: auto; }
 .file-entry { all: unset; display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; cursor: pointer; width: 100%; box-sizing: border-box; font-size: 13px; }
 .file-entry:hover, .file-entry.on { background: var(--panel-2); }
+.fe-about { grid-column: 2 / -1; margin-top: -6px; }
 .fe-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files-preview { display: grid; gap: 10px; }
 .preview { background: var(--log-bg); color: var(--log-text); font-family: var(--mono); font-size: 12px; border-radius: 8px; padding: 10px 12px; max-height: 620px; overflow: auto; margin: 0; white-space: pre-wrap; word-break: break-word; }
@@ -512,7 +513,7 @@ button.step-pill { font-family: inherit; line-height: inherit; cursor: pointer; 
 }
 .report-card:hover { border-color: var(--accent); }
 .report-card.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-.report-card-title { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--text); }
+.report-card-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 600; color: var(--text); }
 .report-card-aud { margin-top: 2px; }
 .report-contents { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .report-contents li { color: var(--text); }
