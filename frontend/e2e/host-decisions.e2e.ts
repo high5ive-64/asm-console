@@ -32,7 +32,7 @@ for (const layout of LAYOUTS) {
     await expect(page).toHaveURL(/[?&]tab=triage$/);
     await isOpen(page);
     await expect(work).toHaveClass(/\b(on|active)\b/);
-    await expect(page.getByText("A host decision covers the host and all its findings.")).toBeVisible();
+    await expect(page.getByText("applies to all the host’s findings but doesn’t close any of them.")).toBeVisible();
   });
 
   test(`${layout}: a link to the tab shows it whole on a phone, and axe finds nothing serious`, async ({ page }) => {
@@ -125,4 +125,11 @@ test("the arrow keys, Home and End move along the tabs, and Enter opens one", as
   await page.keyboard.press("End");
   await expect(tab(page, "Changes")).toBeFocused();
   await isOpen(page);                               // moving alone opens nothing
+  await page.goto(`/scans/${LATEST}?tab=triage`);
+  await tab(page).focus();
+  await page.keyboard.press("Tab");                 // the bar is one Tab stop: the next press leaves it
+  await expect(tab(page)).not.toBeFocused();
+  await expect(page.locator(".subtabs :focus")).toHaveCount(0);
+  await page.keyboard.press("Shift+Tab");
+  await expect(tab(page)).toBeFocused();            // and coming back lands on the open tab
 });

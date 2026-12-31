@@ -227,7 +227,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
 
   return (
     <div className="stack">
-      <p className="mb-0">A host decision covers the host and all its findings. It carries over to the next scan if that scan finds the host again.</p>
+      <p className="mb-0">A host decision says whose the host is, how critical it is and who fixes it. It applies to all the host&rsquo;s findings but doesn&rsquo;t close any of them. When the next scan completes, it carries over if that scan found the host again.</p>
       <p className="muted small">
         Every host in scope, with its asset status. Hosts not in your CMDB need a status: until they get one they count as unknown assets (amber),
         and each carries a suggestion from the scan evidence to confirm or override. "Add to CMDB" records a host as known for future scans.

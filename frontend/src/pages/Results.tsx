@@ -31,7 +31,7 @@ const SECTIONS: { key: string; label: string; tabs: ResultsTab[] }[] = [
 
 const NO_SUBTAB: ResultsTab[] = ["finding"];
 
-/** Left, Right, Home and End move the focus along a tab bar; Enter or Space opens the tab. */
+/** Left, Right, Home and End move the focus along a tab bar, which is one Tab stop; Enter or Space opens the tab. */
 const moveTab = (e: KeyboardEvent<HTMLElement>) => {
   const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")], i = tabs.indexOf(e.target as HTMLElement);
   const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: -1 }[e.key];
@@ -127,7 +127,7 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
         ))}
       </nav>
       {activeSection.tabs.filter((k) => !NO_SUBTAB.includes(k)).length > 1 && (
-        <nav className="tabs subtabs" role="tablist" onKeyDown={moveTab}>
+        <nav className="tabs subtabs" role="tablist" aria-label={activeSection.label} onKeyDown={moveTab}>
           {activeSection.tabs
             .filter((k) => (k !== "files" || capabilities().files) && !NO_SUBTAB.includes(k))
             .map((k) => (
@@ -135,6 +135,7 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
                 key={k}
                 role="tab"
                 aria-selected={tab === k || (k === "findings" && tab === "finding")}
+                tabIndex={tab === k || (k === "findings" && tab === "finding") ? 0 : -1}
                 className={tab === k || (k === "findings" && tab === "finding") ? "tab on" : "tab"}
                 onClick={() => go({ tab: k, filter: {} })}
               >
