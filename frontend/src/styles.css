@@ -29,7 +29,7 @@
   --elev-2: 0 2px 10px light-dark(rgba(20, 25, 36, 0.07), rgba(0, 0, 0, 0.28));
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: light dark;
-  --high: #f5873a; --neutral: #7b8698; --high-soft: rgba(245,135,58,.14); --neutral-soft: rgba(123,134,152,.14);
+  --high: light-dark(#d4600f, #f5873a); --neutral: #7b8698; --high-soft: rgba(245,135,58,.14); --neutral-soft: rgba(123,134,152,.14);
   --ai: #8b7cf6;
   /* the run log and file preview are always a dark terminal, in both themes */
   --log-bg: #0b0d12; --log-text: #d6dae3; --log-faint: #7c8597; --log-cmd: #9db4ff; --log-warn: #f2c26b; --log-bad: #ff8a80; --log-good: #7fd8a6;

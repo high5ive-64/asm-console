@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Asset, AttackPath, Finding, Issue, TriageHost, WorkFix, WorkFixHost } from "../api";
-import { daysAgo, findingsOn, matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst, observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary, findingsNetChange, pathBreak, sharedStart } from "../transforms";
+import { daysAgo, findingsOn, matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst, observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary, findingsNetChange, pathBreak, sharedStart, hostsChange, earlierRating } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -382,5 +382,25 @@ describe("daysAgo", () => {
   });
   it("reads a time just ahead of this clock as today", () => {
     expect(daysAgo(new Date(2027, 0, 1, 1).toISOString(), now)).toBe("today");
+  });
+});
+
+describe("the other Overview tiles' changes (#519)", () => {
+  const card = (value: number, previous: number | null) => [{ key: "live_web_hosts", value: 1, previous: 9 }, { key: "hosts_in_scope", value, previous }];
+  it("marks a change in hosts, neither good nor bad", () => {
+    expect(hostsChange(card(12, 10))).toEqual({ tone: "muted", arrow: "▲", text: "2 more than previous scan" });
+    expect(hostsChange(card(9, 1010))).toEqual({ tone: "muted", arrow: "▼", text: "1,001 fewer than previous scan" });
+  });
+  it("says nothing when hosts didn't change or there is nothing to compare with", () => {
+    expect(hostsChange(card(10, 10))).toBeNull();
+    expect(hostsChange(card(10, null))).toBeNull();
+    expect(hostsChange([])).toBeNull();
+  });
+  it("names an earlier rating that differs, and never calls it better or worse", () => {
+    expect(earlierRating("green", { rag: "red" })).toBe("was RED in the previous scan");
+    expect(earlierRating("red", { rag: "amber" })).toBe("was AMBER in the previous scan");
+    expect(earlierRating("red", { rag: "red" })).toBeNull();
+    expect(earlierRating("red", { rag: "unknown" })).toBeNull();
+    expect(earlierRating("red", null)).toBeNull();
   });
 });
