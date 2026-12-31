@@ -88,13 +88,35 @@ hand-styled `<span>`; `.chip` is for things you click. One-off spacing uses the 
 `styles.css` (`mt-*`, `m-0`, `ta-left`, `break-all`) rather than inline `style={{}}`.
 
 Unit tests (Vitest) cover the data layer only, with coverage floors in `vitest.config.mjs` (`npm run test:coverage`): the scan data cache (`src/scanData.ts`), the demo
-snapshot adapter (`src/demoAdapter.ts`) and the display transforms (`src/transforms.ts`):
+snapshot adapter (`src/demoAdapter.ts`), the display transforms (`src/transforms.ts`) and the Work queue's rule (`src/workQueue.ts`, held at 100%):
 
     cd frontend && npm test
 
 Every request goes through `api()` / `apiBlob()`. In the demo, `demoAdapter.ts` answers from the
 snapshot and refuses anything not listed in `src/demo_paths.json`, the same list
 `tools/export_demo_snapshot.py` exports. A new results request needs a line there and a re-export.
+
+### The Work queue's rule
+
+`workQueue()` in `src/workQueue.ts` puts each finding in exactly one view, in order, with the reason it is there. The finding it returns already carries `risk_band` and `kev`, for the band and a "Known exploited" tag beside the reason; a not-checked item has only its `severity`. No screen uses it yet. It reads what `/findings`, `/triage` and (for "Not checked")
+`/changes` already send, and adds no score and no clock: urgent is `top_priority`, `kev`, or a critical or high `severity` or `risk_band` (an open database is high severity in a medium band), and late is the host priority clock at the `now` it is given.
+
+| View | What is in it |
+|---|---|
+| Needs you | Urgent and open, unless its owner has it in time |
+| Plan | Open, not urgent, and with nobody |
+| With owners | Every host still open has an owner, a ticket not known to be closed (any typed text counts as a ticket) and a clock. Urgent work must also have been there when the host was handed over, and leaves the moment it is late. Work that can wait stays, marked late |
+| Check the fix | Marked resolved, by hand or by a closed ticket. Never shown as fixed |
+| Not checked | Findings open in the scan before that this scan didn't look for, and only those: one missed twice running drops out (#542, to fix before a screen uses this). Neither open nor fixed. An urgent one is in Needs you as well |
+| Dismissed | False positives, and findings whose every open host a person marked "not ours". As on the server, that covers later findings on the host too |
+
+A regression, or a closed ticket with the problem still there, is never With owners. If it can wait, it goes to Plan. On several hosts the worst one decides; hosts already fixed or not ours have no say. Anything missing, unknown or
+contradictory goes to the more visible view: keep it that way, and add a test with any change. The order is risk band, then late, came back, new since the handover, known exploited, likely exploited, then days late and risk score. Urgent work in a calm band sorts with the high ones.
+
+The handover is the host's `decided_at`, compared with the finding's `first_seen`. It is the only date sent. A missing date means not handed over. Known limits, to fix before a screen uses this (#544):
+
+- Saving anything about the host moves the date, so a later note also counts as a handover. Creating a ticket for a host already on file doesn't move it, so that work stays in Needs you.
+- A finding that became urgent after the handover, or an old one that reached the host after it, still counts as handed over until it is late.
 
 ### The finding's Triage tab
 
