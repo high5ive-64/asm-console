@@ -99,7 +99,7 @@ function LatestScan({ scan, hist }: { scan: Scan; hist: { rag: string; values: R
         <div className="inline wrap">
           <strong className="mono">{scan.root_domain}</strong>
           <span className={`rag-pill rag-pill-${hist.rag}`}>{hist.rag}</span>
-          <span className="muted">Last scanned {fmtDate(scan.finished_at)}, {daysAgo(scan.finished_at!)}.</span>
+          <span className="muted">Last scanned {fmtDate(scan.started_at ?? scan.finished_at)}, {daysAgo(scan.started_at ?? scan.finished_at!)}.</span>
         </div>
         <p className="mb-0">
           {high || unknown ? (

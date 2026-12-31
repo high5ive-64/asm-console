@@ -45,6 +45,16 @@
 :root[data-layout="rail"][data-rail="hover"] .rail:not(:hover):not(:focus-within):not(.pop-open) .rail-cap + ul { margin-top: 10px; }
 :root[data-layout="rail"][data-rail="hover"] .rail:not(:hover):not(:focus-within):not(.pop-open) .rail-brand { justify-content: center; padding: 6px 0; border-radius: 50%; width: 48px; height: 48px; align-self: center; }
 
+/* closed, each icon has its name under it (#518). Open and closed links are the same height, so opening doesn't move them much */
+:root[data-layout="rail"][data-rail="hover"] .rail-link { min-height: 44px; }
+:root[data-layout="rail"][data-rail="hover"] .rail ul { gap: 0; }
+@media (min-width: 901px) {
+  :root[data-layout="rail"][data-rail="hover"] .rail:not(:hover):not(:focus-within):not(.pop-open) .rail-link { flex-direction: column; justify-content: center; gap: 2px; padding-block: 4px; }
+  :root[data-layout="rail"][data-rail="hover"] .rail:not(:hover):not(:focus-within):not(.pop-open) .rail-link .rail-txt { display: block; font-size: 11px; line-height: 1.2; }
+  :root[data-layout="rail"][data-rail="hover"] .rail:not(:hover):not(:focus-within):not(.pop-open) .rail-link small { display: none; }
+  :root[data-layout="rail"][data-rail="hover"] .rail:not(:hover):not(:focus-within):not(.pop-open) .rail-icons { display: grid; grid-template-columns: 1fr 1fr; }
+}
+
 /* Sidebar: always open; each section shows what it holds. Chapters: the same, numbered */
 :root[data-layout="chapters"] .rail-link.active { border-radius: 14px 4px 4px 14px; }
 :root[data-layout="sidebar"] .rail-link { min-height: 44px; }
@@ -104,6 +114,16 @@
   :root[data-layout] .rail :is(.rail-cap, .rail-ai) { display: none !important; }
   :root[data-layout] .rail .rail-brand { width: auto !important; height: auto !important; border-radius: 18px !important; padding: 8px 12px !important; justify-content: flex-start !important; align-self: stretch !important; }   /* the collapsed-rail circle is for the desktop strip, not the stacked phone header (#188) */
   .rail-txt small { display: none; }
+  /* closed, the menu is the logo and a Menu button, in every layout (#518) */
+  :root[data-design] .shell, :root[data-layout][data-design] .shell { grid-template-rows: auto 1fr; }   /* a short page leaves its spare height below the content, not in the menu's row */
+  .nav-menu { display: inline-flex; align-items: center; flex: none; min-height: 44px; }
+  .rail, :root[data-design] .shell > .sidebar { display: flex; flex-flow: row wrap; align-items: center; gap: 8px; }
+  .rail .rail-brand, :root[data-design] .shell > .sidebar > .brand { flex: 1; margin: 0; }
+  :root[data-design] .shell > .sidebar { padding: 8px 12px; }
+  .menu-open > :is(.rail-scroll, .rail-foot), :root[data-design] .shell > .sidebar.menu-open > :not(.brand, .nav-menu) { flex: 1 0 100%; }
+  .rail:not(.menu-open) > :is(.rail-scroll, .rail-foot), :root[data-design] .shell > .sidebar:not(.menu-open) > :not(.brand, .nav-menu) { display: none; }
+  .sidebar button { min-height: 24px; } .sidebar .dswatch { width: 24px; height: 24px; }   /* touch targets */
+  :root[data-design] .shell > .sidebar > ul { flex-wrap: wrap; margin: 0; overflow: visible; }
   .theme-pop, :root[data-layout="rail"][data-rail="hover"] .theme-pop { left: 12px; right: 12px; width: auto; bottom: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .rail { transition: none; } }

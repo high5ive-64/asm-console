@@ -1,4 +1,4 @@
-import { Component, createContext, ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import { Component, createContext, ReactNode, Ref, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { hrefFor, navigate } from "../router";
 import type { Sort } from "../tableSort";
 
@@ -47,6 +47,51 @@ export function ConfirmButton(props: { onConfirm: () => void; armedLabel: ReactN
     </Button>
   );
 }
+
+/** A button that opens a menu or panel (#518). Escape closes it and puts focus back on the button, unless a dialog is open on
+ *  top: that one takes Escape first. With `outside`, a press outside `box` and `btn` closes it too. */
+export function useMenu(outside = false) {
+  const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => { setOpen(false); btn.current?.focus(); }, []);
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && [...document.querySelectorAll('[role="dialog"]')].every((d) => d === box.current)) close();
+    };
+    const down = (e: MouseEvent) => {
+      if (outside && ![box, btn].some((r) => r.current?.contains(e.target as Node))) setOpen(false);
+    };
+    document.addEventListener("keydown", key);
+    document.addEventListener("mousedown", down);
+    return () => { document.removeEventListener("keydown", key); document.removeEventListener("mousedown", down); };
+  }, [open, outside, close]);
+  return { open, setOpen, close, btn, box };
+}
+
+/** The phone's Menu button, beside the logo; the navigation shows the rest of itself while it is open. */
+export function NavMenuButton(props: { open: boolean; onToggle: () => void; ref: Ref<HTMLButtonElement> }) {
+  return <button ref={props.ref} type="button" className="btn btn-secondary nav-menu" aria-expanded={props.open} onClick={props.onToggle}>Menu</button>;
+}
+
+/** The scan header's "More" menu. Its content is unmounted when it closes, so a half-confirmed action is called off;
+ *  it closes when focus moves on, too. */
+export function MoreMenu(props: { children: (close: () => void) => ReactNode }) {
+  const { open, setOpen, close, btn, box } = useMenu(true);
+  return (
+    <div className="more" onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
+      <button ref={btn} type="button" className="btn btn-secondary btn-sm" aria-label="More actions" aria-expanded={open} onClick={() => setOpen(!open)}>More ▾</button>
+      {open && <div ref={box} className="more-panel">{props.children(close)}</div>}
+    </div>
+  );
+}
+
+const NARROW = "(max-width: 900px)";   // the width at which layouts.css and designs.css stack the page
+/** Whether the page is stacked for a phone. */
+export const useNarrow = (): boolean => useSyncExternalStore(
+  (l) => { const m = window.matchMedia(NARROW); m.addEventListener("change", l); return () => m.removeEventListener("change", l); },
+  () => window.matchMedia(NARROW).matches);
 
 export function Link(props: { to: string; children: ReactNode; className?: string; title?: string; "aria-label"?: string }) {
   return (
