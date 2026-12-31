@@ -159,5 +159,9 @@ for (const width of [1280, 390]) {
       return c.top > t.bottom || r.right - c.right > 14;   // 14: the row's own padding and border
     }).map((row) => row.textContent));
     expect(off).toEqual([]);
+    if (width > 720) return;
+    // on a phone the work chips used to leave the title no room: now it wraps, and is never cut off
+    const cut = await page.locator(".wl-title").evaluateAll((els) => els.filter((e) => e.clientWidth < 100 || e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+    expect(cut).toEqual([]);
   });
 }

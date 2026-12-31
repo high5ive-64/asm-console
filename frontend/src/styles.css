@@ -687,7 +687,14 @@ button.step-pill { font-family: inherit; line-height: inherit; cursor: pointer; 
 .wl-meta { white-space: nowrap; }
 .wl-chev { grid-column: -2; /* the last column, also in a row with no work chips */ color: var(--muted); font-size: 18px; padding-right: 12px; }
 .wl-more { margin-top: 10px; }
-@media (max-width: 720px) { .wl-row { grid-template-columns: 4px auto 1fr auto auto; } .wl-meta { display: none; } }
+@media (max-width: 720px) {   /* the work chips go on a second line, so the title keeps its room */
+  .wl-row { grid-template-columns: 4px auto 1fr auto; row-gap: 4px; }
+  .wl-meta { display: none; }
+  .wl-title { white-space: normal; overflow-wrap: anywhere; }
+  .wl-accent { grid-row: 1 / span 2; }
+  .wl-chev { grid-row: 1; }
+  .wl-row > .work-chips { grid-area: 2 / 2 / auto / -1; justify-self: start; }
+}
 
 .metrics-compact { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
 .mcard-c { position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; cursor: pointer; text-align: left; transition: border-color .12s; }
