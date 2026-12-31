@@ -18,6 +18,8 @@ export type Reveal = (id: "why" | "new" | "sla") => void;
 
 /** `why_missing`'s words for a source someone chose not to run: no reason to doubt the rating. */
 const LEFT_OUT = ["turned off for this scan", "not part of this scan"];
+/** A scan that ended early, by its status: what it never reached is missing without a failed stage to show for it. */
+const STOPPED: Partial<Record<string, string>> = { cancelled: "the scan was cancelled", interrupted: "the scan was interrupted", failed: "the scan failed" };
 
 export function Hero(props: {
   o: Overview; open: Record<string, number>; changes: Changes | null; overdue: number; overdueTicketed: number; oldest: number | null; pathCount: number;
@@ -27,7 +29,7 @@ export function Hero(props: {
   const fired = o.reasons ?? [], redRules = fired.filter((r) => r.level === "red").length;
   const lead = fired[0];
   const sources = o.sources ?? [], missing = sources.filter((s) => !s.ok && !LEFT_OUT.includes(s.why ?? "")).length;
-  const caveat = [o.partial && "the scan finished with errors", missing > 0 && `${missing} of ${sources.length} sources didn't run or didn't finish`].filter(Boolean).join(", and ");
+  const caveat = [STOPPED[o.status] ?? (o.partial && "the scan finished with errors"), missing > 0 && `${missing} of ${sources.length} sources didn't run or didn't finish`].filter(Boolean).join(", and ");
   const against = changes?.against ?? null;
   const newN = against ? changes?.findings?.new.length ?? 0 : null;
   const gone = changes?.findings?.resolved ?? [];
