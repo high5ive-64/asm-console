@@ -530,8 +530,24 @@ button.step-pill { font-family: inherit; line-height: inherit; cursor: pointer; 
 .report-redact.muted { color: var(--muted); }
 
 /* ---- global search + results header (M6 UX) ----------------------------- */
-.results-header { display: flex; gap: 10px; align-items: flex-start; }
-.gsearch { position: relative; flex: 1; }
+/* the scan's title, search and actions in one row (#518) */
+.results-header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.scan-id { min-width: 0; margin-right: 10px; }
+.scan-id h1 { margin: 0; overflow-wrap: anywhere; }
+.scan-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; color: var(--muted); font-size: 12.5px; }
+.scan-age { color: var(--text); font-weight: 600; }
+.scan-setup { min-height: 24px; }
+.gsearch { position: relative; flex: 1 1 220px; }
+.header-tools { margin-left: auto; }   /* when the row wraps, the actions stay together at the right */
+.more { position: relative; }
+.more-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; display: grid; gap: 8px; width: max-content; min-width: 200px; max-width: min(340px, calc(100vw - 48px)); padding: 8px; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow); }
+.more-panel > .btn, .more-panel .sched-control > .btn { width: 100%; min-height: 36px; text-align: left; }
+.more-panel .sched-menu { position: static; margin-top: 4px; box-shadow: none; }
+.nav-menu { display: none; }
+@media (max-width: 900px) {
+  .scan-id { flex: 1 1 0; margin-right: 0; }
+  .results-header .gsearch { flex-basis: 100%; }
+}
 .gsearch-input { width: 100%; }
 .gsearch-panel {
   position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0;
@@ -967,12 +983,6 @@ button.chip.chip-btn { font: inherit; color: inherit; cursor: pointer; backgroun
 .cmdk-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmdk-enter { color: var(--muted); font-size: 12px; }
 .cmdk-empty { padding: 14px 12px; color: var(--muted); font-size: 13px; }
-
-/* scan-setup collapse */
-.setup-chip { background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 12.5px; color: var(--text); cursor: pointer; margin: 2px 0 6px; }
-.setup-chip:hover { border-color: var(--border-strong); }
-.setup-expand { margin-bottom: 4px; }
-.setup-toggle { font-size: 12.5px; margin-bottom: 6px; display: inline-block; }
 
 /* Phase 3a — KPI card chrome (layers over existing .mcard-c) */
 .kpi-row { gap: 10px; }
