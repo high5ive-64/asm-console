@@ -126,6 +126,7 @@ test("the arrow keys, Home and End move along the tabs, and Enter opens one", as
   await expect(tab(page, "Changes")).toBeFocused();
   await isOpen(page);                               // moving alone opens nothing
   await page.goto(`/scans/${LATEST}?tab=triage`);
+  await expect(page.getByRole("button", { name: "Suggest with AI" }).first()).toBeVisible();   // something after the bar to move to
   await tab(page).focus();
   await page.keyboard.press("Tab");                 // the bar is one Tab stop: the next press leaves it
   await expect(tab(page)).not.toBeFocused();
