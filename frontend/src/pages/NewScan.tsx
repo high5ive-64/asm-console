@@ -1,11 +1,13 @@
 import { FormEvent, useState } from "react";
 import { api, ApiError, Scan } from "../api";
-import { Button, Card, Field } from "../components/ui";
+import { Button, Card, Chip, Field } from "../components/ui";
 import { navigate } from "../router";
 
 const STEPS = ["Domain", "Discovery sources", "Scope", "Authorisation", "Options", "Review", "Run", "Results"];
+/** The steps that lead to traffic to your hosts, marked while a scan is being set up. */
+const TRAFFIC_STEPS: Record<string, string> = { Authorisation: "you confirm here", Run: "sends traffic" };
 
-export function Stepper(props: { current: number; reach?: number; onPick?: (i: number) => void; live?: number | null; natural?: number }) {
+export function Stepper(props: { current: number; reach?: number; onPick?: (i: number) => void; live?: number | null; natural?: number; setup?: boolean }) {
   const reach = props.reach ?? props.current;
   return (
     <ol className="stepper">
@@ -15,6 +17,7 @@ export function Stepper(props: { current: number; reach?: number; onPick?: (i: n
           <>
             <span className="step-num">{props.live === i ? <span className="spinner sm" aria-hidden="true" /> : i + 1}</span>
             {s}
+            {props.setup && TRAFFIC_STEPS[s] && <Chip tone="warn" size="sm">{TRAFFIC_STEPS[s]}</Chip>}
             {props.natural !== undefined && i === props.natural && i !== props.current && <span className="step-here" aria-label="current stage" />}
           </>
         );
@@ -56,7 +59,7 @@ export function NewScanPage() {
   return (
     <div className="page narrow">
       <h1>New scan</h1>
-      <Stepper current={0} />
+      <Stepper current={0} setup />
       <Card>
         <form onSubmit={submit} className="stack">
           <Field

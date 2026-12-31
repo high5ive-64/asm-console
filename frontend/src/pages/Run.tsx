@@ -6,6 +6,7 @@ import { EventLog } from "../components/EventLog";
 import { Ticker } from "../components/Ticker";
 import { ZapTargets } from "../components/ZapTargets";
 import { utcToday, ValidUntilEdit } from "../components/ValidUntilEdit";
+import { AREA_LABEL } from "./results/shared";
 import { blockedByAuth, isScheduleTemplate, runBlockText, validUntilHint } from "../scheduleText";
 
 // statuses where the end date can still be changed on a scan that has run (the backend's EDITABLE, minus scope_confirmed)
@@ -24,6 +25,22 @@ const TRAFFIC: Record<string, { label: string; tone: "good" | "info" | "warn" | 
   light: { label: "light-touch", tone: "warn" },
   active: { label: "active · off by default", tone: "bad" },
 };
+
+/** The label for what a stage sends with these options. Two "dns" stages send more than lookups, so theirs says what. */
+const trafficOf = (s: StageDef, o: RunOptions): (typeof TRAFFIC)[string] => {
+  if (isActiveNow(s, o)) return TRAFFIC.active;
+  if (s.key === "takeover") return { label: "DNS and a few web requests", tone: "warn" };
+  if (s.key === "email") return { label: o.email_starttls ? "DNS, policy files and mail servers" : "DNS and policy files", tone: "warn" };
+  return TRAFFIC[s.traffic];
+};
+
+/** Options lists the stages under these, in this order: what each group sends, active last. */
+const TRAFFIC_GROUPS: { key: StageDef["traffic"]; title: string; text?: string }[] = [
+  { key: "none", title: "Nothing sent to your hosts" },
+  { key: "dns", title: "Mostly DNS lookups", text: "Two stages send more. Subdomain takeover also fetches web pages from hosts whose DNS looks open to takeover, and its deep check (on by default) sends a few more to your live hosts. Email security also reads each domain's published mail policy and logo files, and connects to your mail servers only if you turn on its STARTTLS test." },
+  { key: "light", title: "Ordinary requests", text: "Mostly to your live hosts, a few each. The ZAP crawl and testssl.sh send many more. Public cloud storage asks the cloud providers instead." },
+  { key: "active", title: "Active: sends test traffic", text: "Off by default. Only tick these if your authorisation covers active testing. You confirm them before they run." },
+];
 
 /** Short cost label for a stage: free services are the default; paid ones are called out. */
 export function serviceBadge(service?: string): { label: string; tone: "good" | "info" | "warn" } | null {
@@ -221,45 +238,56 @@ function OptionsStep(props: { scanId: string; onDone: () => void; onBack: () => 
   return (
     <div className="stack">
       <Card title="Stages">
-        <div className="sources">
-          {defs.map((s) => {
-            const on = o.stages.includes(s.key);
-            const activeNow = isActiveNow(s, o);
-            const cost = serviceBadge(s.service);
-            const r = ready[s.key];
-            return (
-              <label key={s.key} className={`source ${on ? "on" : ""}`}>
-                <input type="checkbox" checked={on} onChange={(e) => toggle(s.key, e.target.checked)} />
-                <div>
-                  <div className="source-head">
-                    <strong>{s.title}</strong>
-                    <Chip tone={TRAFFIC[activeNow ? "active" : s.traffic].tone}>{TRAFFIC[activeNow ? "active" : s.traffic].label}</Chip>
-                    {cost && (
-                      <span title={s.service}>
-                        <Chip tone={cost.tone}>{cost.label}</Chip>
-                      </span>
-                    )}
-                    {est?.minutes[s.key] !== undefined && on && <span className="muted small">~{Math.max(1, Math.round(est.minutes[s.key]))} min</span>}
-                  </div>
-                  <p className="muted small">{s.description}</p>
-                  {s.service && <p className="small service-line">{s.service}</p>}
-                  {r && <p className={`small ${r.ok ? "muted" : "warn-text"}`}>{r.ok ? "✓ " : "⚠ "}{r.message}</p>}
-                  {on && activeNow && (
-                    <Invasive>
-                      {s.key === "port_check"
-                        ? "This stage sends packets that probe your servers directly (port scanning). Only tick it if your authorisation covers active scanning."
-                        : s.key === "code_secrets"
-                        ? "This stage verifies each secret it finds by testing it with the service that issued it, so that service sees the request. It asks you to confirm before it starts. Only tick it if your authorisation covers active testing and you own the GitHub organisation you name."
-                        : s.key === "agent_probe"
-                        ? "This stage sends unauthenticated requests to your AI-agent and MCP endpoints. It asks you to confirm before it starts. Only tick it if your authorisation covers active testing."
-                        : "This stage is set to ACTIVE mode, so you confirm it before it runs. What it sends, and to whom, is explained in this stage's options below. Only with authorisation for active testing."}
-                    </Invasive>
-                  )}
-                </div>
-              </label>
-            );
-          })}
-        </div>
+        {TRAFFIC_GROUPS.map((g) => {
+          const list = defs.filter((s) => (isActiveNow(s, o) ? "active" : s.traffic) === g.key);
+          return list.length > 0 && (
+            <div key={g.key} className="traffic-group" role="group" aria-labelledby={`traffic-${g.key}`}>
+              <h3 id={`traffic-${g.key}`} className={g.key === "active" ? "opt-divider active" : "opt-divider"}>
+                {g.title} <span className="muted small">{list.length} stage{list.length === 1 ? "" : "s"}</span>
+              </h3>
+              {g.text && <p className="muted small">{g.text}</p>}
+              <div className="sources">
+                {list.map((s) => {
+                  const on = o.stages.includes(s.key);
+                  const activeNow = isActiveNow(s, o);
+                  const cost = serviceBadge(s.service);
+                  const r = ready[s.key];
+                  return (
+                    <label key={s.key} className={`source ${on ? "on" : ""}`}>
+                      <input type="checkbox" checked={on} onChange={(e) => toggle(s.key, e.target.checked)} />
+                      <div>
+                        <div className="source-head">
+                          <strong>{s.title}</strong>
+                          <Chip tone={trafficOf(s, o).tone}>{trafficOf(s, o).label}</Chip>
+                          {cost && (
+                            <span title={s.service}>
+                              <Chip tone={cost.tone}>{cost.label}</Chip>
+                            </span>
+                          )}
+                          {est?.minutes[s.key] !== undefined && on && <span className="muted small">~{Math.max(1, Math.round(est.minutes[s.key]))} min</span>}
+                        </div>
+                        <p className="muted small">{s.description}</p>
+                        {s.service && <p className="small service-line">{s.service}</p>}
+                        {r && <p className={`small ${r.ok ? "muted" : "warn-text"}`}>{r.ok ? "✓ " : "⚠ "}{r.message}</p>}
+                        {on && activeNow && (
+                          <Invasive>
+                            {s.key === "port_check"
+                              ? "This stage sends packets that probe your servers directly (port scanning). Only tick it if your authorisation covers active scanning."
+                              : s.key === "code_secrets"
+                              ? "This stage verifies each secret it finds by testing it with the service that issued it, so that service sees the request. It asks you to confirm before it starts. Only tick it if your authorisation covers active testing and you own the GitHub organisation you name."
+                              : s.key === "agent_probe"
+                              ? "This stage sends unauthenticated requests to your AI-agent and MCP endpoints. It asks you to confirm before it starts. Only tick it if your authorisation covers active testing."
+                              : "This stage is set to ACTIVE mode, so you confirm it before it runs. What it sends, and to whom, is explained in this stage's options below. Only with authorisation for active testing."}
+                          </Invasive>
+                        )}
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
       </Card>
       <div className="grid-2">
         <div className="opt-divider">Passive &amp; light-touch — these run by default</div>
@@ -642,7 +670,7 @@ function ReviewStep(props: {
         {chosen.map((s) => (
           <li key={s.key}>
             <span>{s.title}</span>
-            <Chip tone={TRAFFIC[isActiveNow(s, oo) ? "active" : s.traffic].tone}>{TRAFFIC[isActiveNow(s, oo) ? "active" : s.traffic].label}</Chip>
+            <Chip tone={trafficOf(s, oo).tone}>{trafficOf(s, oo).label}</Chip>
             {serviceBadge(s.service)?.label === "Paid" && <Chip tone="warn">Paid</Chip>}
             <span className="muted small">~{Math.max(1, Math.round(est.minutes[s.key] ?? 0))} min</span>
           </li>
@@ -760,7 +788,35 @@ type StagesResp = {
   stages: StageState[];
 };
 
-export function LiveRun(props: { scan: Scan; reload: () => void }) {
+/** What a finished stage says it didn't cover. shortcut: a BBOT pass that broke off or a host that gave no answer isn't sent to this page. */
+function gapsIn(s: StageState): string[] {
+  if (s.status !== "done") return [];
+  const sm = s.summary || {};
+  const list = (k: string) => (Array.isArray(sm[k]) ? (sm[k] as unknown[]).join(", ") : "");
+  return [
+    ...Object.entries(sm).filter(([k, v]) => typeof v === "number" && v > 0 && /not_checked$|^hosts_failed$|^hosts_partly_read$|^not_looked_up$|^not_listed$|^epss_unavailable$/.test(k)).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`),
+    list("over_limit") && `left out: ${list("over_limit")}`,
+    list("no_key") && `no key: ${list("no_key")}`,
+    s.key === "service_auth" && Number(sm.unknown) > 0 && `couldn't tell whether a login is needed: ${sm.unknown}`,
+    s.key === "hibp" && list("sources") === "XposedOrNot" && "no key: XposedOrNot domain key or HIBP",
+    list("modules_dropped") && `BBOT modules that didn't load: ${list("modules_dropped")}`,
+    sm.incomplete === true && "the stage says its scan is incomplete",
+  ].filter(Boolean) as string[];
+}
+
+/** A finished scan's stages that have no full result, in the order to look at them: what happened, and what it means for the results. */
+const UNFINISHED: { title: string; text: string; has: (s: StageState) => boolean }[] = [
+  { title: "Failed", text: "These broke off. Their results may be missing or incomplete, so nothing found is not the same as clean.", has: (s) => s.status === "failed" },
+  { title: "Stopped before finishing", text: "The scan ended first. Their results may be missing or incomplete, so nothing found is not the same as clean.",
+    has: (s) => !["done", "failed", "skipped", "not_run"].includes(s.status) },
+  { title: "Finished, but with gaps", text: "These ran, but didn't cover everything. Each one says what is missing, and nothing found there is not the same as clean.", has: (s) => gapsIn(s).length > 0 },
+  { title: "Turned off for this scan", text: "Nobody looked, so what these look for is unknown, not clean.", has: (s) => s.status === "skipped" && s.summary?.reason === "turned off in options" },
+  { title: "Skipped", text: "Each one says why, such as a missing key or nothing to look at. They have no result, which is not the same as a clean one.",
+    has: (s) => s.status === "skipped" && s.summary?.reason !== "turned off in options" },
+  { title: "Added to the app since this scan", text: "They didn't exist when this scan ran, so what they look for is unknown until you run them.", has: (s) => s.status === "not_run" },
+];
+
+export function LiveRun(props: { scan: Scan; reload: () => void; onReview?: () => void }) {
   const [data, setData] = useState<StagesResp | null>(null);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [est, setEst] = useState<Estimate | null>(null);
@@ -830,8 +886,123 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
     setOpen(n);
   };
 
+  const done = data.stages.filter((s) => s.status === "done");
+  const whole = done.filter((s) => !gapsIn(s).length);
+  const broke = data.stages.filter((s) => !["done", "skipped", "not_run"].includes(s.status)).length;
+  const unrun = data.stages.length - done.length - broke;
+  const count = (n: number) => `${n} stage${n === 1 ? "" : "s"}`;
+  const gaps = [broke > 0 && `${broke} failed or stopped early`, unrun > 0 && `${unrun} didn't run`].filter(Boolean).join(" and ");
+
+  const row = (s: StageState) => {
+    const isOpen = open.has(s.key);
+    const waiting = s.status === "pending" && running ? s.depends_on.filter((d) => unfinished.has(d)) : [];
+    const t = elapsed(s.started_at, s.status === "running" ? null : s.finished_at, now);
+    const stEst = (est?.minutes[s.key] ?? 0) * 60000;
+    return (
+      <div key={s.key} className={`stage-row st-${s.status} ${isOpen ? "open" : ""}`}>
+        <button className="stage-head" onClick={() => toggle(s.key)} aria-expanded={isOpen}>
+          <span className="w-icon">
+            {s.status === "running" && !data.paused ? (
+              <span className="spinner" aria-hidden="true" />
+            ) : (
+              <span className={`dot dot-${s.status}`} />
+            )}
+          </span>
+          <span className="stage-main">
+            <strong>{s.title}</strong>
+            <span className="muted small stage-sub">
+              {s.status === "waiting" ? (
+                <span className="activity warn-text">
+                  {s.key === "zap" ? "Waiting for you to choose hosts (see above)" : "Waiting for you to confirm (see above)"}
+                </span>
+              ) : s.status === "running" && s.activity ? (
+                <span className="activity">
+                  <span className="pulse" aria-hidden="true" />
+                  {s.activity}
+                </span>
+              ) : waiting.length ? (
+                `Waiting for ${waiting.map(title).join(" and ")}`
+              ) : (
+                (!running && gapsIn(s).join(" · ")) || summaryText(s)
+              )}
+            </span>
+          </span>
+          <span className="stage-time mono small">
+            {s.status === "running" ? (
+              <>
+                {fmtDur(t)}
+                {stEst > 0 && <span className="muted"> / ~{Math.max(1, Math.round(stEst / 60000))}m</span>}
+              </>
+            ) : s.started_at && s.finished_at && ["done", "failed", "cancelled"].includes(s.status) ? (
+              fmtDur(t)
+            ) : (
+              ""
+            )}
+          </span>
+          <Chip tone={STATUS_TONE[s.status] ?? "muted"}>{s.status.replace("_", " ")}</Chip>
+          <span className="chev" aria-hidden="true">
+            {isOpen ? "▾" : "▸"}
+          </span>
+        </button>
+        <span className="stage-actions">
+          {!running && s.key === "bbot_light" && ["done", "failed"].includes(s.status) && (
+            <Button small kind="ghost" disabled={blockedByAuth(authBlock, s.key)} onClick={() => act(`/api/scans/${id}/stages/${s.key}/retry?reuse=1`, "Re-reading BBOT's saved output…")}>
+              Re-read output
+            </Button>
+          )}
+          {!running && s.status !== "running" && s.status !== "pending" && s.traffic !== "active" && (
+            <ConfirmButton
+              small
+              kind={s.status === "failed" || s.status === "cancelled" ? "secondary" : "ghost"}
+              disabled={blockedByAuth(authBlock, s.key)}
+              onConfirm={() => act(`/api/scans/${id}/stages/${s.key}/retry`, `${retryLabel(s)}: ${s.title}…`)}
+              armedLabel={`Click again: ${retryLabel(s).toLowerCase()} this stage`}
+            >
+              {retryLabel(s)}
+            </ConfirmButton>
+          )}
+          {!running && s.status !== "running" && s.status !== "pending" && s.traffic === "active" && (
+            <Button
+              small
+              kind={armed === s.key ? "danger" : s.status === "failed" || s.status === "cancelled" ? "secondary" : "ghost"}
+              disabled={blockedByAuth(authBlock, s.key)}
+              onClick={() => {
+                if (armed !== s.key) {
+                  setArmed(s.key);
+                  setOpen(new Set(open).add(s.key));
+                  setTimeout(() => setArmed((a) => (a === s.key ? null : a)), 6000);
+                  return;
+                }
+                setArmed(null);
+                act(`/api/scans/${id}/stages/${s.key}/retry?confirm=active`, `${retryLabel(s)}: ${s.title}…`);
+              }}
+            >
+              {armed === s.key ? "Click again: start active scan" : retryLabel(s)}
+            </Button>
+          )}
+        </span>
+        {isOpen && <StageDetail scanId={id} s={s} live={s.status === "running"} scanRunning={running} onSwitched={() => setUnconfirmed(null)} />}
+      </div>
+    );
+  };
+
   return (
     <div className="stack">
+      {!running && (
+        <Card
+          title={data.status.startsWith("completed") ? "Ready to review" : "Stopped early: partial results"}
+          actions={props.onReview && <Button small kind="primary" onClick={props.onReview}>Open the results</Button>}
+        >
+          <p className="muted">
+            {count(done.length)} finished{whole.length < done.length && `, ${done.length - whole.length} of them with gaps`}{broke ? "." : whole.length < done.length ? ", and none failed." : " and none failed."}
+            {gaps && ` ${gaps}, so what they look for is unknown, not clean.`}
+          </p>
+          <p className="muted small">
+            A finished stage can still have partial results, for example when a tool ran out of time. "Not collected" on the Overview and the
+            stage's own log below say when.
+          </p>
+        </Card>
+      )}
       <Ticker
         scanId={id}
         live={running}
@@ -939,9 +1110,10 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
                 </Button>
               )}
               {notRun.length > 0 && (
-                <Button small kind="primary" disabled={blockedByAuth(authBlock)} onClick={() => act(`/api/scans/${id}/run-new`, `Running ${notRun.length} new stages…`)}>
+                <ConfirmButton small disabled={blockedByAuth(authBlock)} onConfirm={() => act(`/api/scans/${id}/run-new`, `Running ${notRun.length} new stages…`)}
+                  armedLabel={`Click again: run ${notRun.length} new stage${notRun.length > 1 ? "s" : ""}`}>
                   Run {notRun.length} new stage{notRun.length > 1 ? "s" : ""}
-                </Button>
+                </ConfirmButton>
               )}
               <ConfirmButton small disabled={blockedByAuth(authBlock)} onConfirm={() => act(`/api/scans/${id}/rerun`, "Re-running all stages…")}
                 armedLabel="Click again: re-run every stage">
@@ -973,96 +1145,37 @@ export function LiveRun(props: { scan: Scan; reload: () => void }) {
               <div className={`progress-bar ${running ? "progress-live" : ""}`} ref={(el) => { if (el) el.style.width = `${pct}%`; }} />
             </div>
             <div className="clock-label">
-              {doneN} of {enabled.length} stages finished
-              {notRun.length > 0 ? ` · ${notRun.length} added, not run yet` : ""} · started {fmtDate(data.started_at)}
+              {running && `${doneN} of ${enabled.length} stages finished · `}
+              started {fmtDate(data.started_at)}
               {!running && data.finished_at ? ` · finished ${fmtDate(data.finished_at)}` : ""}
             </div>
           </div>
         </div>
 
-        <div className={`stage-rows ${running ? "" : "with-actions"}`}>
-          {data.stages.map((s) => {
-            const isOpen = open.has(s.key);
-            const waiting = s.status === "pending" && running ? s.depends_on.filter((d) => unfinished.has(d)) : [];
-            const t = elapsed(s.started_at, s.status === "running" ? null : s.finished_at, now);
-            const stEst = (est?.minutes[s.key] ?? 0) * 60000;
-            return (
-              <div key={s.key} className={`stage-row st-${s.status} ${isOpen ? "open" : ""}`}>
-                <button className="stage-head" onClick={() => toggle(s.key)} aria-expanded={isOpen}>
-                  <span className="w-icon">
-                    {s.status === "running" && !data.paused ? (
-                      <span className="spinner" aria-hidden="true" />
-                    ) : (
-                      <span className={`dot dot-${s.status}`} />
-                    )}
-                  </span>
-                  <span className="stage-main">
-                    <strong>{s.title}</strong>
-                    <span className="muted small stage-sub">
-                      {s.status === "waiting" ? (
-                        <span className="activity warn-text">
-                          {s.key === "zap" ? "Waiting for you to choose hosts (see above)" : "Waiting for you to confirm (see above)"}
-                        </span>
-                      ) : s.status === "running" && s.activity ? (
-                        <span className="activity">
-                          <span className="pulse" aria-hidden="true" />
-                          {s.activity}
-                        </span>
-                      ) : waiting.length ? (
-                        `Waiting for ${waiting.map(title).join(" and ")}`
-                      ) : (
-                        summaryText(s)
-                      )}
-                    </span>
-                  </span>
-                  <span className="stage-time mono small">
-                    {s.status === "running" ? (
-                      <>
-                        {fmtDur(t)}
-                        {stEst > 0 && <span className="muted"> / ~{Math.max(1, Math.round(stEst / 60000))}m</span>}
-                      </>
-                    ) : s.started_at && s.finished_at && ["done", "failed", "cancelled"].includes(s.status) ? (
-                      fmtDur(t)
-                    ) : (
-                      ""
-                    )}
-                  </span>
-                  <Chip tone={STATUS_TONE[s.status] ?? "muted"}>{s.status}</Chip>
-                  <span className="chev" aria-hidden="true">
-                    {isOpen ? "▾" : "▸"}
-                  </span>
-                </button>
-                <span className="stage-actions">
-                  {!running && s.key === "bbot_light" && ["done", "failed"].includes(s.status) && (
-                    <Button small kind="ghost" disabled={blockedByAuth(authBlock, s.key)} onClick={() => act(`/api/scans/${id}/stages/${s.key}/retry?reuse=1`, "Re-reading BBOT's saved output…")}>
-                      Re-read output
-                    </Button>
-                  )}
-                  {!running && s.status !== "running" && s.status !== "pending" && (
-                    <Button
-                      small
-                      kind={armed === s.key ? "danger" : s.status === "failed" || s.status === "cancelled" ? "secondary" : "ghost"}
-                      disabled={blockedByAuth(authBlock, s.key)}
-                      onClick={() => {
-                        if (s.traffic === "active" && armed !== s.key) {
-                          setArmed(s.key);
-                          setOpen(new Set(open).add(s.key));
-                          setTimeout(() => setArmed((a) => (a === s.key ? null : a)), 6000);
-                          return;
-                        }
-                        setArmed(null);
-                        act(`/api/scans/${id}/stages/${s.key}/retry${s.traffic === "active" ? "?confirm=active" : ""}`, `${retryLabel(s)}: ${s.title}…`);
-                      }}
-                    >
-                      {armed === s.key ? "Click again: start active scan" : retryLabel(s)}
-                    </Button>
-                  )}
-                </span>
-                {isOpen && <StageDetail scanId={id} s={s} live={s.status === "running"} scanRunning={running} onSwitched={() => setUnconfirmed(null)} />}
-              </div>
-            );
-          })}
-        </div>
+        {running ? (
+          <div className="stage-rows">{data.stages.map(row)}</div>
+        ) : (
+          <>
+            {UNFINISHED.map((g) => {
+              const list = data.stages.filter(g.has);
+              return list.length > 0 && (
+                <div key={g.title} className="stage-group">
+                  <h3>{g.title} ({list.length})</h3>
+                  <p className="muted small">{g.text}</p>
+                  <div className="stage-rows with-actions">{list.map(row)}</div>
+                </div>
+              );
+            })}
+            {whole.length > 0 && (
+              <details className="secondary-detail gap-top">
+                <summary>{count(whole.length)} finished, no gaps reported</summary>
+                <div className="secondary-body">
+                  <div className="stage-rows with-actions">{whole.map(row)}</div>
+                </div>
+              </details>
+            )}
+          </>
+        )}
       </Card>
       {metrics && !running && <MetricsCard m={metrics} />}
       <Card title="All activity">
@@ -1244,6 +1357,7 @@ function retryLabel(s: StageState): string {
 function summaryText(s: StageState): string {
   const sm = s.summary || {};
   if (s.status === "skipped" && sm.reason) return `Skipped: ${sm.reason}`;
+  if (s.status === "not_run" && sm.reason) return `Not run: ${sm.reason}`;
   if (s.status === "failed" && sm.error) return String(sm.error);
   const parts = Object.entries(sm)
     .filter(([, v]) => typeof v === "number" || typeof v === "string")
@@ -1251,8 +1365,6 @@ function summaryText(s: StageState): string {
     .map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`);
   return parts.join(" · ") || s.description;
 }
-
-const AREA_LABEL: Record<string, string> = { exposure: "Exposure", web: "Web", tls: "TLS", email: "Email", brand: "Brand", people: "People" };
 
 function MetricsCard(props: { m: Metrics }) {
   return (
