@@ -67,7 +67,8 @@ test("a ServiceNow incident is previewed, edited and opened from Triage; comment
   await expect(ticket).toContainText("open");
   await row.screenshot({ path: "e2e/screenshots/servicenow-ticket-open.png" });
 
-  const issues = row.locator("td > span.tag-warn");   // the row's open-issue count (the ticket badge sits deeper)
+  // the row's open-issue count: a bare number, unlike the priority tag, which is amber too once the host's due date is near
+  const issues = row.locator("td > span.tag-warn").filter({ hasText: /^\d+$/ });
   await expect(issues).toHaveText(/^\d+$/);
 
   // closed from the console: ServiceNow resolves the incident (state 6) and the host's findings are resolved here
