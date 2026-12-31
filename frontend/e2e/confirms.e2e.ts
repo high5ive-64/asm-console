@@ -23,10 +23,11 @@ async function spy(page: Page, method: string, url: string | RegExp, json: unkno
 test("deleting a scan takes a second click that says what it deletes (#110)", async ({ page }) => {
   const deletes = await spy(page, "DELETE", `**/api/scans/${LATEST}`);
   await page.goto(`/scans/${LATEST}`);
+  await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("button", { name: "Delete scan" }).click();
   const armed = page.getByRole("button", { name: "Click again: delete acme.com and its run folder" });
   await expect(armed).toBeVisible();
-  await page.locator(".page-head").screenshot({ path: "e2e/screenshots/confirm-armed.png" });
+  await page.locator(".results-header").screenshot({ path: "e2e/screenshots/confirm-armed.png" });
   expect(deletes).toEqual([]);                       // the first click only arms it
   await armed.click();
   await expect.poll(() => deletes).toEqual([`/api/scans/${LATEST}`]);
@@ -37,10 +38,11 @@ test("an armed button disarms on its own (#110)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });   // the long armed label must still fit a phone
   const deletes = await spy(page, "DELETE", `**/api/scans/${LATEST}`);
   await page.goto(`/scans/${LATEST}`);
+  await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("button", { name: "Delete scan" }).click();
   await expect(page.getByRole("button", { name: /Click again/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.locator(".page-head").screenshot({ path: "e2e/screenshots/confirm-armed-head-390.png" });
+  await page.locator(".results-header").screenshot({ path: "e2e/screenshots/confirm-armed-head-390.png" });
   await page.clock.runFor(6000);
   await expect(page.getByRole("button", { name: "Delete scan" })).toBeVisible();
   await page.getByRole("button", { name: "Delete scan" }).click();          // arms again, doesn't delete
@@ -128,6 +130,7 @@ test("a schedule's Run now asks first too (#519)", async ({ page }) => {
   const posts = await spy(page, "POST", "**/api/schedules/s1/run", { started: OLDEST });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/scans/${LATEST}`);
+  await page.getByRole("button", { name: "More actions" }).click();   // on a phone the schedule is in the actions menu (#518)
   await page.getByRole("button", { name: /^Scheduled: every 1d/ }).click();
   await page.getByRole("button", { name: "Run now" }).click();
   const armed = page.getByRole("button", { name: "Click again: start a scan now, the schedule's scope plus your New hosts choices, no active stages" });
