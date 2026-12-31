@@ -38,7 +38,7 @@ export function verdict(o: Overview, changes: Changes | undefined): { word: stri
     word: `${RATING_WORD[o.rag]}${soFar}.`, tone: o.rag,
     why: !lead ? [] : [{ text: lead.text, to: lead.link }, ...(others.length ? [" and ", { text: `${others.length} more ${o.rag} rule${s(others.length)}`, to: RISK }] : []), "."],
     next: !w ? [] : ["Closing ", { text: `the ${w.findings === 1 ? "" : `${w.findings} `}item${s(w.findings)} behind the ${w.rules === 1 ? "" : `${w.rules} `}${w.level} rule${s(w.rules)}`, to: RISK },
-      ` would move the rating to '${RATING_WORD[w.becomes]}'${w.becomes === "green" ? ", for what this scan could check" : ""}.`],
+      ` would move the rating to '${w.becomes === "green" ? "Green" : RATING_WORD[w.becomes]}'${w.becomes === "green" ? ", for what this scan could check" : ""}.`],
   };
 }
 
@@ -70,7 +70,7 @@ export function unseen(o: Overview, c?: Changes): Line[] {
   else if (o.partial) out.push({ mark: "?", parts: ["Some stages didn't complete, so the rating may understate the risk."] });
   if (sources.length) out.push({ mark: ok === sources.length ? "✓" : "?", parts: [{ text: `${ok} of ${sources.length} passive sources`, to: "coverage" }, " collected"] });
   if (missed.length) out.push({ mark: "?", parts: [`Not collected: ${missed.slice(0, 2).join("; ")}${missed.length > 2 ? "…" : "."} `, { text: missed.length > 2 ? `See all ${missed.length}` : "See coverage", to: "coverage" }] });
-  if (off) out.push({ mark: "?", parts: [{ text: `${off} check${s(off)} didn't run`, to: "coverage" }, ` (turned off or skipped), so what ${off === 1 ? "it looks" : "they look"} for is unknown.`] });
+  if (off) out.push({ mark: "?", parts: [{ text: `${off} check${s(off)} didn't run`, to: "coverage" }, ` (turned off, skipped or added to the app since), so what ${off === 1 ? "it looks" : "they look"} for is unknown.`] });
   if (ports) out.push({ mark: "?", parts: [{ text: `${ports} earlier port${ports === 1 ? " wasn't" : "s weren't"} checked`, to: CHANGES }, ` in this scan, so ${ports === 1 ? "it" : "they"} may still be open.`] });
   // the server always sends these: an answer without one says nothing, which must not read as good news
   const unknown = [!sources.length && "which sources were collected", !o.didnt_run && "which checks didn't run", !o.not_collected && "what wasn't collected",

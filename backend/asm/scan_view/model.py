@@ -166,6 +166,10 @@ def why_missing(row) -> str | None:
     return "turned off for this scan" if reason == TURNED_OFF else f"skipped: {reason}" if reason else "skipped"
 
 
+# A scan with one of these statuses will do no more: a stage it has no record of never ran.
+FINISHED = ("completed", "completed_with_errors", "cancelled", "failed", "interrupted")
+
+
 def unrecorded(stage: StageDef, finished: bool) -> tuple[str, dict]:
     """(status, summary) of a stage this scan has no record of: still to come, or added to the app after it finished."""
     if not finished:
@@ -180,7 +184,7 @@ def didnt_run(status: str, stages: dict) -> list[dict]:
     for s in STAGES:
         row = stages.get(s.key)
         if row is None:
-            st, summary = unrecorded(s, status != "running")
+            st, summary = unrecorded(s, status in FINISHED)
             row = {"status": st, "summary": json.dumps(summary)}
         if row["status"] in ("skipped", "not_run"):
             out.append({"title": s.title, "why": "added to the app since this scan" if row["status"] == "not_run" else why_missing(row)})

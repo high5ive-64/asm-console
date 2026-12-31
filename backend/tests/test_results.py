@@ -1,5 +1,7 @@
 """Milestone 5: overview/RAG, assets, findings status, triage, files."""
 
+import pytest
+
 from test_pipeline import AUTH, ready_scan, wait_done, tools  # noqa: F401  (fixture)
 
 
@@ -44,13 +46,14 @@ def test_overview_lists_the_stages_that_didnt_run_and_changes_nothing_else(authe
     assert {k: after[k] for k in same} == {k: before[k] for k in same}
 
 
-def test_a_running_scans_unstarted_stages_arent_listed_as_not_run(authed, tools):
+@pytest.mark.parametrize("status", ["running", "scope_confirmed"])
+def test_unstarted_stages_arent_listed_as_not_run(authed, tools, status):
     client, h, sid = ready_scan(authed, tools)
     from asm.app import state
     from asm.scan_view import compute_overview
     db = state.db()
     try:
-        db.run("UPDATE scans SET status = 'running' WHERE id = ?", sid)
+        db.run("UPDATE scans SET status = ? WHERE id = ?", status, sid)
         assert compute_overview(db, sid)["didnt_run"] == []
     finally:
         db.close()

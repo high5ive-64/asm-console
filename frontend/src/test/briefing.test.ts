@@ -35,7 +35,7 @@ describe("the verdict", () => {
     expect(say(verdict(red(3), changes()).next)).toBe("Closing the 6 items behind the 3 red rules would move the rating to 'Needs attention'.");
     const one = verdict(overview({ rag: "amber", reasons: [reason("amber", "1 host")], what_if: { level: "amber", rules: 1, findings: 1, becomes: "green" } }), changes());
     expect(one.word).toBe("Needs attention.");
-    expect(say(one.next)).toBe("Closing the item behind the amber rule would move the rating to 'Looks clear', for what this scan could check.");
+    expect(say(one.next)).toBe("Closing the item behind the amber rule would move the rating to 'Green', for what this scan could check.");
     expect(links(one.next)).toEqual([RISK]);
   });
 
@@ -129,8 +129,8 @@ describe("what the scan couldn't see", () => {
   });
   it("counts the checks that didn't run, at 1 and many, and opens where they are listed", () => {
     const off = { title: "ZAP", why: "turned off for this scan" };
-    expect(lines({ didnt_run: [off] })).toEqual(["2 of 2 passive sources collected", "1 check didn't run (turned off or skipped), so what it looks for is unknown."]);
-    expect(lines({ didnt_run: [off, off] })[1]).toBe("2 checks didn't run (turned off or skipped), so what they look for is unknown.");
+    expect(lines({ didnt_run: [off] })).toEqual(["2 of 2 passive sources collected", "1 check didn't run (turned off, skipped or added to the app since), so what it looks for is unknown."]);
+    expect(lines({ didnt_run: [off, off] })[1]).toBe("2 checks didn't run (turned off, skipped or added to the app since), so what they look for is unknown.");
     expect(links(unseen(overview({ didnt_run: [off] }))[1].parts)).toEqual(["coverage"]);
   });
   it("counts the earlier ports it didn't check, at 1 and many", () => {

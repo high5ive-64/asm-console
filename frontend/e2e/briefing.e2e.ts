@@ -31,7 +31,7 @@ test("it gives the verdict and why, above the number cards, and each number open
   await expect(changes.getByRole("listitem")).toHaveText([/1 came back after being fixed/, /1 new finding/, /2 fixed: 2 with a ticket/]);
   await expect(b).toContainText("1 earlier finding wasn't checked in this scan: neither fixed nor confirmed.");
   await expect(b).toContainText("7 of 8 passive sources collected");
-  await expect(b).toContainText("15 checks didn't run (turned off or skipped), so what they look for is unknown.");
+  await expect(b).toContainText("15 checks didn't run (turned off, skipped or added to the app since), so what they look for is unknown.");
 
   await b.getByRole("button", { name: /^1 risky service/ }).click();
   await expect(page).toHaveURL(/tab=findings&tag=risky_service/);
@@ -174,7 +174,7 @@ test("one stage turned off is enough for a green rating to say not everything wa
   await change(page, "changes", (b) => { b.findings.not_checked = []; });
   await page.goto(`/scans/${LATEST}`);
   await expect(brief(page).getByRole("heading", { level: 2 })).toHaveText("Green, but not everything was checked. No rating rule fired.");
-  await expect(brief(page)).toContainText("1 check didn't run (turned off or skipped), so what it looks for is unknown.");
+  await expect(brief(page)).toContainText("1 check didn't run (turned off, skipped or added to the app since), so what it looks for is unknown.");
 });
 
 test("a green rating whose Changes failed to load stays plain Green, and an answer with parts missing is never good news", async ({ page }) => {

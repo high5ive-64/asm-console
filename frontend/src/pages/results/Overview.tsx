@@ -474,7 +474,7 @@ function CoverageCard({ o, assets, scanId, go }: { o: Overview; assets: Asset[] 
         return <div className="covgap">security.txt: {have.length} of {live.length} live hosts</div>;
       })()}
       {o.added_stages && <div className="covgap">Turned on because the app gained them after this scan's stages were chosen: {o.added_stages.join(", ")}</div>}
-      {o.not_collected.length > 0 && <div className="covgap">Not collected: {o.not_collected.join("; ")}</div>}
+      {o.not_collected?.length > 0 && <div className="covgap">Not collected: {o.not_collected.join("; ")}</div>}
       <NotCheckedNote scanId={scanId} go={go} />
     </Card>
   );
@@ -586,7 +586,7 @@ function ScanCoverageCard({ o }: { o: Overview }) {
           </div>
         ))}
       </div>
-      {o.not_collected.length > 0 && <div className="gap">Not collected in this run: {o.not_collected.join("; ")}</div>}
+      {o.not_collected?.length > 0 && <div className="gap">Not collected in this run: {o.not_collected.join("; ")}</div>}
       {!!o.didnt_run?.length && (
         <div className="gap">{o.didnt_run.length} check{o.didnt_run.length === 1 ? "" : "s"} didn't run, so what {o.didnt_run.length === 1 ? "it looks" : "they look"} for is unknown:
           <ul className="cov" aria-label="Checks that didn't run">{o.didnt_run.map((x) => <li key={x.title} className="src">{x.title} <span className="faint small">— {x.why}</span></li>)}</ul>
@@ -934,12 +934,12 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
 
 const BRIEF_ROWS = 3, LIST_ROWS = 14;   // the briefing's, and the briefing's and the list's together
 
-// a single worst-first list that unifies finding groups with non-finding actions (unknown hosts to triage, the agent surface to
-// review). The briefing shows its first rows and the worklist the next. Each row drills into the detail pane or the workflow.
 /** null when the answer has no issue list: that is not the same as none. */
 const issueList = (r: FindingsResponse) => r.issues ?? null;
 const NO_ISSUE_LIST = new Error("the answer has no list of issues");
 
+// a single worst-first list that unifies finding groups with non-finding actions (unknown hosts to triage, the agent surface to
+// review). The briefing shows its first rows and the worklist the next. Each row drills into the detail pane or the workflow.
 function workRows(o: Overview, issues: ScanIssue[], go: (l: NavLink) => void, onEntity: OpenEntity): WorkRow[] {
   const v = o.values || {};
   const actions: (WorkRow & { fid?: number })[] = [];

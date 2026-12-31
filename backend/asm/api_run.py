@@ -18,7 +18,7 @@ from .scan_run.run import estimate_minutes, estimate_total, run_scan, start_task
 from .scan_run.stages.zap import zap_candidates
 from .stages import ACTIVE_LABELS, STAGE_DEPS, STAGE_KEYS, STAGES, UNSHOWN, active_now
 from .runner import DECLINED, GATES, ZAP_PROGRESS, ACTIVE, TASKS, waiting_stages, reach_lists
-from .scan_view import unrecorded
+from .scan_view import FINISHED, unrecorded
 from .scope import is_public_ip, snapshot_scope
 from .settings_model import Settings
 from .tools import TRUFFLEHOG
@@ -206,7 +206,6 @@ def readiness(state) -> dict[str, dict]:
     return out
 
 
-FINISHED = ("completed", "completed_with_errors", "cancelled", "failed", "interrupted")
 PROGRESS_RE = re.compile(r"Events produced so far: (.*)$")
 
 
