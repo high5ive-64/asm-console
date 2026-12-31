@@ -7,6 +7,15 @@ import { LATEST, OLDEST } from "./helpers";
 // violation unless it is in KNOWN below, and fails when a KNOWN entry stops occurring, so the list only shrinks.
 const TABS = ["overview", "ai", "changes", "assets", "ips", "paths", "findings", "dashboard", "triage", "files", "reports"];
 
+// #214: a finding's page, Triage tab: the lifecycle rail and the per-host table
+const openFindingWork = async (p: Page) => {
+  await p.goto(`/scans/${LATEST}?tab=overview`);
+  await p.locator(".wl-row", { has: p.locator(".step-pill", { hasText: "Waiting" }) }).first().click();
+  await p.getByRole("dialog", { name: "Detail" }).getByRole("button", { name: /View full detail/ }).click();
+  await p.getByRole("tab", { name: "Triage" }).click();
+  await expect(p.locator(".work-table")).toBeVisible();
+};
+
 const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
   { name: "home", open: async (p) => { await p.goto("/"); } },
   { name: "new-scan", open: async (p) => { await p.goto("/scans/new"); } },
@@ -38,18 +47,15 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
     await p.goto(`/scans/${LATEST}?tab=triage`);
     await p.getByTestId("fix-row").first().getByRole("button", { name: /^[▸▾]/ }).click();
   } },
-  { name: "finding-work", open: async (p) => {   // #214: a finding's page, Triage tab: the lifecycle rail, the per-host table and (#520) a suggestion that is also the current answer, with an action for you
-    await p.route("**/triage/brief?*", async (route) => {   // answered in the response, so the shared database isn't written to
+  { name: "finding-work", open: openFindingWork },
+  { name: "finding-work-suggested", open: async (p) => {   // #520: a suggestion that is also the current answer, with an action for you
+    await p.route("**/triage/brief?*", async (route) => {   // changed in the response, so the shared database isn't written to
       const response = await route.fetch();
       const b = await response.json();
       const { owner, team } = b.suggestions.owners[0];
       await route.fulfill({ response, json: { ...b, triage: { ...b.triage, owner, team, criticality: null } } });
     });
-    await p.goto(`/scans/${LATEST}?tab=overview`);
-    await p.locator(".wl-row", { has: p.locator(".step-pill", { hasText: "Waiting" }) }).first().click();
-    await p.getByRole("dialog", { name: "Detail" }).getByRole("button", { name: /View full detail/ }).click();
-    await p.getByRole("tab", { name: "Triage" }).click();
-    await expect(p.locator(".work-table")).toBeVisible();
+    await openFindingWork(p);
     await expect(p.locator(".opt-on.opt-sug .tag")).toBeVisible();
     await expect(p.locator(".ar-first .tag")).toBeVisible();
   } },
@@ -74,7 +80,7 @@ const KNOWN: Record<string, string> = {};
 // #177, #181, #201: the three alternative designs are dark by default and light when the light / dark button says so (pinned here
 // through asm-theme, as the button does); each is checked on the screens that exercise every shared component,
 // in the Original shell and in the new layouts (the Settings → Appearance page is new).
-const DESIGN_SCREENS = ["home", "new-scan", "run", "settings", "ticket-panel", "results-overview", "results-risk", "results-assets", "results-dns", "results-findings", "results-dashboard", "results-triage", "results-triage-by-fix", "finding-work"];
+const DESIGN_SCREENS = ["home", "new-scan", "run", "settings", "ticket-panel", "results-overview", "results-risk", "results-assets", "results-dns", "results-findings", "results-dashboard", "results-triage", "results-triage-by-fix", "finding-work", "finding-work-suggested"];
 const LAYOUT_SCREENS = ["home", "settings", "settings-appearance", "results-overview", "results-risk", "results-findings"];
 type Mode = { theme: string; scheme: "light" | "dark"; layout: string; design: string; screens: typeof SCREENS; pin?: boolean };
 const pick = (names: string[]) => SCREENS.filter((s) => names.includes(s.name));
