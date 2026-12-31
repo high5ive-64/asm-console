@@ -2590,7 +2590,7 @@
      ],
      "title": "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966",
      "top_priority": true,
-     "urgent_since": "2026-11-16T09:41:12+00:00",
+     "urgent_since": "2026-12-04T15:03:47+00:00",
      "version_confidence": "confirmed"
     },
     {

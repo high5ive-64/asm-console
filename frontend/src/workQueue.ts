@@ -7,7 +7,7 @@
 // - Work that can wait never enters Needs you: late with its owner it stays in With owners, and back after a fix it goes to Plan.
 // - A regression is never With owners, even with a new ticket: the server keeps the flag while it is open, and nothing says which came first.
 // - Owners, tickets and `on_ticket` belong to the host and carry over to later scans, so an urgent finding newer than the handover is nobody's yet.
-//   The handover is `ticket_at`, when the ticket was linked. The finding must have been there, on that host, and urgent by then.
+//   The handover is `ticket_at`, when the ticket was linked. The finding must have been there, on that host, urgent and not dismissed by then.
 //   shortcut: a finding urgent by its risk band alone has no `urgent_since`, so it never counts as handed over. Store the band per scan to tell.
 import type { Finding, TriageHost } from "./api";
 import { openHostsOf, SEVS } from "./transforms";
@@ -52,10 +52,10 @@ const isHeld = (h: QueueHost | undefined): boolean =>
   h?.work?.stage === "waiting" && !!(h.owner || h.team) && !!h.ticket && h.ticket_state !== "closed" && h.work.outcome !== "reopened" && !!h.work.sla;
 
 /** How the finding stood when the host was handed over: null when a date is missing. The host's own oldest finding can only make it newer. */
-function atHandover(f: Finding, h: QueueHost | undefined): "held" | "new" | "calm" | null {
+function atHandover(f: Finding, h: QueueHost | undefined): "held" | "new" | "unsure" | null {
   const handover = Date.parse(h?.ticket_at ?? ""), urgent = Date.parse(f.urgent_since ?? "");
   const seen = Math.max(...[f.first_seen, f.hosts_first_seen?.[h?.host as string], h?.work?.first_seen].map((d) => Date.parse(d ?? "")));
-  return seen > handover ? "new" : urgent > handover ? "calm" : seen <= handover && urgent <= handover ? "held" : null;
+  return seen > handover ? "new" : urgent > handover ? "unsure" : seen <= handover && urgent <= handover ? "held" : null;
 }
 
 function place(f: Finding, byHost: ReadonlyMap<string, QueueHost>, now: Date): Ranked {
@@ -73,17 +73,17 @@ function place(f: Finding, byHost: ReadonlyMap<string, QueueHost>, now: Date): R
   const late = daysLate(f, hosts, now), reopened = hosts.some((h) => h?.work?.outcome === "reopened");
   const held = hosts.length > 0 && hosts.every(isHeld) && f.on_ticket !== false && !f.regression;
   const view = held && !(urgent && (late !== 0 || hosts.some((h) => atHandover(f, h) !== "held"))) ? "owners" : urgent ? "needs" : "plan";
-  const missed = (how: "new" | "calm") => (held && view === "needs" ? hosts.find((h) => atHandover(f, h) === how) : undefined);
-  const newOn = missed("new"), calmOn = missed("calm");
-  const given = (h: QueueHost) => `${h.owner || h.team} was given ${hosts.length === 1 ? "this host" : h.host}`;
+  const missed = (how: "new" | "unsure") => (held && view === "needs" ? hosts.find((h) => atHandover(f, h) === how) : undefined);
+  const newOn = missed("new"), unsureOn = missed("unsure");
+  const given = (h: QueueHost) => `${h.owner || h.team} was given`, where = (h: QueueHost) => (hosts.length === 1 ? "this host" : h.host);
 
   const names = [...new Set(hosts.map((h) => h?.owner || h?.team))];
   const [rank, reason] =
     late !== 0 ? [0, lateText(late)]
     : f.regression ? [1, "Came back after being marked fixed"]
     : reopened ? [1, "Its host's ticket was closed, but problems remain"]
-    : newOn ? [1, `New since ${given(newOn)}`]
-    : calmOn ? [1, `Not recorded as urgent when ${given(calmOn)}`]
+    : newOn ? [1, `New since ${given(newOn)} ${where(newOn)}`]
+    : unsureOn ? [1, `May not be part of what ${given(unsureOn)} for ${where(unsureOn)}`]
     : view === "owners" ? [4, names.length === 1 ? `With ${names[0]}` : `With ${names.length} owners`]
     : f.kev ? [2, "Known to be exploited"]
     : f.exploit === "act_now" ? [3, "Likely to be exploited"]

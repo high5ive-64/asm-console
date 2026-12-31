@@ -620,8 +620,8 @@ export interface Finding {
   first_seen?: string | null;
   /** when each host was first seen with it; null when that isn't known (#544) */
   hosts_first_seen?: Record<string, string | null>;
-  /** the first scan in the unbroken run up to this one that recorded it as urgent (critical or high severity, or top priority); null when it
-   *  isn't, or when only its risk band is urgent, which isn't stored per scan (#544) */
+  /** the first scan in the unbroken run up to this one that recorded it as urgent (critical or high severity, or top priority) and not a
+   *  false positive, or its last status change in that run if later; null when it isn't urgent, or when only its risk band is urgent, which isn't stored per scan (#544) */
   urgent_since?: string | null;
   /** 1 when resolved in an earlier scan and found again (#88) */
   regression?: number;

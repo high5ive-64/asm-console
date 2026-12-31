@@ -494,29 +494,33 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
 def urgent_since(db: DB, scan, findings: list[dict]) -> dict[int, str]:
     """finding id -> the date of the first scan in the unbroken run, ending at this one, that recorded it as urgent: critical or
     high severity, or a score floor (#544). Left out: one that isn't, or a run with no finished scan. A scan without the finding
-    says nothing; one holding a copy that could wait ends the run, so a doubt gives a later date.
+    says nothing; one holding a copy that could wait, or that was a false positive, ends the run, so a doubt gives a later date.
+    Never before its last status change in the run: status_at doesn't say from what, so that may have been a dismissal undone.
     Its risk band isn't stored per scan, so a finding urgent by its band alone has no date."""
     urgent = lambda f: f["severity"] in ("critical", "high") or fmod.top_priority(f)  # noqa: E731
     live = {f["id"]: lookup_keys(f) for f in findings if urgent(f)}
+    changed = {f["id"]: f["status_at"] or "" for f in findings}
     out: dict[int, str] = {}
     if not live:
         return out
-    scans: dict[str, dict[tuple, bool]] = {}      # scan -> finding key -> whether every copy there was urgent
+    scans: dict[str, dict[tuple, tuple[bool, str]]] = {}      # scan -> finding key -> (every copy there urgent and not dismissed, last status change)
     dates: dict[str, str] = {}
-    for r in db.all("SELECT f.scan_id, f.area, f.severity, f.title, f.host, f.source_tool, f.evidence_ref, f.fingerprint, f.kev, f.confidence, s.finished_at "
+    for r in db.all("SELECT f.scan_id, f.area, f.severity, f.title, f.host, f.source_tool, f.evidence_ref, f.fingerprint, f.kev, f.confidence, f.status, f.status_at, s.finished_at "
                     "FROM scans s JOIN findings f ON f.scan_id = s.id WHERE s.root_domain = ? AND s.finished_at != '' "
                     "AND s.rowid <= (SELECT rowid FROM scans WHERE id = ?) ORDER BY s.rowid DESC", scan["root_domain"], scan["id"]):
         dates[r["scan_id"]] = r["finished_at"]
-        keys, yes = scans.setdefault(r["scan_id"], {}), urgent(dict(r))
+        keys, yes = scans.setdefault(r["scan_id"], {}), urgent(dict(r)) and r["status"] != fmod.DISMISSED
         for k in finding_keys(r):
-            keys[k] = keys.get(k, True) and yes
+            ok, at = keys.get(k, (True, ""))
+            keys[k] = ok and yes, max(at, r["status_at"] or "")
     for sid, keys in scans.items():
         for fid, ks in list(live.items()):
             seen = [keys[k] for k in ks if k in keys]
-            if seen and not all(seen):
+            if not all(ok for ok, _ in seen):
                 del live[fid]
             elif seen:
-                out[fid] = dates[sid]
+                changed[fid] = max(changed[fid], *(at for _, at in seen))
+                out[fid] = max(dates[sid], changed[fid])
     return out
 
 

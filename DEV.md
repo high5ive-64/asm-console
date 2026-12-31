@@ -116,14 +116,15 @@ contradictory goes to the more visible view: keep it that way, and add a test wi
 The handover is the host's `ticket_at`: when its ticket was linked. It moves only when the ticket becomes a different one, never with a note, owner or status. Urgent work counts as handed over only if all of these are no later than that date; a missing one means it wasn't:
 
 - the finding's `first_seen`, its `hosts_first_seen` for that host, and the host's own `work.first_seen`
-- `urgent_since`, the first scan in the unbroken run up to this one that recorded it as urgent (`scan_view/age.py`, read from the earlier scans' stored findings)
+- `urgent_since`, the first scan in the unbroken run up to this one that recorded it as urgent and not as a false positive, or its last status change in that run if later (`scan_view/age.py`, read from the earlier scans' stored findings)
 
 So urgent work on a ticket linked before migration `038` stays in Needs you, until another ticket is linked. `ticket_at` is not a second clock: never show a deadline from it. Known limits:
 
 - The risk band isn't stored per scan, so a finding that is urgent by its band alone has no `urgent_since` and stays in Needs you.
 - A comment on a ticket doesn't hand over what is new since, and nothing else in the app does short of linking another ticket.
 - Running a stage again on a scan moves that scan's end date, so findings first seen in it read as newer than a ticket linked before the re-run.
-- An urgent finding that got worse after the handover, or one that was a false positive at the handover and was reopened since, still counts as handed over until it is late.
+- `status_at` doesn't say what the status was before, so any change of status after the ticket was linked counts as a dismissal undone: a finding marked verified, or put back by reopening its ticket, returns to Needs you.
+- An urgent finding that got worse after the handover still counts as handed over until it is late.
 
 ### The finding's Triage tab
 

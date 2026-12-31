@@ -210,3 +210,50 @@ def test_urgent_since_reads_only_this_targets_scans_up_to_this_one_and_only_date
     d = scan(db, 4, URGENT)
     scan(db, 5, CALM)
     assert served(db, d)["urgent_since"] == day(4)
+
+
+# ---- dismissed work was never handed over -----------------------------------------------------------------------------
+
+def mark(db, sid, status, at):
+    """What PATCH /findings writes for a status."""
+    db.run("UPDATE findings SET status = ?, status_at = ? WHERE scan_id = ?", status, at, sid)
+
+
+def test_a_scan_where_it_was_a_false_positive_ends_the_run(db):
+    scan(db, 1, URGENT)
+    mark(db, scan(db, 2, URGENT), "false_positive", day(3))
+    c = scan(db, 4, URGENT)
+    mark(db, c, "observation", None)                           # open there, however it came to be
+    assert served(db, c)["urgent_since"] == day(4)
+
+
+def test_one_reopened_in_the_same_scan_counts_from_its_last_status_change(db):
+    scan(db, 1, URGENT)
+    b = scan(db, 2, URGENT)
+    mark(db, b, "false_positive", day(3))                      # dismissed, then a ticket linked on day 4
+    mark(db, b, "observation", day(5))
+    assert served(db, b)["urgent_since"] == day(5)
+    c = scan(db, 6, URGENT)                                    # the next scan's own row has no status date
+    assert served(db, c)["status_at"] is None and served(db, c)["urgent_since"] == day(5)
+
+
+def test_a_status_change_still_counts_after_a_re_run_moved_the_end_of_the_scan(db):
+    scan(db, 1, URGENT)
+    b = scan(db, 2, URGENT)
+    mark(db, b, "observation", day(5))
+    db.run("UPDATE scans SET finished_at = ? WHERE id = ?", day(6), b)
+    assert served(db, b)["urgent_since"] == day(5)
+
+
+def test_a_status_change_on_a_scan_that_did_not_finish_counts(db):
+    scan(db, 1, URGENT)
+    b = scan(db, 2, URGENT, finished=False)
+    mark(db, b, "observation", day(5))
+    assert served(db, b)["urgent_since"] == day(5)
+
+
+def test_a_verdict_carried_from_before_does_not_move_it_again(db):
+    mark(db, scan(db, 1, URGENT), "verified", day(2))
+    scan(db, 3, URGENT)
+    d = scan(db, 4, URGENT)
+    assert served(db, d)["status"] == "verified" and served(db, d)["urgent_since"] == day(2)

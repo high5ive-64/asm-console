@@ -132,7 +132,7 @@ describe("an emergency newer than the host's handover", () => {
       expect(place(top({ ...both, hosts_first_seen: seen }), hosts)).toEqual(["needs", "Critical risk"]);
   });
   it("needs you when it could wait at the handover and became urgent later", () => {
-    expect(place(top({ urgent_since: NEW }), [held()])).toEqual(["needs", "Not recorded as urgent when Priya was given this host"]);
+    expect(place(top({ urgent_since: NEW }), [held()])).toEqual(["needs", "May not be part of what Priya was given for this host"]);
     expect(place(top({ urgent_since: NEW, first_seen: NEW }), [held()])[1]).toBe("New since Priya was given this host");
     expect(place(top({ urgent_since: NEW }), [held({}, { sla: clock(-2) })])[1]).toBe("Late by 2 days");
     expect(place(top({ urgent_since: "2026-12-02T09:00:00Z" }), [held()])[0]).toBe("owners");
