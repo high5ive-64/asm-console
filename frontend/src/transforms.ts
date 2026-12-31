@@ -1,6 +1,6 @@
 // Pure display transforms over what the server sends: no fetching, no React. The server owns every derived
 // fact (issues, tags, counts); these only shape it for drawing.
-import type { ScanHistoryPoint, Asset, AttackPath, BriefIssue, ChangeFinding, Finding, FixedBy, HostWork, Issue, TriageHost, WorkFix, WorkFixHost, WorkRow, WorkStage, WorkSummary } from "./api";
+import type { ScanHistoryPoint, Asset, AttackPath, BriefIssue, ChangeFinding, DnsRecord, Finding, FixedBy, HostWork, Issue, TriageHost, WorkFix, WorkFixHost, WorkRow, WorkStage, WorkSummary } from "./api";
 
 export const SEVS = ["critical", "high", "medium", "low", "info"];
 const SEV_BOOST: Record<string, number> = { critical: 100, high: 40, medium: 12, low: 3, info: 1 };
@@ -295,6 +295,39 @@ export function findingsOn(findings: Finding[], hosts: string[]): { open: Findin
     resolved.push({ f, by: by.size === 1 ? RESOLVED_BY[[...by][0]] ?? "" : "" });
   }
   return { open, resolved };
+}
+
+/** Each host's open findings by id, by findingsOn()'s rule: one pass, so a table can count them for hundreds of hosts. */
+export function openIdsByHost(findings: Finding[]): Map<string, Set<number>> {
+  const by = new Map<string, Set<number>>();
+  for (const f of openOnly(findings)) for (const h of hostsOf(f)) {
+    if (f.hosts_resolved?.includes(h)) continue;
+    if (!by.has(h)) by.set(h, new Set());
+    by.get(h)!.add(f.id);
+  }
+  return by;
+}
+
+/** The DNS records an open finding is about. Only what the finding says: a takeover's named target (or, if it names none,
+ *  the host's CNAME), the SPF text, and the private addresses dnsx listed. An open port on an A record's address is not one. */
+export function dnsMarks(records: DnsRecord[], findings: Finding[]): Map<DnsRecord, Finding[]> {
+  const byHost = new Map<string, DnsRecord[]>();
+  for (const r of records) byHost.set(r.host, [...(byHost.get(r.host) ?? []), r]);
+  const out = new Map<DnsRecord, Finding[]>();
+  for (const f of openOnly(findings)) {
+    const takeover = f.tags.includes("takeover"), spf = f.area === "email" && f.title.startsWith("SPF ");
+    if (!takeover && !spf && f.source_tool !== "dnsx") continue;
+    const words = new Set(`${f.title} ${f.evidence_ref ?? ""}`.toLowerCase().split(/[^a-z0-9._:-]+/).map((w) => w.replace(/[.:]+$/, "")));
+    for (const h of hostsOf(f)) {
+      if (f.hosts_resolved?.includes(h)) continue;
+      const here = byHost.get(h) ?? [];
+      const named = here.filter((r) => r.value !== h && words.has(r.value.toLowerCase()));
+      const about = spf ? here.filter((r) => r.rtype === "TXT" && /^"?v=spf1\b/i.test(r.value))
+        : takeover && !named.length ? here.filter((r) => r.rtype === "CNAME") : named;
+      for (const r of about) out.set(r, [...(out.get(r) ?? []), f]);
+    }
+  }
+  return out;
 }
 
 export const RESOLVED_BY: Record<string, string> = { ticket: "by ticket", manual: "by hand" };

@@ -411,16 +411,13 @@ fieldset.plain[disabled] .cand input { cursor: not-allowed; }
 .chip-n { color: var(--muted); font-variant-numeric: tabular-nums; margin-left: 2px; }
 .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
 .table.assets td, .table.triage td { vertical-align: middle; }
-.table.assets tbody tr { cursor: pointer; }
-.table.assets tr.sel td { background: var(--info-bg); }
+.table tr:has(.row-open) { cursor: pointer; }
+.row-open, .row-open:hover { color: var(--text); }
+.row-open:hover { text-decoration: underline; }
 .thumb-cell { width: 70px; }
 .thumb { width: 64px; height: 40px; object-fit: cover; object-position: top; border-radius: 4px; border: 1px solid var(--border); display: block; background: var(--panel-2); }
 .thumb.none { display: inline-block; }
 .detail-row td { background: var(--panel-2); cursor: default; }
-/* asset detail (#99): the shared host evidence on the left, the asset's own facts and actions on the right */
-.asset-detail { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: 20px; align-items: start; padding: 6px 0; }
-.asset-detail .ad-facts { display: flex; flex-direction: column; gap: 10px; }
-@media (max-width: 760px) { .asset-detail { grid-template-columns: minmax(0, 1fr); } }
 .cell-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .chips-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 240px; }
 /* one chip format for technology, ports, TLS and hosting, toned like severity badges */
@@ -873,6 +870,8 @@ tr.triage-detail-row > td { background: rgba(127,127,127,.05); border-top: 0; }
 .triage-detail .td-findings { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .triage-detail .td-findings li { display: flex; align-items: baseline; gap: 4px; }
 .triage-detail .td-ftitle { text-align: left; }
+.drawer .triage-detail { padding: 6px 0 14px; }
+.drawer .triage-detail .td-row { grid-template-columns: 170px 1fr; }
 .triage-detail .td-key { margin-top: 2px; }
 
 /* AI marker (spark) */

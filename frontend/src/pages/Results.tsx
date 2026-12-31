@@ -124,14 +124,14 @@ export function Results(props: { scan: Scan }) {
       {tab === "risk" && <RiskDashboard key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
       {tab === "ai" && <AiScanTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "changes" && <ChangesTab key={nav} scanId={props.scan.id} go={go} />}
-      {tab === "assets" && <AssetsTab key={nav} scanId={props.scan.id} initial={filter} go={go} onEntity={openEntity} />}
-      {tab === "ips" && <IpsTab key={nav} scanId={props.scan.id} go={go} initial={filter} />}
+      {tab === "assets" && <AssetsTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
+      {tab === "ips" && <IpsTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
       {tab === "paths" && <AttackPathsTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "findings" && <FindingsTab key={nav} scanId={props.scan.id} initial={filter} onOpen={openFinding} go={go} />}
       {tab === "finding" && <FindingPage key={nav} scanId={props.scan.id} initial={filter} go={go} onEntity={openEntity} />}
       {tab === "dashboard" && <WorkDashboard key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
       {tab === "triage" && <TriageTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
-      {tab === "dns" && <DnsTab key={nav} scanId={props.scan.id} />}
+      {tab === "dns" && <DnsTab key={nav} scanId={props.scan.id} onEntity={openEntity} />}
       {tab === "files" && <FilesTab key={nav} scanId={props.scan.id} initial={filter} />}
       {tab === "reports" && <ReportsTab key={nav} scanId={props.scan.id} />}
       </ErrorBoundary>

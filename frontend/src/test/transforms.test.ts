@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Asset, AttackPath, Finding, Issue, TriageHost, WorkFix, WorkFixHost } from "../api";
-import { findingsOn, matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst , observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary, findingsNetChange } from "../transforms";
+import { dnsMarks, openIdsByHost, findingsOn, matchesStatus, matchesWork, urgentFirst, workDashboard, fixCounts, groupByOwner, narrowFixes, ageing, crownRisk, likeliestPaths, openRegressions, overdueHosts, riskBreakdown, topScored, fmtHosts, hostSummary, hostsOf, inClass, overdueText, priorityRank, priorityTone, railSteps, rankIssues, sevDotClass, slaText, tilesOf, trendModel, WORK_STAGES, withConfidence, withTechnique, worstFirst , observedVsTheoretical, openBySeverity, openLine, serviceKind, servicesSummary, findingsNetChange } from "../transforms";
 import { toolLabel } from "../stages";
 
 const issue = (title: string, severity: string, count: number): Issue =>
@@ -266,6 +266,44 @@ describe("findingsOn (#402)", () => {
     expect(on(["b"])).toEqual([[], [[2, "by ticket"], [3, "by ticket"]]]);
     expect(on(["a"])).toEqual([[1, 2], [[3, "by hand"]]]);
     expect(on(["a", "b"])).toEqual([[1, 2], [[3, ""]]]);
+  });
+});
+
+describe("openIdsByHost", () => {
+  const f = (o: Partial<Finding>): Finding => ({ status: "observation", host: "a", hosts: ["a"], ...o } as Finding);
+  it("gives each host the findings findingsOn() calls open there", () => {
+    const all = [f({ id: 1 }), f({ id: 2, hosts: ["a", "b"], hosts_resolved: ["b"] }), f({ id: 3, status: "resolved" }), f({ id: 4, hosts: ["b"], status: "false_positive" }), f({ id: 5, hosts: undefined, host: "c" })];
+    const by = openIdsByHost(all);
+    for (const h of ["a", "b", "c", "none"]) expect([...(by.get(h) ?? [])]).toEqual(findingsOn(all, [h]).open.map((x) => x.id));
+  });
+});
+
+describe("dnsMarks", () => {
+  const f = (o: Partial<Finding>): Finding => ({ id: 1, area: "exposure", severity: "high", status: "observation", host: "x.acme.com", title: "", evidence_ref: null, tags: [], source_tool: "t", ...o } as Finding);
+  const rec = (host: string, rtype: string, value: string) => ({ host, rtype, value });
+  const marks = (records: ReturnType<typeof rec>[], fs: Finding[]) => { const m = dnsMarks(records, fs); return records.map((r) => (m.get(r) ?? []).map((x) => x.id)); };
+
+  it("marks the record a takeover finding names, by whole name only", () => {
+    const rs = [rec("x.acme.com", "CNAME", "app.host.io"), rec("x.acme.com", "CNAME", "my.app.host.io"), rec("y.acme.com", "CNAME", "app.host.io")];
+    expect(marks(rs, [f({ tags: ["takeover"], title: "Dangling CNAME to app.host.io, possible takeover" })])).toEqual([[1], [], []]);
+  });
+  it("marks the host's CNAME when the finding names no record, and nothing when it has none", () => {
+    const t = f({ tags: ["takeover"], title: "Possible subdomain takeover (heroku, potential) on x.acme.com" });
+    expect(marks([rec("x.acme.com", "CNAME", "app.host.io"), rec("x.acme.com", "A", "203.0.113.1")], [t])).toEqual([[1], []]);
+    expect(marks([rec("x.acme.com", "MX", "x.acme.com")], [t])).toEqual([[]]);
+  });
+  it("marks SPF text for SPF findings, not other TXT or other email findings", () => {
+    const rs = [rec("x.acme.com", "TXT", "v=spf1 -all"), rec("x.acme.com", "TXT", "site-verification=1")];
+    expect(marks(rs, [f({ area: "email", title: "SPF allows any sender (+all)" }), f({ id: 2, area: "email", title: "No TLS-RPT record" })])).toEqual([[1], []]);
+  });
+  it("marks the private address a dnsx finding lists", () => {
+    const rs = [rec("x.acme.com", "A", "10.0.0.5"), rec("x.acme.com", "A", "10.0.0.50"), rec("x.acme.com", "A", "203.0.113.1")];
+    expect(marks(rs, [f({ source_tool: "dnsx", evidence_ref: "10.0.0.5, 10.0.0.6" })])).toEqual([[1], [], []]);
+  });
+  it("ignores closed findings, hosts already resolved, and findings that aren't about a record", () => {
+    const rs = [rec("x.acme.com", "CNAME", "app.host.io"), rec("x.acme.com", "A", "203.0.113.1")];
+    const t = { tags: ["takeover"], title: "Dangling CNAME to app.host.io" };
+    expect(marks(rs, [f({ ...t, status: "false_positive" }), f({ ...t, status: "resolved" }), f({ ...t, hosts_resolved: ["x.acme.com"] }), f({ title: "PostgreSQL exposed", evidence_ref: "203.0.113.1:5432" })])).toEqual([[], []]);
   });
 });
 

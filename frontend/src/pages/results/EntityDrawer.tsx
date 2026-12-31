@@ -1,5 +1,5 @@
 // The detail drawer: one pane for a host, finding, port, technology, path step or evidence.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, capabilities, ApiError, AttackPath, Asset, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, MitreLink, NavLink, RefLink } from "../../api";
 import { toolLabel } from "../../stages";
 import { invalidateScan, useScan } from "../../scanData";
@@ -8,7 +8,7 @@ import { BriefView } from "./BriefView";
 import { WorkChips } from "./WorkState";
 import { ClassView, RatingView, TacticView, TechniqueView, VconfView } from "./OverviewDrawers";
 import { AiMark, Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
-import { AREA_LABEL, CAT_LABEL, CRIT_LABEL, ConfBadge, Entity, RiskChip, Md, NONE, OpenEntity, PORT_SVC, RISKY_PORTS, SEVS, SEV_TONE, SMAP_CAP, agePhrase, fileUrl, hostSeverity, isClosed, parseVer, pickAssets, pickFindings, pickIssues, pickPaths, pickTriage, portGroups } from "./shared";
+import { AREA_LABEL, CAT_LABEL, AssetStatus, CRIT_LABEL, Capped, ConfBadge, Entity, HostEvidencePanel, HostingChips, RiskChip, TlsChip, Md, NONE, OpenEntity, PORT_SVC, RISKY_PORTS, SEVS, SEV_TONE, SMAP_CAP, agePhrase, fileUrl, hostSeverity, isClosed, parseVer, pickAssets, pickFindings, pickIssues, pickPaths, pickTriage, portGroups } from "./shared";
 
 const REF_KIND_LABEL: Record<RefLink["kind"], string> = {
   cve: "CVE",
@@ -107,6 +107,12 @@ export function EntityDrawer(props: {
   const hasNext = sidx >= 0 && sidx < (sibs?.length ?? 0) - 1;
   const goPrev = () => { if (sibs && sidx > 0) props.onNav(sibs[sidx - 1]); };
   const goNext = () => { if (sibs && sidx >= 0 && sidx < sibs.length - 1) props.onNav(sibs[sidx + 1]); };
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {   // focus moves into the drawer, and goes back to what opened it if that is still on the page
+    const from = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    return () => { if (from?.isConnected) from.focus(); };
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector("aside.drawer-wide")) return;   // the ticket panel is on top and handles its own Escape (it asks before discarding)
@@ -142,7 +148,7 @@ export function EntityDrawer(props: {
               <span className="muted small drawer-pos">{sidx + 1} / {sibs.length}</span>
             </span>
           )}
-          <button className="drawer-close" onClick={props.onClose} aria-label="Close">×</button>
+          <button ref={closeRef} className="drawer-close" onClick={props.onClose} aria-label="Close">×</button>
         </div>
         <div className="drawer-body">
           {top.kind === "finding" && <FindingBody scanId={props.scanId} id={Number(top.id)} go={props.go} onEntity={props.onEntity} />}
@@ -342,7 +348,8 @@ function PathDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
 
 function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const assets = useScan(props.scanId, "/assets", pickAssets, NONE).data ?? null;
-  const findings = useScan(props.scanId, "/findings", pickFindings, NONE).data ?? null;
+  const decisions = useScan<{ decisions?: Record<string, string> }>(props.scanId, "/assets").data?.decisions ?? {};
+  const { data: findings = null, error: findingsErr } = useScan(props.scanId, "/findings", pickFindings, NONE);
   const triage = useScan(props.scanId, "/triage", pickTriage, NONE).data ?? null;
   const [eps, setEps] = useState<EndpointsResponse | null>(null);
   useEffect(() => {
@@ -352,6 +359,7 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
   }, [props.scanId, props.id]);
   if (!assets || !findings) return <Empty>Loading…</Empty>;
   const a = assets.find((x) => x.host === props.id);
+  const shot = a?.screenshot ? fileUrl(props.scanId, a.screenshot) : undefined;
   const isIp = /^(\d{1,3}\.){3}\d{1,3}$/.test(props.id) || (props.id.includes(":") && /^[0-9a-f:]+$/i.test(props.id));
   const onIp = !a && isIp ? assets.filter((x) => (x.ips ?? []).includes(props.id)) : [];
   const ipHosts = onIp.map((x) => x.host);
@@ -368,19 +376,21 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
         <div className="dsec">
           <h4>Summary</h4>
           <div className="kv">
-            <div className="k">IP</div><div className="mono">{a.ips.join(", ") || "—"}</div>
             <div className="k">HTTP status</div><div className="mono">{a.http_status ?? "—"}</div>
             <div className="k">Live</div><div>{a.is_live ? "yes" : "no"}</div>
-            <div className="k">Technologies</div>
-            <div className="xlinks">{a.tech.length ? a.tech.map((t) => <button key={t} className="chip chip-link" onClick={() => props.onEntity("tech", t)} title={`See hosts running ${t}`}>{t}</button>) : "—"}</div>
-            <div className="k">Open ports</div>
-            <div className="xlinks">{a.ports.length ? a.ports.map((pt) => <button key={pt} className={"chip mono chip-link" + (a.risky_ports.includes(pt) ? " sev-high" : "")} onClick={() => props.onEntity("port", pt)} title={a.risky_ports.includes(pt) ? "Risky service — open" : "Open port"}>{pt}</button>) : "—"}</div>
+            <div className="k">Asset status</div><div><AssetStatus inCmdb={a.in_cmdb} status={a.triage} suggestion={a.suggestion} labels={decisions} /></div>
             <div className="k">security.txt</div><div>{a.security_txt ? <span className="ep-mark ep-ok" title={a.security_txt}>✓ {a.security_txt.startsWith("mailto:") ? a.security_txt.slice(7) : a.security_txt.startsWith("http") ? "advertised" : a.security_txt}</span> : <span className="ep-mark ep-off">✗ none</span>}</div>
             {a.first_seen && (<><div className="k">First seen</div><div>{fmtDate(a.first_seen)} ({agePhrase(a.first_seen)})</div></>)}
-            {a.risk_band && (<><div className="k">Risk</div><div><RiskChip score={a.risk} band={a.risk_band} reasons={a.risk_reasons} prefix="" /></div></>)}
+            {a.risk_band && (<><div className="k">Risk</div><div><RiskChip score={a.risk} band={a.risk_band} reasons={a.risk_reasons} prefix="" />{!!a.risk_reasons?.length && <div className="muted small">why: {a.risk_reasons.join(", ")}</div>}</div></>)}
             {a.criticality && (<><div className="k">Criticality</div><div>{CRIT_LABEL[a.criticality] ?? a.criticality}</div></>)}
-            <div className="k">TLS</div><div>{a.tls_version ?? "—"}{a.tls_expiry ? ` · expires ${a.tls_expiry}` : ""}{a.tls_flags.length ? ` · ${a.tls_flags.join(", ")}` : ""}</div>
+            <div className="k">TLS</div><div className="xlinks">{a.tls_version ?? <span className="muted">not checked</span>} <TlsChip expiry={a.tls_expiry} flags={a.tls_flags} /></div>
+            {a.ports_confirmed && (<><div className="k">Confirmed open</div><div className="mono">{a.ports_confirmed.join(", ") || "nothing answered the port check"}</div></>)}
+            <div className="k">Hosting</div><div className="xlinks"><HostingChips a={a} />{!a.third_party && !a.cdn && !a.edge?.cloud && <span className="muted">no CDN, WAF or cloud provider matched</span>}</div>
+            {a.found_by?.length > 0 && (<><div className="k">Discovered via</div><div>{a.found_by.join(", ")}</div></>)}
           </div>
+          {/* its findings are listed below, with the low and info ones too */}
+          {a.evidence ? <HostEvidencePanel d={{ ...a.evidence, findings: [] }} onEntity={props.onEntity} /> : <p className="muted small">No evidence collected for this host.</p>}
+          {shot && <a href={shot} target="_blank" rel="noreferrer"><img className="shot" src={shot} alt={`Screenshot of ${a.host}`} /></a>}
         </div>
       ) : onIp.length > 0 ? (
         <div className="dsec">
@@ -401,18 +411,20 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
           : "This host isn't in the asset table (it may be a DNS-only or out-of-scope name referenced by a finding)."}</p>
       )}
       <div className="dsec">
-        <h4>Findings on this host ({hf.length})</h4>
+        <h4>Findings on this host{findingsErr ? "" : ` (${hf.length})`}</h4>
         {hf.length === 0 ? (
-          <p className="muted small">No open findings on this host.</p>
+          <p className="muted small">{findingsErr ? "The findings couldn't be loaded." : "No open findings on this host."}</p>
         ) : (
-          <div className="reflist">
-            {hf.slice(0, 50).map((f) => (
-              <button key={f.id} className="reflink linklike ta-left" onClick={() => props.onEntity("finding", f.id)} title="Open finding">
-                <span className="rk">{f.severity}</span>
-                <span>{f.group}</span>
-              </button>
-            ))}
-          </div>
+          <Capped items={hf} step={50}>{(shown) => (
+            <div className="reflist">
+              {shown.map((f) => (
+                <button key={f.id} className="reflink linklike ta-left" onClick={() => props.onEntity("finding", f.id)} title="Open finding">
+                  <span className="rk">{f.severity}</span>
+                  <span>{f.group}</span>
+                </button>
+              ))}
+            </div>
+          )}</Capped>
         )}
       </div>
       {resolved.length > 0 && (
@@ -465,7 +477,9 @@ function HostDetailView(props: { scanId: string; id: string; go: (l: NavLink) =>
           )}
         </div>
       )}
-      <div className="dsec">
+      <div className="dsec inline wrap">
+        {a && <Button small onClick={() => props.go({ tab: "triage", filter: { q: a.host } })}>Set asset status</Button>}
+        {!isIp && <Button small kind="secondary" onClick={() => props.go({ tab: "findings", filter: { q: props.id } })}>Open in Findings ›</Button>}
         <Button small kind="secondary" onClick={() => props.go({ tab: "assets", filter: { q: props.id } })}>Open in Assets ›</Button>
       </div>
     </div>

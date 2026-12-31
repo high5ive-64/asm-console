@@ -68,6 +68,13 @@ test("IPs sort by address as numbers, and by host count (#109)", async ({ page }
   await hostsTh.getByRole("button").click();
   await expect(hostsTh).toHaveAttribute("aria-sort", "descending");
   await expect(ipTh).toHaveAttribute("aria-sort", "none");
+
+  const openTh = page.locator("table th", { hasText: "Open findings" });
+  await openTh.getByRole("button").click();
+  await expect(openTh).toHaveAttribute("aria-sort", "descending");     // most findings first on the first click
+  const counts = (await page.locator("table tbody tr td:nth-child(4)").allInnerTexts()).map((t) => parseInt(t, 10) || 0);
+  expect(counts[0]).toBeGreaterThan(0);
+  expect(counts).toEqual([...counts].sort((a, b) => b - a));
   await page.locator("table thead").screenshot({ path: "e2e/screenshots/sortable-ips-head.png" });
 });
 
