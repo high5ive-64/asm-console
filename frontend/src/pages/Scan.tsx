@@ -520,7 +520,7 @@ function ScopeStep(props: { data: CandidatesResponse; reload: () => void; onCont
         <Card title={`Subdomains (${includedSubs} of ${subs.length} in scope)`}>
           {root && (
             <div className="cand root">
-              <input type="checkbox" checked disabled />
+              <input type="checkbox" checked disabled aria-label={`Include ${root.value}`} />
               <span className="mono">{root.value}</span>
               <Chip tone="info">root</Chip>
             </div>

@@ -43,6 +43,15 @@ class Config:
         self.secrets_dir.mkdir(parents=True, exist_ok=True)
 
 
+def run_folder(data_dir: Path, stored: str) -> Path:
+    """A scan's run folder, by the name in its stored `run_dir`: that path goes stale when the data folder moves."""
+    base = (data_dir / "runs").resolve()
+    d = (base / Path(stored).name).resolve()
+    if base not in d.parents:
+        raise PermissionError("run folder outside the data folder")
+    return d
+
+
 def load() -> Config:
     cfg = Config()
     cfg.ensure_dirs()

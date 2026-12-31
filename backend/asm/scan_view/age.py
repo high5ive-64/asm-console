@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import json
+import re
+from functools import cache, partial
+from pathlib import Path
 
 from .. import findings as fmod
 from ..findings import CENSYS_MARK
+from ..config import run_folder
 from ..db import DB
 from collections.abc import Collection, Iterator, Mapping
 from datetime import datetime, UTC
@@ -329,9 +333,58 @@ def unchecked_hosts(db: DB, scan, ran: dict[str, str], findings: list[dict]) -> 
             if k not in here and f["status"] not in fmod.CLOSED_STATUSES and not checked(f, ran, f["moved"]) for h in fmod.open_hosts(f)}
 
 
-# Verdicts a rescan keeps (#88). A false positive is a judgement about the finding itself; a resolve is a claim
-# the new scan re-checks, so a resolved finding seen again becomes a regression instead.
+# Verdicts a rescan always keeps (#88). A false positive is a judgement about the finding itself; a resolve is a claim
+# the new scan re-checks, so a resolved finding seen again becomes a regression instead. Verified depends: _needs_new_check.
 CARRIED_STATUSES = ("false_positive",)
+
+
+_PRODUCT_RE = re.compile(r"(.+?)\s+v?(\d.*)")
+
+
+def _versions_at(data_dir: Path, run_dir: str) -> dict[str, dict[str, set[str]]]:
+    """address -> product -> the versions a scan's CVE lookup read there, from its run files; {} when they can't be read."""
+    out: dict[str, dict[str, set[str]]] = {}
+    try:
+        for ip, d in json.loads((run_folder(data_dir, run_dir) / "intel" / "cves.json").read_text()).items():
+            at = out.setdefault(ip, {})
+            for cpe in d.get("cpes") or []:      # "cpe:/a:vendor:product:version:update", or the 2.3 form
+                _, vendor, product, *version = str(cpe).removeprefix("cpe:2.3:").removeprefix("cpe:/").split(":")[:5] + [""] * 3
+                if version[0] not in ("", "*", "-"):
+                    at.setdefault(f"{vendor}:{product}", set()).add(":".join(version).rstrip(":*-"))
+            for name in d.get("products") or []:
+                if m := _PRODUCT_RE.fullmatch(str(name)):
+                    at.setdefault(m[1], set()).add(m[2])
+    except (OSError, ValueError, AttributeError, TypeError):      # missing, not JSON, or not the shape intel writes
+        return {}
+    return out
+
+
+def _needs_new_check(db: DB, scan, f, was, versions_at) -> bool:
+    """Whether a finding verified in an earlier scan (`was`, with the row for each address in `copies`) has to be checked again (#515):
+    it names another CVE, is at an added address, or the version behind it differs from the last one read for it.
+    Read from a page: the finding's own CPE. Looked up by address: any product there with a version that wasn't there before, as the
+    lookup doesn't say which product a CVE is about. No version now, or none before, is not a change."""
+    ip = fmod.found_ip(f["evidence_ref"]) if f["source_tool"] == "intel-cve" and not f["cpe"] else ""
+    if ip and ip not in was["copies"] and not was["cpe"] and not own_addresses(
+            db.all("SELECT ips, cdn FROM assets WHERE scan_id = ?", scan["id"])).isdisjoint(was["copies"]):
+        return True      # the address that was checked is still there, so this one was added, not moved to
+    was = was["copies"].get(fmod.found_ip(f["evidence_ref"]), was)      # its own earlier row, whichever tool reported it
+    if was["status"] != "verified" or not set(json.loads(f["cves"])) <= set(was["cves"]):
+        return True
+    if f["source_tool"] != "intel-cve":
+        return False
+    if f["cpe"] or was["cpe"]:
+        return bool(f["cpe"] and was["cpe"] and f["cpe"].split(":")[5:7] != was["cpe"].split(":")[5:7])
+    left = dict(versions_at(scan["run_dir"]).get(ip, {}))
+    back: str | None = was["scan_id"]      # not the scan before: one in between may have read a version without reporting the CVE
+    while left and back:      # a scan that read no version is looked past, so a change across it still counts
+        old = versions_at(scan_row(db, back)["run_dir"])
+        before = old.get(ip) or old.get(fmod.found_ip(was["evidence_ref"]), {})
+        if any(left[p] - before[p] for p in left.keys() & before.keys()):
+            return True
+        left = {p: v for p, v in left.items() if p not in before}
+        back = previous_scan(db, {"id": back, "root_domain": scan["root_domain"]}, completed=True)
+    return False
 
 
 def stamp_first_seen(db: DB, scan_id: str) -> None:
@@ -340,13 +393,14 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
     Forward-only, so a finding present before this ran keeps whatever the prior scan recorded (or the prior
     scan's date as a floor).
 
-    The previous verdict carries too (#88): a false positive stays one, with its note; a finding that was
-    resolved and is seen again is a regression, and stays one while it stays open.
+    The previous verdict carries too (#88): a false positive stays one, with its note; so does a verified finding, until
+    the version seen changes (#515) or unless someone already judged it on this scan. A finding
+    that was resolved and is seen again is a regression, and stays one while it stays open.
 
     So does triage (#135), for the hosts this scan still found: decision, note, owner, team, criticality and the
     linked ticket. The ticket's last seen state comes too: the poller acts only on a change, so a ticket already
     closed doesn't re-resolve findings this scan found again, while one closing later resolves them."""
-    scan = db.one("SELECT id, root_domain, created_at, finished_at FROM scans WHERE id = ?", scan_id)
+    scan = db.one("SELECT id, root_domain, created_at, finished_at, run_dir FROM scans WHERE id = ?", scan_id)
     if not scan:
         return
     now_date = scan["finished_at"] or scan["created_at"]
@@ -372,7 +426,10 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
                 p = pr
                 if k in scan_f and scan_f[k]["status"] not in fmod.CLOSED_STATUSES:   # duplicates: an open row's verdict wins
                     p = {**scan_f[k], "first_seen": pr["first_seen"]}
-                scan_f[k] = p
+                    if pr["status"] == "observation":      # one copy nobody has checked: the finding isn't verified (#515)
+                        p["status"] = "observation"
+                copies = scan_f[k]["copies"] if k in scan_f else {}      # address -> its row, as one CVE can be found at several (#515)
+                scan_f[k] = {**p, "copies": {**copies, fmod.found_ip(pr["evidence_ref"]): pr}}
         # per host (#264): when each host was first seen with the finding, so a host that joins an old finding starts fresh
         for r in db.all("SELECT finding_id, host, first_seen FROM finding_hosts WHERE finding_id IN (SELECT id FROM findings WHERE scan_id = ?)", back):
             if r["finding_id"] in key_of:
@@ -385,8 +442,9 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
         for r in db.all("SELECT host, first_seen FROM assets WHERE scan_id = ?", prev_id):
             prev_a[r["host"]] = r["first_seen"] or _scan_date(db, prev_id)
     taken: dict = {}
+    versions_at = cache(partial(_versions_at, Path(db.path).parent))      # one read per scan, dropped with this call
     with db.tx():
-        for r in db.all("SELECT id, area, title, host, fingerprint FROM findings WHERE scan_id = ? ORDER BY id", scan_id):
+        for r in db.all("SELECT id, area, title, host, fingerprint, source_tool, evidence_ref, cpe, cves, note, status_at FROM findings WHERE scan_id = ? ORDER BY id", scan_id):
             k = first_match(r, prev_f, taken, lambda p: p["id"]) or ()   # the fingerprint first, then the old title key
             hit = prev_f.get(k)
             db.run("UPDATE findings SET first_seen = ? WHERE id = ?", hit["first_seen"] if hit else now_date, r["id"])
@@ -395,10 +453,11 @@ def stamp_first_seen(db: DB, scan_id: str) -> None:
                        prev_fh.get((k, fh["host"]), now_date), r["id"], fh["host"])
             if not hit:
                 continue
-            if hit["status"] in CARRIED_STATUSES:
-                db.run("UPDATE findings SET status = 'false_positive', note = ?, status_at = ? WHERE id = ?",
-                       hit["note"], hit["status_at"], r["id"])
-            elif hit["status"] == "resolved" or (hit["regression"] and hit["status"] not in fmod.CLOSED_STATUSES):
+            if hit["status"] in CARRIED_STATUSES or (hit["status"] == "verified" and r["status_at"] is None
+                                                     and not _needs_new_check(db, scan, r, hit, versions_at)):
+                db.run("UPDATE findings SET status = ?, note = ?, status_at = ? WHERE id = ?",
+                       hit["status"], hit["status"] == "verified" and r["note"] or hit["note"], hit["status_at"], r["id"])
+            if hit["status"] == "resolved" or (hit["regression"] and hit["status"] not in fmod.CLOSED_STATUSES):
                 db.run("UPDATE findings SET regression = 1 WHERE id = ?", r["id"])
         for r in db.all("SELECT host FROM assets WHERE scan_id = ?", scan_id):
             db.run("UPDATE assets SET first_seen = ? WHERE scan_id = ? AND host = ?", prev_a.get(r["host"], now_date), scan_id, r["host"])
