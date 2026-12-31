@@ -9997,7 +9997,8 @@
      "label": "Unknown hosts",
      "link": {
       "filter": {
-       "decision": "undecided"
+       "hide_cmdb": true,
+       "stage": "identify"
       },
       "tab": "triage"
      },
@@ -10292,7 +10293,8 @@
      "level": "amber",
      "link": {
       "filter": {
-       "decision": "undecided"
+       "hide_cmdb": true,
+       "stage": "identify"
       },
       "tab": "triage"
      },
@@ -10479,7 +10481,8 @@
      "level": "amber",
      "link": {
       "filter": {
-       "decision": "undecided"
+       "hide_cmdb": true,
+       "stage": "identify"
       },
       "tab": "triage"
      },

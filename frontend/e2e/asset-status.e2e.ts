@@ -53,11 +53,11 @@ test("Inventory's asset-status filter gives the same hosts as the matching Triag
   const status = page.getByLabel("Asset status", { exact: true });
   await expect(status.locator("option", { hasText: "Needs review" })).toHaveText(`Needs review (${review.length})`);
   await status.selectOption("undecided");
-  const inventory = (await page.locator("table.assets tbody tr td:nth-child(2) > span.mono").allInnerTexts()).sort();
+  const inventory = (await page.locator("table.assets tbody tr td[data-label='Host'] > button.row-open").allInnerTexts()).sort();
   expect(inventory).toEqual(review);
   await page.screenshot({ path: "e2e/screenshots/inventory-status-filter.png" });
 
   await status.selectOption("cmdb");
   await expect(page.locator("table.assets tbody tr", { hasText: "acme.com" }).first()).toBeVisible();
-  for (const host of review) await expect(page.locator("table.assets tbody tr td:nth-child(2) > span.mono", { hasText: new RegExp(`^${host.replace(/\./g, "\\.")}$`) })).toHaveCount(0);
+  for (const host of review) await expect(page.locator("table.assets tbody tr td[data-label='Host'] > button.row-open", { hasText: new RegExp(`^${host.replace(/\./g, "\\.")}$`) })).toHaveCount(0);
 });

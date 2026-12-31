@@ -1,21 +1,22 @@
 // The DNS tab (Inventory).
-import { useEffect, useState } from "react";
-import { api, DnsResponse } from "../../api";
+import { useMemo, useState } from "react";
+import { DnsResponse, Finding } from "../../api";
 import { Card, Empty, LoadError, SortTh } from "../../components/ui";
+import { useScan } from "../../scanData";
 import { Sort, sortRows } from "../../tableSort";
+import { dnsMarks } from "../../transforms";
+import { OpenEntity, SEV_TONE, TAG_LABEL, clickRow, pickFindings } from "./shared";
 
-export function DnsTab(props: { scanId: string }) {
-  const [data, setData] = useState<DnsResponse | null>(null);
+const markLabel = (f: Finding) => TAG_LABEL[["takeover", "spf_broken"].find((t) => f.tags.includes(t)) ?? ""] ?? f.group;
+
+export function DnsTab(props: { scanId: string; onEntity: OpenEntity }) {
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
   const [sort, setSort] = useState<Sort<"host" | "type" | "value"> | null>(null);
-  const [err, setErr] = useState<unknown>(null);
-  const [tries, setTries] = useState(0);
-  useEffect(() => {
-    setErr(null);
-    api<DnsResponse>(`/api/scans/${props.scanId}/dns`).then(setData).catch(setErr);   // a failure is not "no records"
-  }, [props.scanId, tries]);
-  if (err) return <LoadError what="the DNS records" error={err} onRetry={() => setTries((n) => n + 1)} />;
+  const { data, error: err, reload } = useScan<DnsResponse>(props.scanId, "/dns");   // a failure is not "no records"
+  const findings = useScan(props.scanId, "/findings", pickFindings);
+  const marks = useMemo(() => (data && findings.data ? dnsMarks(data.records, findings.data) : null), [data, findings.data]);
+  if (err) return <LoadError what="the DNS records" error={err} onRetry={reload} />;
   if (!data) return <Empty>Loading…</Empty>;
   const ql = q.trim().toLowerCase();
   const rows = sortRows(
@@ -25,7 +26,10 @@ export function DnsTab(props: { scanId: string }) {
   const types = Object.keys(data.types).sort();
   return (
     <Card title={`DNS records (${data.total})`}>
-      <p className="muted small" style={{ marginTop: 0, marginBottom: 10 }}>Every resolved record across the scan — A/AAAA, CNAME chains, NS/MX delegations, TXT (SPF, DKIM, verification) and CAA.</p>
+      <p className="muted small" style={{ marginTop: 0, marginBottom: 10 }}>Every resolved record across the scan — A/AAAA, CNAME chains, NS/MX delegations, TXT (SPF, DKIM, verification) and CAA. Select a row for its host.
+        {marks && <>{" "}<b>{marks.size} record{marks.size === 1 ? " has" : "s have"} an open finding about {marks.size === 1 ? "it" : "them"}.</b> No mark doesn't mean a record is safe.</>}
+        {!!findings.error && " The findings couldn't be loaded, so no record is marked."}
+      </p>
       <div className="inline wrap" style={{ gap: 8, marginBottom: 10 }}>
         <input className="search" aria-label="Filter DNS records" placeholder="Filter host or value…" value={q} onChange={(e) => setQ(e.target.value)} />
         <button className={"chip" + (type === "" ? " chip-on" : "")} onClick={() => setType("")}>All</button>
@@ -37,13 +41,14 @@ export function DnsTab(props: { scanId: string }) {
         <Empty>No matching DNS records.</Empty>
       ) : (
         <table className="table compact stack-sm">
-          <thead><tr><SortTh k="host" sort={sort} onSort={setSort}>Host</SortTh><SortTh k="type" sort={sort} onSort={setSort}>Type</SortTh><SortTh k="value" sort={sort} onSort={setSort}>Value</SortTh></tr></thead>
+          <thead><tr><SortTh k="host" sort={sort} onSort={setSort}>Host</SortTh><SortTh k="type" sort={sort} onSort={setSort}>Type</SortTh><SortTh k="value" sort={sort} onSort={setSort}>Value</SortTh><th>Needs attention</th></tr></thead>
           <tbody>
             {rows.slice(0, 1000).map((d, i) => (
-              <tr key={i}>
-                <td className="mono small">{d.host}</td>
+              <tr key={i} onClick={clickRow}>
+                <td className="mono small"><button type="button" className="linklike row-open" onClick={() => props.onEntity("host", d.host)}>{d.host}</button></td>
                 <td><span className="chip mono">{d.rtype}</span></td>
                 <td className="mono small break-all">{d.value}</td>
+                <td>{marks?.get(d)?.map((f) => <button key={f.id} type="button" className={`chip chip-sm chip-link tone-${SEV_TONE[f.severity] ?? "muted"}`} title={f.title} onClick={() => props.onEntity("finding", f.id)}>{markLabel(f)}</button>)}</td>
               </tr>
             ))}
           </tbody>
