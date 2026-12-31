@@ -474,8 +474,8 @@ def _unchecked(db, sid, against):
     return [(f["title"], f["last_seen"][:7]) for f in compute_changes(db, sid, against)["findings"]["not_checked"]]
 
 
-def _scope(db, sid, value, decision="included", kind="subdomain"):
-    db.run("INSERT INTO scope_items (scan_id, value, kind, decision) VALUES (?, ?, ?, ?)", sid, value, kind, decision)
+def _scope(db, sid, value, decision="included", kind="subdomain", decided_at=None):
+    db.run("INSERT INTO scope_items (scan_id, value, kind, decision, decided_at) VALUES (?, ?, ?, ?, ?)", sid, value, kind, decision, decided_at)
 
 
 @NOT_RUN
@@ -539,13 +539,15 @@ def test_one_on_a_host_that_left_the_scope_is_not_listed(db, later, listed):
     assert bool(_unchecked(db, "c", "b")) == listed
 
 
-def test_one_under_a_related_domain_that_was_dropped_is_not_listed(db):
-    """BBOT can find a host there that was never on the target list itself."""
+@pytest.mark.parametrize("decided_at", ["2026-04-01T00:00:00+00:00", None])
+def test_one_under_a_related_domain_is_not_listed_once_someone_drops_it(db, decided_at):
+    """BBOT can find a host there that was never on the target list itself. Discovery excludes one that looks like a third party's by
+    itself, with no decision date: nobody chose that, so it stays."""
     for sid, month, status in (("a", "01", "done"), ("b", "02", "skipped"), ("c", "03", "skipped"), ("d", "04", "skipped")):
         scan(db, sid, month, status)
-        _scope(db, sid, "acme.io", "excluded" if sid == "d" else "included", kind="related")
+        _scope(db, sid, "acme.io", *(("excluded", "related", decided_at) if sid == "d" else ("included", "related")))
     fmod.record(db, "a", "exposure", "high", TITLE, "new.acme.io", "webfiles")
-    assert len(_unchecked(db, "c", "b")) == 1 and _unchecked(db, "d", "c") == []
+    assert len(_unchecked(db, "c", "b")) == 1 and bool(_unchecked(db, "d", "c")) == (decided_at is None)
 
 
 def test_an_excluded_parent_domain_does_not_empty_the_list(db):
