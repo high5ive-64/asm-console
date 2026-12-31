@@ -126,6 +126,7 @@ So urgent work on a ticket linked before migration `038` stays in Needs you, unt
 - A comment on a ticket doesn't hand over what is new since, and nothing else in the app does short of linking another ticket.
 - Running a stage again on a scan moves that scan's end date, so findings first seen in it read as newer than a ticket linked before the re-run.
 - `status_at` doesn't say what the status was before, so any change of status after the ticket was linked counts as a dismissal undone: a finding marked verified, or put back by reopening its ticket, returns to Needs you.
+- Two reversals aren't dated, so the work can look handed over (#551): a host marked not ours and then changed back, and a finding reopened on one host while it stayed open on another.
 - An urgent finding that got worse after the handover still counts as handed over until it is late.
 
 ### The finding's Triage tab
