@@ -154,14 +154,14 @@ export function ScanPage(props: { id: string }) {
   const live = scan.status === "running" ? 6 : scan.status === "discovering" ? 1 : null;
 
   const setupLink = finishedScan && view === null;   // a finished scan opens on its results, with the steps behind a link
-  const ran = scan.finished_at ?? scan.created_at;
+  const ran = scan.started_at ?? scan.created_at;   // not finished_at: running one stage again moves that, and most of the evidence is as old as the start
   const head = (
     <div className="scan-id">
       <h1 className="mono">{scan.root_domain}</h1>
       <div className="scan-meta">
         {finishedScan ? (
           <>
-            <span title={`Created ${fmtDate(scan.created_at)}, finished ${fmtDate(scan.finished_at)}`}>Scanned {new Date(ran).toLocaleDateString(undefined, { dateStyle: "medium" })}</span>
+            <span title={`Created ${fmtDate(scan.created_at)}, last finished ${fmtDate(scan.finished_at)}`}>Scanned {new Date(ran).toLocaleDateString(undefined, { dateStyle: "medium" })}</span>
             <span className="scan-age">{daysAgo(ran)}</span>
           </>
         ) : <span>Created {fmtDate(scan.created_at)}</span>}
@@ -194,7 +194,7 @@ export function ScanPage(props: { id: string }) {
         <>
           <div className="page-head">
             {head}
-            {actions && <MoreMenu>{() => actions}</MoreMenu>}
+            {actions && <MoreMenu key={scan.id}>{() => actions}</MoreMenu>}
           </div>
           {steps}
         </>

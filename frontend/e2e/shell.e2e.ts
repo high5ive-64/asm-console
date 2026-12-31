@@ -162,8 +162,13 @@ for (const { layout, colour } of LOOKS) {
 }
 
 test("the header says when the scan ran and how old it is", async ({ page }) => {
-  const { scans } = await (await page.request.get("/api/scans")).json() as { scans: { id: string; finished_at: string }[] };
-  const done = new Date(scans.find((s) => s.id === LATEST)!.finished_at);
+  const { scans } = await (await page.request.get("/api/scans")).json() as { scans: { id: string; started_at: string }[] };
+  const done = new Date(scans.find((s) => s.id === LATEST)!.started_at);
+  // one stage was run again weeks later: most of the evidence is still as old as the scan's start
+  await page.route(`**/api/scans/${LATEST}/candidates`, async (r) => {
+    const response = await r.fetch(), body = await response.json();
+    await r.fulfill({ response, json: { ...body, scan: { ...body.scan, finished_at: "2026-12-31T12:00:00+00:00" } } });
+  });
   const h = page.locator(".results-header");
   for (const [days, text] of [[0, "today"], [1, "yesterday"], [27, "27 days ago"]] as const) {
     await page.clock.setFixedTime(new Date(done.getFullYear(), done.getMonth(), done.getDate() + days, 23, 59));
@@ -197,6 +202,11 @@ test("Delete is in the actions menu, and closing the menu calls off the first cl
   await del.click();
   await expect(armed).toBeVisible();
   await page.getByLabel("Search this scan").click();  // a click elsewhere closes it too
+  await expect(more(page)).toHaveAttribute("aria-expanded", "false");
+  await more(page).click();
+  await del.click();
+  await expect(armed).toBeFocused();
+  await page.keyboard.press("Tab");                  // so does tabbing on
   await expect(more(page)).toHaveAttribute("aria-expanded", "false");
   await more(page).click();
   await expect(del).toBeVisible();

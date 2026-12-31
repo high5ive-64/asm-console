@@ -981,8 +981,6 @@ button.chip.chip-btn { font: inherit; color: inherit; cursor: pointer; backgroun
 .cmdk-enter { color: var(--muted); font-size: 12px; }
 .cmdk-empty { padding: 14px 12px; color: var(--muted); font-size: 13px; }
 
-/* scan-setup collapse */
-
 /* Phase 3a — KPI card chrome (layers over existing .mcard-c) */
 .kpi-row { gap: 10px; }
 .kpi { position: relative; overflow: hidden; padding: 14px 15px; transition: transform .12s ease, border-color .12s ease, box-shadow .12s ease; }

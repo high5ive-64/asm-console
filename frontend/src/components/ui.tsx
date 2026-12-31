@@ -75,11 +75,12 @@ export function NavMenuButton(props: { open: boolean; onToggle: () => void; ref:
   return <button ref={props.ref} type="button" className="btn btn-secondary nav-menu" aria-expanded={props.open} onClick={props.onToggle}>Menu</button>;
 }
 
-/** The scan header's "More" menu. Its content is unmounted when it closes, so a half-confirmed action is called off. */
+/** The scan header's "More" menu. Its content is unmounted when it closes, so a half-confirmed action is called off;
+ *  it closes when focus moves on, too. */
 export function MoreMenu(props: { children: (close: () => void) => ReactNode }) {
   const { open, setOpen, close, btn, box } = useMenu(true);
   return (
-    <div className="more">
+    <div className="more" onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
       <button ref={btn} type="button" className="btn btn-secondary btn-sm" aria-label="More actions" aria-expanded={open} onClick={() => setOpen(!open)}>More ▾</button>
       {open && <div ref={box} className="more-panel">{props.children(close)}</div>}
     </div>
