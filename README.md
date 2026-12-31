@@ -75,7 +75,7 @@ Back up `secrets/master.key` together with `data/`: without the key, saved API k
 3. **Options** — choose stages, grouped by the traffic they send ([traffic tiers](#traffic-tiers)) with active ones last, set ZAP/TLS limits, optionally add public IPs. The time estimate updates live.
 4. **Review → Start.** You can close the tab; the scan runs in the container. You confirm all active traffic before the scan starts. The agent probe, data-service check and leaked-secrets stages also pause at a checkpoint and ask you to **Confirm and start** or **Skip this stage** before they send anything; ZAP pauses so you can choose its hosts.
 5. **Control it.** **Cancel** stops cleanly, **Resume** continues from the first unfinished stage, **Retry** re-runs one failed stage. Running a finished scan's stages again asks you to click twice. A container restart mid-scan marks the scan *interrupted*, and it can be resumed.
-6. **Review it.** The Run step of a finished scan (under **Scan setup**) starts with **Ready to review**, then lists the stages that failed or didn't run, why, and what that means for the results. Finished stages are folded below.
+6. **Review it.** The Run step of a finished scan (under **Scan setup**) starts with **Ready to review**, then lists the stages that failed, finished with gaps or didn't run, why, and what that means for the results. The other finished stages are folded below.
 
 Run files live in `data/runs/<date>-<id>/`: the scope snapshot, `authorisation.json`, per-stage logs and raw tool output.
 
@@ -253,7 +253,7 @@ flowchart LR
 Every stage carries a traffic tier, so you always know what it sends:
 
 - **no traffic** — API lookups or fully offline (Shodan InternetDB, KEV/EPSS, breach feeds, cdncheck).
-- **DNS only** — resolver queries (DNS snapshot, takeover checks, email posture, lookalikes).
+- **DNS only** — resolver queries (DNS snapshot, new hosts, lookalikes). Two of these stages send a little more: the takeover stage's deep check (on by default) also sends a few web requests to live hosts, and the email stage reads each domain's published MTA-STS policy and BIMI logo files, and connects to mail servers if you turn on its STARTTLS test.
 - **light-touch** — ordinary web requests, roughly one front-page fetch per host (liveness, tech fingerprint, TLS, ZAP passive); the opt-in `api_docs` asks for up to seven, the opt-in `admin_pages` for up to eight, `webfiles` and the opt-in `js_keys` for up to eleven.
 - **active** — off by default, authorisation-gated and confirmed before it runs.
 

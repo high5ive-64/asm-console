@@ -87,7 +87,7 @@ test("running a stage again asks first, and an active stage still confirms on it
   await page.goto(`/scans/${LATEST}`);
   await page.getByRole("button", { name: /Scan setup/ }).click();
   await page.locator("button.step-btn", { hasText: "Run" }).click();
-  await page.getByText(/^\d+ stages finished$/).click();
+  await page.getByText(/^\d+ stages finished, no gaps reported$/).click();
   const stage = (title: string) => page.locator(".stage-row", { hasText: title });
 
   await stage("Technology fingerprints").getByRole("button", { name: "Re-run", exact: true }).click();

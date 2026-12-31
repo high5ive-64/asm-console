@@ -494,8 +494,8 @@ function ScopeStep(props: { data: CandidatesResponse; reload: () => void; onCont
       )}
 
       <div className="note">
-        <strong>In scope means the scan may send ordinary requests to it.</strong> Names that point to someone else's service are looked at but
-        never tested.
+        <strong>In scope means the scan may send ordinary requests to it, and active tests, only if you turn them on and confirm them.</strong>{" "}
+        Names that point to someone else's service are looked at but never tested.
       </div>
       <div className="toolbar">
         <input className="search" aria-label="Filter scope items" placeholder="Filter by name or reason…" value={filter} onChange={(e) => setFilter(e.target.value)} />

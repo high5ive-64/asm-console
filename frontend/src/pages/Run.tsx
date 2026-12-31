@@ -6,6 +6,7 @@ import { EventLog } from "../components/EventLog";
 import { Ticker } from "../components/Ticker";
 import { ZapTargets } from "../components/ZapTargets";
 import { utcToday, ValidUntilEdit } from "../components/ValidUntilEdit";
+import { AREA_LABEL } from "./results/shared";
 import { blockedByAuth, isScheduleTemplate, runBlockText, validUntilHint } from "../scheduleText";
 
 // statuses where the end date can still be changed on a scan that has run (the backend's EDITABLE, minus scope_confirmed)
@@ -25,11 +26,19 @@ const TRAFFIC: Record<string, { label: string; tone: "good" | "info" | "warn" | 
   active: { label: "active · off by default", tone: "bad" },
 };
 
+/** The label for what a stage sends with these options. Two "dns" stages send more than lookups, so theirs says what. */
+const trafficOf = (s: StageDef, o: RunOptions): (typeof TRAFFIC)[string] => {
+  if (isActiveNow(s, o)) return TRAFFIC.active;
+  if (s.key === "takeover" && o.takeover_deep !== false) return { label: "DNS and a few web requests", tone: "warn" };
+  if (s.key === "email") return { label: o.email_starttls ? "DNS, policy files and mail servers" : "DNS and policy files", tone: "warn" };
+  return TRAFFIC[s.traffic];
+};
+
 /** Options lists the stages under these, in this order: what each group sends, active last. */
 const TRAFFIC_GROUPS: { key: StageDef["traffic"]; title: string; text?: string }[] = [
   { key: "none", title: "Nothing sent to your hosts" },
-  { key: "dns", title: "DNS lookups only" },
-  { key: "light", title: "Ordinary requests" },
+  { key: "dns", title: "Mostly DNS lookups", text: "Two stages send more. Subdomain takeover's deep check (on by default) also sends a few web requests to your live hosts. Email security also reads each domain's published mail policy and logo files, and connects to your mail servers only if you turn on its STARTTLS test." },
+  { key: "light", title: "Ordinary requests", text: "Mostly to your live hosts, a few each. The ZAP crawl and testssl.sh send many more. Public cloud storage asks the cloud providers instead." },
   { key: "active", title: "Active: sends test traffic", text: "Off by default. Only tick these if your authorisation covers active testing. You confirm them before they run." },
 ];
 
@@ -249,7 +258,7 @@ function OptionsStep(props: { scanId: string; onDone: () => void; onBack: () => 
                       <div>
                         <div className="source-head">
                           <strong>{s.title}</strong>
-                          <Chip tone={TRAFFIC[activeNow ? "active" : s.traffic].tone}>{TRAFFIC[activeNow ? "active" : s.traffic].label}</Chip>
+                          <Chip tone={trafficOf(s, o).tone}>{trafficOf(s, o).label}</Chip>
                           {cost && (
                             <span title={s.service}>
                               <Chip tone={cost.tone}>{cost.label}</Chip>
@@ -661,7 +670,7 @@ function ReviewStep(props: {
         {chosen.map((s) => (
           <li key={s.key}>
             <span>{s.title}</span>
-            <Chip tone={TRAFFIC[isActiveNow(s, oo) ? "active" : s.traffic].tone}>{TRAFFIC[isActiveNow(s, oo) ? "active" : s.traffic].label}</Chip>
+            <Chip tone={trafficOf(s, oo).tone}>{trafficOf(s, oo).label}</Chip>
             {serviceBadge(s.service)?.label === "Paid" && <Chip tone="warn">Paid</Chip>}
             <span className="muted small">~{Math.max(1, Math.round(est.minutes[s.key] ?? 0))} min</span>
           </li>
@@ -779,11 +788,26 @@ type StagesResp = {
   stages: StageState[];
 };
 
+/** What a finished stage says it didn't cover. shortcut: a BBOT pass that broke off or a host that gave no answer isn't sent to this page. */
+function gapsIn(s: StageState): string[] {
+  if (s.status !== "done") return [];
+  const sm = s.summary || {};
+  const list = (k: string) => (Array.isArray(sm[k]) ? (sm[k] as unknown[]).join(", ") : "");
+  return [
+    ...Object.entries(sm).filter(([k, v]) => typeof v === "number" && v > 0 && /not_checked$|^hosts_failed$|^hosts_partly_read$|^not_looked_up$/.test(k)).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`),
+    list("over_limit") && `left out: ${list("over_limit")}`,
+    list("no_key") && `no key: ${list("no_key")}`,
+    list("modules_dropped") && `BBOT modules that didn't load: ${list("modules_dropped")}`,
+    sm.incomplete === true && "the stage says its scan is incomplete",
+  ].filter(Boolean) as string[];
+}
+
 /** A finished scan's stages that have no full result, in the order to look at them: what happened, and what it means for the results. */
 const UNFINISHED: { title: string; text: string; has: (s: StageState) => boolean }[] = [
   { title: "Failed", text: "These broke off. Their results may be missing or incomplete, so nothing found is not the same as clean.", has: (s) => s.status === "failed" },
   { title: "Stopped before finishing", text: "The scan ended first. Their results may be missing or incomplete, so nothing found is not the same as clean.",
     has: (s) => !["done", "failed", "skipped", "not_run"].includes(s.status) },
+  { title: "Finished, but with gaps", text: "These ran, but didn't cover everything. Each one says what is missing, and nothing found there is not the same as clean.", has: (s) => gapsIn(s).length > 0 },
   { title: "Turned off for this scan", text: "Nobody looked, so what these look for is unknown, not clean.", has: (s) => s.status === "skipped" && s.summary?.reason === "turned off in options" },
   { title: "Skipped", text: "Each one says why, such as a missing key or nothing to look at. They have no result, which is not the same as a clean one.",
     has: (s) => s.status === "skipped" && s.summary?.reason !== "turned off in options" },
@@ -861,6 +885,7 @@ export function LiveRun(props: { scan: Scan; reload: () => void; onReview?: () =
   };
 
   const done = data.stages.filter((s) => s.status === "done");
+  const whole = done.filter((s) => !gapsIn(s).length);
   const broke = data.stages.filter((s) => !["done", "skipped", "not_run"].includes(s.status)).length;
   const unrun = data.stages.length - done.length - broke;
   const count = (n: number) => `${n} stage${n === 1 ? "" : "s"}`;
@@ -896,7 +921,7 @@ export function LiveRun(props: { scan: Scan; reload: () => void; onReview?: () =
               ) : waiting.length ? (
                 `Waiting for ${waiting.map(title).join(" and ")}`
               ) : (
-                summaryText(s)
+                (!running && gapsIn(s).join(" · ")) || summaryText(s)
               )}
             </span>
           </span>
@@ -967,8 +992,12 @@ export function LiveRun(props: { scan: Scan; reload: () => void; onReview?: () =
           actions={props.onReview && <Button small kind="primary" onClick={props.onReview}>Open the results</Button>}
         >
           <p className="muted">
-            {count(done.length)} finished{broke ? "." : " and none failed."}
+            {count(done.length)} finished{whole.length < done.length && `, ${done.length - whole.length} of them with gaps,`}{broke ? "." : " and none failed."}
             {gaps && ` ${gaps}, so what they look for is unknown, not clean.`}
+          </p>
+          <p className="muted small">
+            A finished stage can still have partial results, for example when a tool ran out of time. "Not collected" on the Overview and the
+            stage's own log below say when.
           </p>
         </Card>
       )}
@@ -1135,11 +1164,11 @@ export function LiveRun(props: { scan: Scan; reload: () => void; onReview?: () =
                 </div>
               );
             })}
-            {done.length > 0 && (
+            {whole.length > 0 && (
               <details className="secondary-detail gap-top">
-                <summary>{count(done.length)} finished</summary>
+                <summary>{count(whole.length)} finished, no gaps reported</summary>
                 <div className="secondary-body">
-                  <div className="stage-rows with-actions">{done.map(row)}</div>
+                  <div className="stage-rows with-actions">{whole.map(row)}</div>
                 </div>
               </details>
             )}
@@ -1334,8 +1363,6 @@ function summaryText(s: StageState): string {
     .map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`);
   return parts.join(" · ") || s.description;
 }
-
-const AREA_LABEL: Record<string, string> = { exposure: "Exposure", web: "Web", tls: "TLS", email: "Email", brand: "Brand", people: "People" };
 
 function MetricsCard(props: { m: Metrics }) {
   return (

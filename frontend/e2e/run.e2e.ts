@@ -56,7 +56,7 @@ test("confirming repeats the request with confirm=active and keeps its query (#2
   const sent = await needsConfirm(page, `**/api/scans/${LATEST}/stages/bbot_light/retry*`);
   await page.goto(`/scans/${LATEST}`);
   await openRunStep(page);
-  await page.getByText(/^\d+ stages finished$/).click();
+  await page.getByText(/^\d+ stages finished, no gaps reported$/).click();
   await page.getByRole("button", { name: "Re-read output" }).click();
   await card(page, "This will send active traffic").getByRole("button", { name: "Confirm and start" }).click();
   await expect.poll(() => sent).toEqual(["?reuse=1", "?reuse=1&confirm=active"]);
@@ -106,7 +106,7 @@ test("a finished scan's Run page opens with Ready to review, then what didn't ru
 
   const done = page.locator(".stage-row.st-done");
   await expect(done.first()).toBeHidden();
-  await page.getByText(/^\d+ stages finished$/).click();
+  await page.getByText(/^\d+ stages finished, no gaps reported$/).click();
   await expect(done.first()).toBeVisible();
   const total = (await (await page.request.get(`/api/scans/${LATEST}/stages`)).json()).stages.length;
   await expect(page.locator(".stage-row")).toHaveCount(total);                               // grouping loses no stage
@@ -139,9 +139,26 @@ test("Options groups stages by traffic, active last, and grouping selects nothin
   const before = await (await page.request.get(`/api/scans/${LATEST}/options`)).json();
   await page.goto(`/scans/${LATEST}`);
   const groups = page.locator(".traffic-group");
-  await expect(groups.locator("h3")).toHaveText([/^Nothing sent to your hosts/, /^DNS lookups only/, /^Ordinary requests/, /^Active: sends test traffic/]);
+  await expect(groups.locator("h3")).toHaveText([/^Nothing sent to your hosts/, /^Mostly DNS lookups/, /^Ordinary requests/, /^Active: sends test traffic/]);
   await expect.poll(() => saved.length).toBe(1);
   expect(saved[0]).toEqual(before.options);                                                // what is sent is what was saved
+
+  // two of the DNS stages send more than lookups, and say so
+  const dns = groups.nth(1);
+  await expect(dns).toContainText("Subdomain takeover's deep check (on by default) also sends a few web requests to your live hosts");
+  await expect(dns).toContainText("connects to your mail servers only if you turn on its STARTTLS test");
+  const chip = (title: string) => dns.locator("label.source", { hasText: title }).locator(".tag").first();
+  await expect(chip("DNS record snapshot")).toHaveText("DNS only");
+  await expect(chip("Subdomain takeover")).toHaveText("DNS and a few web requests");
+  await expect(chip("Email security")).toHaveText("DNS and policy files");
+  await page.getByLabel("Test STARTTLS on your mail servers").check();
+  await expect(chip("Email security")).toHaveText("DNS, policy files and mail servers");
+  await page.getByLabel("Test STARTTLS on your mail servers").uncheck();
+  await page.getByLabel(/^Deep check: run baddns/).uncheck();
+  await expect(chip("Subdomain takeover")).toHaveText("DNS only");
+  await page.getByLabel(/^Deep check: run baddns/).check();
+  await expect.poll(() => saved.at(-1)).toEqual(before.options);
+  saved.length = 1;
 
   const active = groups.last();
   const titles = before.stages.filter((s: { traffic: string }) => s.traffic === "active").map((s: { title: string }) => s.title);
@@ -155,6 +172,61 @@ test("Options groups stages by traffic, active last, and grouping selects nothin
   expect(saved[1]).toEqual({ ...before.options, stages: [...before.options.stages, "port_check"] });
 });
 
+test("a stage moves to the Active group when its switch is turned on, and stays as ticked", async ({ page }) => {
+  await showAs(page, "scope_confirmed");
+  await page.route(`**/api/scans/${LATEST}/options`, (route) => (route.request().method() === "PUT" ? route.fulfill({ json: { ok: true } }) : route.fallback()));
+  await page.goto(`/scans/${LATEST}`);
+  const active = page.locator(".traffic-group").last();
+  const zap = page.locator("label.source", { hasText: "Web hygiene (ZAP passive)" });
+  await expect(zap.getByRole("checkbox")).toBeChecked();
+  const count = await active.getByRole("checkbox").count();
+  await expect(active.locator("label.source", { hasText: "Web hygiene" })).toHaveCount(0);
+
+  await page.getByLabel(/^ZAP active scan/).check();
+  await expect(active.locator("label.source", { hasText: "Web hygiene" })).toContainText("active · off by default");
+  await expect(zap).toHaveCount(1);
+  await expect(zap.getByRole("checkbox")).toBeChecked();
+  await expect(active.getByRole("checkbox")).toHaveCount(count + 1);
+  await expect(active.getByRole("checkbox", { checked: true })).toHaveCount(1);              // it brought no other stage with it
+
+  await page.getByLabel(/^ZAP active scan/).uncheck();
+  await expect(active.locator("label.source", { hasText: "Web hygiene" })).toHaveCount(0);
+});
+
+test("a stage re-run that turns out to be active still asks, after its second click", async ({ page }) => {
+  const sent = await needsConfirm(page, `**/api/scans/${LATEST}/stages/tls/retry*`);
+  await page.goto(`/scans/${LATEST}`);
+  await openRunStep(page);
+  await page.getByText(/^\d+ stages finished, no gaps reported$/).click();
+  const tls = page.locator(".stage-row", { hasText: "TLS and certificates" });
+  await tls.getByRole("button", { name: "Re-run", exact: true }).click();
+  expect(sent).toEqual([]);
+  await tls.getByRole("button", { name: "Click again: re-run this stage" }).click();
+  const ask = card(page, "This will send active traffic");
+  await expect(ask).toContainText(NEEDS_CONFIRM);
+  expect(sent).toEqual([""]);                                                                 // nothing confirmed yet
+  await ask.getByRole("button", { name: "Confirm and start" }).click();
+  await expect.poll(() => sent).toEqual(["", "?confirm=active"]);
+});
+
+test("a finished stage with gaps is listed above the fold, and the card says finished can still be partial", async ({ page }) => {
+  await stagesAs(page, { status: "completed" }, {
+    new_certs: { status: "done", summary: { domains: 5, checked: 2, certificates: 9, last_90_days: 1, not_listed: 0, not_checked: 3 } },
+    bbot_light: { summary: { live_hosts: 8, modules_dropped: ["robots"] } },
+    ports: { summary: { ips_checked: 9, no_key: ["Censys"], over_limit: ["2 of 7 public IPs in the Censys lookup"] } },
+    webfiles: { summary: { hosts: 8, files_not_checked: 0 } },
+  });
+  await page.goto(`/scans/${LATEST}`);
+  await openRunStep(page);
+  await expect(page.locator("section.card").first()).toContainText("A finished stage can still have partial results");
+  await expect(page.locator("section.card").first()).toContainText("3 of them with gaps");
+  const group = page.locator(".stage-group", { hasText: "Finished, but with gaps (3)" });
+  await expect(group.locator(".stage-row", { hasText: "New certificates" })).toContainText("not checked: 3");
+  await expect(group.locator(".stage-row", { hasText: "Live hosts" })).toContainText("BBOT modules that didn't load: robots");
+  await expect(group.locator(".stage-row", { hasText: "Exposed services" })).toContainText("left out: 2 of 7 public IPs in the Censys lookup · no key: Censys");
+  await expect(group.locator(".stage-row", { hasText: "web files" })).toHaveCount(0);          // a count of 0 is no gap
+});
+
 test("setup marks the steps that lead to traffic, and Scope says what being in scope means", async ({ page }) => {
   await page.goto("/scans/new");
   const step = (name: string) => page.locator(".stepper li", { hasText: name });
@@ -163,6 +235,6 @@ test("setup marks the steps that lead to traffic, and Scope says what being in s
   await expect(page.locator(".stepper .tag")).toHaveCount(2);
   await showAs(page, "awaiting_scope");
   await page.goto(`/scans/${LATEST}`);
-  await expect(page.getByText("In scope means the scan may send ordinary requests to it.")).toBeVisible();
+  await expect(page.getByText("In scope means the scan may send ordinary requests to it, and active tests, only if you turn them on and confirm them.")).toBeVisible();
   await expect(page.locator(".stepper .tag")).toHaveCount(2);
 });

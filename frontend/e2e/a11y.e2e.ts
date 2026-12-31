@@ -14,7 +14,7 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
     await p.goto(`/scans/${OLDEST}`);
     await p.getByRole("button", { name: /Scan setup/ }).click();
     await p.locator("button.step-btn", { hasText: "Run" }).click();
-    await p.getByText(/^\d+ stages finished$/).click();   // finished stages are folded; axe skips what is hidden
+    await p.getByText(/^\d+ stages finished, no gaps reported$/).click();   // finished stages are folded; axe skips what is hidden
   } },
   { name: "settings", open: async (p) => { await p.goto("/settings"); await expect(p.getByRole("heading", { name: "ServiceNow", exact: true })).toBeVisible(); } },
   { name: "settings-appearance", open: async (p) => { await p.goto("/settings/appearance"); await expect(p.getByRole("heading", { name: "Layout", exact: true })).toBeVisible(); } },
