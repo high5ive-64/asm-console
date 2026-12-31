@@ -29,7 +29,7 @@ const TRAFFIC: Record<string, { label: string; tone: "good" | "info" | "warn" | 
 /** The label for what a stage sends with these options. Two "dns" stages send more than lookups, so theirs says what. */
 const trafficOf = (s: StageDef, o: RunOptions): (typeof TRAFFIC)[string] => {
   if (isActiveNow(s, o)) return TRAFFIC.active;
-  if (s.key === "takeover" && o.takeover_deep !== false) return { label: "DNS and a few web requests", tone: "warn" };
+  if (s.key === "takeover") return { label: "DNS and a few web requests", tone: "warn" };
   if (s.key === "email") return { label: o.email_starttls ? "DNS, policy files and mail servers" : "DNS and policy files", tone: "warn" };
   return TRAFFIC[s.traffic];
 };
@@ -37,7 +37,7 @@ const trafficOf = (s: StageDef, o: RunOptions): (typeof TRAFFIC)[string] => {
 /** Options lists the stages under these, in this order: what each group sends, active last. */
 const TRAFFIC_GROUPS: { key: StageDef["traffic"]; title: string; text?: string }[] = [
   { key: "none", title: "Nothing sent to your hosts" },
-  { key: "dns", title: "Mostly DNS lookups", text: "Two stages send more. Subdomain takeover's deep check (on by default) also sends a few web requests to your live hosts. Email security also reads each domain's published mail policy and logo files, and connects to your mail servers only if you turn on its STARTTLS test." },
+  { key: "dns", title: "Mostly DNS lookups", text: "Two stages send more. Subdomain takeover also fetches web pages from hosts whose DNS looks open to takeover, and its deep check (on by default) sends a few more to your live hosts. Email security also reads each domain's published mail policy and logo files, and connects to your mail servers only if you turn on its STARTTLS test." },
   { key: "light", title: "Ordinary requests", text: "Mostly to your live hosts, a few each. The ZAP crawl and testssl.sh send many more. Public cloud storage asks the cloud providers instead." },
   { key: "active", title: "Active: sends test traffic", text: "Off by default. Only tick these if your authorisation covers active testing. You confirm them before they run." },
 ];
@@ -794,9 +794,11 @@ function gapsIn(s: StageState): string[] {
   const sm = s.summary || {};
   const list = (k: string) => (Array.isArray(sm[k]) ? (sm[k] as unknown[]).join(", ") : "");
   return [
-    ...Object.entries(sm).filter(([k, v]) => typeof v === "number" && v > 0 && /not_checked$|^hosts_failed$|^hosts_partly_read$|^not_looked_up$/.test(k)).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`),
+    ...Object.entries(sm).filter(([k, v]) => typeof v === "number" && v > 0 && /not_checked$|^hosts_failed$|^hosts_partly_read$|^not_looked_up$|^not_listed$|^epss_unavailable$/.test(k)).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`),
     list("over_limit") && `left out: ${list("over_limit")}`,
     list("no_key") && `no key: ${list("no_key")}`,
+    s.key === "service_auth" && Number(sm.unknown) > 0 && `couldn't tell whether a login is needed: ${sm.unknown}`,
+    s.key === "hibp" && list("sources") === "XposedOrNot" && "no key: XposedOrNot domain key or HIBP",
     list("modules_dropped") && `BBOT modules that didn't load: ${list("modules_dropped")}`,
     sm.incomplete === true && "the stage says its scan is incomplete",
   ].filter(Boolean) as string[];
@@ -992,7 +994,7 @@ export function LiveRun(props: { scan: Scan; reload: () => void; onReview?: () =
           actions={props.onReview && <Button small kind="primary" onClick={props.onReview}>Open the results</Button>}
         >
           <p className="muted">
-            {count(done.length)} finished{whole.length < done.length && `, ${done.length - whole.length} of them with gaps,`}{broke ? "." : " and none failed."}
+            {count(done.length)} finished{whole.length < done.length && `, ${done.length - whole.length} of them with gaps`}{broke ? "." : whole.length < done.length ? ", and none failed." : " and none failed."}
             {gaps && ` ${gaps}, so what they look for is unknown, not clean.`}
           </p>
           <p className="muted small">

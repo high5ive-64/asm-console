@@ -96,7 +96,7 @@ test("a finished scan's Run page opens with Ready to review, then what didn't ru
   await openRunStep(page);
   const ready = page.locator("section.card").first();
   await expect(ready.getByRole("heading", { name: "Ready to review" })).toBeVisible();
-  await expect(ready).toContainText(/\d+ stages finished\. 1 failed or stopped early and \d+ didn't run, so what they look for is unknown, not clean\./);
+  await expect(ready).toContainText(/\d+ stages finished, 1 of them with gaps\. 1 failed or stopped early and \d+ didn't run, so what they look for is unknown, not clean\./);
 
   const groups = page.locator(".stage-group");
   await expect(groups.locator("h3")).toHaveText([/^Failed \(1\)$/, /^Turned off for this scan \(\d+\)$/, /^Skipped \(\d+\)$/, /^Added to the app since this scan \(\d+\)$/]);
@@ -145,7 +145,7 @@ test("Options groups stages by traffic, active last, and grouping selects nothin
 
   // two of the DNS stages send more than lookups, and say so
   const dns = groups.nth(1);
-  await expect(dns).toContainText("Subdomain takeover's deep check (on by default) also sends a few web requests to your live hosts");
+  await expect(dns).toContainText("Subdomain takeover also fetches web pages from hosts whose DNS looks open to takeover, and its deep check (on by default) sends a few more to your live hosts");
   await expect(dns).toContainText("connects to your mail servers only if you turn on its STARTTLS test");
   const chip = (title: string) => dns.locator("label.source", { hasText: title }).locator(".tag").first();
   await expect(chip("DNS record snapshot")).toHaveText("DNS only");
@@ -155,7 +155,7 @@ test("Options groups stages by traffic, active last, and grouping selects nothin
   await expect(chip("Email security")).toHaveText("DNS, policy files and mail servers");
   await page.getByLabel("Test STARTTLS on your mail servers").uncheck();
   await page.getByLabel(/^Deep check: run baddns/).uncheck();
-  await expect(chip("Subdomain takeover")).toHaveText("DNS only");
+  await expect(chip("Subdomain takeover")).toHaveText("DNS and a few web requests");   // dnsReaper fetches pages with or without the deep check
   await page.getByLabel(/^Deep check: run baddns/).check();
   await expect.poll(() => saved.at(-1)).toEqual(before.options);
   saved.length = 1;
@@ -219,12 +219,29 @@ test("a finished stage with gaps is listed above the fold, and the card says fin
   await page.goto(`/scans/${LATEST}`);
   await openRunStep(page);
   await expect(page.locator("section.card").first()).toContainText("A finished stage can still have partial results");
-  await expect(page.locator("section.card").first()).toContainText("3 of them with gaps");
-  const group = page.locator(".stage-group", { hasText: "Finished, but with gaps (3)" });
+  await expect(page.locator("section.card").first()).toContainText("4 of them with gaps, and none failed.");
+  const group = page.locator(".stage-group", { hasText: "Finished, but with gaps (4)" });   // the fourth is the sample scan's own: no breach-data key
   await expect(group.locator(".stage-row", { hasText: "New certificates" })).toContainText("not checked: 3");
   await expect(group.locator(".stage-row", { hasText: "Live hosts" })).toContainText("BBOT modules that didn't load: robots");
   await expect(group.locator(".stage-row", { hasText: "Exposed services" })).toContainText("left out: 2 of 7 public IPs in the Censys lookup · no key: Censys");
   await expect(group.locator(".stage-row", { hasText: "web files" })).toHaveCount(0);          // a count of 0 is no gap
+});
+
+test("gaps next to a failure read as one sentence, and lookups that gave no answer count as gaps", async ({ page }) => {
+  await stagesAs(page, { status: "completed" }, {
+    new_certs: { status: "done", summary: { domains: 5, checked: 5, not_listed: 4, not_checked: 0 } },
+    service_auth: { status: "done", summary: { checked: 3, unauthenticated: 0, auth_required: 1, unknown: 2 } },
+    hibp: { status: "done", summary: { domains: 1, sources: ["XposedOrNot"] } },
+    webfiles: { status: "failed", summary: {}, error: "timed out" },
+  });
+  await page.goto(`/scans/${LATEST}`);
+  await openRunStep(page);
+  const text = page.locator("section.card").first();
+  await expect(text).toContainText("3 of them with gaps.");
+  const group = page.locator(".stage-group", { hasText: "Finished, but with gaps (3)" });
+  await expect(group).toContainText("not listed: 4");
+  await expect(group).toContainText("couldn't tell whether a login is needed: 2");
+  await expect(group).toContainText("no key: XposedOrNot domain key or HIBP");
 });
 
 test("setup marks the steps that lead to traffic, and Scope says what being in scope means", async ({ page }) => {
