@@ -182,6 +182,11 @@ export interface ChangeFinding {
   ticket_open?: boolean;
   /** resolved in an earlier scan and found again (#88) */
   regression?: boolean;
+  /** not-checked ones only (#517): why, as a key and in the server's fixed words (NOT_CHECKED in scan_view/age.py) */
+  reason?: string;
+  why?: string;
+  /** not-checked ones only: the server ranks it critical or always first, so it must not be lost */
+  top_priority?: boolean;
 }
 
 export interface Changes {

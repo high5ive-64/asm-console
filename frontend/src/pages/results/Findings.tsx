@@ -8,7 +8,7 @@ import { Chip, Button, Empty, fmtDate, LoadError, SortTh, useToast } from "../..
 import { Sort, sortRows } from "../../tableSort";
 import { DismissForm, FpReasonText } from "./DismissForm";
 import { WorkChips } from "./WorkState";
-import { AREA_LABEL, EmailPostureCard, Evidence, FactChips, HostProgress, NoteBox, REGRESSION_TIP, RiskChip, SEVS, SEV_TONE, STATUS_LABEL, TAG_LABEL, agePhrase, isClosed, useUrlFilter } from "./shared";
+import { AREA_LABEL, EmailPostureCard, Evidence, FactChips, HostProgress, NotCheckedNote, NoteBox, REGRESSION_TIP, RiskChip, SEVS, SEV_TONE, STATUS_LABEL, TAG_LABEL, agePhrase, isClosed, useUrlFilter } from "./shared";
 
 type Group = { key: string; title: string; severity: string; area: string; tool: string; items: Finding[] };
 
@@ -177,6 +177,7 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
         {groups.length} issue{groups.length === 1 ? "" : "s"} ({total} finding{total === 1 ? "" : "s"}). Set a status on a whole issue or on single hosts; false
         positives and resolved findings drop out of the RAG and the counts.
       </p>
+      <NotCheckedNote scanId={props.scanId} go={props.go} />
       <div className="fgroups">
         {groups.map((g) => {
           const isOpen = open.has(g.key);

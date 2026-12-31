@@ -409,6 +409,9 @@ fieldset.plain[disabled] .cand input { cursor: not-allowed; }
 .risk { all: unset; display: flex; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--border); cursor: pointer; width: 100%; box-sizing: border-box; }
 .risk:hover .risk-title { color: var(--accent); }
 .risk-title { flex: 1; min-width: 0; }
+.risk-why { display: block; }
+#not-checked { scroll-margin-top: 100px; }   /* below the section bar, two rows of it on a phone */
+@media (max-width: 640px) { .risk { flex-wrap: wrap; } .risk-title { flex-basis: 65%; } }
 .toolbar.wrap { flex-wrap: wrap; row-gap: 8px; }
 .chips { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .chip { border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
@@ -1104,6 +1107,7 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .chip-ico { min-width: 30px; height: 26px; padding: 0 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: var(--text); }
 .chip-ico.off { color: var(--faint); background: transparent; border-style: dashed; }
 .covgap { margin-top: 12px; font-size: 12px; color: var(--warn); background: var(--warn-bg); border-radius: 8px; padding: 8px 10px; }
+.covgap .linklike { color: inherit; text-decoration: underline; }
 .cov { display: flex; flex-direction: column; gap: 8px; }
 .cov .src { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text); }
 .cov .src .d { width: 7px; height: 7px; border-radius: 50%; flex: none; }

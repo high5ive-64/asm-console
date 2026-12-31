@@ -14,7 +14,7 @@ import { ExposedServices } from "./EntityDrawer";
 import { SurfaceMap } from "./SurfaceMap";
 import { WorkChips } from "./WorkState";
 import { usePrefs } from "../../designs";
-import { AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, OV_SECTIONS, OpenEntity, OvSec, SEVS, SectionsCtx, SEV_TONE, SeriesPoint, VCONF_LABEL, VCONF_SUB, isClosed, pickAssets, pickFindings, pickIssues, pickSeries, useCardData } from "./shared";
+import { AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, NotCheckedNote, OV_SECTIONS, OpenEntity, OvSec, SEVS, SectionsCtx, SEV_TONE, SeriesPoint, VCONF_LABEL, VCONF_SUB, isClosed, pickAssets, pickFindings, pickIssues, pickSeries, useCardData } from "./shared";
 
 // colour an at-a-glance tile when its number is worth noticing — red for exposure/exploitation, amber
 // for hygiene gaps, blue for the agent surface; plain when zero or neutral
@@ -454,7 +454,7 @@ function sourcesOf(o: Overview): { passive: Src[]; active: Src[] } {
   return { passive: all.filter((x) => !x.active), active: all.filter((x) => x.active) };
 }
 
-function CoverageCard({ o, assets }: { o: Overview; assets: Asset[] | null }) {
+function CoverageCard({ o, assets, scanId, go }: { o: Overview; assets: Asset[] | null; scanId: string; go: (l: NavLink) => void }) {
   const { passive, active } = sourcesOf(o);
   const ok = passive.filter((x) => x.ok).length;
   const pct = Math.round((ok / passive.length) * 100);
@@ -474,6 +474,7 @@ function CoverageCard({ o, assets }: { o: Overview; assets: Asset[] | null }) {
       })()}
       {o.added_stages && <div className="covgap">Turned on because the app gained them after this scan's stages were chosen: {o.added_stages.join(", ")}</div>}
       {o.not_collected.length > 0 && <div className="covgap">Not collected: {o.not_collected.join("; ")}</div>}
+      <NotCheckedNote scanId={scanId} go={go} />
     </Card>
   );
 }
@@ -825,7 +826,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
       hygiene: (
         <>
           <div className="ov-pair">
-            <CoverageCard o={o} assets={assets} />
+            <CoverageCard o={o} assets={assets} scanId={props.scanId} go={props.go} />
             <ScanCoverageCard o={o} />
           </div>
           <NewHostsCard key={props.scanId} scanId={props.scanId} />
@@ -874,7 +875,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
 
       <div className="ov-charts">
         <VulnTrendsCard series={winSeries} />
-        <CoverageCard o={o} assets={assets} />
+        <CoverageCard o={o} assets={assets} scanId={props.scanId} go={props.go} />
         <ExposureClassCard assets={assets} findings={findings} onEntity={props.onEntity} />
       </div>
 
@@ -958,7 +959,7 @@ function Worklist({ o, issues, go, onEntity }: { o: Overview; issues: ScanIssue[
 // ---- changes since another scan ------------------------------------------------------------------
 
 function WhatChanged(props: { scanId: string; go: (l: NavLink) => void }) {
-  const { data: c, err, retry } = useCardData<Changes>(`/api/scans/${props.scanId}/changes`);
+  const { data: c, error: err, reload: retry } = useScan<Changes>(props.scanId, "/changes");
   if (err) return <CardLoadError title="What changed" what="the changes" err={err} retry={retry} />;
   if (!c?.against || !c.headline) return null;
   const nNew = c.findings?.new.length ?? 0;
