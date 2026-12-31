@@ -678,16 +678,16 @@ button.step-pill { font-family: inherit; line-height: inherit; cursor: pointer; 
 .sec-head { font-size: 12px; color: var(--muted); font-weight: 600; margin: 4px 2px -4px; }
 
 .worklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.wl-row { display: grid; grid-template-columns: 4px auto 1fr auto auto; align-items: center; gap: 0 12px; width: 100%; text-align: left; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 12px 12px 0; cursor: pointer; transition: border-color .12s, transform .05s; }
+.wl-row { display: grid; grid-template-columns: 4px auto 1fr auto auto auto; align-items: center; gap: 0 12px; width: 100%; text-align: left; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 12px 12px 0; cursor: pointer; transition: border-color .12s, transform .05s; }
 .wl-row:hover { border-color: var(--accent); }
 .wl-row:active { transform: translateY(1px); }
 .wl-accent { align-self: stretch; border-radius: 10px 0 0 10px; }
 .sev-bg-bad { background: var(--bad); } .sev-bg-warn { background: var(--warn); } .sev-bg-info { background: var(--info); } .sev-bg-muted { background: var(--muted); } .sev-bg-good { background: var(--good); }
 .wl-title { font-weight: 600; font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wl-meta { white-space: nowrap; }
-.wl-chev { color: var(--muted); font-size: 18px; padding-right: 12px; }
+.wl-chev { grid-column: -2; /* the last column, also in a row with no work chips */ color: var(--muted); font-size: 18px; padding-right: 12px; }
 .wl-more { margin-top: 10px; }
-@media (max-width: 720px) { .wl-row { grid-template-columns: 4px auto 1fr auto; } .wl-meta { display: none; } }
+@media (max-width: 720px) { .wl-row { grid-template-columns: 4px auto 1fr auto auto; } .wl-meta { display: none; } }
 
 .metrics-compact { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
 .mcard-c { position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; cursor: pointer; text-align: left; transition: border-color .12s; }
@@ -799,6 +799,7 @@ button.step-pill { font-family: inherit; line-height: inherit; cursor: pointer; 
 
 /* active filter chip (DNS type filter etc.) */
 .chip.chip-on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+:root[data-design]:not([data-design="classic"]) .chip.chip-on { background: var(--accent-soft); color: var(--text); border-color: var(--accent); }   /* the other designs' own .chip background beats the rule above (#520) */
 
 /* version currency (endoflife.date) */
 .eol-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
@@ -1447,6 +1448,7 @@ button.wd-row:hover { border-color: var(--border); background: var(--panel-2); }
 .opt input, .ht-acts input, .ht-all input { width: auto; flex: 0 0 auto; margin: 3px 0 0; }   /* the global input rule makes inputs fill the row */
 .opt-sug { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 5%, transparent); }
 .opt-on { border-color: var(--accent); background: var(--accent-soft); }
+:is(.opt-sug, .ar-first) .tag-info { color: var(--text); }   /* the info colour is under 4.5:1 on a chosen option or the first action (#520) */
 .opt-why { display: block; color: var(--muted); margin-top: 2px; }
 .ht-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .ht-row .note, .ht-row .wf-input { flex: 1 1 180px; min-width: 0; }

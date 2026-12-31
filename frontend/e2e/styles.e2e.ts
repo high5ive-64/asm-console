@@ -146,3 +146,18 @@ for (const width of [1280, 390]) {
     expect(outside).toEqual([]);
   });
 }
+
+// #520: the row had fewer grid columns than children, so its arrow dropped onto a line of its own.
+for (const width of [1280, 390]) {
+  test(`"Needs attention" arrows stay on their row's line, at its right edge, at ${width}px (#520)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/scans/${LATEST}`);
+    const rows = page.locator(".wl-row");
+    await expect(rows.first()).toBeVisible();
+    const off = await rows.evaluateAll((els) => els.filter((row) => {
+      const [r, t, c] = [row, row.querySelector(".wl-title")!, row.querySelector(".wl-chev")!].map((e) => e.getBoundingClientRect());
+      return c.top > t.bottom || r.right - c.right > 14;   // 14: the row's own padding and border
+    }).map((row) => row.textContent));
+    expect(off).toEqual([]);
+  });
+}
