@@ -94,6 +94,13 @@ test("AI: with no model it says so first, and links to Settings → AI models", 
   await expect(page.getByRole("heading", { name: "Local AI models" })).toBeVisible();
 });
 
+test("AI: the sidebar's Set up AI link opens AI models", async ({ page }) => {
+  await page.route("**/api/ai/config", (r) => r.fulfill({ json: { configured: false, model: "" } }));
+  await page.goto("/");
+  await page.getByRole("link", { name: /Set up AI/ }).click();
+  await expect(page.getByRole("tab", { name: "AI models" })).toHaveAttribute("aria-selected", "true");
+});
+
 test("AI: it says nothing with a model set up, while loading, or when the check fails", async ({ page }) => {
   let answer: () => void = () => {};
   const held = new Promise<void>((r) => { answer = r; });
@@ -205,6 +212,16 @@ test("Reports: on a slow first load there is nothing to tick or generate until t
   await redactBox(page).check();
   await page.getByRole("button", { name: "Generate PDF" }).click();
   await expect.poll(() => built).toEqual(["?kind=master&redacted=1"]);
+});
+
+test("Reports: a preview that failed says so, and Try again loads it", async ({ page }) => {
+  let n = 0;
+  await page.route("**/report/preview?kind=master", (r) => (n++ === 0 ? r.fulfill({ status: 500, json: { error: "no" } }) : r.continue()));
+  await page.goto(`/scans/${LATEST}?tab=reports`);
+  await expect(page.getByRole("alert")).toContainText("Couldn't load what the report will contain");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("button", { name: "Generate PDF" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 test("Reports: when a preview fails there is no Redact box to mislead and nothing to generate", async ({ page }) => {

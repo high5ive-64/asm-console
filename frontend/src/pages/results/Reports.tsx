@@ -1,7 +1,7 @@
 // The Reports tab (Outputs): generated reports and their previews.
 import { useEffect, useState } from "react";
 import { api, apiBlob, capabilities, ApiError, ReportPreview } from "../../api";
-import { Chip, Button, Card, Empty, fmtDate, useToast } from "../../components/ui";
+import { Chip, Button, Card, Empty, fmtDate, LoadError, useToast } from "../../components/ui";
 
 // ---- reports (M6: board-ready PDF export with a review step) -----------------------------------
 const KIND_META: Record<string, { reader: string; leaves: boolean; desc: string; audience: string; download?: boolean }> = {
@@ -27,19 +27,22 @@ export function ReportsTab(props: { scanId: string }) {
   const prev = loaded?.choice === choice ? loaded.preview : null;
   // the tick is the reader's alone: an answer from the server, however late, only supplies the default
   const [tick, setTick] = useState<{ choice: string; on: boolean } | null>(null);
+  const [failed, setFailed] = useState<{ choice: string; error: unknown } | null>(null);
+  const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const forcedRedact = kind === "share-zip";
   const redact = forcedRedact || (tick?.choice === choice ? tick.on : prev?.redacted_by_default ?? true);
   useEffect(() => {
     let current = true;
+    setFailed(null);
     api<ReportPreview>(`/api/scans/${props.scanId}/report/preview?kind=${kind}`)
       .then((p) => {
         if (current) setLoaded({ choice, preview: p });
       })
-      .catch(() => {});   // no preview: no Redact box and no Generate button
+      .catch((error: unknown) => { if (current) setFailed({ choice, error }); });   // no preview: no Redact box and no Generate button
     return () => { current = false; };
-  }, [props.scanId, kind, choice]);
+  }, [props.scanId, kind, choice, tries]);
 
   async function generate() {
     setBusy(true);
@@ -96,7 +99,7 @@ export function ReportsTab(props: { scanId: string }) {
 
       <Card title="What this report will contain">
         {!prev ? (
-          <Empty>Loading…</Empty>
+          failed?.choice === choice ? <LoadError what="what the report will contain" error={failed.error} onRetry={() => setTries((n) => n + 1)} /> : <Empty>Loading…</Empty>
         ) : (
           <div className="stack">
             <div className="toolbar wrap">
