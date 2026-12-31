@@ -176,11 +176,11 @@ def moved_hosts(db: DB, old: str, new: str) -> set[str | tuple[str, str]]:
 
 # Why a scan says nothing about an earlier finding (#517): the key -> the words the UI shows. Fixed words, never a tool's.
 NOT_CHECKED = {
-    "no_answer": "Its host or port gave no answer, or wasn't asked",
+    "no_answer": "Its host or port gave no usable answer, or wasn't asked",
     "not_finished": "A stage it depends on didn't run or finish",
     "broke_off": "The BBOT pass that finds it broke off",
     "third_party": "Its host is on someone else's servers, which this app doesn't visit",
-    "left_out": "The stage ran, but left out the host, address or lookup it depends on",
+    "left_out": "The stage ran, but left out, or got no answer about, the host, address or lookup it depends on",
 }
 
 

@@ -2086,6 +2086,7 @@
       "severity": "medium",
       "title": "SSH exposed on port 22 (confirmed, not in Shodan's data)",
       "tool": "naabu",
+      "top_priority": false,
       "why": "A stage it depends on didn't run or finish"
      }
     ],

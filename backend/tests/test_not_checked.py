@@ -7,7 +7,8 @@ from asm import findings as fmod
 from asm.db import DB, migrate
 from asm.scan_run.intake import REENRICH_EVIDENCE, _clear, _clear_prefix, _upsert_asset
 from asm.scan_view import compute_changes, scan_history, scan_row, stamp_first_seen
-from asm.scan_view.age import NOT_CHECKED, gone_since
+from asm.scan_view.age import CENSYS_MARK, NOT_CHECKED, gone_since, why_not_checked
+from asm.scan_view.grouping import finding_keys
 from asm.scan_view.model import ScanView
 from asm.scan_view.serialise import _outcomes
 from asm.stages import stage_of_finding
@@ -433,3 +434,33 @@ def test_a_duplicate_the_scan_did_look_for_does_not_hide_the_reason(db):
     before = [(on("192.0.2.1", "high"), "k"), (on("192.0.2.2", "low"), "k")]
     _, [(f, why)] = gone_since(before, set(), [], {"ports": "done"}, {("ports", "censys:192.0.2.2")})
     assert (f["severity"], why) == ("high", "left_out")
+
+
+def test_a_censys_port_needs_the_ports_stage_too(db):
+    """Only the ports stage asks Censys, so the later check's own success doesn't cover a port Censys listed (#406)."""
+    f = {"source_tool": "service-auth", "evidence_file": None, "evidence_ref": f"{CENSYS_MARK}192.0.2.1) 192.0.2.1:6379 auth_required: no", "hosts": [HOST],
+         "host": HOST, "severity": "high", "title": "Redis", "area": "services", "fixed_by": "none", "fingerprint": None}
+    assert why_not_checked(f, {"service_auth": "done", "ports": "failed"}) == "not_finished"
+    assert why_not_checked(f, {"service_auth": "done", "ports": "done"}) is None
+
+
+def test_the_reason_can_come_from_an_older_scans_copy(db):
+    """The scan before saw the port on one IP; an older scan saw it on another, which this scan left out (#453)."""
+    def on(ip):
+        return {"source_tool": "censys", "evidence_file": "services/censys.json", "evidence_ref": f"{ip}:6379", "hosts": [HOST],
+                "host": HOST, "severity": "high", "title": "Redis", "area": "services", "fixed_by": "none", "fingerprint": None}
+    before = on("192.0.2.1")
+    older = [{**on("192.0.2.2"), "moved": {("ports", "censys:192.0.2.2")}}]
+    _, [(f, why)] = gone_since([(before, finding_keys(before)[0])], set(), [], {"ports": "done"}, set(), older=older)
+    assert (f["evidence_ref"], why) == ("192.0.2.1:6379", "left_out")
+
+
+def test_a_top_priority_one_is_marked(db):
+    """The queue puts it in front of people although no scan has seen it since (#517)."""
+    scan(db, "a", "01", "done")
+    fmod.record(db, "a", "exposure", "high", "Exposed environment file", HOST, "webfiles")
+    fmod.record(db, "a", "exposure", "low", "Directory listing", HOST, "webfiles")
+    scan(db, "b", "02", "failed")
+    rows = {f["title"]: f["top_priority"] for f in compute_changes(db, "b", "a")["findings"]["not_checked"]}
+    by_rule = {f["title"]: fmod.top_priority(dict(f)) for f in db.all("SELECT * FROM findings WHERE scan_id = 'a'")}
+    assert rows == by_rule and set(rows.values()) == {True, False}

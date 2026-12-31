@@ -32,7 +32,7 @@ test("Overview counts them beside the coverage summary, and the link opens the l
   await expect(cov).toContainText(LINE);
   await cov.getByRole("button", { name: "See which, and why" }).click();
   await expect(page).toHaveURL(/tab=changes&show=not_checked/);
-  await expect(page.locator("#not-checked")).toBeFocused();
+  await expect(page.getByRole("region", { name: "Findings not checked" })).toBeFocused();
   await headingShows(page);
   await expect(list(page).locator("li")).toHaveCount(1);
   await expect(list(page).locator("li")).toContainText("SSH exposed on port 22");
@@ -100,10 +100,10 @@ test("a failed load says so on Findings instead of leaving the line out", async 
 
 test("a title and host from a scanner are shown as text", async ({ page }) => {
   const evil = "<img src=x onerror=\"window.pwned=1\">";
-  await serve(page, [0, 1].map(() => ({ area: "web", severity: "high", title: evil, host: evil, tool: "zap", reason: "no_answer", why: "Its host or port gave no answer, or wasn't asked" })));
+  await serve(page, [0, 1].map(() => ({ area: "web", severity: "high", title: evil, host: evil, tool: "zap", reason: "no_answer", why: "Its host or port gave no usable answer, or wasn't asked" })));
   await page.goto(`/scans/${LATEST}?tab=changes&show=not_checked`);
   await expect(list(page).getByText(evil).first()).toBeVisible();
-  await expect(list(page).getByText("gave no answer")).toHaveCount(2);
+  await expect(list(page).getByText("gave no usable answer")).toHaveCount(2);
   await expect(list(page).locator("img")).toHaveCount(0);
   expect(await page.evaluate(() => (window as { pwned?: number }).pwned)).toBeUndefined();
 });
@@ -119,6 +119,7 @@ for (const scheme of ["light", "dark"] as const) for (const color of ["classic",
       await page.goto(`/scans/${LATEST}?tab=${tab}`);
       await expect(page.locator(sel).first()).toBeVisible();
       if (sel === ".covgap") await expect(page.getByText(LINE)).toBeVisible();
+      await page.locator(sel).first().evaluate((el) => el.querySelectorAll("[disabled]").forEach((b) => b.removeAttribute("disabled")));   // axe skips the contrast of disabled rows
       const { violations } = await new AxeBuilder({ page }).include(sel).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
       expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
     }

@@ -474,7 +474,7 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None, older: l
     done_with = set() if new.unchecked is None else ((new.ticketed | ((old.ticketed - a_new.keys()) & new.in_scope))
                                                      - new.unchecked - {h for f in [*new.open, *(f for f, _ in unchecked)] for h in f["hosts"]})
     resolved = sorted(({**row(f), "fixed_by": by, "ticket_open": by == "ticket" and not done_with.isdisjoint(f["hosts"])} for f, by in fixed), key=sevkey)
-    not_checked = sorted(({**row(f), "reason": why, "why": NOT_CHECKED[why]} for f, why in unchecked), key=sevkey)
+    not_checked = sorted(({**row(f), "top_priority": fmod.top_priority(f), "reason": why, "why": NOT_CHECKED[why]} for f, why in unchecked), key=sevkey)
     changed = sorted(({**row(f_new[k]), "was": f_old[k]["severity"]} for k in f_new.keys() & f_old.keys()
                       if f_new[k]["severity"] != f_old[k]["severity"]), key=sevkey)
     o_new, o_old = new.overview, old.overview
@@ -506,7 +506,7 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None, older: l
     if regressed:
         headline.append(f"{regressed} of them {'is a regression' if regressed == 1 else 'are regressions'}: resolved before, found again.")
     if quiet_n := sum(why == "no_answer" for _, why in unchecked):
-        headline.append(f"{quiet_n} earlier finding{' wasn' if quiet_n == 1 else 's weren'}'t checked, because the host or port gave no answer, or wasn't asked, in this scan.")
+        headline.append(f"{quiet_n} earlier finding{' wasn' if quiet_n == 1 else 's weren'}'t checked, because the host or port gave no usable answer, or wasn't asked, in this scan.")
     if other := len(not_checked) - quiet_n:
         headline.append(f"{other} earlier finding{' wasn' if other == 1 else 's weren'}'t checked, because the stage that reports "
                         f"{'it' if other == 1 else 'them'} didn't finish in this scan{', its BBOT pass broke off,' if broke_off else ''} or had to leave a host out.")
