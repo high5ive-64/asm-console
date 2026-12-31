@@ -618,6 +618,11 @@ export interface Finding {
   note: string | null;
   status_at: string | null;
   first_seen?: string | null;
+  /** when each host was first seen with it; null when that isn't known (#544) */
+  hosts_first_seen?: Record<string, string | null>;
+  /** the first scan in the unbroken run up to this one that recorded it as urgent (critical or high severity, or top priority); null when it
+   *  isn't, or when only its risk band is urgent, which isn't stored per scan (#544) */
+  urgent_since?: string | null;
   /** 1 when resolved in an earlier scan and found again (#88) */
   regression?: number;
   /** the hosts of this finding already resolved, by ticket or by hand (#139) */
@@ -871,6 +876,8 @@ export interface TriageHost {
   ticket?: string | null;
   /** The linked ticket's last state seen ("open" / "closed"); a change resolves or reopens findings (#31). */
   ticket_state?: string | null;
+  /** When that ticket was linked; null when it was linked before the app kept this (#544). Not a clock: no deadline comes from it. */
+  ticket_at?: string | null;
   criticality?: string | null;
   work?: HostWork;
   suggestion?: { decision: string; confidence: "high" | "medium" | "low"; reasons: string[] };
