@@ -180,3 +180,15 @@ test("the form fits a phone", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await formOf(page).screenshot({ path: "e2e/screenshots/dismiss-form-390.png" });
 });
+
+test("a note the server refuses to blank comes back in its box", async ({ page }) => {
+  await alter(page, [{ note: "checked by hand" }]);
+  await holdWrites(page, { status: 422, json: { error: "this false positive needs its note" } });
+  const group = await openIssue(page);
+  const box = group.getByRole("textbox", { name: "Add a note" }).first();
+  await expect(box).toHaveValue("checked by hand");
+  await box.fill("");
+  await box.press("Enter");
+  await expect(page.getByText("this false positive needs its note")).toBeVisible();
+  await expect(box).toHaveValue("checked by hand");
+});

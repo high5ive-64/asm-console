@@ -93,7 +93,7 @@ export function DismissForm(props: { scanId: string; items: Item[]; after: RefOb
           </fieldset>
           <label htmlFor={`${uid}-n`}>What did you check? <span className="muted">{mustNote ? "(required)" : "(optional)"}</span></label>
           <textarea id={`${uid}-n`} rows={2} maxLength={2000} value={note} required={mustNote} aria-describedby={err ? `${uid}-e` : undefined}
-            placeholder="What you looked at, and what it said" onChange={(e) => { setNote(e.target.value); setErr(""); }} />
+            placeholder="What you looked at. Don't paste passwords or keys." onChange={(e) => { setNote(e.target.value); setErr(""); }} />
           <p className="muted m-0">{top && <><b>Top priority</b>, so it needs a note. </>}It leaves the counts and the rating, and stays a false positive in later scans. A note here replaces the one there now.</p>
         </>
       ))}

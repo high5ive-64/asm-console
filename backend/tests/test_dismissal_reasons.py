@@ -128,8 +128,11 @@ def test_another_status_clears_the_reason(api, status):
 def test_the_reason_leaves_the_rating_as_it_was(api):
     patch, _, _ = api
     from asm.app import state
+    before = patch.get("/overview")
     patch("a", status="false_positive", reason="expected")
     with_reason = patch.get("/overview")
+    assert with_reason["severity"] == {**before["severity"], "medium": before["severity"]["medium"] - 1}   # dismissing takes out that finding only
+    assert with_reason["rag"] == before["rag"] == "red"                                                     # the top-priority one still sets the rating
     d = state.db()
     d.run("UPDATE findings SET status_reason = NULL")
     d.close()

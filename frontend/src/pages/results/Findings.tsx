@@ -90,6 +90,7 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
       toast(body.status ? `${ids.length} finding${ids.length === 1 ? "" : "s"} marked ${STATUS_LABEL[body.status].toLowerCase()}` : "Note saved", "good");
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn't save", "bad");
+      return false;
     }
   };
 
