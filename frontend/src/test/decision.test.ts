@@ -121,6 +121,12 @@ describe("the suggested next step", () => {
     expect(step({ status: "verified" }, { ...held, ticket_state: "closed" }).text).toContain("ticket is closed");
     expect(step({ status: "verified" }).choice).toBeNull();
   });
+  it("names the owner of late work that can wait, and says how late it is", () => {
+    const calm = { ...urgentHeld, severity: "low", risk_band: "low", urgent_since: null, overdue: true, age_days: 9, sla_days: 7 };
+    expect(step(calm, held)).toEqual({ choice: null, text: "It is with Ann, late by 2 days." });
+    const two = { ...calm, hosts: ["a.example", "b.example"], hosts_first_seen: {} };
+    expect(step(two, held, { ...held, host: "b.example", owner: "Bo" }).text).toBe("It is with 2 owners, late by 2 days.");
+  });
   it("suggests nothing for a closed finding, one its owner has, or a host that isn't ours", () => {
     expect(step({ status: "false_positive" }).choice).toBeNull();
     expect(step({ status: "resolved" }).choice).toBeNull();

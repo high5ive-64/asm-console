@@ -20,6 +20,10 @@ const naming = (fs: Finding[]) => (fs.length === 1 ? fs[0].title : plural(fs.len
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : "Couldn't save");
 const byId = (fs: Finding[]) => new Map(fs.map((f) => [f.id, f]));
 export type Draft = DismissDraft & { choice: Choice | null };
+/** Saved or not, someone has written on these since, so nothing is claimed about the rest. */
+class Since extends ApiError {
+  constructor(fs: Finding[]) { super(409, `${fs.slice(0, 3).map((f) => f.title).join(", ")}${fs.length > 3 ? ` and ${fs.length - 3} more` : ""} changed since. Look again, then decide.`); }
+}
 /** No reply to a save, and nothing could be read after it. */
 class Unsure extends ApiError {
   constructor() { super(0, "The server didn't answer, so it isn't known yet whether this was saved. Try again to find out."); }
@@ -104,6 +108,8 @@ export function DecisionPanel(props: {
   const section = useRef<HTMLElement>(null);
   const sending = useRef(false);
   const [err, setErr] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [refused, setRefused] = useState("");      // what the box says too, for when it closes on that answer
   const [undoing, setUndoing] = useState(false);
   const [ticket, setTicket] = useState<{ host: string; url: string | null } | null>(null);
   const { items, held } = leaveOut(props.findings);
@@ -113,18 +119,22 @@ export function DecisionPanel(props: {
   if (kept && kept !== choice) setKept(null);
   const quiet = !!kept;
   // not while saving: if that fails, what was open has to be there to say so
-  const show = (c: Choice | null) => { if (!sending.current) { setErr(""); onChoice(c); } };
+  const show = (c: Choice | null) => { if (!sending.current) { setErr(""); setRefused(""); onChoice(c); } };
   const close = () => show(null);
   const fresh = async () => byId((await api<FindingsResponse>(`/api/scans/${scanId}/findings`)).findings);
 
-  /** Save, then read again whatever came back: a reply can be lost after the server saved. The server saves all of `ids` or none, so one
-   *  that reads as `done` settles it. Returns what was read, or null when it was saved and couldn't be. */
-  const write = async (change: FindingsChange, done: (f: Finding | undefined) => boolean) => {
+  /** Save, then read again whatever came back: a reply can be lost after the server saved. It counts as saved only when every one
+   *  reads as `done`, and never after a refusal. Returns what was read, or null when it was saved and couldn't be. */
+  const write = async (mine: Finding[], change: FindingsChange, done: (f: Finding, now: Finding | undefined) => boolean) => {
     let failed: unknown = null;
     try { await saveFindings(scanId, change); } catch (e) { failed = e; invalidateScan(scanId); }
+    if (failed instanceof ApiError && failed.status >= 400 && failed.status < 500) throw failed;
     const read = await fetchScan<FindingsResponse>(scanId, "/findings").then((r) => byId(r.findings), () => null);
-    if (!failed || (read && change.ids.some((id) => done(read.get(id))))) return read;
-    throw read || (failed instanceof ApiError && failed.status < 500) ? failed : new Unsure();
+    if (!failed) return read;
+    if (!read) throw new Unsure();
+    const not = mine.filter((f) => !done(f, read.get(f.id)));
+    if (!not.length) return read;
+    throw not.length < mine.length ? new Since(not) : failed;
   };
 
   const finish = (mine: Finding[], change: FindingsChange, read: Map<number, Finding> | null) => {
@@ -138,15 +148,21 @@ export function DecisionPanel(props: {
     });
     onChanged();
   };
-  /** Whether the decision nobody could confirm is there after all. */
-  const landed = (u: NonNullable<Decided["unsure"]>, at: Map<number, Finding>) =>
-    u.mine.some((f) => matchesAfter(at.get(f.id), expected(f, u.change.status as Finding["status"], u.change)));
+  /** The findings that don't show the decision nobody could confirm: none of them, when it was saved. */
+  const missing = (u: NonNullable<Decided["unsure"]>, at: Map<number, Finding>) =>
+    u.mine.filter((f) => !matchesAfter(at.get(f.id), expected(f, u.change.status as Finding["status"], u.change)));
+  const mineToo = (fs: Finding[]) => fs.some((f) => items.some((i) => i.id === f.id));
   const settle = useEffectEvent(() => {
     if (!last?.unsure || sending.current || !all.data || all.error || all.refreshing) return;
-    const { mine, change, was } = last.unsure, at = byId(all.data);
-    if (landed(last.unsure, at)) { finish(mine, change, at); onChoice(null); return; }
+    const { mine, change, was } = last.unsure, at = byId(all.data), not = missing(last.unsure, at);
+    setRefused("");      // it is known now
+    if (!not.length) {
+      finish(mine, change, at);
+      if (mineToo(mine)) onChoice(null);
+      return;
+    }
     onLast(was);
-    setErr("It wasn't saved. Decide again.");
+    setErr(not.length < mine.length ? new Since(not).message : `It wasn't saved: ${naming(mine)}. Decide again.`);
     onChanged();
   });
   useEffect(() => settle(), [all.data, all.error, all.refreshing, last]);
@@ -156,12 +172,16 @@ export function DecisionPanel(props: {
   const save = async (change: FindingsChange) => {
     if (sending.current) throw new ApiError(409, "Still saving the last decision. Try again in a moment.");
     sending.current = true;
+    setSaving(true);
     setErr("");
+    setRefused("");
     try {
       const to = change.status as Finding["status"], mine = changing(items, to).filter((f) => change.ids.includes(f.id)), at = await fresh();
-      if (last?.unsure && landed(last.unsure, at)) {
-        finish(last.unsure.mine, last.unsure.change, at);
+      const not = last?.unsure ? missing(last.unsure, at) : [];
+      if (last?.unsure && mineToo(last.unsure.mine) && not.length < last.unsure.mine.length) {
         refreshScan(scanId);
+        if (not.length) { onLast(last.unsure.was); onChanged(); throw new Since(not); }
+        finish(last.unsure.mine, last.unsure.change, at);
         if (JSON.stringify(last.unsure.change) === JSON.stringify({ ...change, ids: mine.map((f) => f.id) })) return;
         throw new ApiError(409, "Your earlier try was saved after all. Look at it as it is now, then decide again.");
       }
@@ -172,16 +192,18 @@ export function DecisionPanel(props: {
         throw new ApiError(409, `Not saved: ${moved.length === 1 ? "this finding" : plural(moved.length, "finding")} changed since you opened ${moved.length === 1 ? "it" : "them"}. Look at it as it is now, then decide again.`);
       }
       const sent = { ...change, ids: mine.map((f) => f.id) };
-      const read = await write(sent, (f) => mine.some((m) => m.id === f?.id && matchesAfter(f, expected(m, to, change))));
+      const read = await write(mine, sent, (f, is) => matchesAfter(is, expected(f, to, change)));
       finish(mine, sent, read);
     } catch (e) {
       if (e instanceof Unsure) {
         const mine = changing(items, change.status as Finding["status"]).filter((f) => change.ids.includes(f.id));
         onLast({ text: `Not known yet whether this was saved: ${naming(mine)}.`, items: [], unsure: { mine, change: { ...change, ids: mine.map((f) => f.id) }, was: last?.unsure ? last.unsure.was : last } });
       }
+      setRefused(errText(e));
       throw e;
     } finally {
       sending.current = false;
+      setSaving(false);
     }
   };
   const mark = (status: "verified" | "observation") => save({ ids: items.map((f) => f.id), status });
@@ -200,7 +222,7 @@ export function DecisionPanel(props: {
       left = ready.filter((x) => !was(x, at.get(x.before.id)));
       back = ready.length - left.length;
       for (const b of restoreBatches(left.map((x) => x.before))) {
-        await write(b, (f) => ready.some((x) => was(x, f)));
+        await write(left.filter((x) => b.ids.includes(x.before.id)).map((x) => x.before), b, (before, is) => was({ before }, is));
         back += b.ids.length;
         left = left.filter((x) => !b.ids.includes(x.before.id));
       }
@@ -212,7 +234,7 @@ export function DecisionPanel(props: {
       section.current?.focus();      // its button is going
     } catch (e) {
       if (back) { onChanged(); onLast({ text: `Undone for ${back} of ${last.items.length}.`, items: left }); }
-      setErr(e instanceof Unsure ? "The server didn't answer, so it isn't known yet whether this was undone. Press Undo again to find out." : `${back ? "The rest wasn't" : "Not"} undone: ${errText(e)}`);
+      setErr(e instanceof Unsure ? "The server didn't answer, so it isn't known yet whether this was undone. Press Undo again to find out." : e instanceof Since ? e.message : `${back ? "The rest wasn't" : "Not"} undone: ${errText(e)}`);
     } finally {
       sending.current = false;
       setUndoing(false);
@@ -222,6 +244,9 @@ export function DecisionPanel(props: {
   const step = triage.data && items.length ? nextStep(items, hosts, now) : null;
   const near = [...new Set(items.filter((f) => f.status === "observation" || f.status === "verified").flatMap(openHostsOf))].filter((h) => hosts.has(h) && hosts.get(h)!.decision !== "not_ours");
   const first = items[0], [state, tone] = first ? NOW[first.status] : ["", "muted" as Tone];
+  // a choice can stop applying while it is open, as someone else decided; not while it saves, so that it can say how that went
+  const open = choice && (saving || choicesFor(items).includes(choice)) ? choice : null;
+  const shut = !!choice && !open && !!first, typed = shut ? props.draft?.note.trim() : "";
   const mixed = items.some((f) => f.status !== first.status);
   const effect = (to: "verified" | "false_positive" | "observation") => [
     ...(props.note ? [props.note] : []), ...(items.length > 1 ? [`This covers ${plural(changing(items, to).length, "finding")}.`] : []), ...effectOf(to, items, hosts, now, all.data),
@@ -283,22 +308,23 @@ export function DecisionPanel(props: {
           {items.length === 1 && first.status !== "false_positive" && first.note && <> <b>Note:</b> {first.note}</>}
         </p>
       )}
+      {shut && (refused || typed) && <p className="tk-warn small m-0" role="alert">{refused} {typed && <>That form closed, because {items.length === 1 ? "this finding is" : "these findings are"} now decided: {mixed ? "different decisions" : state.toLowerCase()}. You had typed: {typed}</>}</p>}
       <div className="dc-bar">
         {choicesFor(items).map((c) => (
-          <button key={c} type="button" className={`btn btn-sm btn-${step?.choice === c ? "primary" : c === "reopen" ? "ghost" : "secondary"}`} aria-expanded={choice === c} onClick={() => show(choice === c ? null : c)}>{LABEL[c]}</button>
+          <button key={c} type="button" className={`btn btn-sm btn-${step?.choice === c ? "primary" : c === "reopen" ? "ghost" : "secondary"}`} aria-expanded={open === c} onClick={() => show(open === c ? null : c)}>{LABEL[c]}</button>
         ))}
       </div>
-      {choice === "real" && <Box label="Mark as real" quiet={quiet} action="Mark real" after={section} save={() => mark("verified")} onClose={close}><p className="m-0">{effect("verified").join(" ")}</p></Box>}
-      {choice === "reopen" && <Box label="Reopen" quiet={quiet} action="Reopen" after={section} save={() => mark("observation")} onClose={close}><p className="m-0">{effect("observation").join(" ")}</p></Box>}
-      {choice === "fp" && (
+      {open === "real" && <Box label="Mark as real" quiet={quiet} action="Mark real" after={section} save={() => mark("verified")} onClose={close}><p className="m-0">{effect("verified").join(" ")}</p></Box>}
+      {open === "reopen" && <Box label="Reopen" quiet={quiet} action="Reopen" after={section} save={() => mark("observation")} onClose={close}><p className="m-0">{effect("observation").join(" ")}</p></Box>}
+      {open === "fp" && (
         <div className="dc-box">
           <DismissForm scanId={scanId} items={changing(items, "false_positive")} after={section} onOpen={props.onOpen} save={save} onClose={close} quiet={quiet} draft={props.draft} onDraft={(x) => props.onDraft?.({ choice, ...x })}>
             <p className="m-0">{effect("false_positive").join(" ")}</p>
           </DismissForm>
         </div>
       )}
-      {choice === "host" && (waiting ?? <HostChoice label="Not ours" quiet={quiet} hosts={near} after={section} onClose={close}>{notOurs}</HostChoice>)}
-      {choice === "send" && (waiting ?? <HostChoice label="Send to owner" quiet={quiet} hosts={near} after={section} onClose={close}>{send}</HostChoice>)}
+      {open === "host" && (waiting ?? <HostChoice label="Not ours" quiet={quiet} hosts={near} after={section} onClose={close}>{notOurs}</HostChoice>)}
+      {open === "send" && (waiting ?? <HostChoice label="Send to owner" quiet={quiet} hosts={near} after={section} onClose={close}>{send}</HostChoice>)}
       {ticket && createPortal(   // to the body, like the other places that open it
         <TicketPanel scanId={scanId} host={ticket.host} ticket={ticket.url} ticketLabel={ticket.url ? ticketLabel(ticket.url) : ""} ticketState={hosts.get(ticket.host)?.ticket_state}
           onCreated={(url) => { setTicket({ host: ticket.host, url }); invalidateScan(scanId); onChanged(); }} onChanged={() => { invalidateScan(scanId); onChanged(); }} onPolled={() => { invalidateScan(scanId); onChanged(); }}

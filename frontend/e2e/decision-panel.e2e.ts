@@ -250,7 +250,7 @@ test.describe("with the switch on", () => {
       await expect(said(page)).toContainText("Marked real");
       await expect(panel(page).getByRole("button", { name: "Undo" })).toBeVisible();
     } else {
-      await expect(panel(page).getByRole("alert")).toContainText("It wasn't saved");
+      await expect(panel(page).getByRole("alert")).toContainText(/It wasn't saved: .*pan-os/);
       await expect(panel(page).getByRole("button", { name: "Undo" })).toHaveCount(0);
       await expect(panel(page)).toContainText("To check");
     }
@@ -332,6 +332,111 @@ test.describe("with the switch on", () => {
     await expect(page.getByRole("dialog")).toBeVisible();
     await expect(panel(page)).toContainText("Marked fixed");
     await expect(page.getByRole("dialog")).toBeVisible();
+  });
+
+  /** An issue of two findings that aren't top priority, on the page of the first. */
+  async function pair(page: Page) {
+    const open = (await all(page)).filter((f) => f.status === "observation" && !f.top_priority), a = open.find((f) => /Application Error Disclosure/.test(f.title))!, b = open.find((f) => f.title !== a.title)!;
+    const s = await server(page);
+    await page.route(ONE, async (route) => {
+      const response = await route.fetch(), d = await response.json(), m = (f: Finding) => ({ id: f.id, severity: f.severity, title: f.title, host: f.host, evidence_ref: null, top_priority: false });
+      return route.fulfill({ response, json: { ...d, status: s.of(d.id).status, members: [m(a), m(b)] } });
+    });
+    return { s, a, b };
+  }
+
+  for (const readable of [true, false]) test(`a lost reply on a group counts only when every finding shows it (${readable ? "read at once" : "read later"})`, async ({ page }) => {
+    const { s, a, b } = await pair(page);
+    await page.goto(url(a.id));
+    await press(page, "Real…");
+    await page.route(FINDINGS, async (route) => {
+      if (route.request().method() !== "PATCH") return route.fallback();
+      Object.assign(s.of(a.id), { status: "verified", status_at: "T1" });      // saved, then someone wrote on the other
+      Object.assign(s.of(b.id), { status: "verified", status_at: "T2", note: "someone else" });
+      s.state.down = !readable;
+      return route.abort();
+    });
+    await panel(page).getByRole("button", { name: "Mark real" }).click();
+    if (!readable) {
+      await expect(said(page)).toContainText("Not known yet");
+      s.state.down = false;
+      await page.getByRole("button", { name: "Try again" }).first().click();
+    }
+    await expect(panel(page).getByRole("alert")).toContainText("changed since");
+    await expect(panel(page).getByRole("alert")).toContainText(b.title);
+    await expect(panel(page).getByRole("alert")).not.toContainText(a.title);
+    await expect(said(page)).not.toContainText("Marked real");
+  });
+
+  test("a refusal is never counted as saved, even when the finding reads the same", async ({ page }) => {
+    const { id } = await find(page, /pan-os/i);
+    const s = await server(page);
+    await page.goto(url(id));
+    await press(page, "Real…");
+    await page.route(FINDINGS, async (route) => {
+      if (route.request().method() !== "PATCH") return route.fallback();
+      Object.assign(s.of(id), { status: "verified", status_at: "T1" });
+      return route.fulfill({ status: 403, json: { error: "you may not do that" } });
+    });
+    await panel(page).getByRole("button", { name: "Mark real" }).click();
+    await expect(panel(page)).toContainText("you may not do that");
+    await expect(said(page)).not.toContainText("Marked real");
+    await expect(panel(page).getByRole("button", { name: "Undo" })).toHaveCount(0);
+  });
+
+  test("a slow save on one finding leaves what is being typed on the next", async ({ page }) => {
+    const { id, title } = await find(page, /pan-os/i), other = (await all(page)).find((f) => /Git repository/.test(f.title))!;
+    await server(page);
+    let release = () => {};
+    const slow = new Promise<void>((r) => { release = r; });
+    await page.route(FINDINGS, async (route) => { if (route.request().method() === "PATCH") await slow; return route.fallback(); });
+    await page.goto(url(id, `&sibs=${id},${other.id}`));
+    await press(page, "Real…");
+    await panel(page).getByRole("button", { name: "Mark real" }).click();
+    await page.getByRole("button", { name: "Next finding" }).click();
+    await expect(page.locator(".dtitle")).toContainText("Git");
+    await press(page, "False positive…");
+    const note = panel(page).getByLabel(/What did you check/);
+    await note.fill("about the second one");
+    release();
+    await expect(said(page)).toContainText(`Marked real: ${title}`);
+    await expect(note).toHaveValue("about the second one");
+  });
+
+  test("a form that no longer applies closes, and says why, with what was typed", async ({ page }) => {
+    const { id } = await find(page, /pan-os/i);
+    const s = await server(page);
+    await page.goto(url(id));
+    await press(page, "False positive…");
+    const form = panel(page).getByRole("form");
+    await form.getByLabel(/What did you check/).fill("half a thought");
+    Object.assign(s.of(id), { status: "false_positive", status_reason: "config", note: "theirs", status_at: "T9" });
+    await form.getByRole("radio", { name: /Something else/ }).check();
+    await form.getByRole("button", { name: "Mark false positive" }).click();      // refused, and what it is now is read
+    await expect(form).toHaveCount(0);
+    await expect(panel(page).getByRole("alert")).toContainText(/closed.*half a thought/);
+    await expect(panel(page)).toContainText("theirs");
+    await press(page, "Real…");
+    await expect(panel(page).getByRole("group", { name: "Mark as real" })).toBeVisible();
+    await expect(panel(page)).not.toContainText("half a thought");
+  });
+
+  test("with no findings to decide on there is no box to save from", async ({ page }) => {
+    const { id } = await find(page, /pan-os/i);
+    await server(page);
+    await page.goto(url(id));
+    await press(page, "Real…");
+    let down = false;
+    await page.route(FINDINGS, (route) => {
+      if (route.request().method() === "PATCH") { down = true; return route.abort(); }
+      return down ? route.fulfill({ status: 503, json: { error: "busy" } }) : route.fallback();
+    });
+    await panel(page).getByRole("button", { name: "Mark real" }).click();
+    await expect(said(page)).toContainText("Not known yet");
+    await page.getByRole("tab", { name: "Triage" }).click();      // drawn again, with no list to draw from
+    await expect(page.getByRole("tab", { name: "Triage" })).toHaveAttribute("aria-selected", "true");
+    await expect(said(page)).toContainText("Not known yet");
+    await expect(panel(page).getByRole("button")).toHaveCount(0);
   });
 
   test("a group leaves its top-priority finding out, whatever the choice, and undo restores each one's own note", async ({ page }) => {

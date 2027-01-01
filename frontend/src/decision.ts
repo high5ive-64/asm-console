@@ -107,7 +107,10 @@ function stepFor(f: Finding, hosts: Hosts, now: Date): { choice: "real" | "send"
   const who = (h: QueueHost) => h.owner || h.team, at = (stage: string) => on.find((h) => h.work?.stage === stage);
   // only the queue knows whether its owner was given this one; a host with a ticket isn't enough, and then its reason says why not
   const queue = workQueue([f], [...hosts.values()], now), held = queue.owners[0];
-  if (held) return none(`It is w${held.reason.slice(1)}.`);
+  if (held) {
+    const names = new Set(on.map(who));
+    return none(`It is with ${names.size === 1 ? [...names][0] : `${names.size} owners`}${held.reason.startsWith("Late") ? `, l${held.reason.slice(1)}` : ""}.`);
+  }
   const why = on.some((h) => h.work?.stage === "waiting" && h.ticket_state !== "closed") ? `${[...queue.needs, ...queue.plan][0].reason}. ` : "";
   const step = openStep(f, on, who, at);
   return { ...step, text: why + step.text };

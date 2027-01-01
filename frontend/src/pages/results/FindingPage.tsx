@@ -1,6 +1,6 @@
 // A finding on its own page (Work): the Detail tab holds everything needed to fix it, the Triage tab holds the work
 // (lifecycle rail, owner, ticket, SLA, and each host's decision). The drawer, the Findings tab and the page's own links open it.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Dispatch, SetStateAction, useEffect, useMemo, useRef, useState } from "react";
 import { Brief, FindingDetail, NavLink, TriageHost } from "../../api";
 import { Decided } from "../../decision";
 import { usePrefs } from "../../designs";
@@ -22,16 +22,17 @@ export type FindingDraft = Draft & { id: number };
 
 /** The decision panel for this finding and the rest of its issue; a top-priority one is decided alone. When the newest data can't be read
  *  (`behind`: the finding's own), what was last read stays, with one retry for all of it. */
-function Decide(props: { d: FindingDetail; scanId: string; last: Decided | null; onLast: (d: Decided | null) => void; draft: FindingDraft | null; onDraft: (d: FindingDraft | null) => void;
+function Decide(props: { d: FindingDetail; scanId: string; last: Decided | null; onLast: (d: Decided | null) => void; draft: FindingDraft | null; onDraft: Dispatch<SetStateAction<FindingDraft | null>>;
   onChanged: () => void; onOpen: (id: number) => void; onHost: (host: string) => void; behind: boolean; onRetry: () => void }) {
   const { d, behind, onRetry, onDraft, ...rest } = props;
   const { data: now, error } = useScan(props.scanId, "/findings", pickFindings);
   const [data, setData] = useState(now);
   if (now && now !== data) setData(now);
   const draft = props.draft?.id === d.id ? props.draft : { id: d.id, choice: null, reason: "", note: "" };
+  const clear = () => onDraft((at) => (at?.id === d.id ? null : at));      // a slow save can end on another finding's page, with its own draft
   const panel = {
-    ...rest, choice: draft.choice, onChoice: (choice: Draft["choice"]) => onDraft(choice && { ...draft, choice }), draft, onDraft: (x: Draft) => onDraft({ ...draft, ...x }),
-    onHost: (host: string) => { onDraft(null); props.onHost(host); },      // the next page is about that host, not this box
+    ...rest, choice: draft.choice, onChoice: (choice: Draft["choice"]) => (choice ? onDraft({ ...draft, choice }) : clear()), draft, onDraft: (x: Draft) => onDraft({ ...draft, ...x }),
+    onHost: (host: string) => { clear(); props.onHost(host); },      // the next page is about that host, not this box
   };
   const failed = (error || behind) && <LoadError compact what="the latest of this finding" error={error ?? "no answer"} onRetry={onRetry} />;
   const self = data?.find((f) => f.id === d.id);
@@ -134,7 +135,7 @@ function DetailTab(props: {
 
 /** `last` is the last decision made in this visit, and `draft` the one being made. Results keeps both, as every link remounts this page. */
 export function FindingPage(props: { scanId: string; initial: Record<string, string | boolean>; go: (l: NavLink) => void; onEntity: OpenEntity; last: Decided | null; onLast: (d: Decided | null) => void;
-  draft: FindingDraft | null; onDraft: (d: FindingDraft | null) => void }) {
+  draft: FindingDraft | null; onDraft: Dispatch<SetStateAction<FindingDraft | null>> }) {
   const { work } = usePrefs();
   const [changed, setChanged] = useState(0);
   const id = Number(props.initial.id);
@@ -172,13 +173,13 @@ export function FindingPage(props: { scanId: string; initial: Record<string, str
         )}
       </div>
       {work ? <FindingHeaderShort d={d} /> : <FindingHeader d={d} paths={paths} />}
-      {work && <Decide key={d.id} d={d} scanId={props.scanId} last={props.last} onLast={props.onLast} draft={props.draft} onDraft={props.onDraft} behind={err} onRetry={again} onHost={openHost} onOpen={open} onChanged={() => { reload(); setChanged((n) => n + 1); }} />}
+      {work && <Decide key={`decide-${d.id}`} d={d} scanId={props.scanId} last={props.last} onLast={props.onLast} draft={props.draft} onDraft={props.onDraft} behind={err} onRetry={again} onHost={openHost} onOpen={open} onChanged={() => { reload(); setChanged((n) => n + 1); }} />}
       <nav className="tabs subtabs" role="tablist">
         <button role="tab" aria-selected={view === "detail"} className={view === "detail" ? "tab on" : "tab"} onClick={() => open(id)}>Detail</button>
         <button role="tab" aria-selected={view === "triage"} className={view === "triage" ? "tab on" : "tab"} onClick={() => open(id, "triage")}>Triage</button>
       </nav>
       {view === "detail" ? (
-        <DetailTab key={d.id} d={d} scanId={props.scanId} paths={paths} crit={crit} go={props.go} onEntity={props.onEntity} onFinding={onEntity}
+        <DetailTab key={`detail-${d.id}`} d={d} scanId={props.scanId} paths={paths} crit={crit} go={props.go} onEntity={props.onEntity} onFinding={onEntity}
           onTriage={() => open(id, "triage")} reload={reload} decides={!!work} changed={changed} />
       ) : (
         <>
