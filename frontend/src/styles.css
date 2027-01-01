@@ -1680,6 +1680,18 @@ i.rt-obs, i.rt-theo { display: block; height: 100%; font-style: normal; }
 .ar-done { margin: 8px 0 0; }
 @media (max-width: 700px) { .ar-row { grid-template-columns: 24px minmax(0, 1fr); } .ar-meta { grid-column: 2; justify-content: flex-start; } .ar-row > .btn, .ar-row > .ar-gap { grid-column: 2; justify-self: start; } }
 
+/* ---- the decision panel (DecisionPanel.tsx) ---- */
+.dc { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); overflow-wrap: anywhere; }
+.dc:focus { outline: none; } .dc:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dc-now { margin: 0; }
+.dc-bar, .dc-last { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dc-last:not(:has(.btn, .field-error)):has([role="status"]:empty) { position: absolute; }   /* the live region stays, and takes no room */
+.dc-box { display: grid; gap: 8px; max-width: 760px; padding-top: 10px; border-top: 1px solid var(--border); }
+.dc-box:focus { outline: none; } .dc-box ul { margin: 4px 0 0; padding-left: 18px; } .dc-box .dismiss { margin: 0; } .dc-box .dismiss-held { padding: 0; }
+.dc-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .dc-pick label { font-weight: 600; } .dc-pick select { width: auto; max-width: 100%; }
+@media (max-width: 900px) { .dc :is(.btn, select, .opt, .linklike) { min-height: 44px; } }
+.fp-more summary { cursor: pointer; } @media (max-width: 900px) { .fp-more summary { min-height: 44px; align-content: center; } }
+
 /* the host window (HostWindow.tsx) and what opens it: only with "Try the new Work screens" on */
 .host-window { width: min(600px, 96vw); }
 .hw-title { margin: 0; font-size: 15px; min-width: 0; overflow-wrap: anywhere; }

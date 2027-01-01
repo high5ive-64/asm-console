@@ -1,6 +1,7 @@
 // The detail drawer: one pane for a host, finding, port, technology, path step or evidence.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, capabilities, ApiError, AttackPath, Asset, EndpointsResponse, EolInfo, FindingDetail, FindingEvidence, MitreLink, NavLink, RefLink } from "../../api";
+import { namedIn } from "../../decision";
 import { toolLabel } from "../../stages";
 import { invalidateScan, useScan } from "../../scanData";
 import { AssetClass, CLASS_LABEL, cveOf, findingLabels, findingsOn, fmtHosts, hostSummary, hostsOf, overdueText, rankIssues, RESOLVED_BY, tilesOf, sevDotClass } from "../../transforms";
@@ -51,7 +52,7 @@ export function useFindingDetail(scanId: string, id: number | null) {
     if (id == null) return;
     let live = true;
     api<FindingDetail>(`/api/scans/${scanId}/findings/${id}`)
-      .then((x) => live && setD(x))
+      .then((x) => { if (live) { setD(x); setErr(false); } })
       .catch(() => live && setErr(true));
     return () => {
       live = false;
@@ -974,13 +975,54 @@ export function AffectedHosts(props: { d: FindingDetail; scanId: string; onEntit
   );
 }
 
-/** Title, severity, KEV, CVEs, risk and, once the kill chains are known, whether it is observed or only modelled, with its MITRE techniques. */
-export function FindingHeader(props: { d: FindingDetail; paths: KillChainRef[] | null }) {
-  const { d, paths } = props;
+/** The same in three rows, for the finding page with "Try the new Work screens" on: what it is, its title, its facts. The risk's reasons, the
+ *  likelihood, the techniques and the CVEs its title names are on the page below (questions 2 and 3, and the kill chains). */
+export function FindingHeaderShort({ d }: { d: FindingDetail }) {
+  return (
+    <>
+      <div className="dtype">Finding · {AREA_LABEL[d.area] ?? d.area} · {toolLabel(d.tool)}</div>
+      <div className="dtitle"><Chip tone={SEV_TONE[d.severity]}>{d.severity}</Chip> {d.group}</div>
+      <div className="inline wrap small mt-6">
+        <RiskChip score={d.risk} band={d.risk_band} reasons={d.risk_reasons} prefix="Risk " />
+        {d.version_confidence && <ConfBadge c={d.version_confidence} />}
+        {d.kev && <span className="chip sev-critical">CISA KEV</span>}
+        {overdueText(d) && <span className="chip sev-critical" title="Open longer than the remediation SLA set in Settings">{overdueText(d)}</span>}
+        {d.cves.filter((c) => !namedIn(d.group, c)).map((c) => <span key={c} className="chip mono">{c}</span>)}
+        {d.first_seen && <span className="muted" title="When this finding was first seen for the target">First seen {fmtDate(d.first_seen)} ({agePhrase(d.first_seen)})</span>}
+      </div>
+    </>
+  );
+}
+
+function LikelihoodChip({ paths }: { paths: KillChainRef[] | null }) {
   const like = paths ? strongestLikelihood(paths) : "";
+  return like ? <span className={`chip${like === "observed" ? " sev-critical" : ""}`} title="The strongest likelihood across the kill chains this finding is part of">Attack path: {like}</span> : null;
+}
+
+function pathTechniques(paths: KillChainRef[] | null) {
   const links = new Map<string, MitreLink>();
   const ids = new Set<string>();
   for (const p of paths ?? []) { (p.mitre ?? []).forEach((m) => ids.add(m)); (p.mitre_links ?? []).forEach((m) => links.set(m.id, m)); }
+  return ids.size > 0 ? mitreChips(links.size ? [...links.values()] : undefined, [...ids]) : null;
+}
+
+/** What the short header leaves to the Detail tab, for the Triage tab, which has none of it. */
+export function FindingMore({ d, paths }: { d: FindingDetail; paths: KillChainRef[] | null }) {
+  const techniques = pathTechniques(paths);
+  if (!d.risk_reasons.length && !paths?.length) return null;
+  return (
+    <details className="fp-more small">
+      <summary>Why this risk, and how it could be used</summary>
+      {d.risk_reasons.length > 0 && <p className="m-0">{d.risk_reasons.join(" · ")}</p>}
+      <div className="inline wrap mt-6 kc-chips"><LikelihoodChip paths={paths} />{techniques}</div>
+    </details>
+  );
+}
+
+/** Title, severity, KEV, CVEs, risk and, once the kill chains are known, whether it is observed or only modelled, with its MITRE techniques. */
+export function FindingHeader(props: { d: FindingDetail; paths: KillChainRef[] | null }) {
+  const { d, paths } = props;
+  const techniques = pathTechniques(paths);
   return (
     <>
       <div className="dtype">
@@ -990,7 +1032,7 @@ export function FindingHeader(props: { d: FindingDetail; paths: KillChainRef[] |
         <Chip tone={SEV_TONE[d.severity]}>{d.severity}</Chip> {d.group}
       </div>
       <div className="inline wrap small mt-6">
-        {like && <span className={`chip${like === "observed" ? " sev-critical" : ""}`} title="The strongest likelihood across the kill chains this finding is part of">Attack path: {like}</span>}
+        <LikelihoodChip paths={paths} />
         {d.version_confidence && <ConfBadge c={d.version_confidence} />}
         {d.kev && <span className="chip sev-critical">CISA KEV</span>}
         {d.cves.map((c) => (
@@ -1001,7 +1043,7 @@ export function FindingHeader(props: { d: FindingDetail; paths: KillChainRef[] |
         {d.first_seen && <span className="chip" title="When this finding was first seen for the target">First seen {fmtDate(d.first_seen)} ({agePhrase(d.first_seen)})</span>}
         {overdueText(d) && <span className="chip sev-critical" title="Open longer than the remediation SLA set in Settings">{overdueText(d)}</span>}
       </div>
-      {ids.size > 0 && <div className="inline wrap small mt-6 kc-chips">{mitreChips(links.size ? [...links.values()] : undefined, [...ids])}</div>}
+      {techniques && <div className="inline wrap small mt-6 kc-chips">{techniques}</div>}
       {d.risk_band && (
         <div className="inline wrap small mt-6">
           <RiskChip score={d.risk} band={d.risk_band} prefix="Risk " />
