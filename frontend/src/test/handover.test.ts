@@ -143,14 +143,16 @@ describe("the handover note", () => {
     expect(text).not.toMatch(/p[1-6]|s2/);
   });
 
-  it("gives nothing to click: no address, markup, mention or lookalike domain that works", () => {
+  it("has no web address, markup, mention or lookalike domain that works", () => {
     const text = note(overview(), changes({ new: [f("Registered lookalike with mail servers: acrne.com", { area: "brand", host: "acrne.com" }), f("[Sign in](https://evil.example/x) <!channel> @here *b* `c`")],
       not_checked: [f("Lookalike domain: acme\uff0eco", { area: "brand", host: "acme.co" })] }),
     [host("h1", "waiting", -2, { owner: "<@U123> [x](http://evil.example)", ticket: "https://u:pw@tickets.example/t/9?key=k1" }), host("h2", "waiting", -1, { team: "@web", ticket: "https://snow.example/nav_to.do?uri=incident.do?sysparm_query=number=INC0012" })]);
     expect(text).toContain("• high: Registered lookalike with mail servers: acrne[.]com (acrne[.]com)");
     expect(text).toContain("• high: Lookalike domain: acme[.]co (acme[.]co)");
     expect(text).toContain("• high: Sign in(https[:]//evil.example/x) !channel (at)here b c (www.acme.com)");
-    expect(text).toContain("with (at)U123 x(http[:]//evil.example), ticket https[:]//tickets.example/t/9?…");
+    expect(text).toContain("with (at)U123 x(http[:]//evil.example), ticket https[:]//tickets.example/t/9");
+    for (const t of ["https://x.atlassian.net/browse/ACME-1?token=abc", "https://github.com/o/r/issues/1?token=abc"])
+      expect(note(overview(), changes(), [host("h", "waiting", -1, { ticket: t })])).not.toContain("token");
     expect(text).toContain("with (at)web, ticket INC0012");
     expect(text).not.toMatch(/:\/\/|[<>`*@]|acrne\.com|acme\.co\b(?!m)|\]\(|pw|k1/);
   });

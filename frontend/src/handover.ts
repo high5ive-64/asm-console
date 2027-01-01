@@ -27,7 +27,7 @@ const finding = (f: ChangeFinding) => {
   return `${f.severity}: ${f.area === "brand" ? what.replace(/[.\u3002\uff0e\uff61]/g, "[.]") : what}${f.why ? `: ${f.why}` : ""}`;
 };
 const clock = (h: TriageHost) => `${inert(h.host)}${h.work?.priority ? ` (${h.work.priority})` : ""}: ${slaText(h.work?.sla)}`;
-const holder = (h: TriageHost) => `${h.owner || h.team ? `with ${inert((h.owner || h.team)!)}` : "no owner"}, ${h.ticket ? `ticket ${inert(ticketLabel(h.ticket))}${h.ticket_state ? ` (${h.ticket_state})` : ""}` : "no ticket"}`;
+const holder = (h: TriageHost) => `${h.owner || h.team ? `with ${inert((h.owner || h.team)!)}` : "no owner"}, ${h.ticket ? `ticket ${inert(ticketLabel(h.ticket).replace(/\?\S*/, ""))}${h.ticket_state ? ` (${h.ticket_state})` : ""}` : "no ticket"}`;
 
 export function handover(scan: Pick<Scan, "root_domain" | "created_at">, o: Overview, c: Changes, hosts: TriageHost[], now = new Date()): string {
   const v = verdict(o, c), found = c.findings?.new ?? [], unchecked = c.findings?.not_checked ?? [];
