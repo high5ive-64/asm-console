@@ -1,4 +1,4 @@
-// The ticket panel (#169), opened from a Triage row. Before a ticket exists: preview the draft (Description,
+// The ticket panel (#169), opened from a Host decisions row. Before a ticket exists: preview the draft (Description,
 // Triage, Remediation), edit any section, ask the local model for steps, add notes and links, then Create sends
 // exactly what is shown. Once linked: post notes and links as comments (the description is never rewritten)
 // and close, reopen or set it in progress, which resolves or restores the host's findings like the tool would.

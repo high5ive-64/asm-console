@@ -187,6 +187,8 @@ export interface ChangeFinding {
   why?: string;
   /** not-checked ones only: the server ranks it critical or always first, so it must not be lost */
   top_priority?: boolean;
+  /** not-checked ones only: the date of the scan that last saw it, which can be older than the one compared with (#542) */
+  last_seen?: string;
 }
 
 export interface Changes {
@@ -930,7 +932,7 @@ export interface Brief {
   ticket?: { url: string | null; state: string | null };
 }
 
-/** The scan evidence about one host: the same payload in Triage's Evidence and Inventory's asset detail (#99). */
+/** The scan evidence about one host: the same payload in Host decisions' Evidence and Inventory's asset detail (#99). */
 export interface HostEvidence {
   ips: string[];
   ports: (number | string)[];

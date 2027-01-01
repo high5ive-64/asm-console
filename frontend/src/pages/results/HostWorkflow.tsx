@@ -1,4 +1,4 @@
-// The per-host work controls (criticality, owner, team, ticket, note): shared by the Triage tab and the finding page.
+// The per-host work controls (criticality, owner, team, ticket, note): shared by the Host decisions tab and the finding page.
 import { useCallback, useEffect, useState } from "react";
 import { api, TriageHost } from "../../api";
 import { useToast } from "../../components/ui";
@@ -24,7 +24,7 @@ export function WfInput(props: { label: string; value: string; placeholder: stri
   );
 }
 
-/** How often an open Triage tab re-asks the provider for each linked ticket's state. */
+/** How often an open Host decisions tab re-asks the provider for each linked ticket's state. */
 const TICKET_POLL_MS = 60_000;
 
 
