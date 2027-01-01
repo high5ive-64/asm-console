@@ -779,10 +779,11 @@ def _fixes(view: ScanView, rows: list[dict]) -> list[dict]:
     for f in view.open:
         for h in open_hosts(f):
             guide = refs.guidance_for(f["group"], f["area"], f["source_tool"])
-            issues.setdefault(h, {}).setdefault(f["issue"], {"title": f["group"], "guidance": {"fix": guide.get("fix", "")}})
+            issues.setdefault(h, {}).setdefault(f["issue"], {"title": f["group"], "tool": f["source_tool"], "guidance": {"fix": guide.get("fix", "")}})
     by_host = {r["host"]: r for r in rows}
     return wk.fix_groups(
-        {h: wk.owner_actions(list(issues.get(h, {}).values()), decision=r["decision"], due=None)[:-1] for h, r in by_host.items()},
+        {h: [a for a in wk.owner_actions(list(issues.get(h, {}).values()), decision=r["decision"], due=None)[:-1] if a["text"] != wk.COPY_REMAINS]
+         for h, r in by_host.items()},
         {h: {"stage": r["work"]["stage"], "priority": r["work"]["priority"], "owner": r["owner"], "team": r["team"], "ticket": r["ticket"],
              "ticket_state": r["ticket_state"], "sla": r["work"]["sla"]} for h, r in by_host.items()})
 

@@ -1679,3 +1679,33 @@ i.rt-obs, i.rt-theo { display: block; height: 100%; font-style: normal; }
 .ar-gap { width: 1px; }
 .ar-done { margin: 8px 0 0; }
 @media (max-width: 700px) { .ar-row { grid-template-columns: 24px minmax(0, 1fr); } .ar-meta { grid-column: 2; justify-content: flex-start; } .ar-row > .btn, .ar-row > .ar-gap { grid-column: 2; justify-self: start; } }
+
+/* the host window (HostWindow.tsx) and what opens it: only with "Try the new Work screens" on */
+.host-window { width: min(600px, 96vw); }
+.hw-title { margin: 0; font-size: 15px; min-width: 0; overflow-wrap: anywhere; }
+.hw-form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.hw-form .drawer-body { flex: 1; padding-bottom: 20px; }
+.hw-facts { display: grid; gap: 4px; margin: 0 0 10px; }
+.hw-facts > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px; }
+.hw-facts dt { color: var(--muted); } .hw-facts dd { margin: 0; overflow-wrap: anywhere; }
+.host-window .hw-group { margin-top: 18px; }
+.hw-group legend, .hw-field > span { font-weight: 600; }
+.hw-effect { margin: 8px 0 0; padding-left: 10px; border-left: 3px solid var(--border-strong); font-size: 13px; }
+.hw-group .tk-warn { margin-top: 8px; } .hw-group .tk-warn ul { margin: 4px 0 0; padding-left: 18px; }
+.hw-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.hw-field { display: grid; gap: 4px; margin-top: 10px; min-width: 0; }
+.hw-field textarea { font-family: inherit; font-size: 13px; }
+.hw-ticket { margin-top: 18px; } .hw-ticket:focus { outline: none; }
+.hw-ticket .wf-ticket-btn { margin-top: 8px; }
+.hw-foot .hw-said { flex: 1; display: grid; }
+.hw-note { overflow-wrap: anywhere; }
+/* above the title, whose button covers its whole row */
+.hw-names { display: inline-flex; flex-wrap: wrap; gap: 2px 10px; }
+.hw-name { position: relative; z-index: 1; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; overflow-wrap: anywhere; }
+@media (max-width: 720px) {   /* a finger's width */
+  .host-window :is(button, .opt, input:not([type=radio]), .wf-ticket-val a), .hw-decide, .hw-name { min-height: 44px; min-width: 44px; }
+  .host-window .wf-ticket-val a { display: inline-flex; align-items: center; }
+  .hw-facts > div { grid-template-columns: 100px minmax(0, 1fr); }
+  .hw-foot { flex-flow: row wrap; } .hw-foot .hw-said { flex: 1 1 100%; } .hw-foot .btn { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .host-window, .hw-scrim { animation: none; } }
