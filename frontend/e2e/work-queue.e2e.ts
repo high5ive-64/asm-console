@@ -208,6 +208,7 @@ test.describe("with the switch on", () => {
     await view(page, "Needs you").click();
     await expect(page).toHaveURL(/severity=high/);
     expect(page.url()).not.toContain("area=");
+    await expect(rows(page).first()).toBeVisible();   // the address changes before the list has loaded
     expect(new Set(await rows(page).locator(".tag").filter({ hasText: /^▲/ }).allInnerTexts())).toEqual(new Set(["▲ High"]));
     await view(page, "Everything").click();   // and back, still filtered
     await expect(page.locator(".toolbar .chips button.chip", { hasText: "high" })).toHaveAttribute("aria-pressed", "true");
