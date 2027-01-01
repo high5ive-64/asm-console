@@ -92,8 +92,8 @@ for (const layout of LAYOUTS) test(`${layout}: a link to the map's attack paths 
 });
 
 // Cards above the target that load late push it down: landing waits for them, and stops as soon as the reader does anything.
-const late = (page: Page, ms: number) => page.route(/\/api\/scans\/[^/]+\/(new-hosts|agents|mitre|series|assets|third-parties)$/, async (route) => {
-  await new Promise((r) => setTimeout(r, ms));
+const late = (page: Page, until: () => Promise<unknown>) => page.route(/\/api\/scans\/[^/]+\/(new-hosts|agents|mitre|series|assets|third-parties)$/, async (route) => {
+  await until();
   await route.continue();
 });
 const settled = async (page: Page, id: string) => {
@@ -106,7 +106,7 @@ const settled = async (page: Page, id: string) => {
 };
 for (const ms of [50, 400, 1500]) for (const motion of ["reduce", "no-preference"] as const) test(`links land right when cards above load ${ms} ms late, motion ${motion}`, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: motion });
-  await late(page, ms);
+  await late(page, () => new Promise((r) => setTimeout(r, ms)));
   for (const layout of ["rail", "chapters"]) {
     await page.goto("/about");
     await page.evaluate((l) => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: l, color: "amber", rail: "hover" })), layout);
@@ -128,19 +128,40 @@ for (const ms of [50, 400, 1500]) for (const motion of ["reduce", "no-preference
   await settled(page, "#sec-hygiene");
 });
 
-for (const act of ["wheel", "key", "click"]) test(`landing lets go once the reader acts: ${act}`, async ({ page }) => {
+for (const act of ["a later jump", "the wheel"]) test(`the map's link gives way to ${act}, though the map's data comes later still`, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await look(page, "chapters");
-  await late(page, 2000);
+  let arrive = () => {};
+  const gate = new Promise<void>((r) => { arrive = r; });
+  await page.route("**/api/scans/*/attack-paths", async (route) => { await gate; await route.continue(); });
+  await page.goto(`/scans/${LATEST}?map=paths`);
+  await expect(page.locator("#sec-hygiene")).toBeAttached();
+  await page.waitForTimeout(300);
+  if (act === "a later jump") await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Hygiene/ }).click();
+  else { await page.mouse.move(700, 400); await page.mouse.wheel(0, -20_000); await expect.poll(() => page.evaluate(() => scrollY)).toBe(0); }
+  arrive();
+  await expect(page.locator(".ov-surface")).toBeVisible();   // the map itself, not its loading card
+  await page.waitForTimeout(300);
+  if (act === "a later jump") await settled(page, "#sec-hygiene"); else expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
+for (const [act, motion] of [["wheel", "reduce"], ["key", "reduce"], ["click", "reduce"], ["scroll with no input event", "reduce"], ["scroll with no input event", "no-preference"], ["scroll with no input event after a second jump", "no-preference"]] as const) test(`landing lets go once the reader acts: ${act}, motion ${motion}`, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: motion });
+  await look(page, "chapters");
+  let arrive = () => {};
+  const gate = new Promise<void>((r) => { arrive = r; });
+  await late(page, () => gate);
   await page.goto(`/scans/${LATEST}`);
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Hygiene/ }).click();
   await expect(page.locator("#sec-hygiene")).toBeInViewport();
   if (act === "wheel") { await page.mouse.move(700, 400); await page.mouse.wheel(0, -900); }
   else if (act === "key") await page.keyboard.press("Home");
-  else await page.locator("#sec-hygiene-h").click();
+  else if (act === "click") await page.locator("#sec-hygiene-h").click();
+  else { await page.waitForTimeout(900); if (act.endsWith("jump")) { await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Hygiene/ }).click(); await page.waitForTimeout(300); } await page.evaluate(() => scrollBy({ top: -600, behavior: "instant" })); }   // a screen reader or the scrollbar, after a smooth scroll has ended
   await page.waitForTimeout(200);
   await page.evaluate(() => { (window as any).landed = 0; const was = Element.prototype.scrollIntoView; Element.prototype.scrollIntoView = function (a) { (window as any).landed++; was.call(this, a); }; });   // eslint-disable-line @typescript-eslint/no-explicit-any
   const tall = () => page.evaluate(() => document.documentElement.scrollHeight), before = await tall();
+  arrive();
   await expect.poll(tall).toBeGreaterThan(before);   // the late cards did push the page down
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => (window as any).landed)).toBe(0);   // eslint-disable-line @typescript-eslint/no-explicit-any

@@ -85,16 +85,17 @@ export function SurfaceMap(props: { scanId: string; issues: ScanIssue[] | null; 
   }, [head, tail]);
 
   const loading = serverIssues === null || paths === null;
-  useEffect(() => {   // a link to the map's paths lands on it: other cards come first
-    if (!loading && readView().filter.map === "paths") landOn("ov-map", { focus: true });
-  }, [loading]);
-  if (loading) return <Card title="Surface map"><Empty>Loading…</Empty></Card>;
+  useEffect(() => {   // a link to the map's paths lands on it: other cards come first. Once: when its data arrives the reader may have moved on
+    if (readView().filter.map === "paths") landOn("ov-map", { focus: true });
+  }, []);
+  const title = <span id="ov-map" tabIndex={-1}>Surface map</span>;   // the loading card has it too, to land on
+  if (loading) return <Card title={title}><Empty>Loading…</Empty></Card>;
   if (issues.length === 0) return null;
 
   return (
     <Card
       className="ov-surface"
-      title={<span id="ov-map" tabIndex={-1}>Surface map</span>}
+      title={title}
       actions={
         <div className="smap-tabs">
           <button className={mode === "tree" ? "on" : ""} onClick={() => setMode("tree")}>Treemap</button>

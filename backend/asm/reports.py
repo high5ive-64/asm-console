@@ -28,7 +28,7 @@ from .db import DB
 from .findings import open_hosts
 from .hunts import HARDENING, HUNTS, SOURCES
 from .redaction import Redactor, SHARE_PACK, for_scan
-from .scan_view import FIXED_BY, SEV_ORDER, fixed_between, group_title, load_with_previous, look_back
+from .scan_view import FINISHED, FIXED_BY, SEV_ORDER, fixed_between, group_title, load_with_previous, look_back
 from .stages import STAGES, tool_folder, tool_label
 from .graph import build_graph, graph_summary
 from .attackpaths import simulate, CATEGORIES
@@ -374,6 +374,9 @@ def _not_seen(d: dict) -> str:
     out = []
     if status in STOPPED:
         out.append(f"The scan {STOPPED[status]} before it finished, so parts of it were never checked.")
+    elif status not in FINISHED:    # a report can be made at any time, a stage being retried included
+        so_far = "was still running" if status == "running" else "hadn't finished"
+        out.append(f"The scan {so_far} when this report was made, so its results are partial.")
     if failed:
         out.append(f"{len(failed)} stage{'s' if len(failed) != 1 else ''} failed, so {'their' if len(failed) != 1 else 'its'} results may be missing "
                    f"or incomplete: {_t('; '.join(failed))}.")
@@ -382,8 +385,10 @@ def _not_seen(d: dict) -> str:
     if off:
         out.append(f"{len(off)} check{'s' if len(off) != 1 else ''} didn't run, so what {'they look' if len(off) != 1 else 'it looks'} "
                    f"for is unknown: {_t('; '.join(off))}.")
+    if gone := [x["name"] for x in ov.get("sources") or [] if not x["ok"] and not x["active"]]:
+        out.append(f"{len(gone)} source{'s' if len(gone) != 1 else ''} {'weren' if len(gone) != 1 else 'wasn'}'t collected: {_t('; '.join(gone))}.")
     if ov.get("not_collected"):
-        out.append("Some information wasn't collected: Scope & methodology lists them.")
+        out.append("Some information wasn't collected: Scope & methodology lists it.")
     return " ".join(out)
 
 

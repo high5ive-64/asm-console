@@ -117,7 +117,8 @@ def test_a_green_summary_says_what_else_the_scan_missed(authed, tools):    # #55
 
     def says(status="completed", **ov):
         d["scan"] = {**dict(d["scan"]), "status": status}
-        d["overview"].update({"rag": "green", "reasons": [], "didnt_run": [], "failed_stages": [], "not_collected": [], "partial": False, **ov})
+        d["overview"].update({"rag": "green", "reasons": [], "didnt_run": [], "failed_stages": [], "not_collected": [], "partial": False,
+                              "sources": [{"name": "DNS / passive records", "ok": True, "active": False}], **ov})
         texts = [reports._sec_exec(d, for_scan(on, d)).split("The sections below")[0] for on in (False, True)]
         assert texts[0] == texts[1]                             # fixed words: nothing for redaction to change
         return texts[0].split("No material external exposure was identified in this scan.")[1].strip()
@@ -130,7 +131,15 @@ def test_a_green_summary_says_what_else_the_scan_missed(authed, tools):    # #55
     assert says("completed_with_errors", partial=True) == "Some stages didn't complete, so their results may be missing or incomplete."
     for status, word in (("cancelled", "was cancelled"), ("interrupted", "was interrupted"), ("failed", "failed")):
         assert says(status) == f"The scan {word} before it finished, so parts of it were never checked."
-    assert says(not_collected=["secret.acme.com"]) == "Some information wasn't collected: Scope & methodology lists them."
+    assert says(not_collected=["secret.acme.com"]) == "Some information wasn't collected: Scope & methodology lists it."
+    assert says("running") == "The scan was still running when this report was made, so its results are partial."
+    for status in ("draft", "discovering", "awaiting_scope", "scope_confirmed"):    # a report can be made in any state
+        assert says(status) == "The scan hadn't finished when this report was made, so its results are partial."
+    # crt.sh not answering leaves its stage done: only the source says so
+    ct = {"name": "Certificate transparency", "ok": False, "why": "crt.sh didn't answer", "active": False}
+    assert says(sources=[ct]) == f"1 source wasn't collected: {_t('Certificate transparency')}."
+    assert says(sources=[ct, {**ct, "name": "Shodan"}, {**ct, "name": "Probe", "active": True}]) == \
+        f"2 sources weren't collected: {_t('Certificate transparency; Shodan')}."
     assert "stage failed" not in reports._sec_exec({**d, "overview": {**d["overview"], "rag": "red", "failed_stages": ["zap"]}}, for_scan(False, d))
 
 
