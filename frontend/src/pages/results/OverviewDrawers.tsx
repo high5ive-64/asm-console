@@ -161,7 +161,7 @@ export function VconfView(props: { scanId: string; id: string; go: (l: NavLink) 
 /** "Why is it rated this way?": every rule the rating checks, what fired, what would change it, and how far to trust it (#193). */
 export function RatingView(props: { scanId: string; go: (l: NavLink) => void }) {
   const o = useScan<Overview>(props.scanId, "/overview").data ?? null;
-  const changes = useScan<Changes>(props.scanId, "/changes").data;
+  const { data: changes, error: changesError } = useScan<Changes>(props.scanId, "/changes");
   if (!o) return <Empty>Loading…</Empty>;
   const v = verdict(o, changes), off = o.didnt_run ?? [], unchecked = changes?.findings?.not_checked?.length ?? 0;
   const rules = o.rules ?? [];
@@ -207,6 +207,7 @@ export function RatingView(props: { scanId: string; go: (l: NavLink) => void }) 
           <li>{(o.sources ?? []).length - notRun.length} of {(o.sources ?? []).length} sources ran{notRun.length ? `; not run: ${notRun.map((s) => s.why ? `${s.short} (${s.why})` : s.short).join(", ")}` : "."}</li>
           {off.length > 0 && <li>{off.length} check{off.length === 1 ? "" : "s"} didn't run: {off.map((x) => `${x.title} (${x.why})`).join("; ")}.</li>}
           {unchecked > 0 && <li>{unchecked} earlier finding{unchecked === 1 ? " wasn't" : "s weren't"} checked in this scan: neither fixed nor confirmed.</li>}
+          {!changes && !!changesError && <li>Which earlier findings weren't checked couldn't be loaded, so some may be neither fixed nor confirmed.</li>}
           {o.partial && <li>This scan finished with errors{o.failed_stages?.length ? ` (${o.failed_stages.join(", ")})` : ""}, so a clear rule may be clear only because its source didn't finish.</li>}
           <li>A clear rule means nothing was found by the sources that ran, not that nothing exists.</li>
           {o.not_collected.map((n) => <li key={n}>Not collected: {n}.</li>)}

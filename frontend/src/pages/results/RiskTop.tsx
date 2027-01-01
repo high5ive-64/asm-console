@@ -20,18 +20,18 @@ export type Reveal = (id: "why" | "new" | "sla") => void;
 const LEFT_OUT = ["turned off for this scan", "not part of this scan"];
 
 export function Hero(props: {
-  o: Overview; open: Record<string, number>; changes: Changes | null; overdue: number; overdueTicketed: number; oldest: number | null; pathCount: number;
+  o: Overview; open: Record<string, number>; changes: Changes | null; changesError?: unknown; overdue: number; overdueTicketed: number; oldest: number | null; pathCount: number;
   go: (l: NavLink) => void; reveal: Reveal;
 }) {
   const { o, open, changes } = props;
   const fired = o.reasons ?? [], redRules = fired.filter((r) => r.level === "red").length;
   const lead = fired[0];
   const sources = o.sources ?? [], missing = sources.filter((s) => !s.ok && !LEFT_OUT.includes(s.why ?? "")).length;
-  const v = verdict(o, changes ?? undefined);
+  const v = verdict(o, changes ?? undefined), lost = !changes && !!props.changesError;
   // a green rating also owns up to what was left out on purpose: "no rule fired" covers only what was checked
   const gaps = o.rag === "green" && gap(o, changes ?? undefined), off = gaps ? o.didnt_run?.length ?? 0 : 0;
   const caveat = [STOPPED[o.status] ?? (o.partial && "the scan finished with errors"), missing > 0 && `${missing} of ${sources.length} sources didn't run or didn't finish`,
-    off > 0 && `${off} check${off === 1 ? "" : "s"} didn't run`].filter(Boolean).join(", and ") || (gaps && "not everything was checked");
+    off > 0 && `${off} check${off === 1 ? "" : "s"} didn't run`, lost && "which earlier findings weren't checked couldn't be loaded"].filter(Boolean).join(", and ") || (gaps && "not everything was checked");
   const against = changes?.against ?? null;
   const newN = against ? changes?.findings?.new.length ?? 0 : null;
   const gone = changes?.findings?.resolved ?? [];
@@ -61,7 +61,7 @@ export function Hero(props: {
       <div className="rt-hero-r">
         {big("critical", open.critical ?? 0, <SevChip severity="critical" />, "open now", sevLink("critical"), open.critical ? "rt-bad" : "")}
         {big("high", open.high ?? 0, <SevChip severity="high" />, "open now", sevLink("high"), open.high ? "rt-warn" : "")}
-        {big("new", newN ?? "–", "New threats", against ? `since ${day(against.finished_at)} · ${gone.length} resolved${gone.length ? `: ${fixedText(countFixed(gone))}` : ""}` : "no earlier scan to compare", () => props.reveal("new"))}
+        {big("new", newN ?? "–", "New threats", against ? `since ${day(against.finished_at)} · ${gone.length} resolved${gone.length ? `: ${fixedText(countFixed(gone))}` : ""}` : lost ? "the comparison couldn't be loaded" : changes ? "no earlier scan to compare" : "loading…", () => props.reveal("new"))}
         {big("sla", props.overdue, "Breaching SLA", props.overdue ? `oldest ${props.oldest} days · ${props.overdueTicketed} with an open ticket` : "none past the SLA", () => props.reveal("sla"), props.overdue ? "rt-bad" : "")}
       </div>
     </section>

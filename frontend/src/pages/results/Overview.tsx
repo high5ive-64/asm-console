@@ -5,6 +5,7 @@ import { AreaTrend, StackedBars, Radar, Heatmap, Gauge, Ring, SegBar, Sparkline 
 import { navigate } from "../../router";
 import { api, ApiError, AttackPathsResponse, Asset, Changes, EmailsResponse, EmailCheckResult, FindingsResponse, NewHost, SignInPage, Tenant, ThirdParty, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
 import { gap, RATING_WORD, verdict } from "../../briefing";
+import { landOn } from "../../landing";
 import { useScan } from "../../scanData";
 import { AssetClass, CLASS_LABEL, inClass, rankIssues, tilesOf, worstFirst, findingsNetChange, hostsChange, earlierRating, TileChange } from "../../transforms";
 import { Chip, Button, Card, ConfirmButton, Empty, fmtDate, LoadError, useToast, useTwoClick } from "../../components/ui";
@@ -78,7 +79,8 @@ function VulnMatrix(props: { m: Overview["vuln_matrix"]; findings: Finding[] | n
       )}
       {cves.length > 0 && (
         <div className="card-part">
-          <h3>The CVEs ({cves.length})</h3>
+          <h3>Open findings that name a CVE ({cves.length})</h3>
+          <p className="muted small mt-0">The table counts every finding with a confidence; this list only those that name a CVE, so the numbers can differ.</p>
           <FindingRows fs={cves} onEntity={props.onEntity} />
         </div>
       )}
@@ -810,11 +812,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
   );
   const toCoverage = () => {   // the coverage card is in Hygiene where the sidebar splits the Overview, else further down this page
     if (sectioned && !chapters) pushView({ tab: "overview", filter: {}, sec: "hygiene" });
-    requestAnimationFrame(() => {
-      const el = document.getElementById("ov-coverage");
-      el?.focus({ preventScroll: true });
-      el?.scrollIntoView({ block: "start" });
-    });
+    landOn("ov-coverage", { focus: true });
   };
   const rest = work?.slice(BRIEF_ROWS) ?? [];
   const briefing = (

@@ -7,6 +7,7 @@ import { card, LATEST } from "./helpers";
 const LAYOUTS = ["rail", "sidebar", "chapters", "original"];
 const COVERAGE = "What the scan saw, and what it couldn't";
 const NOT_CHECKED = "1 earlier finding wasn't checked in this scan";
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
 const look = (page: Page, layout: string, color = "amber", mode?: string) => page.addInitScript(([p, m]) => {
   localStorage.setItem("asm-theme-prefs", p!);
   if (m) localStorage.setItem("asm-theme", m);
@@ -90,11 +91,66 @@ for (const layout of LAYOUTS) test(`${layout}: a link to the map's attack paths 
   await expect(page.locator("#ov-map")).toBeInViewport({ ratio: 1 });
 });
 
+// Cards above the target that load late push it down: landing waits for them, and stops as soon as the reader does anything.
+const late = (page: Page, ms: number) => page.route(/\/api\/scans\/[^/]+\/(new-hosts|agents|mitre|series|assets|third-parties)$/, async (route) => {
+  await new Promise((r) => setTimeout(r, ms));
+  await route.continue();
+});
+const settled = async (page: Page, id: string) => {
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(700);   // a smooth scroll ends
+  const y = await page.locator(id).evaluate((e) => e.getBoundingClientRect().top), end = await page.evaluate(() => scrollY + innerHeight >= document.documentElement.scrollHeight - 2);
+  expect(y).toBeGreaterThanOrEqual(0);
+  if (!end) expect(y).toBeLessThan(180);   // at the top, under the section bar
+  await expect(page.locator(id)).toBeInViewport({ ratio: 0.01 });
+};
+for (const ms of [50, 400, 1500]) for (const motion of ["reduce", "no-preference"] as const) test(`links land right when cards above load ${ms} ms late, motion ${motion}`, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: motion });
+  await late(page, ms);
+  for (const layout of ["rail", "chapters"]) {
+    await page.goto("/about");
+    await page.evaluate((l) => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: l, color: "amber", rail: "hover" })), layout);
+    await page.goto(`/scans/${LATEST}`);
+    await page.getByRole("button", { name: /^\d+ of \d+ passive sources$/ }).click();
+    await settled(page, "#ov-coverage");
+    await expect(page.locator("#ov-coverage")).toBeFocused();
+    await page.goto(`/scans/${LATEST}?sec=exposure&map=paths`);
+    await settled(page, "#ov-map");
+    await expect(page.locator("#ov-map")).toBeFocused();
+  }
+  for (const [name, id] of [["Hygiene", "#sec-hygiene"], ["Change", "#sec-change"]]) {
+    await page.goto(`/scans/${LATEST}`);
+    await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    await settled(page, id);
+  }
+  await page.goto(`/scans/${LATEST}?tab=findings`);   // from another tab, where the section isn't on the page yet
+  await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Hygiene/ }).click();
+  await settled(page, "#sec-hygiene");
+});
+
+for (const act of ["wheel", "key", "click"]) test(`landing lets go once the reader acts: ${act}`, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await look(page, "chapters");
+  await late(page, 2000);
+  await page.goto(`/scans/${LATEST}`);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Hygiene/ }).click();
+  await expect(page.locator("#sec-hygiene")).toBeInViewport();
+  if (act === "wheel") { await page.mouse.move(700, 400); await page.mouse.wheel(0, -900); }
+  else if (act === "key") await page.keyboard.press("Home");
+  else await page.locator("#sec-hygiene-h").click();
+  await page.waitForTimeout(200);
+  await page.evaluate(() => { (window as any).landed = 0; const was = Element.prototype.scrollIntoView; Element.prototype.scrollIntoView = function (a) { (window as any).landed++; was.call(this, a); }; });   // eslint-disable-line @typescript-eslint/no-explicit-any
+  const tall = () => page.evaluate(() => document.documentElement.scrollHeight), before = await tall();
+  await expect.poll(tall).toBeGreaterThan(before);   // the late cards did push the page down
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as any).landed)).toBe(0);   // eslint-disable-line @typescript-eslint/no-explicit-any
+});
+
 test("the CVEs are listed worst first, each opens its finding, and the count matches Findings", async ({ page }) => {
   await look(page, "rail");
   await page.goto(`/scans/${LATEST}?sec=threats`);
   const c = card(page, "CVE confidence");
-  await expect(c.getByRole("heading", { name: "The CVEs (5)" })).toBeVisible();
+  await expect(c.getByRole("heading", { name: "Open findings that name a CVE (5)" })).toBeVisible();
   await expect(c.locator(".reflink")).toHaveCount(5);
   await expect(c.locator(".reflink").first()).toContainText("CVE-2024-3400");
   const cells = (await c.locator(".vmx-btn").allTextContents()).map(Number);
@@ -104,6 +160,16 @@ test("the CVEs are listed worst first, each opens its finding, and the count mat
   await page.keyboard.press("Escape");
   await c.getByRole("button", { name: "All 5 vulnerabilities in Findings →" }).click();
   await expect(page.getByText(/\(5 findings\)/)).toBeVisible();
+});
+
+test("the CVE list says what it counts when the table above counts something else", async ({ page }) => {
+  await look(page, "rail");
+  await change(page, "findings", (b) => { b.findings.find((f: { cves: string[] }) => f.cves?.length).cves = []; });
+  await page.goto(`/scans/${LATEST}?sec=threats`);
+  const c = card(page, "CVE confidence");
+  await expect(c.getByRole("heading", { name: "Open findings that name a CVE (4)" })).toBeVisible();
+  await expect(c.locator(".reflink")).toHaveCount(4);
+  await expect(c).toContainText("The table counts every finding with a confidence; this list only those that name a CVE, so the numbers can differ.");
 });
 
 test("What changed counts what came back and what wasn't checked, and never shows a missing count as none", async ({ page }) => {
@@ -223,7 +289,7 @@ for (const [layout, colour] of [["rail", "amber"], ["sidebar", "violet"], ["rail
       await page.waitForLoadState("networkidle");
       await page.locator("main details").evaluateAll((els) => els.forEach((e) => { (e as HTMLDetailsElement).open = true; }));
       const { violations } = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-      expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${sec} ${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+      expect(violations.map((v) => `${sec} ${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
     }
   });
 }

@@ -1,6 +1,7 @@
 // The Overview surface map: a treemap, an attack graph, and every attack path as a chain.
 import { useEffect, useMemo, useState } from "react";
 import { AttackPath, Issue as ScanIssue, NavLink } from "../../api";
+import { landOn } from "../../landing";
 import { useScan } from "../../scanData";
 import { Tile, rankIssues, tilesOf } from "../../transforms";
 import { Card, Empty } from "../../components/ui";
@@ -85,10 +86,7 @@ export function SurfaceMap(props: { scanId: string; issues: ScanIssue[] | null; 
 
   const loading = serverIssues === null || paths === null;
   useEffect(() => {   // a link to the map's paths lands on it: other cards come first
-    if (loading || readView().filter.map !== "paths") return;
-    const el = document.getElementById("ov-map");
-    el?.focus({ preventScroll: true });
-    el?.scrollIntoView({ block: "start" });
+    if (!loading && readView().filter.map === "paths") landOn("ov-map", { focus: true });
   }, [loading]);
   if (loading) return <Card title="Surface map"><Empty>Loading…</Empty></Card>;
   if (issues.length === 0) return null;

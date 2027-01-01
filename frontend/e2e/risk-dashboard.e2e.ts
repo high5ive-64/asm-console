@@ -203,3 +203,16 @@ test("when the owners can't be loaded, the paths say that and claim no owner", a
   await expect(who.first()).toHaveText("Couldn't load owners.");
   await expect(page.getByText(/Owner not known|No owner yet/)).toHaveCount(0);
 });
+
+test("a comparison that fails to load is said, not passed off as no earlier scan", async ({ page }) => {
+  await page.route(`**/api/scans/${LATEST}/changes`, (route) => route.fulfill({ status: 500, json: { error: "boom" } }));
+  await page.goto(`/scans/${LATEST}?tab=risk`);
+  const hero = page.getByTestId("rd-hero"), lost = /earlier findings .*couldn't be loaded/;
+  await expect(hero.getByTestId("rd-caveat")).toContainText(lost);
+  await expect(hero.locator('[data-big="new"]')).toContainText("the comparison couldn't be loaded");
+  await page.locator("#rd-why > summary").click();
+  await expect(page.locator("#rd-why .rating-trust")).toContainText(lost);
+  await page.locator("#rd-new > summary").click();
+  await expect(page.locator("#rd-new")).toContainText("Couldn't load the comparison with the last scan");
+  await expect(page.locator("main")).not.toContainText(/no earlier scan/i);
+});

@@ -107,6 +107,33 @@ def test_a_green_summary_names_the_checks_that_didnt_run(authed, tools):    # #5
     assert "didn't run" not in reports._sec_exec(d, for_scan(False, d))
 
 
+def test_a_green_summary_says_what_else_the_scan_missed(authed, tools):    # #556
+    _, _, sid = finished_scan(authed, tools)
+    db = state.db()
+    try:
+        d = reports.collect(db, sid)
+    finally:
+        db.close()
+
+    def says(status="completed", **ov):
+        d["scan"] = {**dict(d["scan"]), "status": status}
+        d["overview"].update({"rag": "green", "reasons": [], "didnt_run": [], "failed_stages": [], "not_collected": [], "partial": False, **ov})
+        texts = [reports._sec_exec(d, for_scan(on, d)).split("The sections below")[0] for on in (False, True)]
+        assert texts[0] == texts[1]                             # fixed words: nothing for redaction to change
+        return texts[0].split("No material external exposure was identified in this scan.")[1].strip()
+
+    assert says() == ""
+    assert says("completed_with_errors", failed_stages=["zap"], partial=True) == \
+        f"1 stage failed, so its results may be missing or incomplete: {_t('Web hygiene (ZAP passive)')}."
+    assert says("completed_with_errors", failed_stages=["zap", "gone_stage"], partial=True) == \
+        f"2 stages failed, so their results may be missing or incomplete: {_t('Web hygiene (ZAP passive); a stage the app no longer has')}."
+    assert says("completed_with_errors", partial=True) == "Some stages didn't complete, so their results may be missing or incomplete."
+    for status, word in (("cancelled", "was cancelled"), ("interrupted", "was interrupted"), ("failed", "failed")):
+        assert says(status) == f"The scan {word} before it finished, so parts of it were never checked."
+    assert says(not_collected=["secret.acme.com"]) == "Some information wasn't collected: Scope & methodology lists them."
+    assert "stage failed" not in reports._sec_exec({**d, "overview": {**d["overview"], "rag": "red", "failed_stages": ["zap"]}}, for_scan(False, d))
+
+
 def test_redaction_masks_master(authed, tools):
     client, h, sid = finished_scan(authed, tools)
     db = state.db()
