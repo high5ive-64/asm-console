@@ -82,6 +82,7 @@ and is unit-tested; a new chart adds a helper there with a zero/empty case, and 
 
 The Overview's briefing (`pages/results/Briefing.tsx`) gets its sentences from pure functions in `src/briefing.ts`: `verdict`, `gap`, `sinceLast` and `unseen`. A new kind of gap is a
 "?" line in `unseen`: `gap` reads those, so the verdict and the *Security posture* card then say "Green, but not everything was checked". `workRows()` in `Overview.tsx` builds one worst-first list: the briefing draws its first three rows and *Next in line* the rest.
+The Work dashboard's handover note (`src/handover.ts`) uses `verdict`, `sinceLast` and `unseen` too, so a new kind of gap reaches it too. Every line of it goes through `oneLine`, because titles and host names come from scanned hosts.
 
 The Risk dashboard's top (`pages/results/RiskTop.tsx`) and the Surface map's Attack paths view (`AttackPathCards.tsx`, shared with the dashboard's featured path) count in the
 browser from data the other tabs already load: `observedVsTheoretical`, `servicesSummary`, `openBySeverity`, `openLine`, `pathBreak` and `sharedStart` in `transforms.ts` are the unit-tested arithmetic. Their
@@ -93,7 +94,7 @@ hand-styled `<span>`; `.chip` is for things you click. One-off spacing uses the 
 `styles.css` (`mt-*`, `m-0`, `ta-left`, `break-all`) rather than inline `style={{}}`.
 
 Unit tests (Vitest) cover the data layer only, with coverage floors in `vitest.config.mjs` (`npm run test:coverage`): the scan data cache (`src/scanData.ts`), the demo
-snapshot adapter (`src/demoAdapter.ts`), the display transforms (`src/transforms.ts`), the briefing's sentences (`src/briefing.ts`), the Work queue's rule
+snapshot adapter (`src/demoAdapter.ts`), the display transforms (`src/transforms.ts`), the briefing's sentences (`src/briefing.ts`), the handover note (`src/handover.ts`), the Work queue's rule
 (`src/workQueue.ts`, held at 100%) and what its list shows around it (`src/queueView.ts`):
 
     cd frontend && npm test
