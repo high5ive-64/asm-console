@@ -203,7 +203,7 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
                   {g.title}
                 </button>
                 <span className="fgroup-facts">
-                  <span className="muted small nowrap">
+                  <span className="muted small">
                     {g.items.length === 1 ? fmtHosts(openHostsOf(g.items[0])) : `${g.items.length} hosts`} · {AREA_LABEL[g.area] ?? g.area} · {toolLabel(g.tool)}
                   </span>
                   <WorkChips work={issues.get(g.key)?.work} onStage={() => openDetail(g.items[0].id, "triage")} />
