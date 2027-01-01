@@ -137,6 +137,9 @@ So urgent work on a ticket linked before migration `038` stays in Needs you, unt
 - **The address holds everything:** `view`, `group`, `severity` and `q`. A link with any parameter but no known `view` opens *Everything*, so old links show the same rows. A link that promises every finding uses `everyFinding()` (`viewState.ts`), not `{}`, which opens *Needs you*.
 - **No counts and no list** until `/findings`, `/triage` and `/changes` have all answered.
 - **An empty *Needs you*** lists what the scan didn't look at (`notLookedAt()`, from `/overview` and the scan's own stages). Never word it as all clear.
+- **One window per host:** `HostWindow.tsx`, opened by a row of `Triage.tsx` and by a host's name in `WorkQueue.tsx`. It reads `GET /triage/brief` and shares its options with `HostTriage.tsx` and its ticket controls with `HostWorkflow.tsx`. With the switch on a Host decisions row only shows the answers; off, it keeps its own fields.
+- **What an answer will do is worded in `hostDecision.ts`** and must match the server (`scan_view/work.py`, `host_work()`, `unknown_hosts`, `risk.py`). If you change what a decision does there, change the sentence and its test.
+- **The window saves only what was changed.** Before a save and before an undo it reads the host again: a value someone else changed is shown, never overwritten unseen. The check and the save are two requests, so a change in between can still be lost. Undo never touches the ticket.
 - **A not-checked row can't be opened:** `/changes` sends no finding id for it.
 - `leaveList()` keeps the view, row and scroll position when a finding opens, for this visit only.
 

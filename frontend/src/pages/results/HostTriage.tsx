@@ -16,8 +16,8 @@ export const DECISION_LABEL: Record<string, string> = {
   ours_unrecorded: "Ours, not in the CMDB", third_party_ours: "Ours, run by a vendor", should_not_exist: "Shouldn't exist (decommission)",
   not_ours: "Not ours (wrong match)", investigating: "Investigating",
 };
-const CRITS = ["crown_jewel", "standard", "low"];
-const CRIT_HELP: Record<string, string> = { crown_jewel: "Losing it would hurt the business", standard: "An ordinary system", low: "Little impact if it goes down" };
+export const CRITS = ["crown_jewel", "standard", "low"];
+export const CRIT_HELP: Record<string, string> = { crown_jewel: "Losing it would hurt the business", standard: "An ordinary system", low: "Little impact if it goes down" };
 
 type State = "done" | "now" | "todo";
 function Step(props: { n: number; title: string; state: State; right?: React.ReactNode; children?: React.ReactNode }) {

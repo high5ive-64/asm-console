@@ -1,5 +1,5 @@
 // The Findings tab with "Try the new Work screens" on: one list per view of workQueue(), in its order and with its reason, plus
-// Everything, which is today's list. Read-only: a row opens the finding's page.
+// Everything, which is today's list. A row opens the finding's page and a host's name its window; nothing is saved from here.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Changes, FindingsResponse, NavLink, Overview, Scan, TriageHost, WorkFix } from "../../api";
@@ -10,6 +10,7 @@ import { useStages } from "../../stages";
 import { fmtHosts, SEVS } from "../../transforms";
 import { Placed, QueueHost, QueueView, workQueue } from "../../workQueue";
 import { SevChip } from "./AttackPathCards";
+import { HostNames, HostWindow } from "./HostWindow";
 import { leaveList, listPlace, NotCheckedNote, readView, RiskChip, View, viewUrl } from "./shared";
 
 type Filter = View["filter"];
@@ -20,7 +21,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "n
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const text = (v: string | boolean | undefined) => (typeof v === "string" ? v : "");
 
-function Row({ p, rowKey, hosts, onOpen }: { p: Placed; rowKey: string; hosts: ReadonlyMap<string, QueueHost>; onOpen: (id: number, row: string) => void }) {
+function Row({ p, rowKey, hosts, onOpen, onHost }: { p: Placed; rowKey: string; hosts: ReadonlyMap<string, QueueHost>; onOpen: (id: number, row: string) => void; onHost: (host: string) => void }) {
   const f = "id" in p.item ? p.item : null, old = "id" in p.item ? null : p.item;
   const on = rowHosts(p, hosts), { names, none } = ownersOf(on, hosts);
   const more = f?.cves?.filter((c) => !f.title.includes(c)) ?? [];
@@ -34,7 +35,7 @@ function Row({ p, rowKey, hosts, onOpen }: { p: Placed; rowKey: string; hosts: R
         <div className="q-main">
           {f ? <button type="button" className="fgroup-toggle fgroup-title q-title" data-row={rowKey} onClick={() => onOpen(f.id, rowKey)}>{f.title}</button>
             : <span className="q-title">{p.item.title}</span>}
-          <span className="small muted"><b className="q-why">{p.reason}</b>{on.length > 0 && <> · <span className="mono" title={on.length > 3 ? on.join("\n") : undefined}>{fmtHosts(on)}</span></>}</span>
+          <span className="small muted"><b className="q-why">{p.reason}</b>{on.length > 0 && <> · {f ? <HostNames hosts={on} known={(h) => hosts.has(h)} onOpen={onHost} /> : <span className="mono">{fmtHosts(on)}</span>}</>}</span>
           {more.length > 0 && <span className="small muted">{more.slice(0, 3).join(", ")}{more.length > 3 && ` +${more.length - 3}`}</span>}
           {old && <span className="small muted">From an earlier scan{old.last_seen && `, last seen ${day(old.last_seen)}`}</span>}
         </div>
@@ -78,6 +79,7 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
   const [filter, setFilter] = useState<Filter>(() => ({ ...props.initial, view: viewOf(props.initial) }));
   const [place] = useState(() => { const p = listPlace(scan.id); return p?.row && JSON.stringify(p.filter) === JSON.stringify(props.initial) ? p : null; });
   const [shown, setShown] = useState(place?.shown ?? STEP);
+  const [host, setHost] = useState<string | null>(null);   // the host whose window is open
   const view = viewOf(filter), severity = text(filter.severity), q = text(filter.q), group = text(filter.group);
   // like the other tabs' filters: kept in the address without a history entry each
   useEffect(() => window.history.replaceState(window.history.state, "", viewUrl({ tab: "findings", filter })), [filter]);
@@ -130,6 +132,7 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
         ))}
         <button type="button" className={`chip ${view === "all" ? "on" : ""}`} aria-pressed={view === "all"} onClick={() => showView("all")}>Everything</button>
       </div>
+      {host && <HostWindow key={host} scanId={scan.id} host={host} onClose={() => setHost(null)} />}
       {view === "all" ? (
         <>
           {/* today's list says itself when the other two don't load */}
@@ -165,7 +168,7 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
               <ul className="fgroups">
                 {g.rows.map((p, i) => {
                   const key = `${g.name ?? ""}|${"id" in p.item ? p.item.id : `old-${i}`}`;
-                  return <Row key={key} rowKey={key} p={p} hosts={hosts} onOpen={open} />;
+                  return <Row key={key} rowKey={key} p={p} hosts={hosts} onOpen={open} onHost={setHost} />;
                 })}
               </ul>
             </section>

@@ -1,6 +1,7 @@
 // The Host decisions tab (Work, ?tab=triage): decide, assign and ticket unknown hosts.
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError, AiOutput, TriageHost, WorkFix } from "../../api";
+import { usePrefs } from "../../designs";
 import { invalidateScan } from "../../scanData";
 import { Chip, Button, Empty, LoadError, OutcomeChip, SortTh, useToast } from "../../components/ui";
 import { Sort, sortRows } from "../../tableSort";
@@ -8,10 +9,11 @@ import { AiTriageHints } from "./AiCards";
 import { TicketPanel, TicketState, ticketLabel } from "./TicketPanel";
 import { matchesWork, missingIdentity, narrowFixes, priorityRank, priorityTone, urgentFirst, WORK_STAGES } from "../../transforms";
 import { FixLens, Lens, LensSwitch, useLens } from "./FixLens";
+import { HostWindow } from "./HostWindow";
 import { SlaBar } from "./SlaBar";
 import { TriageWorkflow, WfInput } from "./HostWorkflow";
 import { WorkFilterBar } from "./WorkDashboard";
-import { CRIT_LABEL, HostEvidencePanel, NoteBox, OpenEntity, parseTriageHints, useUrlFilter } from "./shared";
+import { AssetStatus, CRIT_LABEL, HostEvidencePanel, NoteBox, OpenEntity, parseTriageHints, useUrlFilter } from "./shared";
 
 /** Needs a decision: not decided yet, and not already known from the CMDB. */
 const isUndecided = (h: TriageHost) => !h.decision && !h.in_cmdb;
@@ -61,8 +63,8 @@ function StageStrip({ hosts, stage, onStage, lens, onLens }: { hosts: TriageHost
   );
 }
 
-/** The Next step cell: where the host is in the order of work as a pill, what it asks, and a real button to open the brief (named "Brief anyway" until identified). */
-function NextStep({ h, onBrief, onIdentify, identifying }: { h: TriageHost; onBrief: () => void; onIdentify: () => void; identifying: boolean }) {
+/** The Next step cell: where the host is in the order of work as a pill, what it asks, and a real button to open the brief (named "Brief anyway" until identified). With `onDecide`, the host window takes the place of the row's own fields. */
+function NextStep({ h, onBrief, onIdentify, identifying, onDecide }: { h: TriageHost; onBrief: () => void; onIdentify: () => void; identifying: boolean; onDecide?: () => void }) {
   const missing = missingIdentity(h);
   const step = WORK_STAGES.find((s) => s.id === h.work?.stage);
   const label = missing.length ? "Brief anyway" : h.work?.stage === "escalate" ? "Escalate ›" : "Brief ›";
@@ -75,7 +77,9 @@ function NextStep({ h, onBrief, onIdentify, identifying }: { h: TriageHost; onBr
       <div className="next-actions">
         <button type="button" className="btn btn-secondary btn-sm" onClick={onBrief}
           title={missing.length ? "Open the brief before it is identified" : "Open the remediation brief for this host"}>{label}</button>
-        <button type="button" className="linklike" aria-expanded={identifying} onClick={onIdentify}>{identifying ? "Hide identify" : "Identify ▸"}</button>
+        {onDecide
+          ? <button type="button" className="btn btn-secondary btn-sm hw-decide" aria-haspopup="dialog" aria-label={`Decide… ${h.host}`} onClick={onDecide}>Decide…</button>
+          : <button type="button" className="linklike" aria-expanded={identifying} onClick={onIdentify}>{identifying ? "Hide identify" : "Identify ▸"}</button>}
       </div>
     </div>
   );
@@ -117,6 +121,8 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
   const [ticketF, setTicketF] = useUrlFilter("ticket", typeof props.initial.ticket === "string" ? props.initial.ticket : "");   // "" any, or open / closed
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [ticketHost, setTicketHost] = useState<string | null>(null);   // the host whose ticket panel is open (#169)
+  const { work } = usePrefs();   // "Try the new Work screens": a row shows the answers, and HostWindow changes them
+  const [deciding, setDeciding] = useState<string | null>(null);
   const [bulk, setBulk] = useState("");
   const [pending, setPending] = useState<{ text: string; run: () => void } | null>(null);
   // one host needs no confirmation; several get "Set N hosts to …?" first
@@ -358,20 +364,20 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
                   )}
                 </td>
                 <td data-label="Next step">
-                  <NextStep h={h} onBrief={() => props.onEntity("brief", h.host)} onIdentify={() => setIdent((cur) => { const n = new Set(cur); if (n.has(h.host)) n.delete(h.host); else n.add(h.host); return n; })} identifying={ident.has(h.host)} />
+                  <NextStep h={h} onBrief={() => props.onEntity("brief", h.host)} onIdentify={() => setIdent((cur) => { const n = new Set(cur); if (n.has(h.host)) n.delete(h.host); else n.add(h.host); return n; })} identifying={ident.has(h.host)} onDecide={work && (() => setDeciding(h.host))} />
                 </td>
                 <td data-label="SLA" className="sla-cell"><SlaBar w={h.work} /></td>
                 <td data-label="Issues">{h.issues ? <Chip tone="warn">{h.issues}</Chip> : ""}</td>
                 <td data-label="Asset status">
-                  <select value={h.decision ?? ""} onChange={(e) => save([h.host], { decision: e.target.value || null })} aria-label={`Asset status for ${h.host}`}>
+                  {work ? <AssetStatus inCmdb={!!h.in_cmdb} status={h.decision} suggestion={h.suggestion} labels={decisions} /> : <select value={h.decision ?? ""} onChange={(e) => save([h.host], { decision: e.target.value || null })} aria-label={`Asset status for ${h.host}`}>
                     <option value="">{h.in_cmdb ? "In CMDB" : "Needs review"}</option>
                     {Object.entries(decisions).map(([k, v]) => (
                       <option key={k} value={k}>
                         {v}
                       </option>
                     ))}
-                  </select>
-                  {!h.decision && h.suggestion && (
+                  </select>}
+                  {!work && !h.decision && h.suggestion && (
                     <div className="suggest" title={h.suggestion.reasons.join(" · ")}>
                       <span className="sg-line">
                         <span className={`sg-dot sg-${h.suggestion.confidence}`} aria-hidden="true" />
@@ -386,7 +392,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
                       <span className="sg-line">
                         <span className="sg-dot sg-ai" aria-hidden="true" />
                         <span className="sg-txt">AI: <b>{decisions[aiMap[h.host].suggestion] ?? aiMap[h.host].suggestion}</b></span>
-                        {decisions[aiMap[h.host].suggestion] && (
+                        {!work && decisions[aiMap[h.host].suggestion] && (
                           <button className="linklike small sg-accept" onClick={() => save([h.host], { decision: aiMap[h.host].suggestion })}>Accept</button>
                         )}
                       </span>
@@ -395,7 +401,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
                   )}
                 </td>
                 <td data-label="Note">
-                  {h.decision === "investigating"
+                  {h.decision === "investigating" && !work
                     ? <TriageWorkflow h={h} save={save} openTicket={setTicketHost} scanId={props.scanId} onTicketChange={onTicketChange} />
                     : (
                       <div className="triage-wf">
@@ -407,7 +413,8 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
                           </span>
                         )}
                         {h.ticket && <TicketField ticket={h.ticket} state={h.ticket_state} />}
-                        <NoteBox initial={h.note ?? ""} placeholder="Owner, ticket…" onSave={(n) => save([h.host], { note: n })} compact />
+                        {work ? h.note && <span className="small hw-note">{h.note}</span>
+                          : <NoteBox initial={h.note ?? ""} placeholder="Owner, ticket…" onSave={(n) => save([h.host], { note: n })} compact />}
                       </div>
                     )}
                 </td>
@@ -430,6 +437,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
         </table>
       </div>}
       {lens === "host" && rows.length > 400 && <p className="muted small">Showing the first 400 of {rows.length}; use the filters to narrow down.</p>}
+      {deciding && <HostWindow key={deciding} scanId={props.scanId} host={deciding} onClose={() => setDeciding(null)} onSaved={load} />}
       {ticketHost && (() => {
         const th = hosts.find((x) => x.host === ticketHost);
         const linked = th?.ticket && th.ticket.startsWith("http") ? th.ticket : null;
