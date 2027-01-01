@@ -388,6 +388,17 @@ test.describe("with the switch on", () => {
     expect(page.url()).not.toContain("severity");
   });
 
+  test("Back to Findings keeps the view and filters for a finding that isn't the first of its issue", async ({ page }) => {
+    const { f } = await seed(page);
+    const issue = f.issues.find((i) => i.severity === "medium" && f.findings.filter((x) => x.issue === i.key && x.status === "observation").length > 1)!;
+    await page.goto(`${LIST}&view=all&severity=medium`);
+    await page.getByRole("button", { name: issue.title, exact: true }).first().click();
+    await page.locator(".fgroup.open tbody tr").nth(1).getByRole("button", { name: /Details, references/ }).click();
+    await page.getByRole("button", { name: "‹ Back to Findings" }).click();
+    await expect(view(page, "Everything")).toHaveAttribute("aria-pressed", "true");
+    await expect(page).toHaveURL(/severity=medium/);
+  });
+
   test("a button that goes away hands the focus on", async ({ page }) => {
     await page.goto(LIST);
     await page.getByRole("button", { name: "See which, and why" }).click();

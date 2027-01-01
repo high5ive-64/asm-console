@@ -61,3 +61,20 @@ test("Inventory's asset-status filter gives the same hosts as the matching Triag
   await expect(page.locator("table.assets tbody tr", { hasText: "acme.com" }).first()).toBeVisible();
   for (const host of review) await expect(page.locator("table.assets tbody tr td[data-label='Host'] > button.row-open", { hasText: new RegExp(`^${host.replace(/\./g, "\\.")}$`) })).toHaveCount(0);
 });
+
+test("adding hosts to the CMDB refreshes the other tabs", async ({ page }) => {
+  await page.route("**/triage/cmdb", (route) => route.fulfill({ json: { added: 1 } }));   // not saved
+  let asked = 0;
+  page.on("request", (r) => { if (r.url().endsWith(`/api/scans/${SCAN}/assets`)) asked++; });
+  await page.goto(`/scans/${SCAN}?tab=assets`);
+  await expect(assetRow(page, "crm.acme.com")).toBeVisible();
+  const before = asked;
+  await page.locator("nav button.section", { hasText: "Work" }).click();
+  await page.getByRole("tab", { name: "Host decisions" }).click();
+  await page.locator("table.triage tbody tr", { hasText: "crm.acme.com" }).getByRole("checkbox").first().check();
+  await page.getByRole("button", { name: "Add to CMDB" }).click();
+  await expect(page.getByText("1 host added to the CMDB")).toBeVisible();
+  await section(page, "Inventory");
+  await expect(assetRow(page, "crm.acme.com")).toBeVisible();
+  expect(asked).toBe(before + 1);
+});

@@ -269,6 +269,11 @@ describe("work dashboard (#215)", () => {
     expect(d.health.find((h) => h.p === "P2")).toMatchObject({ ok: 1, soon: 1, over: 0 });   // 20 of 30 left is on track; 3.5 left is within 25% of 14
     expect(workDashboard([wh("q", "owner", "P4", 20, null, 0, 80)]).health[3]).toMatchObject({ ok: 0, soon: 1 });   // 20 <= 80 / 4
   });
+  it("counts a host with no clock in its priority, as the list the row opens does", () => {
+    const hs = [wh("a", "owner", "P3", null), wh("b", "owner", "P3", 9)];
+    expect(workDashboard(hs).health[2]).toEqual({ p: "P3", ok: 1, soon: 0, over: 0, total: 2 });
+    expect(hs.filter((h) => matchesWork(h, { priority: "P3" }))).toHaveLength(2);
+  });
   it("lists the most urgent first, and groups owners with the unowned apart", () => {
     expect(d.next.map((h) => h.host).slice(0, 3)).toEqual(["a", "b", "d"])   // P1 by least time left, then P2;
     expect(workDashboard(hosts, 2).next).toHaveLength(2);

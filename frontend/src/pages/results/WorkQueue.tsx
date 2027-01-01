@@ -129,7 +129,7 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
   };
   const leave = (row: string, id: number, all: number[], v?: "triage") => {
     const ids = around(all, id);
-    leaveList({ scanId: scan.id, filter: readView().filter, row, shown, y: window.scrollY, ids });
+    leaveList({ scanId: scan.id, filter: readView().filter, row, shown, y: window.scrollY, opened: id, ids });
     onOpen(id, ids, v);
   };
   const open = (id: number, row: string) => leave(row, id, [...new Set(groups.flatMap((g) => g.rows.flatMap((p) => ("id" in p.item ? [p.item.id] : []))))]);

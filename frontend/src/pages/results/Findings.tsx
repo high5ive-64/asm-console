@@ -177,6 +177,7 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
         {groups.length} issue{groups.length === 1 ? "" : "s"} ({total} finding{total === 1 ? "" : "s"}). Set a status on a whole issue or on single hosts; false
         positives and resolved findings drop out of the RAG and the counts.
       </p>
+      {err !== undefined && <LoadError compact what="the latest findings" error={err} onRetry={load} />}
       <NotCheckedNote scanId={props.scanId} go={props.go} />
       <div className="fgroups">
         {groups.map((g) => {

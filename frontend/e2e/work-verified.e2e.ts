@@ -39,6 +39,8 @@ test("the Work dashboard charts new versus fixed for the last four scans, labell
   const chart = tile.getByRole("img");
   await expect(chart).toHaveAttribute("aria-label", /^New versus fixed findings, last 4 scans: .*\d+ new, \d+ fixed/);
   await expect(chart.locator(".wd-bar-new")).toHaveCount(4);
+  // the tallest bar's number was drawn above the chart's edge
+  expect(await chart.locator(".wd-bar-n").evaluateAll((ns) => ns.every((n) => n.getBoundingClientRect().top >= n.closest("svg")!.getBoundingClientRect().top))).toBe(true);
   await expect(chart.locator(".wd-bar-fixed")).toHaveCount(4);
   await expect(tile).toContainText("new");
   await expect(tile).toContainText("fixed");
