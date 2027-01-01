@@ -156,11 +156,12 @@ All of it is in `WorkQueue.tsx`, which draws `ReadingPane.tsx` from 1200 px. `e2
 
 - **The list changes once.** While any of its three requests is under way it stays as it was (`kept`), so rows don't move twice and nothing is judged on half an answer.
 - **The current row (`cur`) never changes because the list was read again.** It is found by name (`nameRows()`), then by finding id. If it has left the list, the pane keeps it and says so, and j and k go on from where it was (`beside()`).
-- **Only a decision saved here moves it on** (`done`, set by `onSaved`), once the list is right again, and not while its ticket panel is open. The focus follows only if it was in the pane, in the batch panel or nowhere.
+- **Only a decision saved here moves it on** (`done`, set by `onSaved`), once the list is right again, and not while its ticket panel or a host window is open. Coming back from a finding's page works the same way: its row, or the next one if it has left. The focus follows only if it was in the pane, in the batch panel or nowhere.
 - **A click shows a row, and a click on the current row opens it.** Enter and Space on a row always open it, so the list needs no keys of its own. Focus on a row makes it current.
 - **What the scan saw is asked for after 200 ms on one finding**, by a component keyed by that finding, so a late answer has nowhere to land.
-- **Keys** are one `keydown` listener. Add a key there, to `KEYS` in `ReadingPane.tsx` and to the README. Only `u` writes. They stop in fields, with Ctrl, Cmd or Alt, during composition, while any `role="dialog"` is open, and when a form has text in it. `keys: false` in `Prefs` turns them off.
-- **A selection is a set of finding ids,** dropped when they leave the list. `DecisionPanel` with `batch` offers only what fits every finding, and holds back top-priority ones even when one is selected alone.
+- **What is being written is kept for each finding** (`drafts` in `Results.tsx`, shared with the finding page), and once for the selection (`batchDraft`). Moving off a finding closes a choice that was only opened. A note stays, the row says it isn't saved, and a message says so too.
+- **Keys** are one `keydown` listener. Add a key there, to `KEYS` in `ReadingPane.tsx` and to the README. Only `u` writes, and Enter on a reason doesn't. They stop in fields, with Ctrl, Cmd or Alt, during composition, while a dialog, the ticket panel, a host window or the header's More menu is open (`OVER`), and when a form has text in it. `keys: false` in `Prefs` turns them off.
+- **A selection is a set of finding ids,** dropped when they leave the list. `DecisionPanel` with `batch` offers only what fits every finding, and holds back top-priority ones even when one is selected alone. Just before a group is saved they are checked again on a fresh read. If one has become top priority, nothing is saved until the person confirms what is left.
 - **Undo is drawn in one place:** with the selection, else in the pane, else above the list.
 
 ### The decision panel
@@ -175,7 +176,8 @@ With *Try the new Work screens* on, `FindingPage` draws `DecisionPanel.tsx` unde
 - **"It is with Ann" comes only from `workQueue()`.** A ticket on the host isn't enough, as the finding may be newer than it.
 - **A change saved at the same moment can still be lost (#568).** The panel reads the findings just before it saves, but the server can't refuse a save that is out of date.
 - **Undo is a new decision to the server**, so `status_at` moves (#569). An urgent finding its owner had comes back to Needs you, as with any change of status after the ticket.
-- **Not ours saves nothing here.** It counts what the host holds, then calls `onHost`. `openHost` in `FindingPage.tsx` is the one place that decides where that goes: today the host's step on the Triage tab.
+- **Not ours saves nothing here.** It counts what the host holds (`coveredBy()` in `hostDecision.ts`), then calls `onHost`. `openHost` in `FindingPage.tsx` and in `WorkQueue.tsx` opens `HostWindow`, or for a host `/triage` doesn't have, its step on the Triage tab.
+- **One save or undo at a time, for all panels** (`sending`). A second is refused and says so. One that fails after its panel has gone is said in a message that names the finding.
 - **Send to owner opens `TicketPanel`**, the same preview as everywhere else.
 
 ### The finding's Triage tab

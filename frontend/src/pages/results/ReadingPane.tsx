@@ -64,7 +64,7 @@ export function ReadingPane(props: { scanId: string; p: Placed; view: string; ho
 }
 
 const KEYS = [["j / k", "Next, previous finding"], ["Enter", "Open the full finding"], ["x", "Select, or take out of the selection"], ["r", "Real"], ["f", "False positive; then 1 to 6 pick the reason"],
-  ["n", "Not ours"], ["e", "Send to owner"], ["u", "Undo the last decision"], ["?", "This list"]];
+  ["n", "Not ours"], ["e", "Send to owner"], ["u", "Undo the last decision, at once"], ["?", "This list"]];
 
 /** What the keys do, and the setting that turns them off. Takes the focus, and gives it back to where it was. */
 export function KeysList({ box, btn }: { box: RefObject<HTMLDivElement | null>; btn: RefObject<HTMLButtonElement | null> }) {

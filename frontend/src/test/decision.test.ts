@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Finding } from "../api";
 import type { QueueHost } from "../workQueue";
-import { bounces, canRestore, changing, choicesFor, coverOf, effectOf, namedIn, expected, leaveOut, matchesAfter, nextStep, restoreBatches, sameDecision } from "../decision";
+import { bounces, canRestore, changing, choicesFor, effectOf, namedIn, expected, leaveOut, matchesAfter, nextStep, restoreBatches, sameDecision } from "../decision";
 
 const NOW = new Date("2026-12-10T12:00:00Z");
 const f = (o: Partial<Finding> = {}): Finding =>
@@ -33,10 +33,6 @@ describe("what a decision covers", () => {
     expect(choicesFor([f({ status: "verified" })])).toEqual(["fp", "host", "send", "reopen"]);
     expect(choicesFor([f({ status: "false_positive" })])).toEqual(["real", "reopen"]);
     expect(choicesFor([f({ status: "resolved" })])).toEqual(["real", "fp"]);
-  });
-  it("counts a host's open findings and names the top-priority ones", () => {
-    const all = [f({ title: "one", top_priority: true }), f({ id: 2, hosts: ["b.example", "a.example"], hosts_resolved: ["a.example"] }), f({ id: 3, status: "resolved" }), f({ id: 4, status: "false_positive" }), f({ id: 5, status: "verified" }), f({ id: 6, hosts: undefined, host: "a.example" })];
-    expect(coverOf(all, "a.example")).toEqual({ open: 3, top: ["one"] });
   });
 });
 

@@ -469,6 +469,7 @@ ul.fgroups { list-style: none; margin: 0; padding: 0; }
 .q-pick { position: relative; z-index: 1; display: grid; place-items: center; align-self: stretch; margin: -10px 0 -10px -14px; padding-left: 14px; cursor: pointer; } .q-pick input { width: 16px; height: 16px; margin: 0; }
 .q-cur { background: color-mix(in srgb, var(--accent) 8%, var(--panel)); box-shadow: inset 3px 0 0 var(--accent); }
 .q-row [data-row] { scroll-margin: 90px 0 40px; }
+.q-noted { color: var(--warn); font-weight: 600; } .q-go { position: relative; z-index: 1; justify-self: start; } .q-go:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .q-tools { align-items: center; } .q-help { margin-left: auto; } .q-keys { width: min(340px, calc(100vw - 48px)); } .q-keys:focus { outline: none; }
 .q-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 440px); gap: 16px; align-items: start; } .q-cols > * { min-width: 0; } .q-cols > :last-child { position: sticky; top: 56px; }
 .q-cols .fgroup-facts { grid-column: 3; justify-content: flex-start; } .q-cols .fgroup-head.fissue-head.q-row { grid-template-columns: 24px auto minmax(0, 1fr) 14px; } .q-cols .q-row > .chev { grid-row: 1; grid-column: 4; }   /* beside the pane: the facts under the title */

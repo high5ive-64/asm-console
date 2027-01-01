@@ -5,7 +5,8 @@ import { ReactNode, RefObject, useEffect, useEffectEvent, useId, useImperativeHa
 import { createPortal } from "react-dom";
 import { api, ApiError, Finding, FindingsResponse, TriageHost } from "../../api";
 import { Button, Chip, LoadError, Tone, useToast } from "../../components/ui";
-import { canRestore, changing, Choice, choicesFor, coverOf, Decided, effectOf, expected, leaveOut, matchesAfter, nextStep, noUndo, restoreBatches, sameDecision } from "../../decision";
+import { canRestore, changing, Choice, choicesFor, Decided, effectOf, expected, leaveOut, matchesAfter, nextStep, noUndo, restoreBatches, sameDecision } from "../../decision";
+import { coveredBy } from "../../hostDecision";
 import { fetchScan, invalidateScan, refreshScan, useScan } from "../../scanData";
 import { hostsOf, openHostsOf } from "../../transforms";
 import { DismissDraft, DismissForm, FindingsChange, FpReasonText, HeldBack, saveFindings, useFormFocus } from "./DismissForm";
@@ -20,6 +21,9 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const naming = (fs: Finding[]) => (fs.length === 1 ? fs[0].title : plural(fs.length, "finding"));
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : "Couldn't save");
 const byId = (fs: Finding[]) => new Map(fs.map((f) => [f.id, f]));
+/** One save or undo at a time, whichever panel sent it: one on another finding would undo or overwrite what isn't finished. */
+const sending = { current: false };
+const STILL = "Still saving the last decision. Try again in a moment.";
 export type Draft = DismissDraft & { choice: Choice | null };
 /** Saved or not, someone has written on these since, so nothing is claimed about the rest. */
 class Since extends ApiError {
@@ -116,7 +120,6 @@ export function DecisionPanel(props: {
   const all = useScan(scanId, "/findings", pickFindings);
   const triage = useScan<{ hosts: TriageHost[] }, TriageHost[]>(scanId, "/triage", pickTriage);
   const section = useRef<HTMLElement>(null);
-  const sending = useRef(false);
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState("");      // what the box says too, for when it closes on that answer
@@ -129,7 +132,7 @@ export function DecisionPanel(props: {
   if (kept && kept !== choice) setKept(null);
   const quiet = !!kept;
   // not while saving: if that fails, what was open has to be there to say so
-  const show = (c: Choice | null) => { if (!sending.current) { setErr(""); setRefused(""); onChoice(c); } };
+  const show = (c: Choice | null) => { if (!saving && !undoing) { setErr(""); setRefused(""); onChoice(c); } };
   const close = () => show(null);
   const fresh = async () => byId((await api<FindingsResponse>(`/api/scans/${scanId}/findings`)).findings);
 
@@ -181,7 +184,7 @@ export function DecisionPanel(props: {
   // shortcut: the server saves whatever it is sent, so a change in the moment between this check and the save is not seen. Needs a
   // "only if it is still like this" on PATCH /findings to close (#568).
   const save = async (change: FindingsChange) => {
-    if (sending.current) throw new ApiError(409, "Still saving the last decision. Try again in a moment.");
+    if (sending.current) throw new ApiError(409, STILL);
     sending.current = true;
     setSaving(true);
     setErr("");
@@ -202,6 +205,13 @@ export function DecisionPanel(props: {
         onChanged();
         throw new ApiError(409, `Not saved: ${moved.length === 1 ? "this finding" : plural(moved.length, "finding")} changed since you opened ${moved.length === 1 ? "it" : "them"}. Look at it as it is now, then decide again.`);
       }
+      const risen = props.batch || props.findings.length > 1 ? mine.filter((f) => at.get(f.id)!.top_priority !== false) : [];
+      if (risen.length) {
+        refreshScan(scanId);      // then they are left out, with a way to open each
+        const text = `Not saved: ${risen.slice(0, 5).map((f) => f.title).join(", ")}${risen.length > 5 ? ` and ${risen.length - 5} more` : ""} became top priority since, so ${risen.length === 1 ? "it is" : "they are"} left out. Check what is left, then save again.`;
+        if (risen.length === mine.length) toast(text, "bad");      // nothing is left to say it beside
+        throw new ApiError(409, text);
+      }
       const sent = { ...change, ids: mine.map((f) => f.id) };
       const read = await write(mine, sent, (f, is) => matchesAfter(is, expected(f, to, change)));
       finish(mine, sent, read);
@@ -221,10 +231,13 @@ export function DecisionPanel(props: {
   const mark = (status: "verified" | "observation") => save({ ids: items.map((f) => f.id), status });
 
   const undo = async () => {
-    if (!last || sending.current) return;
+    if (undoing) return;
+    if (sending.current) return toast(STILL);
+    if (!last?.items.length) return toast(last?.unsure ? last.text : "Nothing to undo here.");
     sending.current = true;
     setUndoing(true);
     setErr("");
+    const tell = (text: string) => { setErr(text); if (!section.current) toast(text, "bad"); };      // the panel may have gone with its finding
     const was = (x: { before: Finding }, f: Finding | undefined) => !!f && f.id === x.before.id && sameDecision(f, x.before);
     let left = last.items, back = 0;
     try {
@@ -242,13 +255,11 @@ export function DecisionPanel(props: {
       onChanged();
       const since = moved ? `${moved === 1 && !back ? "It has" : moved === 1 ? "1 has" : `${moved} have`} changed since, so ${moved === 1 ? "it was" : "they were"} left as ${moved === 1 ? "it is" : "they are"}.` : "";
       onLast(back ? { text: `Undone: ${naming(ready.map((x) => x.before))}. ${since}`.trim(), items: [] } : null);
-      if (!back) setErr(`Not undone. ${since}`);
-      section.current?.focus();      // its button is going
+      if (!back) tell(`Not undone. ${since}`);
+      if (document.activeElement === document.body || section.current?.contains(document.activeElement)) section.current?.focus();      // its button is going
     } catch (e) {
       if (back) { onChanged(); onLast({ text: `Undone for ${back} of ${last.items.length}.`, items: left }); }
-      const why = e instanceof Unsure ? "The server didn't answer, so it isn't known yet whether this was undone. Press Undo again to find out." : e instanceof Since ? e.message : `${back ? "The rest wasn't" : "Not"} undone: ${errText(e)}`;
-      setErr(why);
-      if (!section.current) toast(why, "bad");
+      tell(e instanceof Unsure ? "The server didn't answer, so it isn't known yet whether this was undone. Press Undo again to find out." : e instanceof Since ? e.message : `${back ? "The rest wasn't" : "Not"} undone: ${errText(e)}`);
     } finally {
       sending.current = false;
       setUndoing(false);
@@ -272,7 +283,7 @@ export function DecisionPanel(props: {
   const notOurs = (host: string) => {
     if (all.error) return <LoadError compact what="what this covers" error={all.error} onRetry={all.reload} />;
     if (!all.data || all.refreshing) return <p className="muted m-0">Counting its open findings again…</p>;
-    const { open: n, top } = coverOf(all.data, host);
+    const { open: n, top } = coveredBy(all.data, host);
     return (
       <>
         <p className="m-0">This is about the whole host, not only this finding. <b className="mono">{host}</b> has {plural(n, "open finding")} now. The answer covers {n === 0 ? "any" : n === 1 ? "it, and any" : "them all, and any"} found on the host later.</p>
@@ -290,7 +301,7 @@ export function DecisionPanel(props: {
   };
   const send = (host: string) => {
     const h = hosts.get(host)!, has = h.ticket ? ticketLabel(h.ticket) : "", typed = !!h.ticket && !h.ticket.startsWith("http");
-    const who = h.owner || h.team, n = all.data && !all.refreshing ? coverOf(all.data, host).open : null;
+    const who = h.owner || h.team, n = all.data && !all.refreshing ? coveredBy(all.data, host).open : null;
     if (typed) return <p className="m-0"><b className="mono">{host}</b> has ticket <span className="mono">{has}</span>, typed in by hand. Update it in your own ticketing tool.</p>;
     return (
       <>

@@ -43,12 +43,6 @@ export function choicesFor(items: Finding[]): Choice[] {
   ];
 }
 
-/** The findings still open on `host`: how many, and the titles of the top-priority ones. */
-export function coverOf(findings: Finding[], host: string): { open: number; top: string[] } {
-  const on = findings.filter((f) => !closed(f) && hostsOf(f).includes(host) && !f.hosts_resolved?.includes(host));
-  return { open: on.length, top: on.filter(isTop).map((f) => f.title) };
-}
-
 /** Whether its owner has it now, and would not once its status changes: `urgent_since` starts again at that moment (age.urgent_since). */
 export function bounces(f: Finding, hosts: Hosts, now: Date): boolean {
   const list = [...hosts.values()];

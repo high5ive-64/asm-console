@@ -100,7 +100,10 @@ export function DismissForm(props: { scanId: string; items: Item[]; after: RefOb
 
   return (
     <form ref={form} tabIndex={-1} className="dismiss small" aria-labelledby={`${uid}-h`} noValidate onSubmit={submit}
-      onKeyDown={(e) => e.key === "Escape" && onClose(false)}>
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose(false);
+        if (props.save && e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault();      // in the panel a key picks the reason, so saving takes the button
+      }}>
       <b id={`${uid}-h`}>Mark {batch.length > 1 ? `${batch.length} findings` : ""} as false positive</b>
       {props.children}
       {held.length > 0 && <HeldBack held={held} onOpen={props.onOpen} />}
