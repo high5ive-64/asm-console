@@ -1691,3 +1691,4 @@ i.rt-obs, i.rt-theo { display: block; height: 100%; font-style: normal; }
 .dc-box:focus { outline: none; } .dc-box ul { margin: 4px 0 0; padding-left: 18px; } .dc-box .dismiss { margin: 0; } .dc-box .dismiss-held { padding: 0; }
 .dc-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .dc-pick label { font-weight: 600; } .dc-pick select { width: auto; max-width: 100%; }
 @media (max-width: 900px) { .dc :is(.btn, select, .opt, .linklike) { min-height: 44px; } }
+.fp-more summary { cursor: pointer; } @media (max-width: 900px) { .fp-more summary { min-height: 44px; align-content: center; } }

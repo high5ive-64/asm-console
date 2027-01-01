@@ -2,33 +2,48 @@
 // (lifecycle rail, owner, ticket, SLA, and each host's decision). The drawer, the Findings tab and the page's own links open it.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Brief, FindingDetail, NavLink, TriageHost } from "../../api";
-import { Choice, Decided } from "../../decision";
+import { Decided } from "../../decision";
 import { usePrefs } from "../../designs";
-import { invalidateScan, useScan } from "../../scanData";
+import { invalidateScan, refreshScan, useScan } from "../../scanData";
 import { Empty, LoadError } from "../../components/ui";
 import { briefActions, exploitRefs, nextAction, urgencyGate } from "../../findingFacts";
-import { AffectedHosts, AiFindingExplainer, FindingEvidenceSec, FindingFix, FindingGuidance, FindingHeader, FindingHeaderShort, FindingInstances, FindingKillChains, FindingReferences, KillChainRef, RemediationSteps, strongestLikelihood, useFindingDetail, useFindingPaths } from "./EntityDrawer";
+import { AffectedHosts, AiFindingExplainer, FindingEvidenceSec, FindingFix, FindingGuidance, FindingHeader, FindingHeaderShort, FindingInstances, FindingKillChains, FindingMore, FindingReferences, KillChainRef, RemediationSteps, strongestLikelihood, useFindingDetail, useFindingPaths } from "./EntityDrawer";
 import { slaText } from "../../transforms";
 import { ActionsRequired } from "./ActionsRequired";
 import { AssetContext } from "./AssetContext";
-import { DecisionPanel } from "./DecisionPanel";
+import { DecisionPanel, Draft } from "./DecisionPanel";
 import { Question, RealCheck, Techniques, ThreatSummary, UrgencyCard, Verdict } from "./FindingVerdict";
 import { HostTriage } from "./HostTriage";
 import { EntityKind, OpenEntity, backToList, pickFindings, pickTriage, useCardData } from "./shared";
 import { FindingWork } from "./WorkState";
 
-/** The decision panel for this finding and the rest of its issue; a top-priority one is decided alone. */
-function Decide(props: { d: FindingDetail; scanId: string; last: Decided | null; onLast: (d: Decided | null) => void; onChanged: () => void; onOpen: (id: number) => void; onHost: (host: string) => void }) {
-  const { d, ...rest } = props;
-  const [choice, setChoice] = useState<Choice | null>(null);
-  const { data, error, reload } = useScan(props.scanId, "/findings", pickFindings);
-  if (error) return <LoadError compact what="what you can decide here" error={error} onRetry={reload} />;
+/** What is open and typed in the decision panel, and for which finding. */
+export type FindingDraft = Draft & { id: number };
+
+/** The decision panel for this finding and the rest of its issue; a top-priority one is decided alone. When the newest data can't be read
+ *  (`behind`: the finding's own), what was last read stays, with one retry for all of it. */
+function Decide(props: { d: FindingDetail; scanId: string; last: Decided | null; onLast: (d: Decided | null) => void; draft: FindingDraft | null; onDraft: (d: FindingDraft | null) => void;
+  onChanged: () => void; onOpen: (id: number) => void; onHost: (host: string) => void; behind: boolean; onRetry: () => void }) {
+  const { d, behind, onRetry, onDraft, ...rest } = props;
+  const { data: now, error } = useScan(props.scanId, "/findings", pickFindings);
+  const [data, setData] = useState(now);
+  if (now && now !== data) setData(now);
+  const draft = props.draft?.id === d.id ? props.draft : { id: d.id, choice: null, reason: "", note: "" };
+  const panel = {
+    ...rest, choice: draft.choice, onChoice: (choice: Draft["choice"]) => onDraft(choice && { ...draft, choice }), draft, onDraft: (x: Draft) => onDraft({ ...draft, ...x }),
+    onHost: (host: string) => { onDraft(null); props.onHost(host); },      // the next page is about that host, not this box
+  };
+  const failed = (error || behind) && <LoadError compact what="the latest of this finding" error={error ?? "no answer"} onRetry={onRetry} />;
   const self = data?.find((f) => f.id === d.id);
+  if (failed && !self) return <>{failed}{props.last && <DecisionPanel {...panel} findings={[]} />}</>;
   if (!data || !self) return <Empty>{data ? "This finding isn't in the scan's list, so there is nothing to decide." : "Loading…"}</Empty>;
   const others = d.members.filter((m) => m.id !== d.id).length, alone = self.top_priority !== false;
   return (
-    <DecisionPanel {...rest} choice={choice} onChoice={setChoice} findings={alone ? [self] : [self, ...data.filter((f) => f.id !== d.id && d.members.some((m) => m.id === f.id))]}
-      note={alone && others > 0 ? `This covers only this finding. The other ${others} in the issue stay${others === 1 ? "s" : ""} as ${others === 1 ? "it is" : "they are"}.` : undefined} />
+    <>
+      {failed}
+      <DecisionPanel {...panel} findings={alone ? [self] : [self, ...data.filter((f) => f.id !== d.id && d.members.some((m) => m.id === f.id))]}
+        note={alone && others > 0 ? `This covers only this finding. The other ${others} in the issue stay${others === 1 ? "s" : ""} as ${others === 1 ? "it is" : "they are"}.` : undefined} />
+    </>
   );
 }
 
@@ -117,8 +132,9 @@ function DetailTab(props: {
   );
 }
 
-/** `last` is the last decision made in this visit. Results keeps it, so Undo outlives this page, which every link remounts. */
-export function FindingPage(props: { scanId: string; initial: Record<string, string | boolean>; go: (l: NavLink) => void; onEntity: OpenEntity; last: Decided | null; onLast: (d: Decided | null) => void }) {
+/** `last` is the last decision made in this visit, and `draft` the one being made. Results keeps both, as every link remounts this page. */
+export function FindingPage(props: { scanId: string; initial: Record<string, string | boolean>; go: (l: NavLink) => void; onEntity: OpenEntity; last: Decided | null; onLast: (d: Decided | null) => void;
+  draft: FindingDraft | null; onDraft: (d: FindingDraft | null) => void }) {
   const { work } = usePrefs();
   const [changed, setChanged] = useState(0);
   const id = Number(props.initial.id);
@@ -138,7 +154,9 @@ export function FindingPage(props: { scanId: string; initial: Record<string, str
   // the one place the panel opens a host's decision: its step on the Triage tab
   const openHost = (host: string) => props.go({ tab: "finding", filter: { id: String(id), view: "triage", host, ...(sibs.length > 1 ? { sibs: sibs.join(",") } : {}) } });
   if (!Number.isFinite(id)) return <Empty>No finding chosen. Open one from the Findings tab.</Empty>;
-  if (err) return <Empty>Couldn't load this finding.</Empty>;
+  if (err && !work) return <Empty>Couldn't load this finding.</Empty>;
+  const again = () => { refreshScan(props.scanId); reload(); };
+  if (err && !d) return <LoadError what="this finding" error="no answer" onRetry={again} />;
   if (!d) return <Empty>Loading…</Empty>;
   const i = sibs.indexOf(id);
   return (
@@ -154,7 +172,7 @@ export function FindingPage(props: { scanId: string; initial: Record<string, str
         )}
       </div>
       {work ? <FindingHeaderShort d={d} /> : <FindingHeader d={d} paths={paths} />}
-      {work && <Decide key={d.id} d={d} scanId={props.scanId} last={props.last} onLast={props.onLast} onHost={openHost} onOpen={open} onChanged={() => { reload(); setChanged((n) => n + 1); }} />}
+      {work && <Decide key={d.id} d={d} scanId={props.scanId} last={props.last} onLast={props.onLast} draft={props.draft} onDraft={props.onDraft} behind={err} onRetry={again} onHost={openHost} onOpen={open} onChanged={() => { reload(); setChanged((n) => n + 1); }} />}
       <nav className="tabs subtabs" role="tablist">
         <button role="tab" aria-selected={view === "detail"} className={view === "detail" ? "tab on" : "tab"} onClick={() => open(id)}>Detail</button>
         <button role="tab" aria-selected={view === "triage"} className={view === "triage" ? "tab on" : "tab"} onClick={() => open(id, "triage")}>Triage</button>
@@ -164,6 +182,7 @@ export function FindingPage(props: { scanId: string; initial: Record<string, str
           onTriage={() => open(id, "triage")} reload={reload} decides={!!work} changed={changed} />
       ) : (
         <>
+          {work && <FindingMore d={d} paths={paths} />}
           {d.work?.rows.length ? <FindingWork key={changed ? JSON.stringify(d.work) : d.id} d={d} scanId={props.scanId} onEntity={props.onEntity} /> : <Empty>No work items for this finding yet.</Empty>}
           {d.hosts.length > 0 && <HostPanel key={d.id} d={d} hosts={d.hosts} scanId={props.scanId} asked={work && typeof props.initial.host === "string" ? props.initial.host : undefined} changed={changed} onEntity={props.onEntity} onDetail={() => open(id)} />}
         </>

@@ -2,7 +2,7 @@
 // Triage, Remediation), edit any section, ask the local model for steps, add notes and links, then Create sends
 // exactly what is shown. Once linked: post notes and links as comments (the description is never rewritten)
 // and close, reopen or set it in progress, which resolves or restores the host's findings like the tool would.
-import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { api, ApiError, TicketDraft, TicketLink, TicketSections, TicketStatus } from "../../api";
 import { AiMark, Button, Chip, LoadError, useToast } from "../../components/ui";
@@ -185,8 +185,12 @@ function NewTicket(props: { scanId: string; host: string; onCreated: (ticket: st
 const STATE_ACTION: Record<TicketStatus, string> = { closed: "Close ticket", open: "Reopen", in_progress: "Mark in progress" };
 
 function LinkedTicket(props: { scanId: string; host: string; ticket: string; label: string; state: string | null | undefined;
-  onChanged: () => void; setDirty: (d: boolean) => void }) {
+  onChanged: () => void; onPolled?: () => void; setDirty: (d: boolean) => void }) {
   const toast = useToast();
+  // the server acts when the state differs from the last one it saw: a host can be marked fixed without a whole finding being counted
+  const polled = useEffectEvent((r: { state: string; resolved?: number; reopened?: number }) => {
+    if (r.resolved || r.reopened || ((r.state === "open" || r.state === "closed") && r.state !== props.state)) props.onPolled?.();
+  });
   const [state, setState] = useState<string | null | undefined>(props.state);
   const [statuses, setStatuses] = useState<TicketStatus[] | null>(null);
   const [note, setNote] = useState("");
@@ -194,8 +198,8 @@ function LinkedTicket(props: { scanId: string; host: string; ticket: string; lab
   const [changeNote, setChangeNote] = useState("");
   const [busy, setBusy] = useState("");
   useEffect(() => {
-    api<{ state: string; statuses?: TicketStatus[] }>(`/api/scans/${props.scanId}/triage/ticket-status?host=${encodeURIComponent(props.host)}`)
-      .then((r) => { if (r.state === "open" || r.state === "closed") setState(r.state); setStatuses(r.statuses ?? []); })
+    api<{ state: string; statuses?: TicketStatus[]; resolved?: number; reopened?: number }>(`/api/scans/${props.scanId}/triage/ticket-status?host=${encodeURIComponent(props.host)}`)
+      .then((r) => { if (r.state === "open" || r.state === "closed") setState(r.state); setStatuses(r.statuses ?? []); polled(r); })
       .catch(() => setStatuses([]));
   }, [props.scanId, props.host]);
   const { setDirty } = props;
@@ -274,8 +278,9 @@ export function TicketState({ state }: { state: string | null | undefined }) {
 
 export { ticketLabel } from "../../transforms";
 
+/** `onPolled`: opening a linked ticket asked the tool for its state, and that changed something here. */
 export function TicketPanel(props: { scanId: string; host: string; ticket: string | null; ticketLabel: string; ticketState?: string | null;
-  onCreated: (ticket: string) => void; onChanged: () => void; onClose: () => void }) {
+  onCreated: (ticket: string) => void; onChanged: () => void; onPolled?: () => void; onClose: () => void }) {
   const [dirty, setDirty] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -305,7 +310,7 @@ export function TicketPanel(props: { scanId: string; host: string; ticket: strin
         )}
         {props.ticket
           ? <LinkedTicket scanId={props.scanId} host={props.host} ticket={props.ticket} label={props.ticketLabel} state={props.ticketState}
-              onChanged={props.onChanged} setDirty={setDirty} />
+              onChanged={props.onChanged} onPolled={props.onPolled} setDirty={setDirty} />
           : <NewTicket scanId={props.scanId} host={props.host} onCreated={props.onCreated} setDirty={setDirty} />}
       </aside>
     </>
