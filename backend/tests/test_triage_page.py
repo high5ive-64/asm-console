@@ -223,6 +223,8 @@ COPY = "If anything above exposed a password or key, replace it too: taking the 
     ("Credential in a public file: npm registry login (/.npmrc)", "webfiles", "Then replace every credential it held"),
     ("Secret in the site's public code: Stripe live key #ab12cd34", "js-keys", "Rotate the key first"),
     ("Verified Stripe secret in GitHub repository acme/app", "trufflehog", "Rotate the exposed secret immediately"),
+    ("Cognito identity pool ID in the site's public code", "js-keys", "Turn off guest"),                  # no secret, but both outlive the host
+    ("Public S3 bucket is listable: acme-backups", "buckets", "Confirm the bucket is yours"),
     ("Apache status page open to anyone (/server-status)", "webfiles", None),      # the same tool, no secret
     ("A page about a secret garden", "zap", None),                                  # a word in the title is not evidence
 ])

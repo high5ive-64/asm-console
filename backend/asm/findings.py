@@ -237,11 +237,11 @@ JS_IDENTITY_POOL = "Cognito identity pool ID in the site's public code"
 BADDNS_TOOLS = ("baddns-live", "bbot:baddns")   # confidence parsed from baddns's own CONFIRMED/HIGH/... label
 
 
-def exposes_secret(tool: str | None, title: str | None) -> bool:
-    """A finding whose stage saw a secret, or a repository that can hold one, given out: it stays usable once the host is gone.
-    What other tools report (ZAP, BBOT, leak feeds, a listable bucket) can expose one too, but nothing in the finding says so."""
+def outlives_host(tool: str | None, title: str | None) -> bool:
+    """A finding that taking its host down doesn't end: a secret, or a repository that can hold one, was given out, or the problem is in a cloud account.
+    What other tools report (ZAP, BBOT, leak feeds) can expose a secret too, but not reliably enough to tell from the finding."""
     t = title or ""
-    return (tool == "webfiles" and t.startswith(P0_FILE_TITLES)) or (tool == "js-keys" and t.startswith(JS_KEY)) or tool == "trufflehog"
+    return (tool == "webfiles" and t.startswith(P0_FILE_TITLES)) or (tool == "js-keys" and t.startswith((JS_KEY, JS_IDENTITY_POOL))) or tool in ("trufflehog", "buckets")
 
 
 def p0_floor(f: dict) -> tuple[int, str] | None:

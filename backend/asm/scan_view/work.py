@@ -19,7 +19,7 @@ from collections import Counter
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
-from ..findings import exposes_secret
+from ..findings import outlives_host
 from .age import _age_days
 
 PRIORITIES = ("P1", "P2", "P3", "P4")
@@ -171,14 +171,14 @@ COPY_REMAINS = "If anything above exposed a password or key, replace it too: tak
 
 def owner_actions(issues: list[dict], *, decision: str | None, due: str | None) -> list[dict]:
     """What the owner is asked to do: one line per distinct fix, worst first, then the reply-by line. A host that shouldn't exist is
-    taken down instead, which leaves only the fixes of what exposed a secret."""
+    taken down instead, which leaves only the fixes of what outlives it."""
     out: list[dict] = []
     gone = decision == "should_not_exist"
     if gone:
         out.append({"text": TAKEDOWN, "closes": [i["title"] for i in issues]})
     seen: dict[str, int] = {}
     for i in issues:
-        if gone and not exposes_secret(i.get("tool"), i["title"]):
+        if gone and not outlives_host(i.get("tool"), i["title"]):
             continue
         fix = fix_text(i)
         if fix in seen:

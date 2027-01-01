@@ -5,7 +5,7 @@ the preview, may edit them, and Create sends what they approved. Scan-derived va
 """
 from __future__ import annotations
 
-from ..findings import exposes_secret
+from ..findings import outlives_host
 from ..scan_view import COPY_REMAINS, TAKEDOWN, TRIAGE_DECISIONS
 from .compose import code, esc
 
@@ -130,7 +130,7 @@ def remediation(ctx: dict) -> str:
     out = ["## Remediation"] + ([] if gone else ["", "Recommended next steps, highest risk first."])
     steps: dict[str, list[dict]] = {}          # issues sharing one fix are one step (e.g. several missing headers)
     for f in ctx["issues"]:
-        if gone and not exposes_secret(f["tool"], f["title"]):
+        if gone and not outlives_host(f["tool"], f["title"]):
             continue
         steps.setdefault(f["guidance"].get("fix") or f"#{f['fid']}", []).append(f)
     choice = ctx["triage"].get("actions") or {}
