@@ -15525,6 +15525,12 @@
       "closes": [],
       "custom": false,
       "on": true,
+      "text": "If anything above exposed a password or key, replace it too: taking the host down does not undo a copy."
+     },
+     {
+      "closes": [],
+      "custom": false,
+      "on": true,
       "text": "Reply by 2026-10-20 to confirm it is done or give a date"
      }
     ],
@@ -18091,7 +18097,7 @@
    "provider": null,
    "sections": {
     "description": "## Description\n\n**legacy.acme.com** is on the external attack surface of acme.com (Outsider ASM scan `acme000000000004`, 2026-12-04). It has 1 open issue: 1 high.\n\n**Exposure:** not answering on the web, hosted by a third party.\n\n### Findings\n\n**1. Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover**\n- Severity: high; risk 45 (high) \u2014 possible subdomain takeover, not confirmed; high severity; takeover-prone; open 67d\n- ATT&CK: [T1584.001 Compromise Infrastructure: Domains](https://attack.mitre.org/techniques/T1584/001/) (Resource Development)\n- First seen 2026-10-06\n- Evidence: `legacy.acme.com CNAME acme-legacy.herokuapp.com`",
-    "remediation": "## Remediation\n\n### Decommission this host and remove its DNS record\n\nThis host shouldn't exist. Taking it down removes it from every finding above, so they need no fix of their own here.\n\n### Verify\n\n- Re-scan after the fix to confirm the exposure has gone.\n- Closing this ticket marks these findings resolved in Outsider ASM; reopening it puts them back.",
+    "remediation": "## Remediation\n\n### 1. Decommission this host and remove its DNS record\n\nThis host shouldn't exist, so take it down.\n\nIf anything above exposed a password or key, replace it too: taking the host down does not undo a copy.\n\n### Verify\n\n- Re-scan after the fix to confirm the exposure has gone.\n- Closing this ticket marks these findings resolved in Outsider ASM; reopening it puts them back.",
     "triage": "## Triage\n\n- Decision: Shouldn't exist (decommission)\n- Owner: Marcus Webb\n- Team: Web Engineering\n- Business criticality: low\n- Triage note: Decommission the Heroku app and remove the CNAME.\n\n### Kill chain (MITRE ATT&CK)\n\n1. [Resource Development](https://attack.mitre.org/tactics/TA0042/) (TA0042): [T1584.001 Compromise Infrastructure: Domains](https://attack.mitre.org/techniques/T1584/001/)\n\n### Attack paths through this host\n\n**Subdomain takeover of a trusted name (legacy.acme.com)** \u2014 attack type: phishing; high severity, observed\nPrecondition: The domain is spoofable (no DMARC reject) or a lookalike is registered, giving an attacker a credible sender or site.\n\n1. Find a dangling DNS record: Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover ([T1590.002](https://attack.mitre.org/techniques/T1590/002/))\n1. Claim the abandoned target and serve content from a trusted name: legacy.acme.com resolves to an unclaimed third-party target an attacker can register. ([T1584.001](https://attack.mitre.org/techniques/T1584/001/), [T1656](https://attack.mitre.org/techniques/T1656/))\n\nImpact: Credential theft and business-email-compromise against staff, customers and suppliers; a lookalike can also feed poisoned content to agents."
    },
    "statuses": [],

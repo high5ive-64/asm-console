@@ -1,5 +1,5 @@
 // The Host decisions tab (Work, ?tab=triage): decide, assign and ticket unknown hosts.
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, AiOutput, TriageHost, WorkFix } from "../../api";
 import { usePrefs } from "../../designs";
 import { invalidateScan } from "../../scanData";
@@ -130,14 +130,18 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [ident, setIdent] = useState<Set<string>>(new Set());   // rows whose identify fields (criticality, owner, team) are open (#194)
   const toast = useToast();
+  const asked = useRef(0);      // only the newest answer counts: one asked for before a save can arrive after it
   const load = useCallback(
-    () =>
-      api<{ hosts: TriageHost[]; decisions: Record<string, string>; fixes?: WorkFix[] }>(`/api/scans/${props.scanId}/triage`).then((r) => {
+    () => {
+      const n = ++asked.current;
+      return api<{ hosts: TriageHost[]; decisions: Record<string, string>; fixes?: WorkFix[] }>(`/api/scans/${props.scanId}/triage`).then((r) => {
+        if (n !== asked.current) return;
         setErr(null);
         setHosts(r.hosts);
         setFixes(r.fixes ?? []);
         setDecisions(r.decisions);
-      }).catch(setErr),
+      }).catch((e) => { if (n === asked.current) setErr(e); });
+    },
     [props.scanId]
   );
   const [err, setErr] = useState<unknown>(null);

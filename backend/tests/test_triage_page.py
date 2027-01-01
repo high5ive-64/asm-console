@@ -9,6 +9,7 @@ from test_pipeline import tools  # noqa: F401  (fixture)
 from test_results import finished_scan
 from test_tickets import _set
 from asm import cmdb, host_links
+from asm.scan_run.intake import _finding
 from asm.tickets import ConnectorError, servicenow
 from asm.webrefs import MAX_PER_HOST, extract_refs
 
@@ -211,6 +212,43 @@ def test_ticked_off_and_custom_actions_show_in_the_brief_and_shape_the_ticket(au
     client.put(f"/api/scans/{sid}/triage", json={"hosts": [host], "actions": {"off": [], "extra": []}}, headers=h)
     again = _brief(client, h, sid, host).json()["work"]["actions"]
     assert all(a["on"] and not a["custom"] for a in again)
+
+
+COPY = "If anything above exposed a password or key, replace it too: taking the host down does not undo a copy."
+
+
+@pytest.mark.parametrize("title,tool,kept", [
+    ("Exposed environment file (.env) (/.env)", "webfiles", "Then replace every credential it held"),
+    ("Exposed Git repository config (/.git/config)", "webfiles", "Then replace every credential it held"),
+    ("Credential in a public file: npm registry login (/.npmrc)", "webfiles", "Then replace every credential it held"),
+    ("Secret in the site's public code: Stripe live key #ab12cd34", "js-keys", "Rotate the key first"),
+    ("Verified Stripe secret in GitHub repository acme/app", "trufflehog", "Rotate the exposed secret immediately"),
+    ("Apache status page open to anyone (/server-status)", "webfiles", None),      # the same tool, no secret
+    ("A page about a secret garden", "zap", None),                                  # a word in the title is not evidence
+])
+def test_a_host_that_should_not_exist_still_needs_its_exposed_secrets_replaced(authed, tools, title, tool, kept):  # noqa: F811
+    client, h, sid = finished_scan(authed, tools)
+    host, _ = _first_with_issues(client, h, sid)
+    db = _db()
+    try:
+        _finding(db, sid, "exposure", "high", title, host, tool, "x")
+    finally:
+        db.close()
+
+    def advice():
+        b = _brief(client, h, sid, host).json()
+        d = client.get(f"/api/scans/{sid}/triage/ticket-draft?host={host}", headers=h).json()
+        return b, d["sections"]["remediation"]
+
+    client.put(f"/api/scans/{sid}/triage", json={"hosts": [host], "decision": "should_not_exist"}, headers=h)
+    b, rem = advice()
+    texts = [a["text"] for a in b["work"]["actions"]]
+    assert texts[0].startswith("Decommission this host") and texts[-1].startswith("Reply by") and texts[-2] == COPY
+    assert len(texts) == (4 if kept else 3) and (kept is None or kept in texts[1])
+    assert all(t in rem for t in texts[:-1]) and "need no fix" not in rem                    # the ticket asks for the same, word for word
+    assert rem.count("\n### ") == len(texts) - 1                                             # the steps, and Verify
+    fixes = {f["fix"]: f for f in client.get(f"/api/scans/{sid}/triage", headers=h).json()["fixes"] if host in [x["host"] for x in f["hosts"]]}
+    assert set(fixes) == set(texts[:-2])                                                     # the reminder is no fix to count
 
 
 # ---- suggestions and context in the brief -----------------------------------------------------------------------

@@ -121,7 +121,7 @@ export function HostWindow(props: { scanId: string; host: string; onClose: () =>
       if (e instanceof ApiError) throw e;      // the app answered: it said no
       const keys = Object.keys(body) as Key[], at = await fresh().then(answersOf, () => null);
       if (at && keys.every((k) => at[k] === trimmed(body[k]))) return {};
-      if (at && keys.every((k) => at[k] === was[k])) throw new Error("the app didn't answer, and the host still has its earlier answers. Try again.");
+      if (at && keys.every((k) => at[k] === was[k])) throw new Error("the app didn't answer, and nothing changed on the host. Try again.");
       throw new Unsure(at ? "the app didn't answer, and the host now has other answers. Close this and open it again to see them." : "the app didn't answer, and the host couldn't be read again. Check it before you go on.");
     }
   };
@@ -129,23 +129,18 @@ export function HostWindow(props: { scanId: string; host: string; onClose: () =>
   const settle = async (saved: Partial<Answers> = {}) => {
     invalidateScan(scanId);      // counts, priorities and the queue move on every tab
     onSaved?.();
-    try {      // awaited, so the form never shows the old answers in between
-      const got = await fetchScan<Brief>(scanId, briefPath), at = answersOf(got);
-      if ((Object.keys(saved) as Key[]).every((k) => at[k] === saved[k])) return got;
-      invalidateScan(scanId, [briefPath]);      // that read was already under way before the save
-      return await fetchScan<Brief>(scanId, briefPath);
-    }
+    try { return await fetchScan<Brief>(scanId, briefPath); }      // so the form never shows the old answers in between
     catch { setB((x) => x && withAnswers(x, saved)); return null; }
   };
   const reopened = (n?: number) => { if (n) toast(`Ticket link changed: ${n} finding${n === 1 ? "" : "s"} back to ${n === 1 ? "its" : "their"} earlier status`); };
   /** One at a time: a second press while one is on its way does nothing. */
-  const once = async (run: () => Promise<void>, failed: string) => {
+  const once = async (run: () => Promise<void>, what: "saved" | "undone" | "unlinked") => {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
     setErr("");
     setSaid("");
-    try { await run(); } catch (e) { setErr(e instanceof Unsure ? `It may not have been saved: ${e.message}` : `${failed}: ${e instanceof Error ? e.message : "no answer from the app"}`); }
+    try { await run(); } catch (e) { setErr(e instanceof Unsure ? `It may not have been ${what}: ${e.message}` : `Not ${what}: ${e instanceof Error ? e.message : "no answer from the app"}`); }
     finally { sending.current = false; setBusy(false); }
   };
 
@@ -183,7 +178,7 @@ export function HostWindow(props: { scanId: string; host: string; onClose: () =>
       settled(all);
       setLeaving(false);
       setSaid(`Saved: ${changed.map((k) => NAME[k]).join(", ")}.${late ? " What you typed since isn't saved yet." : ""}`);
-    }, "Not saved");
+    }, "saved");
   };
   const endUndo = () => { setDone(null); box.current?.querySelector<HTMLElement>("[type=submit]")?.focus(); };      // its button goes
   const undo = () => void once(async () => {
@@ -203,14 +198,14 @@ export function HostWindow(props: { scanId: string; host: string; onClose: () =>
     // the priority clock doesn't rewind (work.clock_since), so the due date can differ from the one before the save
     const due = after ? after.work?.sla?.due ?? null : done.due;
     setSaid(`Undone.${"ticket" in done.saved ? " The ticket reference stays." : ""}${due !== done.due ? ` ${due ? `Its due date is now ${due}` : "It has no due date now"}; before the save ${done.due ? `it was ${done.due}` : "it had none"}.` : ""}`);
-  }, "Not undone");
+  }, "undone");
   const unlink = () => void once(async () => {
     reopened((await write({ ticket: "" }, now!)).reopened);
     drop(["ticket"]);
     await settle({ ticket: null });
     setSaid("Ticket unlinked. It stays open in its own tool.");
     ticketBox.current?.focus();
-  }, "Not unlinked");
+  }, "unlinked");
   const ticketChanged = useCallback(() => { invalidateScan(scanId); onSaved?.(); }, [scanId, onSaved]);
 
   const decision = value("decision"), crit = value("criticality"), sug = b?.suggestions;

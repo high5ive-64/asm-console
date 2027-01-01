@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { coveredBy, criticalityEffect, decisionEffect, HostFacts } from "../hostDecision";
 import type { Finding } from "../api";
+import { QueueHost, workQueue } from "../workQueue";
 
 const host: HostFacts = { host: "a.acme.com", inCmdb: false, why: [], stage: "identify" };
 // what `why` changes in a sentence is tested against the server's own words, in e2e/host-window.e2e.ts
@@ -36,8 +37,19 @@ describe("decisionEffect", () => {
     expect(decisionEffect("", { ...host, inCmdb: true }, 1)).toContain("known from your CMDB");
   });
   it("not ours says where the findings go in the new list", () => {
-    expect(decisionEffect("not_ours", host, 2)).toMatch(/move to Dismissed in the new Findings list, unless another host of yours also has them/);
+    expect(decisionEffect("not_ours", host, 2)).toMatch(/In the new Findings list, .* others to Dismissed/);
     expect(decisionEffect("not_ours", host, 0)).not.toContain("Dismissed");
+  });
+  it("says which list a finding goes to, as the new list then puts it", () => {
+    const t = decisionEffect("not_ours", host, 2);
+    const at = (over: Partial<Finding>) => {
+      const views = workQueue([f({ severity: "low", risk_band: "low", hosts: ["a.acme.com", "b.acme.com"], ...over })], [{ host: "a.acme.com", decision: "not_ours" }, { host: "b.acme.com", decision: null }] as QueueHost[], new Date());
+      return Object.entries(views).filter(([, v]) => v.length).map(([k]) => k);
+    };
+    expect(at({ hosts: ["a.acme.com"] })).toEqual(["dismissed"]);
+    expect(at({ hosts_resolved: ["b.acme.com"] })).toEqual(["fix"]);
+    expect(at({})).toEqual(["plan"]);
+    expect(t).toContain("one still open on another host of yours stays in the queue. Of the rest, those already marked fixed on another host go to Check the fix, and the others to Dismissed.");
   });
   it("promises a due date only where there are open findings", () => {
     const closed = { ...host, stage: "closed" };
@@ -51,6 +63,8 @@ describe("decisionEffect", () => {
   });
   it("shouldn't exist asks for a decommission in the brief and in the ticket", () => {
     expect(decisionEffect("should_not_exist", host, 1)).toMatch(/brief and a new ticket ask the owner to decommission it and remove its DNS record/);
+    expect(decisionEffect("should_not_exist", host, 1)).toMatch(/replace any password or key .* doesn't undo a copy/);
+    expect(decisionEffect("should_not_exist", host, 0)).not.toContain("password");
   });
 });
 

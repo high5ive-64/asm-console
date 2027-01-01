@@ -26,9 +26,9 @@ export function decisionEffect(decision: string, h: HostFacts, open: number | nu
   }
   switch (decision) {
     case "not_ours":
-      return `${stay} in the totals and the rating, but the host leaves the work queue: no priority and no due date.${open === 0 ? "" : " Its findings move to Dismissed in the new Findings list, unless another host of yours also has them."}${known} This doesn't stop scans of the host.`;
+      return `${stay} in the totals and the rating, but the host leaves the work queue: no priority and no due date.${open === 0 ? "" : " In the new Findings list, one still open on another host of yours stays in the queue. Of the rest, those already marked fixed on another host go to Check the fix, and the others to Dismissed."}${known} This doesn't stop scans of the host.`;
     case "should_not_exist":
-      return `Its brief and a new ticket ask the owner to decommission it and remove its DNS record, instead of listing fixes.${known}${drop}`;
+      return `Its brief and a new ticket ask the owner to decommission it and remove its DNS record${open === 0 ? "" : ", instead of listing every fix, and to replace any password or key it exposed: taking it down doesn't undo a copy"}.${known}${drop}`;
     case "third_party_ours":
       return `Its findings stay in your queue, for you to follow up with the vendor.${known}${drop}`;
     case "ours_unrecorded":

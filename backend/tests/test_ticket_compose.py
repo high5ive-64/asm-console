@@ -174,9 +174,16 @@ def test_draft_asks_for_what_the_brief_asks_for(decision):
     rem = draft.remediation({**CTX, "triage": {**CTX["triage"], "decision": decision}})
     asked = [a["text"] for a in owner_actions(CTX["issues"], decision=decision, due=None) if a["closes"]]
     assert asked and all(text in rem for text in asked)
+    assert ("taking the host down does not undo a copy" in rem) is (decision == "should_not_exist")
     for fix in ("Patch to the fixed version.", "Add the missing headers.", "Break the attack paths"):
         assert (fix in rem) is (decision != "should_not_exist")
     assert "### Verify" in rem
+
+
+def test_a_decommission_with_nothing_open_speaks_of_no_findings():
+    rem = draft.remediation({**CTX, "issues": [], "more_issues": 0, "triage": {**CTX["triage"], "decision": "should_not_exist"}})
+    assert "Decommission this host" in rem and "above" not in rem and "copy" not in rem
+    assert [a["text"] for a in owner_actions([], decision="should_not_exist", due=None)] == ["Decommission this host and remove its DNS record", "Reply to confirm it is done or give a date"]
 
 
 def test_a_decommission_ticked_off_in_the_brief_is_not_asked_for():

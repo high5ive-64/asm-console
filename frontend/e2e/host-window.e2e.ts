@@ -335,6 +335,7 @@ test.describe("with the switch on", () => {
           if (/counts as an unknown host/.test(says)) expect(diff, where).toBe(start ? 1 : 0);
           const asked = after.work!.actions.map((a) => a.text).join(" "), draft = await get<{ sections: { triage: string; remediation: string } }>(page, `/triage/ticket-draft?host=${host}`);
           for (const t of [asked, draft.sections.remediation]) expect(/Decommission this host and remove its DNS record/.test(t), where).toBe(/brief and a new ticket ask the owner to decommission it and remove its DNS record/.test(says));
+          for (const t of [asked, draft.sections.remediation]) expect(/taking the host down does not undo a copy/.test(t), where).toBe(/taking it down doesn't undo a copy/.test(says));
           if (d) expect(draft.sections.triage).not.toContain("not decided yet");
           expect(await statuses(), where).toEqual(counted);
         }
@@ -347,7 +348,7 @@ test.describe("with the switch on", () => {
   test("'Not ours' moves the finding to Dismissed in the new list, as it says", async ({ page }) => {
     const w = await open(page);
     await w.getByRole("radio", { name: /^Not ours/ }).check();
-    await expect(w.locator(".hw-effect").first()).toContainText("move to Dismissed in the new Findings list, unless another host");
+    await expect(w.locator(".hw-effect").first()).toContainText("go to Check the fix, and the others to Dismissed");
     await page.goto(`/scans/${SCAN}?tab=findings`);
     const chip = page.getByRole("button", { name: /^Dismissed/ });
     const was = await chip.innerText();
@@ -497,7 +498,7 @@ test.describe("with the switch on", () => {
       keep = false;
       await note.fill("two");
       await press();
-      await expect(w.getByRole("alert")).toContainText("Not saved: the app didn't answer, and the host still has its earlier answers");
+      await expect(w.getByRole("alert")).toContainText("Not saved: the app didn't answer, and nothing changed on the host");
       await expect(note).toHaveValue("two");
       await page.unroute(PUT);
       await page.route(PUT, async (route) => { if (route.request().method() !== "PUT") return route.fallback(); readable = false; await route.abort(); });
@@ -505,6 +506,61 @@ test.describe("with the switch on", () => {
       await expect(w.getByRole("alert").filter({ hasText: "It may not have been saved" })).toBeVisible();
       await expect(note).toHaveValue("two");
     } finally { await put(page, NONE); }
+  });
+
+  test("a lost reply to Undo or Unlink is told in their own words", async ({ page }) => {
+    await page.route(/\/triage\/ticket-status/, (r) => r.fulfill({ json: { state: "open" } }));
+    await put(page, { ticket: "https://github.com/acme/app/issues/11" });
+    const w = await open(page), alert = w.getByRole("alert");
+    let readable = true;
+    try {
+      await w.getByLabel("Note").fill("one");
+      await w.getByRole("button", { name: "Save" }).click();
+      await expect(w.getByRole("button", { name: "Undo" })).toBeVisible();
+      await page.route(PUT, (route) => { if (route.request().method() !== "PUT") return route.fallback(); readable = false; return route.abort(); });
+      await page.route(/\/triage\/brief\?/, (route) => (readable ? route.fallback() : route.abort()));
+      await w.getByRole("button", { name: "Undo" }).click();
+      await expect(alert).toContainText("It may not have been undone: the app didn't answer");
+      await w.getByRole("button", { name: "Unlink ticket" }).click();
+      await expect(alert).toContainText("It may not have been unlinked: the app didn't answer");
+      await page.unroute(PUT);
+      await page.route(PUT, (route) => (route.request().method() === "PUT" ? route.abort() : route.fallback()));
+      readable = true;
+      await w.getByRole("button", { name: "Undo" }).click();
+      await expect(alert).toContainText("Not undone: the app didn't answer, and nothing changed on the host");
+      await w.getByRole("button", { name: "Unlink ticket" }).click();
+      await expect(alert).toContainText("Not unlinked: the app didn't answer, and nothing changed on the host");
+    } finally { await put(page, { ...NONE, ticket: "" }); }
+  });
+
+  test("a read already under way when a save lands doesn't bring the old answers back to the row", async ({ page }) => {
+    await page.route(/\/triage\/ticket-status/, (r) => r.fulfill({ json: { state: "closed" } }));      // not what the list has, so the window reads the list again
+    await put(page, { ticket: "https://github.com/acme/app/issues/12" });
+    let hold = false, release = () => {};
+    const late = new Promise<void>((r) => { release = r; });
+    let held = 0;
+    await page.route(PUT, async (route) => {
+      if (route.request().method() !== "GET" || !hold) return route.fallback();
+      hold = false;
+      held++;
+      const response = await route.fetch();      // the old answers, delivered last
+      await late;
+      await route.fulfill({ response });
+    });
+    const w = await open(page);
+    try {
+      hold = true;
+      await w.getByRole("button", { name: "↻" }).click();
+      await expect.poll(() => held).toBe(1);
+      await w.getByLabel("Note").fill("newer");
+      await w.getByRole("button", { name: "Save" }).click();
+      await expect(w.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+      const row = page.locator("table.triage tr", { has: page.locator(`[aria-label="Decide… ${HOST}"]`) });
+      await expect(row).toContainText("newer");
+      release();
+      await page.waitForTimeout(300);
+      await expect(row).toContainText("newer");
+    } finally { release(); await put(page, { ...NONE, ticket: "" }); }
   });
 
   test("when the page can't be read again after a save it says so, in the window and above the list", async ({ page }) => {
