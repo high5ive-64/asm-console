@@ -17,9 +17,9 @@ const closed = (f: Finding) => f.status === "false_positive" || f.status === "re
 const isTop = (f: Finding) => f.top_priority !== false;
 const everyHostFixed = (f: Finding) => hostsOf(f).length > 0 && hostsOf(f).every((h) => f.hosts_resolved?.includes(h));
 
-/** A top-priority finding is never decided with others. */
-export function leaveOut(findings: Finding[]): { items: Finding[]; held: Finding[] } {
-  return findings.length > 1 ? { items: findings.filter((f) => !isTop(f)), held: findings.filter(isTop) } : { items: findings, held: [] };
+/** A top-priority finding is never decided with others. `always`: nor from a list's selection, where it may be the only one left. */
+export function leaveOut(findings: Finding[], always = false): { items: Finding[]; held: Finding[] } {
+  return always || findings.length > 1 ? { items: findings.filter((f) => !isTop(f)), held: findings.filter(isTop) } : { items: findings, held: [] };
 }
 
 /** The ones a new status is news to. */

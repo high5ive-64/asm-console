@@ -321,7 +321,7 @@ test.describe("with the switch on", () => {
     await page.getByRole("button", { name: "Show more (1800 left)" }).click();
     await expect(rows(page)).toHaveCount(400);
     const row = rows(page).nth(350).locator("button.q-title"), title = await row.innerText();
-    await row.click();
+    await row.press("Enter");      // a click shows it in the reading pane first
     await expect(page).toHaveURL(/tab=finding&/);
     await page.goBack();
     await expect(page.locator("button.q-title", { hasText: title }).first()).toBeFocused();   // the row past the first step is there again
@@ -367,7 +367,7 @@ test.describe("with the switch on", () => {
     await page.goto(LIST);
     for (let i = 0; i < 2; i++) await page.getByRole("button", { name: /^Show more/ }).click();
     const at = rows(page).nth(450).locator("button.q-title"), next = await rows(page).nth(451).locator("button.q-title").getAttribute("data-row");
-    await at.click();
+    await at.press("Enter");
     await expect(page.locator(".drawer-pos")).toHaveText("101 / 200");
     await page.getByRole("button", { name: "Next finding" }).click();
     await expect(page).toHaveURL(new RegExp(`id=${/\d+$/.exec(next!)![0]}&`));
@@ -461,7 +461,7 @@ test.describe("with the switch on", () => {
     await expect(view(page, "Plan")).toBeFocused();          // changing the view keeps the place
     await expect(view(page, "Plan")).toHaveAttribute("aria-pressed", "true");
     await page.getByLabel("Group by").focus();
-    for (let i = 0; i < 4 && !(await rows(page).first().locator("button.q-title").evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press("Tab");
+    for (let i = 0; i < 6 && !(await rows(page).first().locator("button.q-title").evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press("Tab");
     await expect(rows(page).first().locator("button.q-title")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.locator(".finding-page")).toBeVisible();

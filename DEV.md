@@ -147,6 +147,19 @@ So urgent work on a ticket linked before migration `038` stays in Needs you, unt
 - **A not-checked row can't be opened:** `/changes` sends no finding id for it.
 - `leaveList()` keeps the view, row and scroll position when a finding opens, for this visit only. `backToList()` uses them only for a finding opened from that list. Previous and next cover 200 findings around it (`around()`).
 
+### The reading pane, keys and selection
+
+All of it is in `WorkQueue.tsx`, which draws `ReadingPane.tsx` from 1200 px. `e2e/reading-pane.e2e.ts` holds the behaviour, including that none of it exists with the switch off.
+
+- **The list changes once.** While any of its three requests is under way it stays as it was (`kept`), so rows don't move twice and nothing is judged on half an answer.
+- **The current row (`cur`) never changes because the list was read again.** It is found by name (`nameRows()`), then by finding id. If it has left the list, the pane keeps it and says so, and j and k go on from where it was (`beside()`).
+- **Only a decision saved here moves it on** (`done`, set by `onSaved`), once the list is right again, and not while its ticket panel is open. The focus follows only if it was in the pane, in the batch panel or nowhere.
+- **A click shows a row, and a click on the current row opens it.** Enter and Space on a row always open it, so the list needs no keys of its own. Focus on a row makes it current.
+- **What the scan saw is asked for after 200 ms on one finding**, by a component keyed by that finding, so a late answer has nowhere to land.
+- **Keys** are one `keydown` listener. Add a key there, to `KEYS` in `ReadingPane.tsx` and to the README. Only `u` writes. They stop in fields, with Ctrl, Cmd or Alt, during composition, while any `role="dialog"` is open, and when a form has text in it. `keys: false` in `Prefs` turns them off.
+- **A selection is a set of finding ids,** dropped when they leave the list. `DecisionPanel` with `batch` offers only what fits every finding, and holds back top-priority ones even when one is selected alone.
+- **Undo is drawn in one place:** with the selection, else in the pane, else above the list.
+
 ### The decision panel
 
 With *Try the new Work screens* on, `FindingPage` draws `DecisionPanel.tsx` under a three-row header (`FindingHeaderShort`), and question 1 loses its own verdict (`Verdict`). With it off, neither runs; `e2e/decision-panel.e2e.ts` checks the page and its requests.

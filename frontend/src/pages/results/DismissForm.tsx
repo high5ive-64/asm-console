@@ -40,12 +40,12 @@ export function useFormFocus(form: RefObject<HTMLElement | null>, after: RefObje
 }
 
 /** The top-priority findings a group leaves out, with a way to open each. */
-export function HeldBack({ held, onOpen }: { held: Item[]; onOpen: (id: number) => void }) {
+export function HeldBack({ held, onOpen, titled }: { held: Item[]; onOpen: (id: number) => void; titled?: boolean }) {
   return (
     <div>
       <p className="tk-warn">{held.length} top-priority finding{held.length === 1 ? "" : "s"} left out. Decide {held.length === 1 ? "it" : "them"} one at a time.</p>
       <ul className="dismiss-held">
-        {held.slice(0, 20).map((i) => <li key={i.id}><button type="button" className="linklike small" onClick={() => onOpen(i.id)}>Open {i.host ?? i.title} ›</button></li>)}
+        {held.slice(0, 20).map((i) => <li key={i.id}><button type="button" className="linklike small" onClick={() => onOpen(i.id)}>Open {titled ? i.title : i.host ?? i.title}{titled && i.host ? ` on ${i.host}` : ""} ›</button></li>)}
         {held.length > 20 && <li className="muted">and {held.length - 20} more</li>}
       </ul>
     </div>

@@ -162,7 +162,7 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
       {tab === "ips" && <IpsTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
       {tab === "paths" && <AttackPathsTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "findings" && !work && <FindingsTab key={nav} scanId={props.scan.id} initial={filter} onOpen={openFinding} go={go} />}
-      {tab === "findings" && work && <WorkQueue key={nav} scan={props.scan} initial={filter} onOpen={openFinding} go={go} everything={(p) => <FindingsTab {...p} />} />}
+      {tab === "findings" && work && <WorkQueue key={nav} scan={props.scan} initial={filter} onOpen={openFinding} go={go} last={last} onLast={setLast} everything={(p) => <FindingsTab {...p} />} />}
       {tab === "finding" && <FindingPage key={nav} scanId={props.scan.id} initial={filter} go={go} onEntity={openEntity} last={last} onLast={setLast} />}
       {tab === "dashboard" && <WorkDashboard key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
       {tab === "triage" && <TriageTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}

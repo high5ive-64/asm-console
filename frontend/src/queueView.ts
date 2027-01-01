@@ -79,6 +79,24 @@ export function capGroups(groups: RowGroup[], n: number): RowGroup[] {
   });
 }
 
+export interface Line { key: string; p: Placed }
+/** Each group's rows with a name that stays theirs when the list is read again, so a row can be found wherever it went. */
+export function nameRows(groups: RowGroup[]): Line[][] {
+  return groups.map((g) => {
+    const seen = new Map<string, number>();
+    return g.rows.map((p) => {
+      const key = `${g.name ?? ""}|${"id" in p.item ? p.item.id : `old|${[p.item.area, p.item.tool, p.item.host ?? "", p.item.title].join("|")}`}`, n = seen.get(key) ?? 0;
+      seen.set(key, n + 1);
+      return { key: n ? `${key}|${n}` : key, p };
+    });
+  });
+}
+
+/** The nearest row after (1) or before (-1) `key` in `order` that is still listed. `order` is the list as it was when `key` was last in it. */
+export function beside(order: string[], key: string, by: 1 | -1, listed: (key: string) => boolean): string | undefined {
+  for (let i = order.indexOf(key) + by; i >= 0 && i < order.length; i += by) if (listed(order[i])) return order[i];
+}
+
 /** The findings a list sends as previous and next: `n` of them around the one that was opened, so the address stays short. */
 export function around(ids: number[], id: number, n = 200): number[] {
   const from = Math.max(0, Math.min(ids.indexOf(id) - n / 2, ids.length - n));

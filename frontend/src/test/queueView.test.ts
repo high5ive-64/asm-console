@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Changes, Finding, Overview, WorkFix } from "../api";
 import type { NotChecked, Placed, QueueHost } from "../workQueue";
-import { around, capGroups, groupRows, matches, notLookedAt, ownersOf, rowHosts, viewOf } from "../queueView";
+import { around, beside, capGroups, groupRows, matches, nameRows, notLookedAt, ownersOf, rowHosts, viewOf } from "../queueView";
 
 const f = (id: number, o: Partial<Finding> = {}): Placed =>
   ({ view: "needs", reason: "", item: { id, title: `t${id}`, group: `g${id}`, severity: "high", status: "observation", hosts: ["a.example"], ...o } as Finding });
@@ -93,4 +93,28 @@ describe("what the scan didn't look at", () => {
     expect(notLookedAt(o({ didnt_run: undefined, sources: src }), c(), null)).toContain("No answer: Naabu (turned off for this scan)");
   });
   it("counts earlier ports that weren't checked", () => expect(notLookedAt(o(), c({ ports: { not_checked: [{}] } as never }), null)[0]).toMatch(/1 earlier port wasn't checked/));
+});
+
+describe("a row keeps its name when the list is read again", () => {
+  const names = (list: Placed[], by = "") => nameRows(groupRows(list, by, new Map(), [])).flat().map((r) => r.key);
+  it("whatever its place, and two that read the same have two names", () => {
+    expect(names([f(2), f(1)])).toEqual(names([f(1), f(2)]).reverse());
+    const old = nc(), twin = nc(), other = nc({ title: "another" });
+    const [a, b, c] = names([old, twin, other]);
+    expect(new Set([a, b, c]).size).toBe(3);
+    expect(names([other, nc()])).toEqual([c, a]);
+  });
+  it("once for each group it is in", () => {
+    expect(new Set(names([f(1, { hosts: ["a.example", "b.example"] })], "host")).size).toBe(2);
+  });
+});
+
+describe("the row beside one, in the order it was last seen in", () => {
+  const order = ["a", "b", "c", "d"], all = (k: string) => order.includes(k);
+  it("goes one on or back, and stops at the ends", () => {
+    expect([beside(order, "b", 1, all), beside(order, "b", -1, all), beside(order, "d", 1, all), beside(order, "a", -1, all)]).toEqual(["c", "a", undefined, undefined]);
+  });
+  it("skips what has gone since", () => {
+    expect([beside(order, "b", 1, (k) => k === "d"), beside(order, "b", 1, (k) => k === "a"), beside(order, "b", -1, (k) => k === "a")]).toEqual(["d", undefined, "a"]);
+  });
 });

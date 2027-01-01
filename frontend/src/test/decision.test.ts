@@ -18,6 +18,11 @@ describe("what a decision covers", () => {
     expect(leaveOut([f(), top, unknown])).toEqual({ items: [f()], held: [top, unknown] });
     expect(leaveOut([top])).toEqual({ items: [top], held: [] });
   });
+  it("in a list's selection, leaves it out even when it is the only one", () => {
+    const top = f({ top_priority: true });
+    expect(leaveOut([top], true)).toEqual({ items: [], held: [top] });
+    expect(leaveOut([f()], true)).toEqual({ items: [f()], held: [] });
+  });
   it("doesn't write a status a finding already has, unless that is all there is", () => {
     const v = f({ id: 2, status: "verified" });
     expect(changing([f(), v], "verified")).toEqual([f()]);
