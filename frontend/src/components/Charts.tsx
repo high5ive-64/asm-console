@@ -53,12 +53,12 @@ export function AreaTrend({
 
 export type StackBar = { label: string; total: number; segments: { key: string; value: number; className: string }[] };
 
-/** Vertical stacked bars (CSS, crisp at any width). Segments are drawn bottom-up in array order. */
-export function StackedBars({ bars, height = 150 }: { bars: StackBar[]; height?: number }) {
+/** Vertical stacked bars (CSS, crisp at any width). Segments are drawn bottom-up in array order. The label names every bar for screen readers. */
+export function StackedBars({ bars, label, height = 150 }: { bars: StackBar[]; label: string; height?: number }) {
   if (!bars.length) return null;
   const hi = Math.max(1, ...bars.map((b) => b.total));
   return (
-    <div className="stackbars" style={{ "--plot-h": `${height}px` } as CSSProperties}>
+    <div className="stackbars" role="img" aria-label={label} style={{ "--plot-h": `${height}px` } as CSSProperties}>
       {bars.map((b, i) => (
         <div key={i} className="stackbar-col">
           <div className="stackbar-plot">

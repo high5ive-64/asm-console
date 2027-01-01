@@ -3,7 +3,7 @@
 import type { Changes, NavLink, Overview } from "./api";
 import { countFixed, fixedText } from "./transforms";
 
-export const RATING_WORD: Record<string, string> = { red: "At risk", amber: "Needs attention", green: "Looks clear" };
+export const RATING_WORD: Record<string, string> = { red: "At risk", amber: "Needs attention", green: "Green" };
 /** A scan that ended early, by its status: what it never reached is missing without a failed stage to show for it. */
 export const STOPPED: Partial<Record<string, string>> = { cancelled: "the scan was cancelled", interrupted: "the scan was interrupted", failed: "the scan failed" };
 
@@ -39,7 +39,7 @@ export function verdict(o: Overview, changes: Changes | undefined): { word: stri
     word: `${RATING_WORD[o.rag]}${soFar}.`, tone: o.rag,
     why: !lead ? [] : [{ text: lead.text, to: lead.link }, ...(others.length ? [" and ", { text: `${others.length} more ${o.rag} rule${s(others.length)}`, to: RISK }] : []), "."],
     next: !w ? [] : ["Closing ", { text: `the ${w.findings === 1 ? "" : `${w.findings} `}item${s(w.findings)} behind the ${w.rules === 1 ? "" : `${w.rules} `}${w.level} rule${s(w.rules)}`, to: RISK },
-      ` would move the rating to '${w.becomes === "green" ? "Green" : RATING_WORD[w.becomes]}'${w.becomes === "green" ? ", for what this scan could check" : ""}.`],
+      ` would move the rating to '${RATING_WORD[w.becomes]}'${w.becomes === "green" ? ", for what this scan could check" : ""}.`],
   };
 }
 

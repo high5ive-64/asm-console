@@ -14,8 +14,8 @@ const list = (page: Page) => card(page, /^Not checked: neither fixed nor confirm
 async function headingShows(page: Page) {
   const heading = list(page).getByRole("heading");
   await expect(heading).toBeInViewport({ ratio: 1 });
-  const bar = (await page.locator("nav.sections").boundingBox())!;
-  expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  const bar = await page.locator("nav.sections").boundingBox();   // the Rail has no such bar
+  if (bar) expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
 }
 
 /** Serve the changes with these not-checked findings instead. */
@@ -28,9 +28,10 @@ async function serve(page: Page, items: object[]) {
   });
 }
 
-test("Overview counts them beside the coverage summary, and the link opens the list with each reason", async ({ page }) => {
-  await page.goto(`/scans/${LATEST}`);
-  const cov = card(page, "Coverage & sources");
+test("Hygiene counts them on the coverage card, and the link opens the list with each reason", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "classic", rail: "hover" })));   // where the briefing isn't on the same page
+  await page.goto(`/scans/${LATEST}?sec=hygiene`);
+  const cov = card(page, "What the scan saw, and what it couldn't");
   await expect(cov).toContainText(LINE);
   await cov.getByRole("button", { name: "See which, and why" }).click();
   await expect(page).toHaveURL(/tab=changes&show=not_checked/);
@@ -78,7 +79,7 @@ test("no line when everything was checked, or there is no earlier scan", async (
     const answered = page.waitForResponse(/\/changes/);
     await page.goto(`/scans/${LATEST}?tab=${tab}`);
     await answered;
-    await expect(tab === "overview" ? card(page, "Coverage & sources") : page.locator(".fgroup").first()).toBeVisible();
+    await expect(tab === "overview" ? card(page, "What the scan saw, and what it couldn't") : page.locator(".fgroup").first()).toBeVisible();
     await expect(page.getByText(/wasn't checked in this scan|weren't checked in this scan/)).toHaveCount(0);
   }
   await page.unroute("**/api/scans/*/changes*");
@@ -120,7 +121,7 @@ for (const scheme of ["light", "dark"] as const) for (const color of ["classic",
     for (const [tab, sel] of [["overview", ".covgap"], ["findings", ".covgap"], ["changes&show=not_checked", "#not-checked"]]) {
       await page.goto(`/scans/${LATEST}?tab=${tab}`);
       await expect(page.locator(sel).first()).toBeVisible();
-      if (sel === ".covgap") await expect(page.getByText(LINE).first()).toBeVisible();   // the Overview has it in the briefing and on the coverage card
+      if (sel === ".covgap") await expect(page.getByText(LINE).first()).toBeVisible();   // on the Original Overview it is in the briefing
       await page.locator(sel).first().evaluate((el) => el.querySelectorAll("[disabled]").forEach((b) => b.removeAttribute("disabled")));   // axe skips the contrast of disabled rows
       const { violations } = await new AxeBuilder({ page }).include(sel).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
       expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);

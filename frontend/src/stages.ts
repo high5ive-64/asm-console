@@ -25,6 +25,10 @@ export interface StageRegistry {
   tools: Record<string, { label: string; stage: string; folder: string }>;
 }
 
+/** What a stage without a full result means for the scan: the Run step and the Overview's coverage card say it in the same words. */
+export const BROKE_OFF = "These broke off. Their results may be missing or incomplete, so nothing found is not the same as clean.";
+export const NO_RESULT = "They have no result, which is not the same as a clean one.";
+
 let registry: StageRegistry | null = null;
 let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
