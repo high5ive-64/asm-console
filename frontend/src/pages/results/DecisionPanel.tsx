@@ -1,24 +1,30 @@
 // The decision panel ("Try the new Work screens"): Real, False positive, Not ours and Send to owner for one finding or a group, each with what
 // it will do before anything is saved, and Undo for the last one made here. What it covers, says and suggests is in decision.ts. It holds no
 // state the page needs: the open choice and the last decision are the caller's, so a list, a reading pane or a key can drive it.
-import { ReactNode, RefObject, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { ReactNode, RefObject, useEffect, useEffectEvent, useId, useImperativeHandle, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, ApiError, Finding, FindingsResponse, TriageHost } from "../../api";
-import { Button, Chip, LoadError, Tone } from "../../components/ui";
-import { canRestore, changing, Choice, choicesFor, coverOf, Decided, effectOf, expected, leaveOut, matchesAfter, nextStep, noUndo, restoreBatches, sameDecision } from "../../decision";
+import { Button, Chip, LoadError, Tone, useToast } from "../../components/ui";
+import { canRestore, changing, Choice, choicesFor, Decided, effectOf, expected, leaveOut, matchesAfter, nextStep, noUndo, restoreBatches, sameDecision } from "../../decision";
+import { coveredBy } from "../../hostDecision";
 import { fetchScan, invalidateScan, refreshScan, useScan } from "../../scanData";
-import { openHostsOf } from "../../transforms";
+import { hostsOf, openHostsOf } from "../../transforms";
 import { DismissDraft, DismissForm, FindingsChange, FpReasonText, HeldBack, saveFindings, useFormFocus } from "./DismissForm";
 import { pickFindings, pickTriage } from "./shared";
 import { TicketPanel, ticketLabel } from "./TicketPanel";
 
 const LABEL: Record<Choice, string> = { real: "Real…", fp: "False positive…", host: "Not ours…", send: "Send to owner…", reopen: "Reopen…" };
+export const KEY: Partial<Record<Choice, string>> = { real: "r", fp: "f", host: "n", send: "e" };
 const NOW: Record<Finding["status"], [string, Tone]> = { observation: ["To check", "warn"], verified: ["Real", "good"], false_positive: ["False positive", "muted"], resolved: ["Marked fixed", "muted"] };
 const SAID: Record<string, string> = { verified: "Marked real", false_positive: "Marked false positive", observation: "Reopened" };
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const naming = (fs: Finding[]) => (fs.length === 1 ? fs[0].title : plural(fs.length, "finding"));
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : "Couldn't save");
 const byId = (fs: Finding[]) => new Map(fs.map((f) => [f.id, f]));
+/** One save or undo at a time, whichever panel sent it: one on another finding would undo or overwrite what isn't finished. */
+const sending = { current: false };
+const STILL = "Still saving the last decision. Try again in a moment.";
+export interface OpenTicket { host: string; url: string | null }
 export type Draft = DismissDraft & { choice: Choice | null };
 /** Saved or not, someone has written on these since, so nothing is claimed about the rest. */
 class Since extends ApiError {
@@ -98,28 +104,38 @@ export function DecisionPanel(props: {
   onHost: (host: string) => void;
   /** Said with each choice: what it leaves out, for one. */
   note?: string;
+  /** The findings are a list's selection: only what is true of all of them, and no top-priority one, even alone. */
+  batch?: boolean;
+  /** The single-letter keys are on: shows which one opens each choice. */
+  keys?: boolean;
+  /** A decision on these was saved. Not for an undo, a ticket, or one refused. */
+  onSaved?: (ids: number[]) => void;
+  /** Filled with what the Undo button does. */
+  undoRef?: RefObject<(() => void) | null>;
+  /** Opens a host's ticket panel, for a caller whose own outlives this one. Without it, it opens here. */
+  onTicket?: (t: OpenTicket) => void;
   /** What was open and typed, kept by a caller that may draw this again: what is open then takes no focus. Without it, nothing is kept. */
   draft?: Draft;
   onDraft?: (d: Draft) => void;
 }) {
   const { scanId, choice, onChoice, last, onLast, onChanged } = props;
+  const toast = useToast();
   const all = useScan(scanId, "/findings", pickFindings);
   const triage = useScan<{ hosts: TriageHost[] }, TriageHost[]>(scanId, "/triage", pickTriage);
   const section = useRef<HTMLElement>(null);
-  const sending = useRef(false);
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState("");      // what the box says too, for when it closes on that answer
   const [undoing, setUndoing] = useState(false);
-  const [ticket, setTicket] = useState<{ host: string; url: string | null } | null>(null);
-  const { items, held } = leaveOut(props.findings);
+  const [ticket, setTicket] = useState<OpenTicket | null>(null);
+  const { items, held } = leaveOut(props.findings, props.batch);
   const hosts = new Map((triage.data ?? []).map((h) => [h.host, h]));
   const now = new Date();
   const [kept, setKept] = useState(props.draft ? choice : null);      // open since before this was drawn
   if (kept && kept !== choice) setKept(null);
   const quiet = !!kept;
   // not while saving: if that fails, what was open has to be there to say so
-  const show = (c: Choice | null) => { if (!sending.current) { setErr(""); setRefused(""); onChoice(c); } };
+  const show = (c: Choice | null) => { if (!saving && !undoing) { setErr(""); setRefused(""); onChoice(c); } };
   const close = () => show(null);
   const fresh = async () => byId((await api<FindingsResponse>(`/api/scans/${scanId}/findings`)).findings);
 
@@ -146,6 +162,7 @@ export function DecisionPanel(props: {
         return { before, after: matchesAfter(seen, after) ? { ...after, status_at: seen!.status_at } : after };
       }),
     });
+    props.onSaved?.(mine.map((f) => f.id));
     onChanged();
   };
   /** The findings that don't show the decision nobody could confirm: none of them, when it was saved. */
@@ -170,7 +187,7 @@ export function DecisionPanel(props: {
   // shortcut: the server saves whatever it is sent, so a change in the moment between this check and the save is not seen. Needs a
   // "only if it is still like this" on PATCH /findings to close (#568).
   const save = async (change: FindingsChange) => {
-    if (sending.current) throw new ApiError(409, "Still saving the last decision. Try again in a moment.");
+    if (sending.current) throw new ApiError(409, STILL);
     sending.current = true;
     setSaving(true);
     setErr("");
@@ -191,6 +208,13 @@ export function DecisionPanel(props: {
         onChanged();
         throw new ApiError(409, `Not saved: ${moved.length === 1 ? "this finding" : plural(moved.length, "finding")} changed since you opened ${moved.length === 1 ? "it" : "them"}. Look at it as it is now, then decide again.`);
       }
+      const risen = props.batch || props.findings.length > 1 ? mine.filter((f) => at.get(f.id)!.top_priority !== false) : [];
+      if (risen.length) {
+        refreshScan(scanId);      // then they are left out, with a way to open each
+        const text = `Not saved: ${risen.slice(0, 5).map((f) => f.title).join(", ")}${risen.length > 5 ? ` and ${risen.length - 5} more` : ""} became top priority since, so ${risen.length === 1 ? "it is" : "they are"} left out. Check what is left, then save again.`;
+        if (risen.length === mine.length) toast(text, "bad");      // nothing is left to say it beside
+        throw new ApiError(409, text);
+      }
       const sent = { ...change, ids: mine.map((f) => f.id) };
       const read = await write(mine, sent, (f, is) => matchesAfter(is, expected(f, to, change)));
       finish(mine, sent, read);
@@ -200,6 +224,7 @@ export function DecisionPanel(props: {
         onLast({ text: `Not known yet whether this was saved: ${naming(mine)}.`, items: [], unsure: { mine, change: { ...change, ids: mine.map((f) => f.id) }, was: last?.unsure ? last.unsure.was : last } });
       }
       setRefused(errText(e));
+      if (!section.current) toast(`${naming(items)}: ${errText(e)}`, "bad");      // the reader has moved on, and this panel went with it
       throw e;
     } finally {
       sending.current = false;
@@ -209,10 +234,13 @@ export function DecisionPanel(props: {
   const mark = (status: "verified" | "observation") => save({ ids: items.map((f) => f.id), status });
 
   const undo = async () => {
-    if (!last || sending.current) return;
+    if (undoing) return;
+    if (sending.current) return toast(STILL);
+    if (!last?.items.length) return toast(last?.unsure ? last.text : "Nothing to undo here.");
     sending.current = true;
     setUndoing(true);
     setErr("");
+    const tell = (text: string) => { setErr(text); if (!section.current) toast(text, "bad"); };      // the panel may have gone with its finding
     const was = (x: { before: Finding }, f: Finding | undefined) => !!f && f.id === x.before.id && sameDecision(f, x.before);
     let left = last.items, back = 0;
     try {
@@ -229,17 +257,20 @@ export function DecisionPanel(props: {
       if (moved || !ready.length) refreshScan(scanId);
       onChanged();
       const since = moved ? `${moved === 1 && !back ? "It has" : moved === 1 ? "1 has" : `${moved} have`} changed since, so ${moved === 1 ? "it was" : "they were"} left as ${moved === 1 ? "it is" : "they are"}.` : "";
-      onLast(back ? { text: `Undone: ${naming(ready.map((x) => x.before))}. ${since}`.trim(), items: [] } : null);
-      if (!back) setErr(`Not undone. ${since}`);
-      section.current?.focus();      // its button is going
+      // kept as the last thing said, as a panel shown only for its Undo would go with it
+      onLast({ text: back ? `Undone: ${naming(ready.map((x) => x.before))}. ${since}`.trim() : `Not undone. ${since}`, items: [], ...(back ? {} : { refused: true }) });
+      if (!back && !section.current) toast(`Not undone. ${since}`, "bad");
+      if (document.activeElement === document.body || section.current?.contains(document.activeElement)) section.current?.focus();      // its button is going
     } catch (e) {
       if (back) { onChanged(); onLast({ text: `Undone for ${back} of ${last.items.length}.`, items: left }); }
-      setErr(e instanceof Unsure ? "The server didn't answer, so it isn't known yet whether this was undone. Press Undo again to find out." : e instanceof Since ? e.message : `${back ? "The rest wasn't" : "Not"} undone: ${errText(e)}`);
+      tell(e instanceof Unsure ? "The server didn't answer, so it isn't known yet whether this was undone. Press Undo again to find out." : e instanceof Since ? e.message : `${back ? "The rest wasn't" : "Not"} undone: ${errText(e)}`);
     } finally {
       sending.current = false;
       setUndoing(false);
     }
   };
+
+  useImperativeHandle(props.undoRef, () => () => void undo());
 
   const step = triage.data && items.length ? nextStep(items, hosts, now) : null;
   const near = [...new Set(items.filter((f) => f.status === "observation" || f.status === "verified").flatMap(openHostsOf))].filter((h) => hosts.has(h) && hosts.get(h)!.decision !== "not_ours");
@@ -249,14 +280,14 @@ export function DecisionPanel(props: {
   const shut = !!choice && !open && !!first, typed = shut ? props.draft?.note.trim() : "";
   const mixed = items.some((f) => f.status !== first.status);
   const effect = (to: "verified" | "false_positive" | "observation") => [
-    ...(props.note ? [props.note] : []), ...(items.length > 1 ? [`This covers ${plural(changing(items, to).length, "finding")}.`] : []), ...effectOf(to, items, hosts, now, all.data),
+    ...(props.note ? [props.note] : []), ...(items.length > 1 || props.batch ? [`This covers ${plural(changing(items, to).length, "finding")} on ${plural(new Set(changing(items, to).flatMap(hostsOf)).size, "host")}.`] : []), ...effectOf(to, items, hosts, now, all.data),
   ];
   const waiting = triage.error ? <LoadError compact what="its hosts" error={triage.error} onRetry={triage.reload} /> : !triage.data ? <p className="muted m-0">Loading its hosts…</p> : null;
 
   const notOurs = (host: string) => {
     if (all.error) return <LoadError compact what="what this covers" error={all.error} onRetry={all.reload} />;
     if (!all.data || all.refreshing) return <p className="muted m-0">Counting its open findings again…</p>;
-    const { open: n, top } = coverOf(all.data, host);
+    const { open: n, top } = coveredBy(all.data, host);
     return (
       <>
         <p className="m-0">This is about the whole host, not only this finding. <b className="mono">{host}</b> has {plural(n, "open finding")} now. The answer covers {n === 0 ? "any" : n === 1 ? "it, and any" : "them all, and any"} found on the host later.</p>
@@ -274,7 +305,7 @@ export function DecisionPanel(props: {
   };
   const send = (host: string) => {
     const h = hosts.get(host)!, has = h.ticket ? ticketLabel(h.ticket) : "", typed = !!h.ticket && !h.ticket.startsWith("http");
-    const who = h.owner || h.team, n = all.data && !all.refreshing ? coverOf(all.data, host).open : null;
+    const who = h.owner || h.team, n = all.data && !all.refreshing ? coveredBy(all.data, host).open : null;
     if (typed) return <p className="m-0"><b className="mono">{host}</b> has ticket <span className="mono">{has}</span>, typed in by hand. Update it in your own ticketing tool.</p>;
     return (
       <>
@@ -286,19 +317,20 @@ export function DecisionPanel(props: {
           <p className="m-0">{who ? "Nobody has said whose this host is yet" : "Nobody is named as its owner yet"}, so a ticket alone doesn't move it to With owners.{" "}
             <button type="button" className="linklike" onClick={() => props.onHost(host)}>{who ? "Say whose it is" : "Name its owner"} ›</button></p>
         )}
-        <div><Button small kind="primary" onClick={() => setTicket({ host, url: h.ticket ?? null })}>{has ? `Open ticket ${has}` : `Check the ticket for ${host}`}</Button></div>
+        <div><Button small kind="primary" onClick={() => (props.onTicket ?? setTicket)({ host, url: h.ticket ?? null })}>{has ? `Open ticket ${has}` : `Check the ticket for ${host}`}</Button></div>
       </>
     );
   };
 
   return (
-    <section ref={section} tabIndex={-1} className="dc" aria-label="Your decision">
+    <section ref={section} tabIndex={-1} className="dc" aria-label={props.batch ? "Decide on the selected findings" : "Your decision"}>
       <div className="dc-last small">
-        <span role="status">{last?.text}</span>
-        {!!last?.items.length && <Button small onClick={undo}>{undoing ? "Undoing…" : "Undo"}</Button>}
+        <span role="status">{!last?.refused && last?.text}</span>
+        {last?.refused && <span className="field-error" role="alert">{last.text}</span>}
+        {!!last?.items.length && <Button small onClick={undo}>{undoing ? "Undoing…" : "Undo"}{props.keys && <> <kbd className="kbd" aria-hidden="true">u</kbd></>}</Button>}
         {err && <span className="field-error" role="alert">{err}</span>}
       </div>
-      {held.length > 0 && <div className="small"><HeldBack held={held} onOpen={props.onOpen} /></div>}
+      {held.length > 0 && <div className="small"><HeldBack held={held} onOpen={props.onOpen} titled={props.batch} /></div>}
       {first && (
         <p className="dc-now">
           <Chip tone={mixed ? "muted" : tone}>{mixed ? "Different decisions" : state}</Chip>{" "}
@@ -310,8 +342,8 @@ export function DecisionPanel(props: {
       )}
       {shut && (refused || typed) && <p className="tk-warn small m-0" role="alert">{refused} {typed && <>That form closed, because {items.length === 1 ? "this finding is" : "these findings are"} now decided: {mixed ? "different decisions" : state.toLowerCase()}. You had typed: {typed}</>}</p>}
       <div className="dc-bar">
-        {choicesFor(items).map((c) => (
-          <button key={c} type="button" className={`btn btn-sm btn-${step?.choice === c ? "primary" : c === "reopen" ? "ghost" : "secondary"}`} aria-expanded={open === c} onClick={() => show(open === c ? null : c)}>{LABEL[c]}</button>
+        {choicesFor(items).filter((c) => !props.batch || (c !== "host" && c !== "send")).map((c) => (
+          <button key={c} type="button" className={`btn btn-sm btn-${step?.choice === c ? "primary" : c === "reopen" ? "ghost" : "secondary"}`} aria-expanded={open === c} aria-keyshortcuts={props.keys ? KEY[c] : undefined} onClick={() => show(open === c ? null : c)}>{LABEL[c]}{props.keys && KEY[c] && <> <kbd className="kbd" aria-hidden="true">{KEY[c]}</kbd></>}</button>
         ))}
       </div>
       {open === "real" && <Box label="Mark as real" quiet={quiet} action="Mark real" after={section} save={() => mark("verified")} onClose={close}><p className="m-0">{effect("verified").join(" ")}</p></Box>}

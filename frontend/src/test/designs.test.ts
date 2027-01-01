@@ -70,6 +70,19 @@ describe("Try the new Work screens", () => {
   });
 });
 
+describe("single-letter keys", () => {
+  it("are on unless turned off, and only false turns them off", () => {
+    expect(readPrefs().keys).toBeUndefined();
+    store[PREFS_KEY] = JSON.stringify({ layout: "rail", color: "amber", rail: "hover", keys: 0 });
+    expect(readPrefs().keys).toBeUndefined();
+    initTheme();
+    setPrefs({ keys: false });
+    expect(readPrefs().keys).toBe(false);
+    setPrefs({ keys: undefined });
+    expect(JSON.parse(store[PREFS_KEY])).not.toHaveProperty("keys");
+  });
+});
+
 describe("showing a look (#181)", () => {
   it("Original sets only data-design, so Classic and the three shells are untouched", () => {
     applyPrefs({ layout: "rail", color: "violet", rail: "pinned" });

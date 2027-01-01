@@ -12,7 +12,7 @@ type Hosts = ReadonlyMap<string, QueueHost>;
 export type After = Pick<Finding, "status" | "status_reason" | "note" | "hosts_resolved"> & { status_at?: string | null };
 /** The last decision made here, for Undo: `items` are the findings that can be put back, as they were and as this left them. `unsure` is set
  *  while nobody knows whether it was saved (no reply, and nothing could be read after it): what was sent, and the decision before it. */
-export interface Decided { text: string; items: { before: Finding; after: After }[]; unsure?: { mine: Finding[]; change: { ids: number[]; status: string; reason?: string; note?: string }; was: Decided | null } }
+export interface Decided { text: string; items: { before: Finding; after: After }[]; unsure?: { mine: Finding[]; change: { ids: number[]; status: string; reason?: string; note?: string }; was: Decided | null }; /** An undo that put nothing back. */ refused?: true }
 
 const closed = (f: Finding) => f.status === "false_positive" || f.status === "resolved";
 const isTop = (f: Finding) => f.top_priority !== false;
@@ -22,9 +22,9 @@ export const namedIn = (text: string, cve: string): boolean => new Set<string>(t
 const sameAs = (f: Finding) => [f.area, f.title.split(" Confidence: [")[0].replace(/\s*\(\d+ instances\)$/, "").replace(/[ .]+$/, ""), f.host].join("|");
 const everyHostFixed = (f: Finding) => hostsOf(f).length > 0 && hostsOf(f).every((h) => f.hosts_resolved?.includes(h));
 
-/** A top-priority finding is never decided with others. */
-export function leaveOut(findings: Finding[]): { items: Finding[]; held: Finding[] } {
-  return findings.length > 1 ? { items: findings.filter((f) => !isTop(f)), held: findings.filter(isTop) } : { items: findings, held: [] };
+/** A top-priority finding is never decided with others. `always`: nor from a list's selection, where it may be the only one left. */
+export function leaveOut(findings: Finding[], always = false): { items: Finding[]; held: Finding[] } {
+  return always || findings.length > 1 ? { items: findings.filter((f) => !isTop(f)), held: findings.filter(isTop) } : { items: findings, held: [] };
 }
 
 /** The ones a new status is news to. */
@@ -41,12 +41,6 @@ export function choicesFor(items: Finding[]): Choice[] {
     ...(some((f) => !closed(f)) ? ["host" as const, "send" as const] : []),
     ...(items.length && items.every((f) => f.status === "verified" || f.status === "false_positive") ? ["reopen" as const] : []),
   ];
-}
-
-/** The findings still open on `host`: how many, and the titles of the top-priority ones. */
-export function coverOf(findings: Finding[], host: string): { open: number; top: string[] } {
-  const on = findings.filter((f) => !closed(f) && hostsOf(f).includes(host) && !f.hosts_resolved?.includes(host));
-  return { open: on.length, top: on.filter(isTop).map((f) => f.title) };
 }
 
 /** Whether its owner has it now, and would not once its status changes: `urgent_since` starts again at that moment (age.urgent_since). */

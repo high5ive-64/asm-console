@@ -499,7 +499,7 @@ test.describe("with the switch on", () => {
     for (const r of await all(page)) if (r.title === f.title) expect([r.status, r.status_reason, r.note]).toEqual([f.status, null, f.note]);
   });
 
-  test("Not ours names the host and all it covers, saves nothing, and opens that host's step", async ({ page }) => {
+  test("Not ours names the host and all it covers, saves nothing, and opens that host's window", async ({ page }) => {
     const f = await find(page, /pan-os/i), on = (await all(page)).filter((x) => x.hosts!.includes("vpn.acme.com") && !x.hosts_resolved!.includes("vpn.acme.com") && ["observation", "verified"].includes(x.status));
     const writes: string[] = [];
     page.on("request", (r) => { if (r.method() !== "GET") writes.push(r.url()); });
@@ -510,9 +510,9 @@ test.describe("with the switch on", () => {
     await expect(box).toContainText("later");
     for (const t of on.filter((x) => x.top_priority)) await expect(box.getByRole("listitem").filter({ hasText: t.title }).first()).toBeVisible();
     await box.getByRole("button", { name: "Decide on vpn.acme.com ›" }).click();
-    await expect(page.getByRole("tab", { name: "Triage" })).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("region", { name: /^Step 1: Is it ours/ })).toBeFocused();
-    await expect(page.locator(".ht-title")).toHaveText("vpn.acme.com");
+    const win = page.getByRole("dialog", { name: "Host decision: vpn.acme.com" });
+    await expect(win.getByRole("group", { name: /Is it ours/ })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Detail" })).toHaveAttribute("aria-selected", "true");      // still on the same page
     expect(writes).toEqual([]);
   });
 

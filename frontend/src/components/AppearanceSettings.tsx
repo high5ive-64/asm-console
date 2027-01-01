@@ -14,6 +14,17 @@ function Sketch({ id }: { id: string }) {
   );
 }
 
+/** Turns the findings list's single-letter keys off, for people who use speech input (WCAG 2.1.4). Also in the list of keys. */
+export function KeysSetting() {
+  const on = usePrefs().keys !== false;
+  return (
+    <label className="check">
+      <input type="checkbox" checked={on} onChange={(e) => setPrefs({ keys: e.target.checked ? undefined : false })} />
+      Single-letter keys in Findings
+    </label>
+  );
+}
+
 /** Settings → Appearance (#181): layout, colour and sidebar behaviour, and the place downloadable themes will arrive. */
 export function AppearanceTab({ demo }: { demo?: boolean } = {}) {
   const p = usePrefs();
@@ -50,6 +61,7 @@ export function AppearanceTab({ demo }: { demo?: boolean } = {}) {
           Try the new Work screens
         </label>
         <p id="work-about" className="muted small">Findings opens on what needs you first, with today's list under Everything, and each host's decision has its own window. Still being tested; saved in this browser.</p>
+        {p.work && <><KeysSetting /><p className="muted small">Press ? in Findings to list them. Turn them off if you use speech input.</p></>}
       </Card>
       <Themes demo={demo} />
     </div>

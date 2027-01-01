@@ -14,6 +14,7 @@ import { AssetContext } from "./AssetContext";
 import { DecisionPanel, Draft } from "./DecisionPanel";
 import { Question, RealCheck, Techniques, ThreatSummary, UrgencyCard, Verdict } from "./FindingVerdict";
 import { HostTriage } from "./HostTriage";
+import { HostWindow } from "./HostWindow";
 import { EntityKind, OpenEntity, backToList, pickFindings, pickTriage, useCardData } from "./shared";
 import { FindingWork } from "./WorkState";
 
@@ -32,7 +33,7 @@ function Decide(props: { d: FindingDetail; scanId: string; last: Decided | null;
   const clear = () => onDraft((at) => (at?.id === d.id ? null : at));      // a slow save can end on another finding's page, with its own draft
   const panel = {
     ...rest, choice: draft.choice, onChoice: (choice: Draft["choice"]) => (choice ? onDraft({ ...draft, choice }) : clear()), draft, onDraft: (x: Draft) => onDraft({ ...draft, ...x }),
-    onHost: (host: string) => { clear(); props.onHost(host); },      // the next page is about that host, not this box
+    onHost: (host: string) => { if (draft.note.trim()) onDraft({ ...draft, choice: null }); else clear(); props.onHost(host); },      // what opens is about that host, not this box
   };
   const failed = (error || behind) && <LoadError compact what="the latest of this finding" error={error ?? "no answer"} onRetry={onRetry} />;
   const self = data?.find((f) => f.id === d.id);
@@ -152,8 +153,10 @@ export function FindingPage(props: { scanId: string; initial: Record<string, str
     if (kind !== "finding") return props.onEntity(kind, eid, s);
     props.go({ tab: "finding", filter: { id: String(eid), ...(s && s.length > 1 ? { sibs: s.join(",") } : {}) } });
   };
-  // the one place the panel opens a host's decision: its step on the Triage tab
-  const openHost = (host: string) => props.go({ tab: "finding", filter: { id: String(id), view: "triage", host, ...(sibs.length > 1 ? { sibs: sibs.join(",") } : {}) } });
+  const [host, setHost] = useState<string | null>(null);   // the host whose window is open
+  // a host the scan's list doesn't have has no window: its step on the Triage tab
+  const openHost = (h: string) => (triage.data?.some((x) => x.host === h) ? setHost(h) : props.go({ tab: "finding", filter: { id: String(id), view: "triage", host: h, ...(sibs.length > 1 ? { sibs: sibs.join(",") } : {}) } }));
+  const changedHere = () => { reload(); setChanged((n) => n + 1); };
   if (!Number.isFinite(id)) return <Empty>No finding chosen. Open one from the Findings tab.</Empty>;
   if (err && !work) return <Empty>Couldn't load this finding.</Empty>;
   const again = () => { refreshScan(props.scanId); reload(); };
@@ -173,7 +176,8 @@ export function FindingPage(props: { scanId: string; initial: Record<string, str
         )}
       </div>
       {work ? <FindingHeaderShort d={d} /> : <FindingHeader d={d} paths={paths} />}
-      {work && <Decide key={`decide-${d.id}`} d={d} scanId={props.scanId} last={props.last} onLast={props.onLast} draft={props.draft} onDraft={props.onDraft} behind={err} onRetry={again} onHost={openHost} onOpen={open} onChanged={() => { reload(); setChanged((n) => n + 1); }} />}
+      {work && <Decide key={`decide-${d.id}`} d={d} scanId={props.scanId} last={props.last} onLast={props.onLast} draft={props.draft} onDraft={props.onDraft} behind={err} onRetry={again} onHost={openHost} onOpen={open} onChanged={changedHere} />}
+      {host && <HostWindow key={host} scanId={props.scanId} host={host} onSaved={changedHere} onClose={() => setHost(null)} />}
       <nav className="tabs subtabs" role="tablist">
         <button role="tab" aria-selected={view === "detail"} className={view === "detail" ? "tab on" : "tab"} onClick={() => open(id)}>Detail</button>
         <button role="tab" aria-selected={view === "triage"} className={view === "triage" ? "tab on" : "tab"} onClick={() => open(id, "triage")}>Triage</button>
