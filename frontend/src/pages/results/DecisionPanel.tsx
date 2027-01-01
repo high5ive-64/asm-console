@@ -24,6 +24,7 @@ const byId = (fs: Finding[]) => new Map(fs.map((f) => [f.id, f]));
 /** One save or undo at a time, whichever panel sent it: one on another finding would undo or overwrite what isn't finished. */
 const sending = { current: false };
 const STILL = "Still saving the last decision. Try again in a moment.";
+export interface OpenTicket { host: string; url: string | null }
 export type Draft = DismissDraft & { choice: Choice | null };
 /** Saved or not, someone has written on these since, so nothing is claimed about the rest. */
 class Since extends ApiError {
@@ -111,6 +112,8 @@ export function DecisionPanel(props: {
   onSaved?: (ids: number[]) => void;
   /** Filled with what the Undo button does. */
   undoRef?: RefObject<(() => void) | null>;
+  /** Opens a host's ticket panel, for a caller whose own outlives this one. Without it, it opens here. */
+  onTicket?: (t: OpenTicket) => void;
   /** What was open and typed, kept by a caller that may draw this again: what is open then takes no focus. Without it, nothing is kept. */
   draft?: Draft;
   onDraft?: (d: Draft) => void;
@@ -124,7 +127,7 @@ export function DecisionPanel(props: {
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState("");      // what the box says too, for when it closes on that answer
   const [undoing, setUndoing] = useState(false);
-  const [ticket, setTicket] = useState<{ host: string; url: string | null } | null>(null);
+  const [ticket, setTicket] = useState<OpenTicket | null>(null);
   const { items, held } = leaveOut(props.findings, props.batch);
   const hosts = new Map((triage.data ?? []).map((h) => [h.host, h]));
   const now = new Date();
@@ -254,8 +257,9 @@ export function DecisionPanel(props: {
       if (moved || !ready.length) refreshScan(scanId);
       onChanged();
       const since = moved ? `${moved === 1 && !back ? "It has" : moved === 1 ? "1 has" : `${moved} have`} changed since, so ${moved === 1 ? "it was" : "they were"} left as ${moved === 1 ? "it is" : "they are"}.` : "";
-      onLast(back ? { text: `Undone: ${naming(ready.map((x) => x.before))}. ${since}`.trim(), items: [] } : null);
-      if (!back) tell(`Not undone. ${since}`);
+      // kept as the last thing said, as a panel shown only for its Undo would go with it
+      onLast({ text: back ? `Undone: ${naming(ready.map((x) => x.before))}. ${since}`.trim() : `Not undone. ${since}`, items: [], ...(back ? {} : { refused: true }) });
+      if (!back && !section.current) toast(`Not undone. ${since}`, "bad");
       if (document.activeElement === document.body || section.current?.contains(document.activeElement)) section.current?.focus();      // its button is going
     } catch (e) {
       if (back) { onChanged(); onLast({ text: `Undone for ${back} of ${last.items.length}.`, items: left }); }
@@ -313,7 +317,7 @@ export function DecisionPanel(props: {
           <p className="m-0">{who ? "Nobody has said whose this host is yet" : "Nobody is named as its owner yet"}, so a ticket alone doesn't move it to With owners.{" "}
             <button type="button" className="linklike" onClick={() => props.onHost(host)}>{who ? "Say whose it is" : "Name its owner"} ›</button></p>
         )}
-        <div><Button small kind="primary" onClick={() => setTicket({ host, url: h.ticket ?? null })}>{has ? `Open ticket ${has}` : `Check the ticket for ${host}`}</Button></div>
+        <div><Button small kind="primary" onClick={() => (props.onTicket ?? setTicket)({ host, url: h.ticket ?? null })}>{has ? `Open ticket ${has}` : `Check the ticket for ${host}`}</Button></div>
       </>
     );
   };
@@ -321,7 +325,8 @@ export function DecisionPanel(props: {
   return (
     <section ref={section} tabIndex={-1} className="dc" aria-label={props.batch ? "Decide on the selected findings" : "Your decision"}>
       <div className="dc-last small">
-        <span role="status">{last?.text}</span>
+        <span role="status">{!last?.refused && last?.text}</span>
+        {last?.refused && <span className="field-error" role="alert">{last.text}</span>}
         {!!last?.items.length && <Button small onClick={undo}>{undoing ? "Undoing…" : "Undo"}{props.keys && <> <kbd className="kbd" aria-hidden="true">u</kbd></>}</Button>}
         {err && <span className="field-error" role="alert">{err}</span>}
       </div>

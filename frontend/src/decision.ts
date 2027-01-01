@@ -12,7 +12,7 @@ type Hosts = ReadonlyMap<string, QueueHost>;
 export type After = Pick<Finding, "status" | "status_reason" | "note" | "hosts_resolved"> & { status_at?: string | null };
 /** The last decision made here, for Undo: `items` are the findings that can be put back, as they were and as this left them. `unsure` is set
  *  while nobody knows whether it was saved (no reply, and nothing could be read after it): what was sent, and the decision before it. */
-export interface Decided { text: string; items: { before: Finding; after: After }[]; unsure?: { mine: Finding[]; change: { ids: number[]; status: string; reason?: string; note?: string }; was: Decided | null } }
+export interface Decided { text: string; items: { before: Finding; after: After }[]; unsure?: { mine: Finding[]; change: { ids: number[]; status: string; reason?: string; note?: string }; was: Decided | null }; /** An undo that put nothing back. */ refused?: true }
 
 const closed = (f: Finding) => f.status === "false_positive" || f.status === "resolved";
 const isTop = (f: Finding) => f.top_priority !== false;

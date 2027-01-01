@@ -3,23 +3,25 @@
 // saved goes through DecisionPanel.tsx: one finding in the pane, or the selected ones above the list. A host's name opens its window.
 import { memo, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, MouseEvent, ReactNode, SetStateAction } from "react";
+import { createPortal } from "react-dom";
 import type { Changes, Finding, FindingsResponse, NavLink, Overview, Scan, TriageHost, WorkFix } from "../../api";
 import { gap } from "../../briefing";
 import { Button, Chip, Empty, LoadError, useMenu, useToast } from "../../components/ui";
 import { Choice, choicesFor, Decided, leaveOut } from "../../decision";
 import { usePrefs } from "../../designs";
 import { around, beside, capGroups, groupRows, GROUPS, matches, nameRows, notLookedAt, ownersOf, rowHosts, VIEWS, viewOf } from "../../queueView";
-import { useScan } from "../../scanData";
+import { invalidateScan, useScan } from "../../scanData";
 import type { ListPlace } from "../../viewState";
 import { useStages } from "../../stages";
 import { fmtHosts, SEVS } from "../../transforms";
 import { Placed, QueueHost, QueueView, workQueue } from "../../workQueue";
 import { SevChip } from "./AttackPathCards";
-import { DecisionPanel, Draft, KEY } from "./DecisionPanel";
+import { DecisionPanel, Draft, KEY, OpenTicket } from "./DecisionPanel";
 import type { FindingDraft } from "./FindingPage";
 import { useMediaQuery } from "./EntityDrawer";
 import { HostNames, HostWindow } from "./HostWindow";
 import { KeysList, ReadingPane } from "./ReadingPane";
+import { TicketPanel, ticketLabel } from "./TicketPanel";
 import { leaveList, listPlace, NotCheckedNote, readView, RiskChip, View, viewUrl } from "./shared";
 
 type Filter = View["filter"];
@@ -103,10 +105,11 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
   const [place] = useState(() => { const p = listPlace(scan.id); return p?.row && JSON.stringify(p.filter) === JSON.stringify(props.initial) ? p : null; });
   const [shown, setShown] = useState(place?.shown ?? STEP);
   const [cur, setCur] = useState<Current | null>(null);
-  const [sel, setSel] = useState<ReadonlySet<number>>(new Set()), [dropped, setDropped] = useState(0), [batchDraft, setBatchDraft] = useState<Draft>(BLANK);
+  const [sel, setSel] = useState<ReadonlySet<number>>(new Set()), [dropped, setDropped] = useState(0), [batchDraft, setBatchDraft] = useState<Draft & { earlier?: true }>(BLANK);      // `earlier`: its note was written for another selection
   const [done, setDone] = useState<{ ids: number[]; left?: true; batch?: true } | null>(place && { ids: [place.opened], left: true }), [said, setSaid] = useState<{ n: number; text: string } | null>(null), [undoShown, setUndoShown] = useState(false);
-  const select = (ids: number[]) => { setSel(new Set(ids)); setDropped(0); if (!ids.length) setBatchDraft((d) => (d.note.trim() ? { ...d, choice: null } : BLANK)); };
+  const select = (ids: number[]) => { setSel(new Set(ids)); setDropped(0); if (!ids.length) setBatchDraft((d) => (d.note.trim() ? { ...BLANK, note: d.note, earlier: true } : BLANK)); };
   const [host, setHost] = useState<string | null>(null);   // the host whose window is open
+  const [ticket, setTicket] = useState<(OpenTicket & { id: number }) | null>(null);   // and the ticket, held here so that the pane can go while it is being written
   const view = viewOf(filter), severity = text(filter.severity), q = text(filter.q), group = text(filter.group);
   // like the other tabs' filters: kept in the address without a history entry each
   useEffect(() => window.history.replaceState(window.history.state, "", viewUrl({ tab: "findings", filter })), [filter]);
@@ -224,6 +227,15 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
     wasShown.current = shownId;
     if (id !== null && id !== shownId) leftPane(id);
   }, [shownId]);
+  const ticketChanged = () => { invalidateScan(scan.id); if (ticket) setDone({ ids: [ticket.id], left: true }); };
+  const closeTicket = () => {
+    if (!ticket) return;
+    props.onDraft(ticket.id)((d) => (d?.note.trim() ? { ...d, choice: null } : null));
+    setTicket(null);
+    const box = paneBox.current?.querySelector<HTMLElement>(".dc");
+    if (box) box.focus();
+    else if (at !== undefined) focusRow(at);      // the pane went while it was open
+  };
   const noteKept = !sel.size && !!batchDraft.note.trim();
   useEffect(() => { if (noteKept) toast("Your note for the selection is kept. Select findings again to use it."); }, [noteKept, toast]);
 
@@ -241,7 +253,7 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
       else moveTo(next);
       return;
     }
-    if (done.batch && !inPane) say(props.last?.text ?? "");      // the pane says it itself
+    if (done.batch && !inPane && !sel.size) say(props.last?.text ?? "");      // a panel that is still there says it itself
     if (on === document.body) {
       if (at !== undefined) focusRow(at);
       else top.current?.querySelector<HTMLElement>(`[data-view="${view}"]`)?.focus();
@@ -281,7 +293,7 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
     if (k === "?") return menu.setOpen(true);
     if (k === "u") return undo.current ? undo.current() : toast("Nothing to undo here.");
     if (k === "x") return curId !== null && at !== undefined ? toggle(curId) : toast(cur ? "This one can't be selected." : "Choose a finding first.");
-    if ([...document.querySelectorAll<HTMLTextAreaElement>(".q-pane textarea, .q-batch textarea")].some((a) => a.value.trim())) return toast("Save or cancel what you are writing first.");
+    if ([...document.querySelectorAll<HTMLTextAreaElement>(".q-batch textarea")].some((a) => a.value.trim())) return toast("Save or cancel what you are writing first.");
     if (choice) return ask(choice);
     const next = cur ? beside(cur.order, cur.key, k === "j" ? 1 : -1, (x) => rows.has(x)) : order[0];
     if (next !== undefined) goTo(next);
@@ -341,6 +353,9 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
         <button type="button" data-view="all" className={`chip ${view === "all" ? "on" : ""}`} aria-pressed={view === "all"} onClick={() => showView("all")}>Everything</button>
       </div>
       {host && <HostWindow key={host} scanId={scan.id} host={host} onSaved={() => { if (curId !== null) setDone({ ids: [curId], left: true }); }} onClose={() => setHost(null)} />}
+      {ticket && createPortal(
+        <TicketPanel scanId={scan.id} host={ticket.host} ticket={ticket.url} ticketLabel={ticket.url ? ticketLabel(ticket.url) : ""} ticketState={triage.data?.hosts.find((h) => h.host === ticket.host)?.ticket_state}
+          onCreated={(url) => { setTicket({ ...ticket, url }); ticketChanged(); }} onChanged={ticketChanged} onPolled={ticketChanged} onClose={closeTicket} />, document.body)}
       {view === "all" ? (
         <>
           {/* today's list says itself when the other two don't load */}
@@ -387,8 +402,14 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
           </div>
           {(sel.size > 0 || above) && (
             <div ref={batchBox} className={`q-batch${keys ? " q-digits" : ""}`}>
-              <DecisionPanel key={sel.size ? "batch" : "undo"} {...panel} batch={sel.size > 0} findings={picked} choice={batchDraft.choice} onChoice={(c) => setBatchDraft(c ? { ...batchDraft, choice: c } : BLANK)} draft={batchDraft} onDraft={(x) => setBatchDraft({ ...batchDraft, ...x })} last={props.last} undoRef={undo}
-                onSaved={(saved) => { select([]); setBatchDraft(BLANK); setDone({ ids: saved, batch: true }); }} onChanged={() => undefined} onOpen={seen} onHost={() => undefined} />
+              <DecisionPanel key={sel.size ? "batch" : "undo"} {...panel} batch={sel.size > 0} note={batchDraft.earlier && batchDraft.choice === "fp" ? "The note below was kept from an earlier selection." : undefined} findings={picked} choice={batchDraft.choice} onChoice={(c) => setBatchDraft(c ? { ...batchDraft, choice: c } : BLANK)} draft={batchDraft} onDraft={(x) => setBatchDraft({ ...batchDraft, ...x })} last={props.last} undoRef={undo}
+                onSaved={(saved) => {      // not always these: a lost reply for another finding can be settled here
+                  if (saved.some((id) => sel.has(id))) {
+                    setBatchDraft(BLANK);
+                    setSel((now) => new Set([...now].filter((id) => !sel.has(id))));      // `sel` as it was when this was pressed: one ticked since stays
+                  }
+                  setDone({ ids: saved, batch: true });
+                }} onChanged={() => undefined} onOpen={seen} onHost={() => undefined} />
             </div>
           )}
           <div className={showPane ? "q-cols" : undefined}>
@@ -410,7 +431,7 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
                   {(f || inPane) && (
                     <DecisionPanel key={curId ?? "none"} {...panel} keys={keys && !sel.size} findings={f ? [f] : []} choice={draft?.choice ?? null} onChoice={(c) => { if (curId !== null) choose(curId, c); }} draft={draft ?? BLANK} onDraft={(x) => { if (curId !== null) props.onDraft(curId)({ ...BLANK, ...draft, ...x, id: curId }); }} last={inPane ? props.last : null} undoRef={inPane ? undo : undefined}
                       note={others ? `This covers only this finding, not the other ${others} in its issue.` : undefined}
-                      onSaved={(saved) => setDone({ ids: saved })} onChanged={() => { if (draft?.choice === "send" && curId !== null) setDone({ ids: [curId], left: true }); }}
+                      onSaved={(saved) => setDone({ ids: saved })} onChanged={() => undefined} onTicket={(t) => { if (curId !== null) setTicket({ ...t, id: curId }); }}
                       onOpen={seen} onHost={(h) => { props.onDraft(curId!)((d) => (d?.note.trim() ? { ...d, choice: null } : null)); openHost(curId!, cur.key, h); }} />
                   )}
                 </ReadingPane>

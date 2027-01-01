@@ -28,7 +28,7 @@ async function server(page: Page, n = 5, over: (i: number) => Partial<Finding> =
   const one = body.findings.find((f) => /pan-os/.test(f.title))!;
   const base = (await page.request.get(`${API}/findings/${one.id}`).then((r) => r.json())) as FindingDetail;
   body.findings = Array.from({ length: n }, (_, i) => ({ ...one, id: 9000 + i, title: `Problem ${i}`, group: `Problem ${i}`, issue: `issue-${i}`, hosts: [`h${i}.acme.com`], host: `h${i}.acme.com`, top_priority: false, note: null, risk: 99 - i / 100, ...over(i) }));
-  const sent: Request[] = [], asked: number[] = [], state = { fail: false, down: false, downAfterSave: false, tick: 0, gate: Promise.resolve() as Promise<unknown>, slow: new Map<number, Promise<unknown>>() };
+  const sent: Request[] = [], asked: number[] = [], state = { fail: false, lost: false, down: false, downAfterSave: false, tick: 0, gate: Promise.resolve() as Promise<unknown>, slow: new Map<number, Promise<unknown>>() };
   await page.route(new RegExp(`${API}/findings$`), async (route) => {
     if (route.request().method() === "GET") { await state.gate; return state.down ? route.fulfill({ status: 500, json: { error: "no answer" } }) : route.fulfill({ json: body }); }
     sent.push(route.request());
@@ -36,6 +36,7 @@ async function server(page: Page, n = 5, over: (i: number) => Partial<Finding> =
     const b = route.request().postDataJSON();
     for (const f of body.findings) if (b.ids.includes(f.id)) Object.assign(f, { status: b.status, status_reason: b.reason ?? null, status_at: `T${++state.tick}`, ...("note" in b ? { note: b.note || null } : {}) });
     if (state.downAfterSave) state.down = true;
+    if (state.lost) return route.abort();             // saved, and the reply never came
     return route.fulfill({ json: { updated: b.ids.length } });
   });
   await page.route(new RegExp(`${API}/findings/\\d+$`), async (route) => {
@@ -78,7 +79,7 @@ test("with the switch off it is today's list: the same requests, no new key, and
   await page.goto(LIST);
   await expect(page.locator(".fgroup-toggle").first()).toBeVisible();
   await page.waitForLoadState("networkidle");
-  expect([...new Set(asked)].sort()).toEqual(TODAY);
+  expect(asked.sort()).toEqual(TODAY);
   const look = () => page.evaluate(() => [document.querySelector("main")!.innerHTML, document.body.children.length, location.href, document.activeElement!.tagName]);
   const before = await look(), n = asked.length;
   for (const k of ["j", "k", "x", "r", "f", "n", "e", "u", "1", "?", "Enter"]) await page.keyboard.press(k);
@@ -385,7 +386,7 @@ test.describe("keys", () => {
     await expect(panel(page).locator(".dc-box")).toHaveCount(0);
   });
 
-  test("they stay out of fields, chords, the palette, the ticket panel and a form with something typed", async ({ page }) => {
+  test("they stay out of fields, chords, the palette and the ticket panel", async ({ page }) => {
     const hosts = (await get<{ hosts: TriageHost[] }>(page, "/triage")).hosts, h = hosts.find((x) => x.decision !== "not_ours" && !x.ticket)!.host;
     await server(page, 5, () => ({ hosts: [h], host: h }));
     await page.goto(LIST);
@@ -409,10 +410,9 @@ test.describe("keys", () => {
     await expect(current(page)).toHaveText("Problem 0");
     await page.keyboard.press("f");
     await panel(page).getByLabel(/What did you check/).fill("half a story");
-    await panel(page).getByRole("radio").first().check();
     await page.keyboard.press("j");
     await expect(current(page)).toHaveText("Problem 0");
-    await expect(panel(page).getByLabel(/What did you check/)).toHaveValue("half a story");
+    await expect(panel(page).getByLabel(/What did you check/)).toHaveValue("half a storyj");
     await page.keyboard.press("Escape");
     await page.keyboard.press("e");
     await panel(page).getByRole("button", { name: /^Check the ticket for/ }).click();
@@ -632,6 +632,69 @@ test.describe("after a decision", () => {
     await expect(page.locator(".finding-page").getByLabel(/What did you check/)).toHaveValue("half a story");
   });
 
+  test("j, k and the choices work on a row with a kept note, and a note for a selection stops them", async ({ page }) => {
+    await server(page);
+    await page.goto(LIST);
+    await expect(current(page)).toHaveText("Problem 0");
+    await page.keyboard.press("f");
+    const note = panel(page).getByLabel(/What did you check/);
+    await note.fill("half a story");
+    await panel(page).getByRole("radio").first().check();
+    await page.keyboard.press("j");
+    await agree(page, "Problem 1");
+    await page.keyboard.press("k");
+    await agree(page, "Problem 0");
+    await expect(note).toHaveValue("half a story");
+    await page.keyboard.press("r");
+    await expect(panel(page).getByRole("group", { name: "Mark as real" })).toBeFocused();
+    await page.keyboard.press("f");
+    await expect(note).toHaveValue("half a story");
+    await box(rows(page).nth(1)).check();
+    await page.keyboard.press("f");
+    await batch(page).getByLabel(/What did you check/).fill("the same proxy");
+    await batch(page).getByRole("radio").first().check();
+    await page.keyboard.press("r");
+    await expect(page.locator(".toast").filter({ hasText: "what you are writing" })).toBeVisible();
+    await expect(batch(page).getByLabel(/What did you check/)).toHaveValue("the same proxy");
+  });
+
+  test("a refused undo is said on a row that wasn't checked, where there is nothing else to decide", async ({ page }) => {
+    const s = await server(page);
+    await page.route(new RegExp(`${API}/changes$`), (route) => route.continue());      // with the one it really has
+    await page.goto(LIST);
+    await expect(current(page)).toHaveText("Problem 0");
+    await dismiss(page);
+    await agree(page, "Problem 1");
+    Object.assign(s.of(9000), { note: "someone else's", status_at: "later" });
+    await page.locator("[data-view=not_checked]").click();
+    await expect(pane(page)).toContainText("nothing to decide");
+    await page.keyboard.press("u");
+    await expect(panel(page)).toContainText("Not undone. It has changed since");
+    expect(s.sent).toHaveLength(1);
+  });
+
+  test("a narrow window or a failed refresh leaves an open ticket draft as it is", async ({ page }) => {
+    const h = await freeHost(page), s = await server(page, 2, () => ({ hosts: [h], host: h }));
+    await page.goto(LIST);
+    await expect(current(page)).toHaveText("Problem 0");
+    await box(rows(page).nth(1)).check();
+    await at(page, 0).click();
+    await batch(page).getByRole("button", { name: /^Real/ }).click();
+    s.state.downAfterSave = true;
+    const release = hold(s);
+    await batch(page).getByRole("button", { name: "Mark real" }).click();      // its refresh will fail under the ticket
+    await panel(page).getByRole("button", { name: /^Send to owner/ }).click();
+    await panel(page).getByRole("button", { name: /^Check the ticket for/ }).click();
+    const ticket = page.getByRole("dialog", { name: /New ticket/ });
+    await ticket.getByLabel("Title").fill("Please patch this");
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await expect(pane(page)).toHaveCount(0);
+    await expect(ticket.getByLabel("Title")).toHaveValue("Please patch this");
+    release();
+    await expect(page.getByRole("alert").filter({ hasText: "the findings" })).toBeVisible();
+    await expect(ticket.getByLabel("Title")).toHaveValue("Please patch this");
+  });
+
   test("a note being written is kept when the list can't be read again", async ({ page }) => {
     const s = await server(page);
     await page.goto(LIST);
@@ -804,7 +867,9 @@ test.describe("several at once", () => {
     await page.goto(LIST);
     await box(rows(page).nth(1)).check();
     await batch(page).getByRole("button", { name: /^False positive/ }).click();
+    await batch(page).getByRole("radio").nth(1).check();
     await batch(page).getByLabel(/What did you check/).fill("the same proxy");
+    await expect(batch(page)).not.toContainText("earlier selection");
     await box(rows(page).nth(1)).uncheck();
     await expect(batch(page)).toHaveCount(0);
     await expect(page.locator(".toast")).toContainText("note for the selection is kept");
@@ -812,6 +877,44 @@ test.describe("several at once", () => {
     await expect(batch(page).locator(".dc-box")).toHaveCount(0);      // it is for other findings now, so it opens only when asked
     await batch(page).getByRole("button", { name: /^False positive/ }).click();
     await expect(batch(page).getByLabel(/What did you check/)).toHaveValue("the same proxy");
+    await expect(batch(page)).toContainText("kept from an earlier selection");
+    await expect(batch(page).getByRole("radio", { checked: true })).toHaveCount(0);      // the reason was for the others
+  });
+
+  test("one ticked while the others are being saved stays ticked", async ({ page }) => {
+    const s = await server(page);
+    await page.goto(LIST);
+    for (const i of [0, 1]) await box(rows(page).nth(i)).check();
+    await batch(page).getByRole("button", { name: /^Real/ }).click();
+    const release = hold(s);
+    await batch(page).getByRole("button", { name: "Mark real" }).click();
+    await box(rows(page).nth(2)).check();
+    release();
+    await expect.poll(() => bodies(s.sent)).toEqual([{ ids: [9000, 9001], status: "verified" }]);
+    await expect(page.getByRole("status").filter({ hasText: /^1 selected/ })).toBeVisible();
+    await expect(box(rows(page).nth(2))).toBeChecked();
+    for (const i of [0, 1]) await expect(box(rows(page).nth(i))).not.toBeChecked();
+  });
+
+  test("a lost reply for one that is settled later leaves another selection and its note alone", async ({ page }) => {
+    const s = await server(page);
+    await page.goto(LIST);
+    await expect(current(page)).toHaveText("Problem 0");
+    for (const i of [0, 1]) await box(rows(page).nth(i)).check();
+    await batch(page).getByRole("button", { name: /^False positive/ }).click();
+    await batch(page).getByLabel(/What did you check/).fill("the same proxy");
+    await at(page, 2).click();
+    await panel(page).getByRole("button", { name: /^Real/ }).click();
+    Object.assign(s.state, { lost: true, downAfterSave: true });      // saved, but no reply, and nothing can be read after it
+    await panel(page).getByRole("button", { name: "Mark real" }).click();
+    const failed = page.getByRole("alert").filter({ hasText: "the findings" });
+    await expect(failed).toBeVisible();
+    Object.assign(s.state, { lost: false, down: false, downAfterSave: false });
+    await failed.getByRole("button").click();
+    await expect(batch(page).getByRole("status")).toContainText("Marked real: Problem 2");
+    await expect(page.getByRole("status").filter({ hasText: /^2 selected/ })).toBeVisible();
+    await expect(batch(page).getByLabel(/What did you check/)).toHaveValue("the same proxy");
+    expect(s.sent).toHaveLength(1);
   });
 
   test("says how many selected rows aren't drawn after a regroup", async ({ page }) => {
