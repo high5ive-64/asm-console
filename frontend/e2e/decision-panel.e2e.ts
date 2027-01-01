@@ -56,6 +56,11 @@ test("with the switch off the finding page and its requests are today's", async 
   await expect(page.locator("[class*='dc-']")).toHaveCount(0);
   await expect(page.locator(".finding-page > .inline.wrap")).toHaveCount(3);      // chips, techniques, risk: with the two lines above, five rows
   await expect(page.getByRole("button", { name: "Not affected…" })).toBeVisible();
+  await page.goto(url(id, "&view=triage"));
+  await expect(page.getByRole("heading", { name: "Host triage" })).toBeVisible();
+  await page.waitForLoadState("networkidle");      // each answer draws the page again
+  await expect(page.locator(".finding-page .work-table")).toHaveCount(1);
+  await expect(page.locator(".finding-page details.fp-more")).toHaveCount(0);
 });
 
 test.describe("with the switch on", () => {

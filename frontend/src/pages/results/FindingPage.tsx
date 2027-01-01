@@ -183,7 +183,7 @@ export function FindingPage(props: { scanId: string; initial: Record<string, str
       ) : (
         <>
           {work && <FindingMore d={d} paths={paths} />}
-          {d.work?.rows.length ? <FindingWork key={changed ? JSON.stringify(d.work) : d.id} d={d} scanId={props.scanId} onEntity={props.onEntity} /> : <Empty>No work items for this finding yet.</Empty>}
+          {d.work?.rows.length ? <FindingWork key={changed ? JSON.stringify(d.work) : `work-${d.id}`} d={d} scanId={props.scanId} onEntity={props.onEntity} /> : <Empty>No work items for this finding yet.</Empty>}
           {d.hosts.length > 0 && <HostPanel key={d.id} d={d} hosts={d.hosts} scanId={props.scanId} asked={work && typeof props.initial.host === "string" ? props.initial.host : undefined} changed={changed} onEntity={props.onEntity} onDetail={() => open(id)} />}
         </>
       )}
