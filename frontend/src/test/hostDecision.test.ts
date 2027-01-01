@@ -3,6 +3,7 @@ import { coveredBy, criticalityEffect, decisionEffect, HostFacts } from "../host
 import type { Finding } from "../api";
 
 const host: HostFacts = { host: "a.acme.com", inCmdb: false, why: [], stage: "identify" };
+// what `why` changes in a sentence is tested against the server's own words, in e2e/host-window.e2e.ts
 const f = (over: Partial<Finding>) => ({ id: 1, title: "t", host: "a.acme.com", hosts: ["a.acme.com"], status: "observation", severity: "high", top_priority: false, ...over }) as Finding;
 
 describe("coveredBy", () => {
@@ -19,7 +20,6 @@ describe("decisionEffect", () => {
     const t = decisionEffect("not_ours", host, 2);
     expect(t).toContain("2 open findings stay open and still count");
     expect(t).toContain("no priority and no due date");
-    expect(t).toContain("another host");
     expect(t).toContain("doesn't stop scans");
     expect(decisionEffect("not_ours", host, 1)).toContain("1 open finding stays open and still counts");
     expect(decisionEffect("not_ours", host, 0)).toContain("no open findings");
@@ -35,18 +35,22 @@ describe("decisionEffect", () => {
     expect(decisionEffect("", host, 1)).toContain("counts as an unknown host");
     expect(decisionEffect("", { ...host, inCmdb: true }, 1)).toContain("known from your CMDB");
   });
-  it("warns that deciding can lower a priority held up for being unidentified", () => {
-    const held = { ...host, why: ["not identified yet, so it is not left at the bottom"] };
-    expect(decisionEffect("ours_unrecorded", held, 1)).toContain("can drop to P4");
-    expect(decisionEffect("ours_unrecorded", host, 1)).not.toContain("P4");
-    expect(decisionEffect("investigating", held, 1)).not.toContain("can drop");
+  it("not ours says where the findings go in the new list", () => {
+    expect(decisionEffect("not_ours", host, 2)).toMatch(/move to Dismissed in the new Findings list, unless another host of yours also has them/);
+    expect(decisionEffect("not_ours", host, 0)).not.toContain("Dismissed");
+  });
+  it("promises a due date only where there are open findings", () => {
+    const closed = { ...host, stage: "closed" };
+    expect(decisionEffect("ours_unrecorded", closed, 1)).toContain("with a due date worked out again");
+    expect(decisionEffect("ours_unrecorded", closed, 0)).not.toContain("due date");
+    expect(decisionEffect("ours_unrecorded", closed, null)).toContain("If it has open findings");
   });
   it("says a host marked not ours comes back into the queue", () => {
     expect(decisionEffect("ours_unrecorded", { ...host, stage: "closed" }, 1)).toContain("goes back into the work queue");
     expect(decisionEffect("not_ours", { ...host, stage: "closed" }, 1)).not.toContain("goes back");
   });
-  it("shouldn't exist asks for a decommission, and the ticket draft still lists the fixes", () => {
-    expect(decisionEffect("should_not_exist", host, 1)).toMatch(/decommission.*DNS record.*ticket.*fixes/);
+  it("shouldn't exist asks for a decommission in the brief and in the ticket", () => {
+    expect(decisionEffect("should_not_exist", host, 1)).toMatch(/brief and a new ticket ask the owner to decommission it and remove its DNS record/);
   });
 });
 
@@ -59,6 +63,10 @@ describe("criticalityEffect", () => {
     expect(criticalityEffect("crown_jewel", "low", risk)).toContain("Hosts linked to it");
     expect(criticalityEffect("standard", "crown_jewel", risk)).toContain("Hosts linked to it");
     expect(criticalityEffect("low", "standard", risk)).not.toContain("Hosts linked");
+  });
+  it("doesn't speak of a due date on a host with nothing open", () => {
+    expect(criticalityEffect("low", null, risk, 0)).toContain("Its priority can change");
+    expect(criticalityEffect("low", null, risk, 0)).not.toContain("due date");
   });
   it("doesn't promise a change there isn't", () => {
     expect(criticalityEffect("standard", null, risk)).toContain("stays 70");

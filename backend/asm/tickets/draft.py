@@ -5,12 +5,15 @@ the preview, may edit them, and Create sends what they approved. Scan-derived va
 """
 from __future__ import annotations
 
+from ..scan_view import TRIAGE_DECISIONS
 from .compose import code, esc
 
 SEVERITIES = ("critical", "high", "medium", "low", "info")
 CRITICALITY = {"crown_jewel": "crown jewel", "standard": "standard", "low": "low"}
-DECISION = {"investigating": "under investigation", "known": "known (expected)", "unknown": "unknown",
-            "third_party": "third party", "decommission": "to decommission", "ignore": "ignored"}
+# the current answers, then the wording kept for "investigating" and the answers of old scans
+DECISION = {**TRIAGE_DECISIONS, "investigating": "under investigation", "known": "known (expected)",
+            "unknown": "unknown", "third_party": "third party", "decommission": "to decommission", "ignore": "ignored"}
+TAKEDOWN = "Decommission this host and remove its DNS record"      # the brief's line (work.owner_actions); a test keeps the two the same
 FALLBACK_FIX = "Review the evidence, then remove the exposure, restrict access to it, or patch it; re-scan to confirm."
 
 
@@ -123,12 +126,15 @@ def triage(ctx: dict) -> str:
 
 
 def remediation(ctx: dict) -> str:
-    out = ["## Remediation", "", "Recommended next steps, highest risk first."]
+    gone = ctx["triage"].get("decision") == "should_not_exist"      # taken down, not patched (#564)
+    out = ["## Remediation"] + ([] if gone else ["", "Recommended next steps, highest risk first."])
     steps: dict[str, list[dict]] = {}          # issues sharing one fix are one step (e.g. several missing headers)
-    for f in ctx["issues"]:
+    for f in [] if gone else ctx["issues"]:
         steps.setdefault(f["guidance"].get("fix") or f"#{f['fid']}", []).append(f)
     choice = ctx["triage"].get("actions") or {}
     off = set(choice.get("off") or [])             # fixes the person ticked off on the Triage page (same text as owner_actions)
+    if gone and TAKEDOWN not in off:
+        out += ["", f"### {TAKEDOWN}", "", "This host shouldn't exist. Taking it down removes it from every finding above, so they need no fix of their own here."]
     n = 0
     for group in steps.values():
         g, top = group[0]["guidance"], group[0]
@@ -144,7 +150,7 @@ def remediation(ctx: dict) -> str:
             out += ["", "References:", ""] + [f"- {_link(r['label'], r['url'])}" for r in refs[:12]]
     if choice.get("extra"):
         out += ["", "### Additional actions from the team", ""] + [f"- {esc(t)}" for t in choice["extra"]]
-    recs = [p for p in ctx["paths"] if p.get("recommendation")]
+    recs = [] if gone else [p for p in ctx["paths"] if p.get("recommendation")]
     if recs:
         out += ["", "### Break the attack paths", ""] + [f"- {esc(p['title'])}: {p['recommendation']}" for p in recs]
     out += ["", "### Verify", "",

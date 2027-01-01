@@ -248,6 +248,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
           <span className="muted small">You can still change any of them afterwards.</span>
         </div>
       )}
+      {work && !!err && <LoadError compact what="the hosts again, so this list may be out of date" error={err} onRetry={load} />}
       <IdentifyProgress hosts={hosts} />
       <StageStrip hosts={hosts} stage={stage} onStage={setStage} lens={lens} onLens={setLens} />
       <WorkFilterBar stage={stage} wf={wf} onStage={setStage} onWf={setWf} />

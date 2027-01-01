@@ -1,6 +1,7 @@
 // What each answer in the host window (pages/results/HostWindow.tsx) will do, in words, before it is saved. Pure: no fetching, no React.
 // Each sentence states what the server does with the answer: stage_of, priority_of and owner_actions in scan_view/work.py, host_work in
-// scan_view/serialise.py, unknown_hosts in scan_view/model.py and the scores in risk.py. Change one of those and check these.
+// scan_view/serialise.py, unknown_hosts in scan_view/model.py, remediation in tickets/draft.py and the scores in risk.py.
+// Change one of those and check these: host-window.e2e.ts compares each answer with the server.
 import type { Finding } from "./api";
 import { hostsOf } from "./transforms";
 
@@ -20,13 +21,14 @@ export function decisionEffect(decision: string, h: HostFacts, open: number | nu
   const stay = open === null ? "Its open findings stay open and still count" : open === 0 ? "It has no open findings now. Any found later still count"
     : open === 1 ? "Its 1 open finding stays open and still counts" : `Its ${open} open findings stay open and still count`;
   if (h.stage === "closed" && decision !== "not_ours") {
-    return `It goes back into the work queue, with a due date worked out again from its oldest open finding. ${decisionEffect(decision, { ...h, stage: undefined }, open)}`;
+    const due = open === 0 ? "." : open === null ? ". If it has open findings, its due date is worked out again from the oldest one." : ", with a due date worked out again from its oldest open finding.";
+    return `It goes back into the work queue${due} ${decisionEffect(decision, { ...h, stage: undefined }, open)}`;
   }
   switch (decision) {
     case "not_ours":
-      return `${stay} in the totals and the rating, but the host leaves the work queue: no priority and no due date. A finding that is also on another host stays in the queue for that one.${known} This doesn't stop scans of the host.`;
+      return `${stay} in the totals and the rating, but the host leaves the work queue: no priority and no due date.${open === 0 ? "" : " Its findings move to Dismissed in the new Findings list, unless another host of yours also has them."}${known} This doesn't stop scans of the host.`;
     case "should_not_exist":
-      return `Its brief asks the owner to decommission it and remove its DNS record. A new ticket says it shouldn't exist but still lists the fixes, so edit it before you send it.${known}${drop}`;
+      return `Its brief and a new ticket ask the owner to decommission it and remove its DNS record, instead of listing fixes.${known}${drop}`;
     case "third_party_ours":
       return `Its findings stay in your queue, for you to follow up with the vendor.${known}${drop}`;
     case "ours_unrecorded":
@@ -38,12 +40,13 @@ export function decisionEffect(decision: string, h: HostFacts, open: number | nu
   }
 }
 
-/** `now` is what is saved; `riskIf` the host's score at each criticality, from the server. */
-export function criticalityEffect(pick: string | null, now: string | null, riskIf: Record<string, number>): string {
+/** `now` is what is saved; `riskIf` the host's score at each criticality, from the server; `open` as in decisionEffect. */
+export function criticalityEffect(pick: string | null, now: string | null, riskIf: Record<string, number>, open: number | null = null): string {
   if (!pick) return "Not set, so it counts as standard.";
   const from = riskIf[now ?? "standard"], to = riskIf[pick];
   if (pick === (now ?? "standard")) return `This host's risk score stays ${to}.`;
   const crown = pick === "crown_jewel" || now === "crown_jewel" ? " Hosts linked to it by a shared server or an attack path can change priority too." : "";
+  if (open === 0) return `This host's risk score ${from === to ? `stays ${to}` : `goes from ${from} to ${to}`}. Its priority can change.${crown}`;
   return (from === to ? `This host's risk score stays ${to}, but the scores of its findings can change.`
     : `This host's risk score goes from ${from} to ${to}, and its findings' scores move too.`) + ` Its priority and due date can change with them.${crown}`;
 }

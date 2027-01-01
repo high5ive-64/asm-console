@@ -8,9 +8,10 @@ import { LATEST } from "./helpers";
 // What is really saved goes to scan 2, and is put back: no other spec reads these hosts there.
 const SCAN = "acme000000000002";
 const HOST = "staging.acme.com";          // not in the CMDB, 4 open findings, 2 of them top priority
-const CMDB_HOST = "mail.acme.com";
+const CMDB_HOST = "mail.acme.com";       // nothing open on it
 const PUT = /\/triage$/;
 type Triage = Pick<Brief["triage"], "decision" | "owner" | "team" | "criticality" | "note">;
+const NONE: Triage = { decision: null, owner: null, team: null, criticality: null, note: null };
 
 const prefs = (page: Page, work: boolean, look: object = { layout: "original", color: "classic" }) =>
   page.addInitScript((p) => localStorage.setItem("asm-theme-prefs", p), JSON.stringify({ rail: "hover", ...look, ...(work ? { work: true } : {}) }));
@@ -124,7 +125,7 @@ test.describe("with the switch on", () => {
       await expect(decide(page)).toBeFocused();
       await expect(page.locator("table.triage tr", { has: decide(page) })).toContainText("first <b>note</b>");
     } finally {
-      await put(page, { decision: null, owner: null, team: null, criticality: null, note: null } as Partial<Triage>);
+      await put(page, NONE);
     }
   });
 
@@ -137,7 +138,7 @@ test.describe("with the switch on", () => {
       const [u] = await Promise.all([page.waitForRequest((x) => x.method() === "PUT"), w.getByRole("button", { name: "Undo" }).click()]);
       expect(u.postDataJSON()).toEqual({ hosts: [HOST], owner: null });
       await expect(w.getByLabel("Owner", { exact: true })).toHaveValue("");
-    } finally { await put(page, { owner: undefined, decision: null }); }
+    } finally { await put(page, NONE); }
   });
 
   test("Undo leaves alone what someone changed since, and says so", async ({ page }) => {
@@ -152,7 +153,7 @@ test.describe("with the switch on", () => {
       await expect(w.getByRole("alert")).toContainText("Not undone: the owner has changed since");
       expect((await brief(page)).triage).toMatchObject({ owner: "Someone Else", decision: "investigating" });
       await expect(w.getByLabel("Owner", { exact: true })).toHaveValue("Someone Else");
-    } finally { await put(page, { decision: null, owner: "" }); }
+    } finally { await put(page, NONE); }
   });
 
   test("a value someone changed while the window was open isn't overwritten unseen", async ({ page }) => {
@@ -168,7 +169,7 @@ test.describe("with the switch on", () => {
       await expect(w.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
       await w.getByRole("button", { name: "Undo" }).click();
       await expect(w.getByLabel("Note")).toHaveValue("theirs");
-    } finally { await put(page, { note: "" }); }
+    } finally { await put(page, NONE); }
   });
 
   test("'Not ours' on a host in the CMDB asks for a note first", async ({ page }) => {
@@ -291,7 +292,7 @@ test.describe("with the switch on", () => {
       await expect(w.getByRole("status").filter({ hasText: "Undone" })).toContainText("The ticket reference stays");
       const b = await brief(page);
       expect([b.ticket?.url, b.triage.note]).toEqual(["JIRA-9", null]);
-    } finally { await put(page, { ticket: "", note: "" }); }
+    } finally { await put(page, { ...NONE, ticket: "" }); }
   });
 
   test("when its findings can't be loaded it says so, rather than that none are covered", async ({ page }) => {
@@ -300,6 +301,262 @@ test.describe("with the switch on", () => {
     await w.getByRole("radio", { name: /^Not ours/ }).check();
     await expect(w.getByRole("alert")).toContainText("Couldn't load its findings");
     await expect(w.locator(".hw-effect").first()).not.toContainText(/\d+ open|no open/);
+  });
+
+  test("each answer's sentence is what the server then does, on a host with findings, one without, and one held at P3", async ({ page }) => {
+    test.setTimeout(90_000);
+    const LOW = "api.acme.com";       // at low criticality only being unidentified keeps it at P3
+    const unknown = async () => (await get<{ values: { unknown_hosts: number } }>(page, "/overview")).values.unknown_hosts;
+    const statuses = async () => (await get<FindingsResponse>(page, "/findings")).findings.map((f) => `${f.id} ${f.status}`).sort();
+    await put(page, { criticality: "low" }, LOW);
+    let held = 0;
+    try {
+      const counted = await statuses();
+      for (const host of [HOST, CMDB_HOST, LOW]) {
+        for (const start of [null, "not_ours"]) for (const d of ["ours_unrecorded", "third_party_ours", "should_not_exist", "not_ours", "investigating", null]) {
+          if (d === start) continue;
+          await put(page, { decision: start }, host);
+          const before = await brief(page, host), n = await unknown();
+          const w = await open(page, host);
+          await w.locator("fieldset", { hasText: "1. Is it ours?" }).locator("input[type=radio]").nth(0).waitFor();
+          const label = { ours_unrecorded: /^Ours, not in/, third_party_ours: /^Ours, run by/, should_not_exist: /^Shouldn't exist/, not_ours: /^Not ours/, investigating: /^Investigating/ }[d ?? ""] ?? /^No answer/;
+          await w.getByRole("radio", { name: label }).check();
+          const says = (await w.locator(".hw-effect").first().innerText());
+          await put(page, { decision: d }, host);
+          const after = await brief(page, host), where = `${host} ${start} to ${d}: ${says}`, diff = (await unknown()) - n;
+          expect(says.includes("no priority and no due date"), where).toBe(after.work!.priority === null && after.work!.sla === null);
+          expect(says.includes("Identify step"), where).toBe(d === "investigating" && after.work!.stage === "identify");
+          expect(says.includes("goes back into the work queue"), where).toBe(before.work!.priority === null && after.work!.priority !== null);
+          expect(/with a due date worked out again/.test(says), where).toBe(before.work!.priority === null && !!after.work!.sla);
+          if (/can drop to P4/.test(says)) { held++; expect([before.work!.priority, after.work!.priority], where).toEqual(["P3", "P4"]); }
+          else if (/at P3 or higher/.test(says)) expect(["P1", "P2", "P3"], where).toContain(after.work!.priority);
+          else if (before.work!.priority) expect([before.work!.priority, null], where).toContain(after.work!.priority);
+          if (/doesn't count as an unknown host/.test(says)) expect(diff, where).toBe(start ? 0 : -1);
+          if (/counts as an unknown host/.test(says)) expect(diff, where).toBe(start ? 1 : 0);
+          const asked = after.work!.actions.map((a) => a.text).join(" "), draft = await get<{ sections: { triage: string; remediation: string } }>(page, `/triage/ticket-draft?host=${host}`);
+          for (const t of [asked, draft.sections.remediation]) expect(/Decommission this host and remove its DNS record/.test(t), where).toBe(/brief and a new ticket ask the owner to decommission it and remove its DNS record/.test(says));
+          if (d) expect(draft.sections.triage).not.toContain("not decided yet");
+          expect(await statuses(), where).toEqual(counted);
+        }
+        await put(page, { ...NONE, ...(host === LOW ? { criticality: "low" } : {}) }, host);
+      }
+      expect(held).toBeGreaterThan(0);
+    } finally { for (const h of [HOST, CMDB_HOST, LOW]) await put(page, NONE, h); }
+  });
+
+  test("'Not ours' moves the finding to Dismissed in the new list, as it says", async ({ page }) => {
+    const w = await open(page);
+    await w.getByRole("radio", { name: /^Not ours/ }).check();
+    await expect(w.locator(".hw-effect").first()).toContainText("move to Dismissed in the new Findings list, unless another host");
+    await page.goto(`/scans/${SCAN}?tab=findings`);
+    const chip = page.getByRole("button", { name: /^Dismissed/ });
+    const was = await chip.innerText();
+    await put(page, { decision: "not_ours" });
+    try { await page.reload(); await expect(chip).not.toHaveText(was); } finally { await put(page, NONE); }
+  });
+
+  test("every value someone else changed is named, even when the page read it again in between", async ({ page }) => {
+    await page.route(/\/triage\/ticket-status/, (r) => r.fulfill({ json: { state: "open" } }));
+    await put(page, { ticket: "https://github.com/acme/app/issues/7" });
+    const w = await open(page);
+    await w.getByLabel("Owner", { exact: true }).fill("Mine");
+    await w.getByLabel("Note").fill("my note");
+    try {
+      await put(page, { owner: "Theirs", note: "their note" });
+      await w.getByRole("button", { name: "Unlink ticket" }).click();          // reads the host again
+      await expect(w.getByRole("status").filter({ hasText: "Ticket unlinked" })).toBeVisible();
+      await w.getByRole("button", { name: "Save" }).click();
+      await expect(w.getByRole("alert")).toContainText("the owner is now “Theirs” and the note is now “their note”");
+      expect((await brief(page)).triage).toMatchObject({ owner: "Theirs", note: "their note" });
+      await expect(w.getByLabel("Owner", { exact: true })).toHaveValue("Mine");
+      await w.getByRole("button", { name: "Save" }).click();
+      await expect(w.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+      expect((await brief(page)).triage).toMatchObject({ owner: "Mine", note: "my note" });
+    } finally { await put(page, { ...NONE, ticket: "" }); }
+  });
+
+  test("a ticket reference typed before one was created never replaces the created one", async ({ page }) => {
+    const LINK = "https://github.com/acme/app/issues/8";
+    await page.route(/\/triage\/ticket-status/, (r) => r.fulfill({ json: { state: "open" } }));
+    await page.route(/\/triage\/ticket-draft/, async (route) => { const response = await route.fetch(); await route.fulfill({ response, json: { ...(await response.json()), provider: "github" } }); });
+    await page.route(/\/triage\/ticket$/, async (route) => { await put(page, { ticket: LINK }); await route.fulfill({ json: { ticket: LINK, ref: "acme/app#8" } }); });
+    const w = await open(page);
+    try {
+      await w.getByLabel("Ticket", { exact: true }).fill("JIRA-9");
+      await w.getByLabel("Note").fill("asked");
+      await w.getByRole("button", { name: "+ Create ticket" }).click();
+      await page.getByRole("button", { name: "Create ticket in GitHub" }).click();
+      const panel = page.getByRole("dialog", { name: `Ticket · ${HOST}` });
+      await expect(panel).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
+      const [r] = await Promise.all([page.waitForRequest((x) => x.method() === "PUT"), w.getByRole("button", { name: "Save" }).click()]);
+      expect(r.postDataJSON()).toEqual({ hosts: [HOST], note: "asked" });
+      await expect(w.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+      expect((await brief(page)).ticket?.url).toBe(LINK);
+      await w.getByRole("button", { name: "Unlink ticket" }).click();
+      await expect(w.getByLabel("Ticket", { exact: true })).toHaveValue("");           // what was typed then doesn't come back
+    } finally { await put(page, { ...NONE, ticket: "" }); }
+  });
+
+  test("a typed ticket reference isn't sent when a colleague linked a ticket meanwhile", async ({ page }) => {
+    const LINK = "https://github.com/acme/app/issues/9";
+    await page.route(/\/triage\/ticket-status/, (r) => r.fulfill({ json: { state: "open" } }));
+    const w = await open(page);
+    await w.getByLabel("Ticket", { exact: true }).fill("JIRA-9");
+    try {
+      await put(page, { ticket: LINK });
+      await w.getByRole("button", { name: "Save" }).click();
+      await expect(w.getByRole("alert")).toContainText(`the ticket is now “${LINK}”`);
+      await expect(w.getByRole("alert")).toContainText("Unlink it first");
+      await w.getByRole("button", { name: "Save" }).click();
+      await expect(w.getByRole("status").filter({ hasText: "Nothing has changed" })).toBeVisible();
+      expect((await brief(page)).ticket?.url).toBe(LINK);
+    } finally { await put(page, { ticket: "" }); }
+  });
+
+  test("what is typed while a save is running stays, and is saved by the next one", async ({ page }) => {
+    let release = () => {};
+    const wait = new Promise<void>((r) => { release = r; });
+    await page.route(PUT, async (route) => { if (route.request().method() === "PUT") await wait; await route.continue(); });
+    const w = await open(page);
+    try {
+      await w.getByLabel("Note").fill("first");
+      await w.getByRole("button", { name: "Save" }).click();
+      await expect(w.getByRole("button", { name: "Saving…" })).toBeVisible();
+      await w.getByLabel("Note").fill("first and more");
+      await w.getByLabel("Owner", { exact: true }).fill("Ana Costa");
+      release();
+      await expect(w.getByRole("status").filter({ hasText: "Saved: note." })).toContainText("What you typed since isn't saved yet");
+      await expect(w.getByLabel("Note")).toHaveValue("first and more");
+      await expect(w.getByLabel("Owner", { exact: true })).toHaveValue("Ana Costa");
+      await w.getByRole("button", { name: "Save" }).click();
+      await expect(w.getByRole("status").filter({ hasText: /Saved: (note, owner|owner, note)/ })).toBeVisible();
+      expect((await brief(page)).triage).toMatchObject({ note: "first and more", owner: "Ana Costa" });
+    } finally { release(); await put(page, NONE); }
+  });
+
+  test("an owner can lower a priority raised for having none, as it says", async ({ page }) => {
+    const NOBODY = "crm.acme.com", before = (await brief(page, NOBODY)).work!.priority;
+    const w = await open(page, NOBODY);
+    await expect(w).toContainText("Its priority can drop by one, as having no owner had raised it");
+    try {
+      await put(page, { owner: "Ana Costa" }, NOBODY);
+      expect([before, (await brief(page, NOBODY)).work!.priority]).toEqual(["P2", "P3"]);
+    } finally { await put(page, NONE, NOBODY); }
+  });
+
+  test("Undo compares the due date before the save with the one after it", async ({ page }) => {
+    let dues = ["2027-02-01"];
+    await page.route(/\/triage\/brief\?/, async (route) => {
+      const response = await route.fetch(), b = (await response.json()) as Brief;
+      b.work!.sla = { ...b.work!.sla!, due: dues[0] };
+      await route.fulfill({ response, json: b });
+    });
+    const w = await open(page);
+    try {
+      await w.getByRole("radio", { name: /^Low/ }).check();
+      await w.getByRole("button", { name: "Save" }).click();
+      await expect(w.getByRole("button", { name: "Undo" })).toBeVisible();
+      dues = ["2027-03-05"];
+      await w.getByRole("button", { name: "Undo" }).click();
+      await expect(w.getByRole("status").filter({ hasText: "Undone" })).toContainText("Its due date is now 2027-03-05; before the save it was 2027-02-01.");
+    } finally { await put(page, NONE); }
+  });
+
+  test("'Not ours' over open top-priority findings, or findings that didn't load, asks for a note, and Enter saves nothing", async ({ page }) => {
+    const sent = await holdSaves(page);
+    const w = await open(page);
+    await w.getByRole("radio", { name: /^Not ours/ }).check();
+    await expect(w.locator("[aria-live=polite]", { hasText: "This covers 2 open top-priority findings" })).toHaveCount(1);
+    await w.getByRole("button", { name: "Save" }).click();
+    await expect(w.getByRole("alert")).toHaveText("It covers 2 open top-priority findings. Say in the note why it isn't yours.");
+    await expect(w.getByLabel("Note")).toBeFocused();
+    await w.getByLabel("Note").fill("not ours");
+    for (const f of ["Owner", "Team"]) await w.getByLabel(f, { exact: true }).press("Enter");
+    await page.waitForTimeout(200);
+    expect(sent).toHaveLength(0);
+    await page.route(/\/findings$/, (r) => r.fulfill({ status: 500, json: { error: "boom" } }));
+    const other = await open(page, "www.acme.com");
+    await other.getByRole("radio", { name: /^Not ours/ }).check();
+    await other.getByRole("button", { name: "Save" }).click();
+    await expect(other.getByRole("alert").filter({ hasText: "Say in the note" })).toBeVisible();
+    await page.waitForTimeout(200);
+    expect(sent).toHaveLength(0);
+  });
+
+  test("when the reply is lost it reads the host again and says what is there", async ({ page }) => {
+    let keep = true, readable = true;
+    await page.route(PUT, async (route) => { if (route.request().method() !== "PUT") return route.fallback(); if (keep) await route.fetch(); await route.abort(); });
+    await page.route(/\/triage\/brief\?/, (route) => (readable ? route.fallback() : route.abort()));
+    const w = await open(page), note = w.getByLabel("Note"), press = () => w.getByRole("button", { name: "Save" }).click();
+    try {
+      await note.fill("one");
+      await press();
+      await expect(w.getByRole("status").filter({ hasText: "Saved: note." })).toBeVisible();        // it was there
+      keep = false;
+      await note.fill("two");
+      await press();
+      await expect(w.getByRole("alert")).toContainText("Not saved: the app didn't answer, and the host still has its earlier answers");
+      await expect(note).toHaveValue("two");
+      await page.unroute(PUT);
+      await page.route(PUT, async (route) => { if (route.request().method() !== "PUT") return route.fallback(); readable = false; await route.abort(); });
+      await press();
+      await expect(w.getByRole("alert").filter({ hasText: "It may not have been saved" })).toBeVisible();
+      await expect(note).toHaveValue("two");
+    } finally { await put(page, NONE); }
+  });
+
+  test("when the page can't be read again after a save it says so, in the window and above the list", async ({ page }) => {
+    const w = await open(page);
+    try {
+      await w.getByLabel("Note").fill("kept");
+      let saved = false;
+      await page.route(PUT, async (route) => {
+        if (route.request().method() === "PUT") { await route.continue(); saved = true; return; }
+        return saved ? route.fulfill({ status: 500, json: { error: "boom" } }) : route.fallback();
+      });
+      await page.route(/\/triage\/brief\?/, (route) => (saved ? route.fulfill({ status: 500, json: { error: "boom" } }) : route.fallback()));
+      await w.getByRole("button", { name: "Save" }).click();
+      await expect(w.getByRole("status").filter({ hasText: "Saved: note." })).toBeVisible();
+      await expect(w.getByRole("alert")).toContainText("Couldn't load this host again, so some of this may be out of date: boom");
+      await expect(w.getByLabel("Note")).toHaveValue("kept");
+      await page.keyboard.press("Escape");
+      await expect(w).toHaveCount(0);
+      await expect(page.getByRole("alert")).toContainText("Couldn't load the hosts again, so this list may be out of date: boom");
+      await page.unrouteAll({ behavior: "wait" });
+      await page.getByRole("button", { name: "Try again" }).click();
+      await expect(page.locator("table.triage tr", { has: decide(page) })).toContainText("kept");
+      await expect(page.getByRole("alert")).toHaveCount(0);
+    } finally { await put(page, NONE); }
+  });
+
+  test("picking an owner with no team keeps the team that is there", async ({ page }) => {
+    await page.route(/\/triage\/brief\?/, async (route) => {
+      const response = await route.fetch(), b = (await response.json()) as Brief;
+      b.suggestions.owners = [{ owner: "Ana Costa", team: null, why: "api.acme.com shares its server" }];
+      b.triage.team = "Platform";
+      await route.fulfill({ response, json: b });
+    });
+    const sent = await holdSaves(page), w = await open(page);
+    const pick = w.getByRole("radio", { name: /api\.acme\.com shares its server/ });
+    await pick.check();
+    await expect(pick).toBeChecked();
+    await expect(w.getByLabel("Team", { exact: true })).toHaveValue("Platform");
+    await w.getByRole("button", { name: "Save" }).click();
+    await expect.poll(() => sent[0]?.postDataJSON()).toEqual({ hosts: [HOST], owner: "Ana Costa" });
+  });
+
+  test("with the ticket preview open, Tab never reaches the form behind it", async ({ page }) => {
+    const w = await open(page);
+    await w.getByRole("button", { name: "+ Create ticket" }).click();
+    await expect(page.getByRole("dialog", { name: `New ticket · ${HOST}` }).getByRole("region", { name: "Remediation" })).toBeVisible();
+    for (let i = 0; i < 60; i++) {
+      await page.keyboard.press(i < 40 ? "Shift+Tab" : "Tab");
+      expect(await page.evaluate(() => !!document.activeElement?.closest(".host-window"))).toBe(false);
+    }
+    await page.keyboard.press("Escape");
+    await expect(w.getByRole("group", { name: "This host's ticket" })).toBeFocused();
   });
 
   test("a host name in the queue opens the same window, and a finding on many hosts reaches each", async ({ page }) => {
@@ -379,6 +636,7 @@ for (const scheme of ["light", "dark"] as const) for (const [layout, color] of [
     await check("open");
     await w.getByRole("radio", { name: /^Not ours/ }).check();
     await w.getByRole("radio", { name: /^Crown jewel/ }).check();
+    await w.getByLabel("Note").fill("sold in May");
     await page.keyboard.press("Escape");
     await check("not ours, and asking before it closes");
     await w.getByRole("button", { name: "Keep editing" }).click();
