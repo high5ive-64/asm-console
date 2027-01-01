@@ -28,8 +28,8 @@ from .db import DB
 from .findings import open_hosts
 from .hunts import HARDENING, HUNTS, SOURCES
 from .redaction import Redactor, SHARE_PACK, for_scan
-from .scan_view import FIXED_BY, SEV_ORDER, fixed_between, group_title, load_with_previous, look_back
-from .stages import tool_folder, tool_label
+from .scan_view import FINISHED, FIXED_BY, SEV_ORDER, fixed_between, group_title, load_with_previous, look_back
+from .stages import STAGES, tool_folder, tool_label
 from .graph import build_graph, graph_summary
 from .attackpaths import simulate, CATEGORIES
 from . import report_refs as kb
@@ -261,7 +261,7 @@ def _rag_box(d: dict, R: Redactor) -> str:
     rag = ov["rag"]
     hexc = RAG_RGB[rag]
     lines = "".join(f'[#text(size: 9pt)[• {_t(R.text(r["text"]))}]],\n' for r in ov["reasons"][:10]) \
-        or '[#text(size: 9pt, fill: rgb("#1e8449"))[No material issues outstanding.]],'
+        or '[#text(size: 9pt, fill: rgb("#1e8449"))[No material issues found in what this scan checked.]],'
     return f"""#block(width: 100%, fill: rgb("{hexc}1a"), stroke: (left: 3pt + rgb("{hexc}")), inset: 10pt, radius: 3pt)[
   #text(size: 13pt, weight: "bold", fill: rgb("{hexc}"))[Overall status: {RAG_WORD[rag]}]
   #v(4pt)
@@ -362,6 +362,36 @@ def _run_ref(tool: str) -> str:
 RESOLVED_SHOWN = 30
 
 
+STOPPED = {"cancelled": "was cancelled", "interrupted": "was interrupted", "failed": "failed"}
+
+
+def _not_seen(d: dict) -> str:
+    """What a green summary doesn't cover. Stage titles and fixed words only: a stage's reason can hold the scan's own words."""
+    ov, status = d["overview"], d["scan"]["status"]
+    titles = {s.key: s.title for s in STAGES}
+    failed = [titles.get(k, "a stage the app no longer has") for k in ov.get("failed_stages") or []]
+    off = [x["title"] for x in ov.get("didnt_run") or []]
+    out = []
+    if status in STOPPED:
+        out.append(f"The scan {STOPPED[status]} before it finished, so parts of it were never checked.")
+    elif status not in FINISHED:    # a report can be made at any time, a stage being retried included
+        so_far = "was still running" if status == "running" else "hadn't finished"
+        out.append(f"The scan {so_far} when this report was made, so its results are partial.")
+    if failed:
+        out.append(f"{len(failed)} stage{'s' if len(failed) != 1 else ''} failed, so {'their' if len(failed) != 1 else 'its'} results may be missing "
+                   f"or incomplete: {_t('; '.join(failed))}.")
+    elif ov.get("partial"):
+        out.append("Some stages didn't complete, so their results may be missing or incomplete.")
+    if off:
+        out.append(f"{len(off)} check{'s' if len(off) != 1 else ''} didn't run, so what {'they look' if len(off) != 1 else 'it looks'} "
+                   f"for is unknown: {_t('; '.join(off))}.")
+    if gone := [x["name"] for x in ov.get("sources") or [] if not x["ok"] and not x["active"]]:
+        out.append(f"{len(gone)} source{'s' if len(gone) != 1 else ''} {'weren' if len(gone) != 1 else 'wasn'}'t collected: {_t('; '.join(gone))}.")
+    if ov.get("not_collected"):
+        out.append("Some information wasn't collected: Scope & methodology lists it.")
+    return " ".join(out)
+
+
 def _sec_exec(d: dict, R: Redactor) -> str:
     ov, ch = d["overview"], d["changes"]
     out = ["= Executive summary\n", _rag_box(d, R)]
@@ -372,6 +402,8 @@ def _sec_exec(d: dict, R: Redactor) -> str:
         "amber": "The external attack surface has issues that should be scheduled and tracked, but none rated critical in this scan.",
         "green": "No material external exposure was identified in this scan.",
     }[rag]
+    if rag == "green" and (missed := _not_seen(d)):
+        posture += f" {missed}\n\n"
     out.append(f'{posture} The sections below give the full evidence, authoritative references and remediation for each item, '
                f'then the modelled attack paths and supporting appendices.\n\n')
     out.append("== What changed since the last scan\n")

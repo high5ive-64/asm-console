@@ -25,6 +25,7 @@ export const AREA_LABEL: Record<string, string> = {
   vulns: "Vulnerabilities",
   surface: "Unknown assets",
   intel: "Threat intel",
+  dns: "DNS",
 };
 
 export const STATUS_LABEL: Record<string, string> = { observation: "Observation", verified: "Verified", false_positive: "False positive", resolved: "Resolved" };

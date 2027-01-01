@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { AttackPathsResponse, Changes, FindingsResponse, NavLink, Overview, TriageHost } from "../../api";
 import { Ring, SegBar } from "../../components/Charts";
-import { Card, Chip, Empty } from "../../components/ui";
+import { Card, Chip, Empty, LoadError } from "../../components/ui";
 import { DEFAULT_RISK_WEIGHTS } from "../../riskWeights";
 import { useScan } from "../../scanData";
 import { ageing, crownRisk, fmtHosts, likeliestPaths, openBySeverity, openRegressions, overdueHosts, riskBreakdown, topScored } from "../../transforms";
@@ -21,7 +21,8 @@ const BANDS = ["critical", "high", "medium", "low", "unscored"];
 export function RiskDashboard(props: { scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity }) {
   const { scanId, go, onEntity } = props;
   const o = useScan<Overview>(scanId, "/overview").data ?? null;
-  const changes = useScan<Changes>(scanId, "/changes").data ?? null;
+  const { data: cmp, error: changesError, reload: reloadChanges } = useScan<Changes>(scanId, "/changes");
+  const changes = cmp ?? null, lost = !cmp && !!changesError;
   const fd = useScan<FindingsResponse>(scanId, "/findings").data;
   const pd = useScan<AttackPathsResponse>(scanId, "/attack-paths").data;
   const td = useScan<{ hosts: TriageHost[] }>(scanId, "/triage").data;
@@ -41,7 +42,7 @@ export function RiskDashboard(props: { scanId: string; go: (l: NavLink) => void;
   const newF = changes?.against ? changes.findings?.new ?? [] : null;
   return (
     <div className="stack rd-top" data-testid="risk-dashboard">
-      <Hero o={o} open={openCount} changes={changes} overdue={age.overdue.length} overdueTicketed={age.overdue.filter((f) => f.on_ticket).length} oldest={age.oldest} pathCount={pd?.summary.total ?? 0} go={go} reveal={reveal} />
+      <Hero o={o} open={openCount} changes={changes} changesError={changesError} overdue={age.overdue.length} overdueTicketed={age.overdue.filter((f) => f.on_ticket).length} oldest={age.oldest} pathCount={pd?.summary.total ?? 0} go={go} reveal={reveal} />
       {pd ? <FeaturedPath paths={likely} total={pd.summary.total} scanId={scanId} onEntity={onEntity} /> : <Card title="Attack path"><Empty>Loading…</Empty></Card>}
       <div className="rd-grid">
         <TrendCard history={o.history ?? []} />
@@ -52,8 +53,8 @@ export function RiskDashboard(props: { scanId: string; go: (l: NavLink) => void;
       <h2 className="rt-sec">Why it says this</h2>
       <Card className="rt-explain">
         <Explain id="why" title="Why this verdict" sub={`${(o.reasons ?? []).length} rule${(o.reasons ?? []).length === 1 ? "" : "s"} fired`} open={open} setOpen={setOpen}><RatingView scanId={scanId} go={go} /></Explain>
-        <Explain id="new" title="New threats" sub={newF ? `${newF.length} since the last scan` : "no earlier scan"} open={open} setOpen={setOpen}>
-          {!newF ? <p className="small muted">There is no earlier scan of this target to compare with.</p> : newF.length === 0 ? <p className="small muted">Nothing new since the last scan.</p> : (
+        <Explain id="new" title="New threats" sub={newF ? `${newF.length} since the last scan` : lost ? "couldn't be loaded" : changes ? "no earlier scan" : "loading…"} open={open} setOpen={setOpen}>
+          {lost ? <LoadError compact what="the comparison with the last scan" error={changesError} onRetry={reloadChanges} /> : !changes ? <Empty>Loading…</Empty> : !newF ? <p className="small muted">There is no earlier scan of this target to compare with.</p> : newF.length === 0 ? <p className="small muted">Nothing new since the last scan.</p> : (
             <ul className="rd-list">
               {newF.slice(0, 10).map((f, i) => (
                 <li key={i}><button type="button" className="reflink linklike ta-left" onClick={() => go({ tab: "changes", filter: {} })}><SevChip severity={f.severity} /><span>{f.title}{f.host ? <span className="muted small mono"> · {f.host}</span> : null}</span></button></li>

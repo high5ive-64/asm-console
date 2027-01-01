@@ -8,6 +8,7 @@ import shutil
 
 from asm.app import state
 from asm import findings, reports, report_refs as kb
+from asm.redaction import for_scan
 from asm.reports import Redactor, _s, _sml, _t
 
 from test_pipeline import AUTH, ready_scan, wait_done, tools  # noqa: F401
@@ -82,6 +83,64 @@ def test_master_source_has_all_sections(authed, tools):
     # at least one real reference link and one MITRE/NIST link
     assert "nist-sp-800-53" in src
     assert "attack.mitre.org" in src or "cwe.mitre.org" in src
+
+
+def test_a_green_summary_names_the_checks_that_didnt_run(authed, tools):    # #556
+    _, _, sid = finished_scan(authed, tools)
+    db = state.db()
+    try:
+        d = reports.collect(db, sid)
+    finally:
+        db.close()
+    clean = "No material external exposure was identified in this scan."
+    d["overview"].update(rag="green", reasons=[], didnt_run=[{"title": 'Port "check" #1', "why": "skipped: secret.acme.com"}])
+    plain, hidden = (reports._sec_exec(d, for_scan(on, d)) for on in (False, True))
+    for src in (plain, hidden):
+        assert f"{clean} 1 check didn't run, so what it looks for is unknown: " + _t('Port "check" #1') in src
+        assert "No material issues found in what this scan checked." in src and "outstanding" not in src.split("== What changed")[0]
+        assert "secret.acme.com" not in src                 # the reason can hold a scan's own words, so it stays out
+    d["overview"]["didnt_run"] *= 2
+    assert "2 checks didn't run, so what they look for is unknown: " in reports._sec_exec(d, for_scan(False, d))
+    d["overview"]["didnt_run"] = []
+    assert clean in (src := reports._sec_exec(d, for_scan(False, d))) and "didn't run" not in src
+    d["overview"].update(rag="red", didnt_run=[{"title": "x", "why": "y"}])
+    assert "didn't run" not in reports._sec_exec(d, for_scan(False, d))
+
+
+def test_a_green_summary_says_what_else_the_scan_missed(authed, tools):    # #556
+    _, _, sid = finished_scan(authed, tools)
+    db = state.db()
+    try:
+        d = reports.collect(db, sid)
+    finally:
+        db.close()
+
+    def says(status="completed", **ov):
+        d["scan"] = {**dict(d["scan"]), "status": status}
+        d["overview"].update({"rag": "green", "reasons": [], "didnt_run": [], "failed_stages": [], "not_collected": [], "partial": False,
+                              "sources": [{"name": "DNS / passive records", "ok": True, "active": False}], **ov})
+        texts = [reports._sec_exec(d, for_scan(on, d)).split("The sections below")[0] for on in (False, True)]
+        assert texts[0] == texts[1]                             # fixed words: nothing for redaction to change
+        return texts[0].split("No material external exposure was identified in this scan.")[1].strip()
+
+    assert says() == ""
+    assert says("completed_with_errors", failed_stages=["zap"], partial=True) == \
+        f"1 stage failed, so its results may be missing or incomplete: {_t('Web hygiene (ZAP passive)')}."
+    assert says("completed_with_errors", failed_stages=["zap", "gone_stage"], partial=True) == \
+        f"2 stages failed, so their results may be missing or incomplete: {_t('Web hygiene (ZAP passive); a stage the app no longer has')}."
+    assert says("completed_with_errors", partial=True) == "Some stages didn't complete, so their results may be missing or incomplete."
+    for status, word in (("cancelled", "was cancelled"), ("interrupted", "was interrupted"), ("failed", "failed")):
+        assert says(status) == f"The scan {word} before it finished, so parts of it were never checked."
+    assert says(not_collected=["secret.acme.com"]) == "Some information wasn't collected: Scope & methodology lists it."
+    assert says("running") == "The scan was still running when this report was made, so its results are partial."
+    for status in ("draft", "discovering", "awaiting_scope", "scope_confirmed"):    # a report can be made in any state
+        assert says(status) == "The scan hadn't finished when this report was made, so its results are partial."
+    # crt.sh not answering leaves its stage done: only the source says so
+    ct = {"name": "Certificate transparency", "ok": False, "why": "crt.sh didn't answer", "active": False}
+    assert says(sources=[ct]) == f"1 source wasn't collected: {_t('Certificate transparency')}."
+    assert says(sources=[ct, {**ct, "name": "Shodan"}, {**ct, "name": "Probe", "active": True}]) == \
+        f"2 sources weren't collected: {_t('Certificate transparency; Shodan')}."
+    assert "stage failed" not in reports._sec_exec({**d, "overview": {**d["overview"], "rag": "red", "failed_stages": ["zap"]}}, for_scan(False, d))
 
 
 def test_redaction_masks_master(authed, tools):

@@ -410,7 +410,7 @@ fieldset.plain[disabled] .cand input { cursor: not-allowed; }
 .risk:hover .risk-title { color: var(--accent); }
 .risk-title { flex: 1; min-width: 0; }
 .risk-why { display: block; }
-#not-checked, #ov-coverage { scroll-margin-top: 100px; }   /* below the section bar, two rows of it on a phone */
+#not-checked, #ov-coverage, #ov-map { scroll-margin-top: 100px; }   /* below the section bar, two rows of it on a phone */
 @media (max-width: 640px) { .risk { flex-wrap: wrap; } .risk-title { flex-basis: 65%; } }
 .toolbar.wrap { flex-wrap: wrap; row-gap: 8px; }
 .chips { display: inline-flex; flex-wrap: wrap; gap: 6px; }
@@ -1024,9 +1024,10 @@ button.chip.chip-btn { font: inherit; color: inherit; cursor: pointer; backgroun
 .kpi.tone-warn::before { background: var(--warn); opacity: .9; }
 
 /* Phase 3b — trend + coverage row */
-.ov-trends { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; }
+.ov-trends { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; }
+.ov-trends > .card + .card { margin-top: 0; }
 .ov-trends:empty { display: none; }
-@media (max-width: 880px) { .ov-trends { grid-template-columns: 1fr; } }
+@media (max-width: 880px) { .ov-trends { grid-template-columns: minmax(0, 1fr); } }
 .trendwrap { display: flex; flex-direction: column; gap: 8px; }
 .trend-head { display: flex; align-items: baseline; gap: 12px; }
 .trend-now { font-size: 30px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1; }
@@ -1094,8 +1095,6 @@ button.chip.chip-btn { font: inherit; color: inherit; cursor: pointer; backgroun
 a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 
 /* Phase 6b — mock alignment: exposure-by-asset-class + CVE/coverage pair */
-.ov-pair { display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px; }
-@media (max-width: 1000px) { .ov-pair { grid-template-columns: 1fr; } }
 .exlbl { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--text); font-weight: 500; }
 .exn { font-size: 11.5px; color: var(--muted); font-weight: 400; }
 .exbar { height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
@@ -1138,11 +1137,7 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .hcell-btn:hover { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* coverage & sources + scan coverage (mock) */
-.covprog { height: 7px; border-radius: 4px; background: var(--panel-2); overflow: hidden; margin: 4px 0 10px; }
-.covprog > span { display: block; height: 100%; background: var(--good); }
 .chainlbl { font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .05em; margin: 12px 0 6px; }
-.chain { display: flex; align-items: center; flex-wrap: wrap; }
-.clink { width: 12px; height: 2px; background: var(--border); display: inline-block; }
 .chip-ico { min-width: 30px; height: 26px; padding: 0 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: var(--text); }
 .chip-ico.off { color: var(--faint); background: transparent; border-style: dashed; }
 .covgap { margin-top: 12px; font-size: 12px; color: var(--warn); background: var(--warn-bg); border-radius: 8px; padding: 8px 10px; }
@@ -1150,8 +1145,13 @@ a.chip:focus-visible, a.reflink:focus-visible, a.mitre:focus-visible { outline: 
 .cov { display: flex; flex-direction: column; gap: 8px; }
 ul.cov { list-style: none; margin: 8px 0 0; padding: 0; }
 .cov .src { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text); }
-.cov .src .d { width: 7px; height: 7px; border-radius: 50%; flex: none; }
-.cov .gap { font-size: 12.5px; color: var(--warn); background: var(--warn-bg); border-radius: 8px; padding: 8px 10px; margin-top: 6px; }
+.cov .chip-ico { flex: none; width: 72px; }
+.src-detail { display: block; }
+.cov-gaps { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; overflow-wrap: anywhere; }
+.cov-gaps li:has(> details) { list-style: none; margin-left: -18px; }
+.cov-gaps summary { cursor: pointer; }
+.cov-gaps p { margin: 4px 0 6px; }
+.card-part { margin-top: 16px; } .card-part h3 { margin: 0 0 8px; font-size: 14px; }
 
 /* exposure by asset class (mock .exrow grid) — overrides earlier .exrow */
 .exrow { display: grid; grid-template-columns: 1fr auto; gap: 5px 10px; align-items: center; margin-bottom: 15px; }
@@ -1172,7 +1172,6 @@ ul.cov { list-style: none; margin: 8px 0 0; padding: 0; }
 /* Phase 6d — gradient-glow hero panel (mock .gpanel) */
 .card.gpanel-card { background: radial-gradient(120% 130% at 100% 0, color-mix(in srgb, var(--g2) 18%, transparent), transparent 55%), radial-gradient(120% 130% at 0 100%, color-mix(in srgb, var(--g1) 16%, transparent), transparent 55%), var(--panel); }
 
-.chain .clink { margin: 0 2px; }
 
 .scangroup-name { flex: 1 1 auto; }
 
@@ -1323,7 +1322,7 @@ ul.cov { list-style: none; margin: 8px 0 0; padding: 0; }
 .vmx .vmx-act { box-shadow: var(--well-shadow), inset 0 0 0 999px color-mix(in srgb, var(--bad) 12%, transparent); }
 .vmx .linklike:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) { .vmx tbody tr, .vmx tbody td { transition: none; } .vmx tbody tr:hover, .vmx tbody tr:focus-within { transform: none; } }
-.ov-trends, .ov-pair { align-items: start; }   /* a short card (the CVE matrix) no longer stretches to its neighbour's height */
+.ov-trends { align-items: start; }   /* a short card (the CVE matrix) no longer stretches to its neighbour's height */
 .vmx .chip { border-radius: 999px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.10); }
 
 /* #192: the Overview cards that open a slide-out. Rows that were plain text become buttons that look the same until pointed at;
@@ -1549,7 +1548,7 @@ button.wd-row:hover { border-color: var(--border); background: var(--panel-2); }
 
 /* Risk dashboard redesign: verdict hero, numbers, attack path chains, trend, observed vs theoretical, services. Tokens only. */
 .rt-rag { justify-self: start; display: inline-flex; align-items: center; gap: 8px; padding: 6px 16px; border-radius: 999px; font: inherit; font-size: 20px; font-weight: 800; letter-spacing: .01em; cursor: pointer; border: 2px solid currentColor; background: transparent; }
-.rt-rag-red { color: var(--bad); background: var(--bad-bg); } .rt-rag-amber { color: var(--warn); background: var(--warn-bg); } .rt-rag-green { color: var(--good); background: var(--good-bg, transparent); }
+.rt-rag-red { color: var(--bad); background: var(--bad-bg); } .rt-rag-amber { color: var(--warn); background: var(--warn-bg); } .rt-rag-green { color: var(--good); background: var(--good-bg, transparent); } .rt-rag-unsure { color: var(--text); background: var(--panel-2); text-align: left; }
 .rt-hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); padding: 0; }
 .rt-hero-l { display: grid; gap: 12px; align-content: start; padding: 22px 24px; border-right: 1px solid var(--border); }
 .rt-headline { margin: 0; font-size: 24px; line-height: 1.25; letter-spacing: -.01em; }

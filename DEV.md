@@ -72,7 +72,7 @@ theme, add its entry to the registry and its tokens to CSS; the pages that read 
 Each colour also sets `--well` and `--well-border` (a recessed chart well and the logo pill, #184); `--well-shadow` is shared. `light-dark()` takes colours only, so keep it inside a shadow, never around one. The tab icon colours live in `src/favicon.ts`.
 The sidebar (`components/SideNav.tsx`) drives the Overview sections through `src/viewState.ts` (the open tab, filters and
 `?sec=` live in the URL); `pages/Results.tsx` and `OverviewTab` read the same state, and the sections only render when
-the shell provides `SectionsCtx` (so the Original layout keeps the single-page Overview; the static public demo has the Rail shell too, #185).
+the shell provides `SectionsCtx` (so the Original layout keeps the single-page Overview, which draws the same `body` sections in the same order without headings; the static public demo has the Rail shell too, #185).
 At 900px and below, every layout's navigation closes to `NavMenuButton` (#518). Menus share `useMenu` in `components/ui.tsx` (Escape, focus return, a press outside); a
 scan's rarer actions go in its `MoreMenu`. `Results` draws the scan header, from the `head` and `actions` its page passes. `e2e/shell.e2e.ts` checks all of this in every layout and colour.
 
@@ -82,6 +82,7 @@ and is unit-tested; a new chart adds a helper there with a zero/empty case, and 
 
 The Overview's briefing (`pages/results/Briefing.tsx`) gets its sentences from pure functions in `src/briefing.ts`: `verdict`, `gap`, `sinceLast` and `unseen`. A new kind of gap is a
 "?" line in `unseen`: `gap` reads those, so the verdict and the *Security posture* card then say "Green, but not everything was checked". `workRows()` in `Overview.tsx` builds one worst-first list: the briefing draws its first three rows and *Next in line* the rest.
+`RiskTop.tsx` and the rating slide-out use `verdict` and `gap` too, so no screen words a green rating by itself. What a stage without a full result means is worded once, in `src/stages.ts` (`BROKE_OFF`, `NO_RESULT`), for the Run step and the Overview's `CoverageCard`. A link or jump to a part of the Overview uses `landOn` (`src/landing.ts`), which keeps the target in place while cards above it load. Advice about a finding or port needs a source and the owner's sign-off, so cards only say what they show.
 The Work dashboard's handover note (`src/handover.ts`) uses `verdict`, `sinceLast` and `unseen` too, so a new kind of gap reaches it too. Every line of it goes through `oneLine`, because titles and host names come from scanned hosts.
 
 The Risk dashboard's top (`pages/results/RiskTop.tsx`) and the Surface map's Attack paths view (`AttackPathCards.tsx`, shared with the dashboard's featured path) count in the
