@@ -1442,8 +1442,9 @@ ul.cov { list-style: none; margin: 8px 0 0; padding: 0; }
 
 /* Work dashboard (#215). Tokens only, so every colour and light/dark follows. */
 .wd-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
-.wd-kpi { display: grid; gap: 2px; text-align: left; font: inherit; color: inherit; cursor: pointer; padding: 12px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow); }
-.wd-kpi:hover { border-color: var(--accent); }
+.wd-kpi { display: grid; gap: 2px; align-content: start; text-align: left; font: inherit; color: inherit; padding: 12px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow); }
+button.wd-kpi { cursor: pointer; }
+button.wd-kpi:hover { border-color: var(--accent); }
 .wd-kpi-n { font-size: 28px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .wd-kpi-l { font-weight: 600; }
 .wd-bad .wd-kpi-n { color: var(--bad); } .wd-warn .wd-kpi-n { color: var(--warn); } .wd-good .wd-kpi-n { color: var(--good); }
@@ -1464,6 +1465,7 @@ button.wd-row:hover { border-color: var(--border); background: var(--panel-2); }
 .wd-bar-n, .wd-bar-l { fill: var(--text); font-size: 10px; } .wd-bar-l { fill: var(--muted); }
 .wd-ok { background: var(--good); } .wd-soon { background: var(--warn); } .wd-over { background: var(--bad); }
 .wd-sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 4px 0 8px; }
+.wd-note { margin: 0; padding: 12px 14px; max-height: 420px; overflow: auto; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; font-family: var(--mono); font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .wd-next { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .wd-next li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .wd-next-act { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }

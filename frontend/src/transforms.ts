@@ -141,6 +141,9 @@ export function railSteps(rows: Pick<WorkRow, "stage" | "ticket_state" | "outcom
 }
 export const priorityRank = (p: string | null | undefined): number => (p ? Number(p.slice(1)) : 9);
 export const priorityTone = (p: string | null | undefined): "bad" | "warn" | "muted" => (p === "P1" ? "bad" : p === "P2" ? "warn" : "muted");
+/** A ticket's short name: its key (Jira, ServiceNow) or owner/repo#n (GitHub). */
+export const ticketLabel = (t: string) => t.match(/(?:\/browse\/|sysparm_query=number=)([^/&]+)$/)?.[1]
+  ?? t.replace("https://github.com/", "").replace("https://www.github.com/", "");
 export const slaText = (s: HostWork["sla"] | undefined): string =>
   !s ? "no clock yet" : s.overdue ? `overdue ${-s.left_days} d` : `${s.left_days} d left of ${s.target_days}`;
 
@@ -294,10 +297,10 @@ export function workDashboard(hosts: TriageHost[], nextN = 5): WorkDashboard {
   const worst = Math.max(0, ...WORK_STAGES.filter((s) => s.id !== "closed").map((s) => count(s.id)));
   const stages = WORK_STAGES.map((s, i) => ({ id: s.id, label: s.label, n: count(s.id), bottleneck: s.id !== "closed" && worst > 0 && count(s.id) === worst && WORK_STAGES.findIndex((t) => count(t.id) === worst) === i }));
   const health = ["P1", "P2", "P3", "P4"].map((p) => {
-    const hs = open.filter((h) => h.work!.priority === p && h.work!.sla);
+    const all = open.filter((h) => h.work!.priority === p), hs = all.filter((h) => h.work!.sla);
     const over = hs.filter((h) => h.work!.sla!.overdue).length;
     const soon = hs.filter((h) => !h.work!.sla!.overdue && isAtRisk(h.work!.sla!)).length;
-    return { p, ok: hs.length - over - soon, soon, over, total: hs.length };
+    return { p, ok: hs.length - over - soon, soon, over, total: all.length };
   });
   const by = new Map<string, { owner: string; team: string | null; open: number; overdue: number }>();
   for (const h of open) {
