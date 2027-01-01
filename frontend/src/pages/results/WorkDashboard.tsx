@@ -1,11 +1,11 @@
-// The Work dashboard (#215): where the queue stands, counted in the browser from the Triage list, each tile a way into it.
+// The Work dashboard (#215): where the queue stands, counted in the browser from the Host decisions list, each tile a way into it.
 import { useEffect, useMemo, useState } from "react";
 import { api, ChangeFinding, Changes, NavLink, Overview, ScanHistoryPoint, TriageHost } from "../../api";
 import { Card, Empty, LoadError } from "../../components/ui";
 import { countFixed, fixedText, priorityTone, slaText, trendModel, WORK_STAGES, workDashboard, WorkFilter } from "../../transforms";
 import { OpenEntity } from "./shared";
 
-/** The dashboard filters Triage was opened with, as clearable chips: the tile you came from stays visible and undoable. */
+/** The dashboard filters Host decisions was opened with, as clearable chips: the tile you came from stays visible and undoable. */
 export type WfState = { overdue: boolean; due: boolean; priority: string; owner: string };
 export function WorkFilterBar(props: { stage: string; wf: WfState; onStage: (s: string) => void; onWf: (w: WfState) => void }) {
   const { stage, wf } = props;

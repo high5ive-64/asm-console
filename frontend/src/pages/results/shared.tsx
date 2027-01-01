@@ -347,7 +347,7 @@ export function EntityChip({ kind, value, sev, vendor, risky, onEntity, mono }: 
     : <span className={cls} title={title}>{value}</span>;
 }
 
-/** An asset's status, shown the same way in Inventory as it is set in Triage: in the CMDB, a triage
+/** An asset's status, shown the same way in Inventory as it is set in Host decisions: in the CMDB, a triage
  *  status, or needing review (with the evidence-based suggestion, if there is one). */
 export function AssetStatus({ inCmdb, status, suggestion, labels }: {
   inCmdb: boolean; status: string | null | undefined; labels: Record<string, string>;
@@ -399,7 +399,7 @@ export function clickRow(e: React.MouseEvent<HTMLTableRowElement>) {
   b?.click();
 }
 
-/** The scan evidence about one host. Triage's Evidence and the host drawer both render this, from the
+/** The scan evidence about one host. Host decisions' Evidence and the host drawer both render this, from the
  *  same API payload, so the two can't disagree (#99). */
 export function HostEvidencePanel({ d, risky, onEntity }: { d: HostEvidence; risky?: number[]; onEntity?: OpenEntity }) {
   const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (

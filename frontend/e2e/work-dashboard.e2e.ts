@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { LATEST } from "./helpers";
 
-// #215: the Work dashboard is where Work opens. Every number is counted from the Triage list, so a tile and the list it opens
+// #215: the Work dashboard is where Work opens. Every number is counted from the Host decisions list, so a tile and the list it opens
 // must agree. Read-only against the latest seeded scan.
 const kpi = (page: Page, id: string) => page.locator(`[data-kpi="${id}"]`);
 const num = async (page: Page, id: string) => Number(await kpi(page, id).locator(".wd-kpi-n").innerText());
@@ -14,17 +14,17 @@ test.beforeEach(async ({ page }) => {
   await page.locator("nav button.section", { hasText: "Work" }).click();
 });
 
-test("Work opens on the dashboard, with Findings and Changes beside it", async ({ page }) => {
+test("Work opens on the dashboard, with Findings, Host decisions and Changes beside it", async ({ page }) => {
   await expect(page.getByRole("tab", { name: "Dashboard", selected: true })).toBeVisible();
-  await expect(page.getByRole("tab")).toHaveText(["Dashboard", "Findings", "Changes"]);
+  await expect(page.getByRole("tab")).toHaveText(["Dashboard", "Findings", "Host decisions", "Changes"]);
   for (const id of ["queue", "overdue", "due", "noowner", "waiting", "fixed"]) await expect(kpi(page, id)).toBeVisible();
   for (const t of ["Order of work", "SLA health by priority", "Do next", "Workload by owner"]) await expect(page.getByRole("heading", { name: t })).toBeVisible();
   await expect(page.locator(".wd-row .tag", { hasText: "bottleneck" })).toHaveCount(1);
-  await kpi(page, "queue").click();   // the host Triage tab has no sub-tab; the queue tile opens it
+  await kpi(page, "queue").click();
   await expect(page.getByRole("group", { name: "Identification progress" })).toBeVisible();
 });
 
-test("each headline tile opens Triage with exactly that many hosts, and the filter can be cleared", async ({ page }) => {
+test("each headline tile opens Host decisions with exactly that many hosts, and the filter can be cleared", async ({ page }) => {
   const filters = page.getByRole("group", { name: "Dashboard filters" });
   for (const [id, chip] of [["queue", "In the queue"], ["overdue", "Overdue"], ["due", "Due in 3 days"], ["noowner", "No owner"], ["waiting", ""]] as const) {
     const n = await num(page, id);
@@ -42,7 +42,7 @@ test("each headline tile opens Triage with exactly that many hosts, and the filt
   expect(await rows(page).count()).toBeGreaterThanOrEqual(all);
 });
 
-test("a step bar, a priority row and the Assign action open the matching Triage list; Fixed opens Changes", async ({ page }) => {
+test("a step bar, a priority row and the Assign action open the matching Host decisions list; Fixed opens Changes", async ({ page }) => {
   const stage = page.locator(".wd-row", { hasText: "Find owner" });
   const n = Number(await stage.locator(".wd-row-n").innerText());
   await stage.click();
@@ -63,13 +63,13 @@ test("a step bar, a priority row and the Assign action open the matching Triage 
   await expect(page.getByRole("tab", { name: "Changes", selected: true })).toBeVisible();
 });
 
-test("Do next lists hosts in the Triage order and opens their brief", async ({ page }) => {
+test("Do next lists hosts in the Host decisions order and opens their brief", async ({ page }) => {
   const first = page.locator(".wd-next li").first();
   const host = (await first.locator(".mono").innerText()).trim();
   await first.getByRole("button", { name: /^Open the brief for / }).click();
   await expect(page.getByRole("dialog", { name: "Detail" })).toContainText(host);
   await page.keyboard.press("Escape");
-  await kpi(page, "queue").click();   // the host Triage tab has no sub-tab; the queue tile opens it
+  await kpi(page, "queue").click();
   await expect(rows(page).first()).toContainText(host);   // the same host heads the open queue
 });
 
