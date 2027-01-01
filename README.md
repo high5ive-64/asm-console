@@ -118,7 +118,15 @@ Below it are the number cards (an arrow means a count changed since the previous
 
 ### Inventory
 
-**Hosts** lists every in-scope host with its findings (unfold the count to see them), owner, status, IPs, technologies and versions, TLS expiry, ports, CMDB / third-party / CDN flags, risk score and any screenshot. Select a host to open **its own page**: priority and why, due date, owner and ticket with **Decide…**, its open and resolved findings, what it is, what it links to and its history. **IPs** shows each address, its services, the hosts sharing it and their open findings. **DNS** shows every record, and marks the ones an open finding is about (no mark doesn't mean a record is safe). Selecting a row opens the host, with its facts, evidence and findings.
+**Hosts** lists every in-scope host with its owner, status, IPs, technologies and versions, TLS expiry, ports, CMDB / third-party / CDN flags, risk score and any screenshot. Unfold a host's count to see its open findings.
+
+![The Hosts list: each host with its owner, risk and technology, and one host's findings unfolded](screenshots/hosts.jpg)
+
+Select a host to open **its own page**: priority and why, due date, owner and ticket with **Decide…**, its open and resolved findings, what it is, what it links to and its history.
+
+![A host's page: priority, due date, owner and ticket, then its open findings and what it is](screenshots/host-page.jpg)
+
+**IPs** shows each address, its services, the hosts sharing it and their open findings. **DNS** shows every record, and marks the ones an open finding is about (no mark doesn't mean a record is safe). Selecting a row there opens a side panel with the host's facts, evidence and findings, and **Open host page**.
 
 ### Risk
 
@@ -154,7 +162,7 @@ These are what you get by default. To go back to the earlier Findings list, find
 - **A reading pane** beside the list on screens 1200 px or wider.
 - **Keys:** *j* and *k* move, *Enter* opens, *x* selects, *r* *f* *n* *e* show a choice without saving it, *u* undoes at once, *?* lists them all. Turn them off in that list or in Settings.
 - **Several at once:** mark selected findings real or false positive together. Top-priority ones are left out, each with a link to decide it alone.
-- **One window per host**, from Host decisions or a host's name: whose it is, how critical, who owns it, a note and its ticket, with what each answer will do. **Undo** takes back the last save while the window is open, but not a ticket.
+- **One window per host**, from Host decisions, **Decide…** on a host's page, or a host's name on a finding or in the list: whose it is, how critical, who owns it, a note and its ticket, with what each answer will do. **Undo** takes back the last save while the window is open, but not a ticket.
 
 If two people save at the same moment, one change can still be lost ([#568](https://github.com/high5ive-64/asm-console/issues/568)).
 
