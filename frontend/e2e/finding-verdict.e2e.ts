@@ -4,7 +4,7 @@ import { LATEST } from "./helpers";
 // A finding's Detail tab answers four questions in order (real here, how bad, how used, how to fix) beside an urgency card, and its
 // Triage tab opens with the actions still required. Nothing here saves: the "not affected" form is only opened and refused.
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover" })));
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover", work: false })));
 });
 
 async function openFinding(page: Page) {

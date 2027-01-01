@@ -4,7 +4,7 @@ import { LATEST } from "./helpers";
 
 // #217: Work -> Triage can group the queue by the fix that closes it. Read-only: nothing is written, the ticket panel is not used.
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover" })); localStorage.removeItem("asm-work-lens"); } });
+  await page.addInitScript(() => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover", work: false })); localStorage.removeItem("asm-work-lens"); } });
   await page.goto(`/scans/${LATEST}?tab=triage`);
 });
 

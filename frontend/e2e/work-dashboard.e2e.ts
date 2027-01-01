@@ -15,7 +15,7 @@ const rows = (page: Page) => page.locator("table.triage tbody tr:not(.triage-det
 
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover" })));
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover", work: false })));
   await page.goto(`/scans/${LATEST}`);
   await page.locator("nav button.section", { hasText: "Work" }).click();
 });
@@ -215,7 +215,7 @@ test("the note works in the public demo", async ({ page }) => {
 for (const [layout, color] of [["rail", "amber"], ["sidebar", "violet"], ["chapters", "emerald"], ["original", "classic"]]) for (const mode of ["light", "dark"]) {
   test(`axe and phone width: ${layout} · ${color} · ${mode}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: mode as "light" | "dark" });
-    await page.addInitScript(([p, m]) => { localStorage.setItem("asm-theme-prefs", p); localStorage.setItem("asm-theme", m); }, [JSON.stringify({ layout, color, rail: "hover" }), mode]);
+    await page.addInitScript(([p, m]) => { localStorage.setItem("asm-theme-prefs", p); localStorage.setItem("asm-theme", m); }, [JSON.stringify({ layout, color, rail: "hover", work: false }), mode]);
     await open(page);
     await expect(note(page)).toBeVisible();
     await page.waitForLoadState("networkidle");

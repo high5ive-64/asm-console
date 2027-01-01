@@ -10,7 +10,7 @@ const COLOURS = ["classic", "emerald", "violet", "amber"];
 const WORK = ["Dashboard", "Findings", "Host decisions", "Changes"];
 
 const look = (page: Page, layout: string, color = "amber") => page.addInitScript((p) => localStorage.setItem("asm-theme-prefs", p),
-  JSON.stringify({ layout, color, rail: "hover" }));
+  JSON.stringify({ layout, color, rail: "hover", work: false }));
 const bar = (page: Page) => page.locator(".subtabs");
 const tab = (page: Page, name = "Host decisions") => bar(page).getByRole("tab", { name, exact: true });
 const rows = (page: Page) => page.locator("table.triage tbody tr:not(.triage-detail-row)");

@@ -29,7 +29,7 @@ async function serve(page: Page, items: object[]) {
 }
 
 test("Hygiene counts them on the coverage card, and the link opens the list with each reason", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "classic", rail: "hover" })));   // where the briefing isn't on the same page
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "classic", rail: "hover", work: false })));   // where the briefing isn't on the same page
   await page.goto(`/scans/${LATEST}?sec=hygiene`);
   const cov = card(page, "What the scan saw, and what it couldn't");
   await expect(cov).toContainText(LINE);
@@ -115,7 +115,7 @@ for (const scheme of ["light", "dark"] as const) for (const color of ["classic",
   test(`axe: the line and the list, ${color} ${scheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.addInitScript(([c, s]) => {
-      localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: c, rail: "hover" }));
+      localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: c, rail: "hover", work: false }));
       localStorage.setItem("asm-theme", s);
     }, [color, scheme]);
     for (const [tab, sel] of [["overview", ".covgap"], ["findings", ".covgap"], ["changes&show=not_checked", "#not-checked"]]) {

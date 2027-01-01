@@ -47,7 +47,7 @@ const moveTab = (e: KeyboardEvent<HTMLElement>) => {
  *  `children` go between that row and the tabs. */
 export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   const narrow = useNarrow();
-  const { work } = usePrefs();
+  const work = usePrefs().work !== false;
   useStages(); // tool labels come from the stage registry; re-render once it has loaded
   const [view0] = useState(readView);
   const [tab, setTab] = useState<ResultsTab>(view0.tab);

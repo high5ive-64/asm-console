@@ -4,7 +4,7 @@ import { LATEST } from "./helpers";
 // #194: the Work tab in two stages. Stage 1 says how many hosts are identified (status, owner, criticality); stage 2 is a
 // remediation brief per host, pre-filled from the scan. Read-only here: a criticality can't be unset, so nothing is written.
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover" })));
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover", work: false })));
   await page.goto(`/scans/${LATEST}?tab=triage`);
 });
 

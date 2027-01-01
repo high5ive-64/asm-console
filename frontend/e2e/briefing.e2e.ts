@@ -11,7 +11,7 @@ const COLOURS = ["classic", "emerald", "violet", "amber"];
 const look = (page: Page, layout: string, color: string, mode?: string) => page.addInitScript(([p, m]) => {
   localStorage.setItem("asm-theme-prefs", p!);
   if (m) localStorage.setItem("asm-theme", m);
-}, [JSON.stringify({ layout, color, rail: "hover" }), mode]);
+}, [JSON.stringify({ layout, color, rail: "hover", work: false }), mode]);
 const brief = (page: Page) => page.getByRole("region", { name: "Briefing" });
 const next = (page: Page) => card(page, "Next in line");
 const titles = (page: Page, box: string) => page.locator(`${box} .wl-title`).allTextContents();

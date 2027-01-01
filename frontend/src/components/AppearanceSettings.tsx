@@ -55,13 +55,13 @@ export function AppearanceTab({ demo }: { demo?: boolean } = {}) {
         </div>
         {p.layout !== "rail" && <p className="muted small">Choose the Rail layout to change this.</p>}
       </Card>
-      <Card title="New Work screens">
+      <Card title="Work screens">
         <label className="check">
-          <input type="checkbox" checked={!!p.work} onChange={(e) => setPrefs({ work: e.target.checked || undefined })} aria-describedby="work-about" />
-          Try the new Work screens
+          <input type="checkbox" checked={p.work !== false} onChange={(e) => setPrefs({ work: e.target.checked ? undefined : false })} aria-describedby="work-about" />
+          Use the new Work screens
         </label>
-        <p id="work-about" className="muted small">Findings opens on what needs you first, with today's list under Everything, and each host's decision has its own window. Still being tested; saved in this browser.</p>
-        {p.work && <><KeysSetting /><p className="muted small">Press ? in Findings to list them. Turn them off if you use speech input.</p></>}
+        <p id="work-about" className="muted small">Findings opens on what needs you first, with today's list under Everything, and each host's decision has its own window. Untick to go back to the earlier screens; saved in this browser.</p>
+        {p.work !== false && <><KeysSetting /><p className="muted small">Press ? in Findings to list them. Turn them off if you use speech input.</p></>}
       </Card>
       <Themes demo={demo} />
     </div>

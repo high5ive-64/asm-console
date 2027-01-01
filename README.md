@@ -141,9 +141,9 @@ Findings are grouped by issue. Each opens on its own page with a **Detail** tab 
 - **AI risk explainer** (optional): what, why, impact and a "Fix first" verdict for a finding, built on the curated guidance.
 - **Not checked.** A finding a scan couldn't look at again stays listed, with why, until a scan looks for it, someone dismisses it or excludes its host (or, for a medium or lower web or TLS finding, the host is gone).
 
-### The new Work screens (optional)
+### The new Work screens
 
-Turn on **Settings → Appearance → Try the new Work screens**. It is off by default and still being tested, and the choice is saved in your browser.
+These are what you get by default. To go back to the earlier Findings list, finding page and Host decisions controls, untick **Settings → Appearance → Use the new Work screens**; the choice is saved in your browser.
 
 ![The new Findings list: what needs you, with the reason for each row, and a reading pane with the decision](screenshots/new-findings.jpg)
 

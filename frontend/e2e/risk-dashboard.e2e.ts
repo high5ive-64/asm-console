@@ -5,7 +5,7 @@ test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a repl
 
 // #218: the Security posture card opens the Risk dashboard, which explains the rating. Redesign: numbers and charts first, explainers below.
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })));
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned", work: false })));
   await page.goto(`/scans/${LATEST}`);
 });
 
