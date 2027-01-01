@@ -680,8 +680,8 @@ function CmdbTab() {
       <Card title="Sync from ServiceNow CMDB" actions={<Button kind="secondary" small onClick={sync} disabled={syncing}>{syncing ? "Syncing…" : "Sync now"}</Button>}>
         <p className="muted small">
           Looks up each target&rsquo;s hosts in your ServiceNow CMDB (<span className="mono">cmdb_ci</span>, by FQDN, name or IP) and reads
-          the owner, support group and business criticality. These fill the latest scan&rsquo;s Triage owner, team and criticality where
-          they&rsquo;re empty; anything set in Triage is kept. Criticality feeds the risk score. Read-only: nothing is written to
+          the owner, support group and business criticality. These fill the owner, team and criticality on the latest scan&rsquo;s Host decisions tab where
+          they&rsquo;re empty; anything set by hand is kept. Criticality feeds the risk score. Read-only: nothing is written to
           ServiceNow. Uses the ServiceNow connection in Sources &amp; keys.
         </p>
       </Card>

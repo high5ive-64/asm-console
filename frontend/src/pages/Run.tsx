@@ -1391,7 +1391,7 @@ function MetricsCard(props: { m: Metrics }) {
           ))}
         </tbody>
       </table>
-      <p className="muted small">Open the Results step for the overview, assets, findings, triage and files.</p>
+      <p className="muted small">Open the Results step for the overview, assets, findings, host decisions and files.</p>
     </Card>
   );
 }

@@ -9,8 +9,7 @@ test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
 // #108: long Changes lists grow with "Show more" instead of stopping silently.
 // #110: a bulk asset-status change to several hosts is said back before it happens.
 
-const openWork = async (page: Page, scan: string, tab: "Changes" | "Triage") => {
-  if (tab === "Triage") return page.goto(`/scans/${scan}?tab=triage`);   // the host Triage tab has no sub-tab
+const openWork = async (page: Page, scan: string, tab: "Changes" | "Host decisions") => {
   await page.goto(`/scans/${scan}`);
   await page.locator("nav button.section", { hasText: "Work" }).click();
   await page.getByRole("tab", { name: tab }).click();
@@ -48,7 +47,7 @@ test("a long Changes list grows with Show more (#108)", async ({ page }) => {
 });
 
 test("a bulk status change to several hosts asks first, and Cancel changes nothing (#110)", async ({ page }) => {
-  await openWork(page, OLDEST, "Triage");
+  await openWork(page, OLDEST, "Host decisions");
   const boxes = page.locator("table.triage tbody input[type=checkbox]");
   await boxes.nth(0).check();
   await boxes.nth(1).check();
