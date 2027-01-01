@@ -8,6 +8,7 @@ import shutil
 
 from asm.app import state
 from asm import findings, reports, report_refs as kb
+from asm.redaction import for_scan
 from asm.reports import Redactor, _s, _sml, _t
 
 from test_pipeline import AUTH, ready_scan, wait_done, tools  # noqa: F401
@@ -82,6 +83,27 @@ def test_master_source_has_all_sections(authed, tools):
     # at least one real reference link and one MITRE/NIST link
     assert "nist-sp-800-53" in src
     assert "attack.mitre.org" in src or "cwe.mitre.org" in src
+
+
+def test_a_green_summary_names_the_checks_that_didnt_run(authed, tools):    # #556
+    _, _, sid = finished_scan(authed, tools)
+    db = state.db()
+    try:
+        d = reports.collect(db, sid)
+    finally:
+        db.close()
+    clean = "No material external exposure was identified in this scan."
+    d["overview"].update(rag="green", reasons=[], didnt_run=[{"title": 'Port "check" #1', "why": "skipped: secret.acme.com"}])
+    plain, hidden = (reports._sec_exec(d, for_scan(on, d)) for on in (False, True))
+    for src in (plain, hidden):
+        assert f"{clean} 1 check didn't run, so what it looks for is unknown: " + _t('Port "check" #1') in src
+        assert "secret.acme.com" not in src                 # the reason can hold a scan's own words, so it stays out
+    d["overview"]["didnt_run"] *= 2
+    assert "2 checks didn't run, so what they look for is unknown: " in reports._sec_exec(d, for_scan(False, d))
+    d["overview"]["didnt_run"] = []
+    assert clean in (src := reports._sec_exec(d, for_scan(False, d))) and "didn't run" not in src
+    d["overview"].update(rag="red", didnt_run=[{"title": "x", "why": "y"}])
+    assert "didn't run" not in reports._sec_exec(d, for_scan(False, d))
 
 
 def test_redaction_masks_master(authed, tools):

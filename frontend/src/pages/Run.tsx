@@ -1,4 +1,4 @@
-import { stageInfo, useStages } from "../stages";
+import { BROKE_OFF, NO_RESULT, stageInfo, useStages } from "../stages";
 import { FormEvent, Fragment, useCallback, useEffect, useState } from "react";
 import { api, ApiError, Authorisation, Estimate, Metrics, Readiness, RunOptions, Scan, Schedule, StageDef, StageState } from "../api";
 import { Chip, Button, Card, ConfirmButton, elapsed, Empty, Field, fmtDate, fmtDur, useNow, useToast } from "../components/ui";
@@ -806,12 +806,12 @@ function gapsIn(s: StageState): string[] {
 
 /** A finished scan's stages that have no full result, in the order to look at them: what happened, and what it means for the results. */
 const UNFINISHED: { title: string; text: string; has: (s: StageState) => boolean }[] = [
-  { title: "Failed", text: "These broke off. Their results may be missing or incomplete, so nothing found is not the same as clean.", has: (s) => s.status === "failed" },
+  { title: "Failed", text: BROKE_OFF, has: (s) => s.status === "failed" },
   { title: "Stopped before finishing", text: "The scan ended first. Their results may be missing or incomplete, so nothing found is not the same as clean.",
     has: (s) => !["done", "failed", "skipped", "not_run"].includes(s.status) },
   { title: "Finished, but with gaps", text: "These ran, but didn't cover everything. Each one says what is missing, and nothing found there is not the same as clean.", has: (s) => gapsIn(s).length > 0 },
   { title: "Turned off for this scan", text: "Nobody looked, so what these look for is unknown, not clean.", has: (s) => s.status === "skipped" && s.summary?.reason === "turned off in options" },
-  { title: "Skipped", text: "Each one says why, such as a missing key or nothing to look at. They have no result, which is not the same as a clean one.",
+  { title: "Skipped", text: `Each one says why, such as a missing key or nothing to look at. ${NO_RESULT}`,
     has: (s) => s.status === "skipped" && s.summary?.reason !== "turned off in options" },
   { title: "Added to the app since this scan", text: "They didn't exist when this scan ran, so what they look for is unknown until you run them.", has: (s) => s.status === "not_run" },
 ];

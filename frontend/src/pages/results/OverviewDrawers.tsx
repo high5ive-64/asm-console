@@ -1,14 +1,14 @@
 // The slide-outs the Overview cards open (#192): the assets of one class, one ATT&CK tactic or technique, and the CVEs of one
 // confidence. They only filter data the Results page already has; the server stays the owner of every derived fact.
 import { useMemo, useState } from "react";
-import type { Finding, MitreCoverage, NavLink, Overview } from "../../api";
+import type { Changes, Finding, MitreCoverage, NavLink, Overview } from "../../api";
 import { useScan } from "../../scanData";
-import { RATING_WORD } from "../../briefing";
+import { RATING_WORD, verdict } from "../../briefing";
 import { AssetClass, CLASS_LABEL, cveOf, fmtHosts, hostsOf, inClass, withConfidence, withTechnique, worstFirst, sevDotClass } from "../../transforms";
 import { Empty } from "../../components/ui";
 import { ConfBadge, NONE, OpenEntity, VCONF_LABEL, VCONF_SUB, hostSeverity, isClosed, pickAssets, pickFindings, useCardData } from "./shared";
 
-function FindingRows({ fs, onEntity, cap = 30 }: { fs: Finding[]; onEntity: OpenEntity; cap?: number }) {
+export function FindingRows({ fs, onEntity, cap = 30 }: { fs: Finding[]; onEntity: OpenEntity; cap?: number }) {
   const shown = fs.slice(0, cap);
   const order = shown.map((f) => f.id);
   return (
@@ -44,7 +44,7 @@ function HostRows({ hosts, onEntity }: { hosts: string[]; onEntity: OpenEntity }
   );
 }
 
-const openFindings = (all: Finding[] | null | undefined): Finding[] => (all ?? []).filter((f) => !isClosed(f));
+export const openFindings = (all: Finding[] | null | undefined): Finding[] => (all ?? []).filter((f) => !isClosed(f));
 const hostsIn = (fs: Finding[]): string[] => [...new Set(fs.flatMap(hostsOf))].sort();
 
 export function ClassView(props: { scanId: string; cls: AssetClass; go: (l: NavLink) => void; onEntity: OpenEntity }) {
@@ -161,7 +161,9 @@ export function VconfView(props: { scanId: string; id: string; go: (l: NavLink) 
 /** "Why is it rated this way?": every rule the rating checks, what fired, what would change it, and how far to trust it (#193). */
 export function RatingView(props: { scanId: string; go: (l: NavLink) => void }) {
   const o = useScan<Overview>(props.scanId, "/overview").data ?? null;
+  const changes = useScan<Changes>(props.scanId, "/changes").data;
   if (!o) return <Empty>Loading…</Empty>;
+  const v = verdict(o, changes), off = o.didnt_run ?? [], unchecked = changes?.findings?.not_checked?.length ?? 0;
   const rules = o.rules ?? [];
   const notRun = (o.sources ?? []).filter((s) => !s.ok);
   const group = (level: "red" | "amber") => rules.filter((r) => r.level === level).sort((a, b) => b.count - a.count);
@@ -186,9 +188,9 @@ export function RatingView(props: { scanId: string; go: (l: NavLink) => void }) 
   return (
     <div>
       <div className="dtype">Security posture</div>
-      <div className="dtitle"><span className={`rag-text-${o.rag}`}>{RATING_WORD[o.rag] ?? o.rag}</span></div>
+      <div className="dtitle"><span className={`rag-text-${v.tone}`}>{v.word}</span></div>
       <p className="muted small mt-4">
-        The rating is rule-based. <b>At risk</b> if any red rule fires. <b>Needs attention</b> if an amber rule fires and no red one does. <b>Looks clear</b> if none do.
+        The rating is rule-based. <b>At risk</b> if any red rule fires. <b>Needs attention</b> if an amber rule fires and no red one does. <b>Green</b> if none do, which covers only what the scan could check.
       </p>
       {o.what_if && (
         <div className="dsec rating-whatif">
@@ -203,6 +205,8 @@ export function RatingView(props: { scanId: string; go: (l: NavLink) => void }) 
         <ul className="small rating-trust">
           {o.previous && <li>Last scan: <b>{RATING_WORD[o.previous.rag] ?? o.previous.rag}</b>{o.previous.rag === o.rag ? ", unchanged." : `, now ${RATING_WORD[o.rag]}.`}</li>}
           <li>{(o.sources ?? []).length - notRun.length} of {(o.sources ?? []).length} sources ran{notRun.length ? `; not run: ${notRun.map((s) => s.why ? `${s.short} (${s.why})` : s.short).join(", ")}` : "."}</li>
+          {off.length > 0 && <li>{off.length} check{off.length === 1 ? "" : "s"} didn't run: {off.map((x) => `${x.title} (${x.why})`).join("; ")}.</li>}
+          {unchecked > 0 && <li>{unchecked} earlier finding{unchecked === 1 ? " wasn't" : "s weren't"} checked in this scan: neither fixed nor confirmed.</li>}
           {o.partial && <li>This scan finished with errors{o.failed_stages?.length ? ` (${o.failed_stages.join(", ")})` : ""}, so a clear rule may be clear only because its source didn't finish.</li>}
           <li>A clear rule means nothing was found by the sources that ran, not that nothing exists.</li>
           {o.not_collected.map((n) => <li key={n}>Not collected: {n}.</li>)}

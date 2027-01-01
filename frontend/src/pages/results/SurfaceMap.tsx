@@ -1,5 +1,5 @@
 // The Overview surface map: a treemap, an attack graph, and every attack path as a chain.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AttackPath, Issue as ScanIssue, NavLink } from "../../api";
 import { useScan } from "../../scanData";
 import { Tile, rankIssues, tilesOf } from "../../transforms";
@@ -84,13 +84,19 @@ export function SurfaceMap(props: { scanId: string; issues: ScanIssue[] | null; 
   }, [head, tail]);
 
   const loading = serverIssues === null || paths === null;
+  useEffect(() => {   // a link to the map's paths lands on it: other cards come first
+    if (loading || readView().filter.map !== "paths") return;
+    const el = document.getElementById("ov-map");
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: "start" });
+  }, [loading]);
   if (loading) return <Card title="Surface map"><Empty>Loading…</Empty></Card>;
   if (issues.length === 0) return null;
 
   return (
     <Card
       className="ov-surface"
-      title="Surface map"
+      title={<span id="ov-map" tabIndex={-1}>Surface map</span>}
       actions={
         <div className="smap-tabs">
           <button className={mode === "tree" ? "on" : ""} onClick={() => setMode("tree")}>Treemap</button>
@@ -99,6 +105,9 @@ export function SurfaceMap(props: { scanId: string; issues: ScanIssue[] | null; 
         </div>
       }
     >
+      {mode === "graph" && paths.length > 0 && (
+        <p className="small mt-0">Left: your hosts. Right: what an attacker could do with them. <button type="button" className="linklike" onClick={() => props.go({ tab: "paths", filter: {} })}>How to break each path</button></p>
+      )}
       {mode === "tree" && (
         <div className="smap-sevfilter">
           <span className="muted small">Show:</span>

@@ -53,7 +53,7 @@ test("the top answers at a glance: verdict, the four numbers, trend, observed vs
   await page.goto(`/scans/${LATEST}?tab=risk`);
   const d = page.getByTestId("risk-dashboard");
   const hero = d.getByTestId("rd-hero");
-  await expect(hero.getByRole("button", { name: /^Rating: (At risk|Needs attention|Looks clear)/ })).toBeVisible();
+  await expect(hero.getByRole("button", { name: /^Rating: (At risk|Needs attention|Green)/ })).toBeVisible();
   for (const id of ["critical", "high", "new", "sla"]) await expect(hero.locator(`[data-big="${id}"]`)).toBeVisible();
   await expect(d.getByRole("heading", { name: "Open findings over time" })).toBeVisible();
   await expect(d.getByRole("heading", { name: "Observed vs theoretical" })).toBeVisible();
@@ -165,17 +165,27 @@ for (const [name, change, says] of [
   ["a scan that finished with errors", { partial: true, failed_stages: ["ports"], sources: [{ name: "DNS", short: "DNS", ok: true }] }, /the scan finished with errors/],
   ["a source that skipped itself", { partial: false, failed_stages: [], sources: [{ name: "Ports", short: "Ports", ok: false, why: "skipped: no live web hosts" }] }, /1 of 1 source/],
   ["a scan that was cancelled", { status: "cancelled", partial: false, failed_stages: [], sources: [{ name: "DNS", short: "DNS", ok: true }] }, /the scan was cancelled/],
-  ["sources left out on purpose", { partial: false, failed_stages: [], sources: [{ name: "Probe", short: "Probe", ok: false, why: "turned off for this scan" }, { name: "Buckets", short: "Buckets", ok: false, why: "not part of this scan" }] }, null],
-  ["nothing missing", { partial: false, failed_stages: [], sources: [{ name: "DNS", short: "DNS", ok: true }] }, null],
+  ["sources left out on purpose", { partial: false, failed_stages: [], sources: [{ name: "Probe", short: "Probe", ok: false, why: "turned off for this scan" }, { name: "Buckets", short: "Buckets", ok: false, why: "not part of this scan" }] }, /15 checks didn't run/],
+  ["a check turned off that is no source", { partial: false, failed_stages: [], not_collected: [], didnt_run: [{ title: "ZAP", why: "turned off for this scan" }], sources: [{ name: "DNS", short: "DNS", ok: true }] }, /1 check didn't run/],
+  ["nothing missing", { partial: false, failed_stages: [], not_collected: [], didnt_run: [], sources: [{ name: "DNS", short: "DNS", ok: true }] }, null],
 ] as const) {
   test(`a green verdict with ${name} ${says ? "says so" : "adds no caveat"} without opening anything`, async ({ page }) => {
     await page.route(`**/api/scans/${LATEST}/overview`, async (route) => {
       const res = await route.fetch();
       await route.fulfill({ response: res, json: { ...(await res.json()), rag: "green", reasons: [], what_if: null, ...change } });
     });
+    await page.route(`**/api/scans/${LATEST}/changes`, async (route) => {
+      const res = await route.fetch(), body = await res.json();
+      if (!says) body.findings.not_checked = [];
+      await route.fulfill({ response: res, json: body });
+    });
     await page.goto(`/scans/${LATEST}?tab=risk`);
     const hero = page.getByTestId("rd-hero"), note = hero.getByTestId("rd-caveat");
-    await expect(hero.getByRole("button", { name: /^Rating: Looks clear/ })).toBeVisible();
+    await expect(hero.getByRole("button", { name: says ? "Rating: Green, but not everything was checked. Show why" : "Rating: Green. Show why", exact: true })).toBeVisible();
+    await page.locator("#rd-why > summary").click();   // the explanation of the rating says the same
+    await expect(page.locator("#rd-why .dtitle")).toHaveText(says ? "Green, but not everything was checked." : "Green.");
+    await expect(page.locator("main")).not.toContainText(/looks clear/i);
+    await page.locator("#rd-why > summary").click();
     if (!says) { await expect(note).toHaveCount(0); return; }
     await expect(note).toContainText(says);
     await note.getByRole("button", { name: "See what wasn't checked" }).click();

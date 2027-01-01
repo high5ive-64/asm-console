@@ -372,6 +372,10 @@ def _sec_exec(d: dict, R: Redactor) -> str:
         "amber": "The external attack surface has issues that should be scheduled and tracked, but none rated critical in this scan.",
         "green": "No material external exposure was identified in this scan.",
     }[rag]
+    # titles only: a stage's reason can hold the scan's own words
+    if rag == "green" and (off := [x["title"] for x in ov.get("didnt_run") or []]):
+        posture += (f" {len(off)} check{'s' if len(off) != 1 else ''} didn't run, so what {'they look' if len(off) != 1 else 'it looks'} "
+                    f"for is unknown: {_t('; '.join(off))}.\n\n")
     out.append(f'{posture} The sections below give the full evidence, authoritative references and remediation for each item, '
                f'then the modelled attack paths and supporting appendices.\n\n')
     out.append("== What changed since the last scan\n")

@@ -55,8 +55,8 @@ for (const layout of LAYOUTS) test(`${layout}: the coverage link lands on the co
   await page.goto(`/scans/${LATEST}`);
   await page.waitForLoadState("networkidle");
   await brief(page).getByRole("button", { name: "7 of 8 passive sources" }).click();
-  const cov = card(page, "Scan coverage & not collected");
-  await expect(cov.getByRole("heading")).toBeInViewport({ ratio: 1 });
+  const cov = card(page, "What the scan saw, and what it couldn't");
+  await expect(cov.getByRole("heading", { level: 2 })).toBeInViewport({ ratio: 1 });
   await expect(cov).toContainText("7 of 8 passive sources collected");
   await expect(page.locator("#ov-coverage")).toBeFocused();
   const off = cov.getByRole("list", { name: "Checks that didn't run" }).getByRole("listitem");
@@ -142,7 +142,7 @@ test("the AI card comes after the facts", async ({ page }) => {
 test("it belongs to the Posture section", async ({ page }) => {
   await look(page, "rail", "amber");
   await page.goto(`/scans/${LATEST}?sec=hygiene`);
-  await expect(card(page, "Coverage & sources")).toBeVisible();
+  await expect(card(page, "What the scan saw, and what it couldn't")).toBeVisible();
   await expect(brief(page)).toHaveCount(0);
 });
 
@@ -266,7 +266,7 @@ test("the links work in the public demo", async ({ page }) => {
   await page.goto(`http://127.0.0.1:${process.env.ASM_E2E_DEMO_PORT || "8491"}/index.html#/c/quarry`);
   await expect(brief(page).getByRole("heading", { level: 2 })).toHaveText("Green, but not everything was checked. No rating rule fired.");
   await brief(page).getByRole("button", { name: "7 of 8 passive sources" }).click();
-  await expect(card(page, "Scan coverage & not collected").getByRole("heading")).toBeInViewport();
+  await expect(card(page, "What the scan saw, and what it couldn't").getByRole("heading", { level: 2 })).toBeInViewport();
   await page.goto(`http://127.0.0.1:${process.env.ASM_E2E_DEMO_PORT || "8491"}/index.html#/c/kestrel`);
   await brief(page).getByRole("button", { name: "1 new finding" }).click();
   await expect(page).toHaveURL(/tab=changes.*#\/c\/kestrel$/);

@@ -4,19 +4,19 @@
 import { Fragment } from "react";
 import type { ReactNode } from "react";
 import { Asset, AttackPath, Changes, Finding, NavLink, Overview, ScanHistoryPoint } from "../../api";
-import { RATING_WORD, STOPPED } from "../../briefing";
+import { gap, RATING_WORD, STOPPED, verdict } from "../../briefing";
 import { Button, Card, Empty } from "../../components/ui";
 import { countFixed, fixedText, observedVsTheoretical, openLine, servicesSummary } from "../../transforms";
 import { LikelihoodChip, PathChain, SevChip, useCrowns } from "./AttackPathCards";
 import { CAT_LABEL, OpenEntity, pushView } from "./shared";
 
-const RAG_GLYPH: Record<string, string> = { red: "✖", amber: "!", green: "✔" };
+const RAG_GLYPH: Record<string, string> = { red: "✖", amber: "!", green: "✔", unsure: "?" };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 export const day = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "unknown");
 
 export type Reveal = (id: "why" | "new" | "sla") => void;
 
-/** `why_missing`'s words for a source someone chose not to run: no reason to doubt the rating. */
+/** `why_missing`'s words for a source someone chose not to run. It didn't break; a green rating counts it among the checks that didn't run. */
 const LEFT_OUT = ["turned off for this scan", "not part of this scan"];
 
 export function Hero(props: {
@@ -27,7 +27,11 @@ export function Hero(props: {
   const fired = o.reasons ?? [], redRules = fired.filter((r) => r.level === "red").length;
   const lead = fired[0];
   const sources = o.sources ?? [], missing = sources.filter((s) => !s.ok && !LEFT_OUT.includes(s.why ?? "")).length;
-  const caveat = [STOPPED[o.status] ?? (o.partial && "the scan finished with errors"), missing > 0 && `${missing} of ${sources.length} sources didn't run or didn't finish`].filter(Boolean).join(", and ");
+  const v = verdict(o, changes ?? undefined);
+  // a green rating also owns up to what was left out on purpose: "no rule fired" covers only what was checked
+  const gaps = o.rag === "green" && gap(o, changes ?? undefined), off = gaps ? o.didnt_run?.length ?? 0 : 0;
+  const caveat = [STOPPED[o.status] ?? (o.partial && "the scan finished with errors"), missing > 0 && `${missing} of ${sources.length} sources didn't run or didn't finish`,
+    off > 0 && `${off} check${off === 1 ? "" : "s"} didn't run`].filter(Boolean).join(", and ") || (gaps && "not everything was checked");
   const against = changes?.against ?? null;
   const newN = against ? changes?.findings?.new.length ?? 0 : null;
   const gone = changes?.findings?.resolved ?? [];
@@ -40,8 +44,8 @@ export function Hero(props: {
   return (
     <section className="card rt-hero" aria-label="Verdict" data-testid="rd-hero">
       <div className="rt-hero-l">
-        <button type="button" className={`rt-rag rt-rag-${o.rag}`} onClick={() => props.reveal("why")} aria-label={`Rating: ${RATING_WORD[o.rag]}. Show why`}>
-          <span aria-hidden="true">{RAG_GLYPH[o.rag]}</span>{RATING_WORD[o.rag]}
+        <button type="button" className={`rt-rag rt-rag-${v.tone}`} onClick={() => props.reveal("why")} aria-label={`Rating: ${v.word} Show why`}>
+          <span aria-hidden="true">{RAG_GLYPH[v.tone]}</span>{v.word.replace(/\.$/, "")}
         </button>
         <h2 className="rt-headline">{lead ? <>{cap(lead.text)}{fired.length > 1 ? <span className="muted"> and {fired.length - 1} more rule{fired.length === 2 ? "" : "s"} fired</span> : null}</> : "No rating rule fired."}</h2>
         {caveat && <p className="small m-0" data-testid="rd-caveat"><b>This rating may be missing something:</b> {caveat}. <button type="button" className="linklike small" onClick={() => props.reveal("why")}>See what wasn't checked</button></p>}

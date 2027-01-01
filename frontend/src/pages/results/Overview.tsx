@@ -6,13 +6,15 @@ import { navigate } from "../../router";
 import { api, ApiError, AttackPathsResponse, Asset, Changes, EmailsResponse, EmailCheckResult, FindingsResponse, NewHost, SignInPage, Tenant, ThirdParty, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
 import { gap, RATING_WORD, verdict } from "../../briefing";
 import { useScan } from "../../scanData";
-import { AssetClass, CLASS_LABEL, inClass, rankIssues, tilesOf, findingsNetChange, hostsChange, earlierRating, TileChange } from "../../transforms";
+import { AssetClass, CLASS_LABEL, inClass, rankIssues, tilesOf, worstFirst, findingsNetChange, hostsChange, earlierRating, TileChange } from "../../transforms";
 import { Chip, Button, Card, ConfirmButton, Empty, fmtDate, LoadError, useToast, useTwoClick } from "../../components/ui";
 import { ValidUntilEdit } from "../../components/ValidUntilEdit";
+import { BROKE_OFF, NO_RESULT, stageInfo, useStages } from "../../stages";
 import { SCHEDULE_END_DATE_RULE, scheduleBlockText } from "../../scheduleText";
 import { AiOverviewTeaser } from "./AiCards";
 import { Briefing, WorkRow, WorkRows } from "./Briefing";
 import { ExposedServices } from "./EntityDrawer";
+import { FindingRows, openFindings } from "./OverviewDrawers";
 import { SurfaceMap } from "./SurfaceMap";
 import { usePrefs } from "../../designs";
 import { AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, NotCheckedNote, OV_SECTIONS, OpenEntity, OvSec, SEVS, SectionsCtx, SeriesPoint, VCONF_LABEL, VCONF_SUB, isClosed, pickAssets, pickFindings, pickSeries, pushView, readView, useCardData, useUrlFilter } from "./shared";
@@ -37,8 +39,9 @@ function tileTone(key: string, value: number): "" | "bad" | "warn" | "info" {
 }
 
 
-function VulnMatrix(props: { m: Overview["vuln_matrix"]; onEntity: OpenEntity }) {
-  const vm = props.m;
+function VulnMatrix(props: { m: Overview["vuln_matrix"]; findings: Finding[] | null; onEntity: OpenEntity; go: (l: NavLink) => void }) {
+  const vm = props.m, open = openFindings(props.findings);
+  const cves = open.filter((f) => f.cves?.length).sort(worstFirst), vulns = open.filter((f) => f.area === "vulns").length;
   if (!vm) return null;
   const sevs = ["critical", "high", "medium", "low", "info"].filter((s) => vm.order.some((c) => (vm.matrix[c]?.[s] ?? 0) > 0));
   if (sevs.length === 0) return null;
@@ -73,6 +76,13 @@ function VulnMatrix(props: { m: Overview["vuln_matrix"]; onEntity: OpenEntity })
       {vm.act_now > 0 && (
         <p className="small mt-8"><strong className="vconf-bad-text">{vm.act_now} confirmed vulnerable</strong> — patch or mitigate now. The rest need the running version verified before acting.</p>
       )}
+      {cves.length > 0 && (
+        <div className="card-part">
+          <h3>The CVEs ({cves.length})</h3>
+          <FindingRows fs={cves} onEntity={props.onEntity} />
+        </div>
+      )}
+      {vulns > 0 && <button type="button" className="linklike small mt-8" onClick={() => props.go({ tab: "findings", filter: { area: "vulns" } })}>{vulns === 1 ? "The vulnerability" : `All ${vulns} vulnerabilities`} in Findings →</button>}
     </Card>
   );
 }
@@ -419,11 +429,15 @@ function DiscoveredEmails(props: { scanId: string }) {
   );
 }
 
+function trendOf(series: SeriesPoint[]) {
+  const points = series.map((s) => ({ label: s.finished_at ? fmtDate(s.finished_at) : "—", value: s.high_critical + s.medium + s.low }));
+  const latest = points[points.length - 1]?.value ?? 0, diff = latest - (points[0]?.value ?? 0);
+  return { points, latest, diff, text: diff === 0 ? "no change" : `${Math.abs(diff).toLocaleString()} ${diff > 0 ? "more" : "fewer"} than ${points[0].label}` };
+}
+
 function TrendCard({ series }: { series: SeriesPoint[] | null }) {
   if (!series) return null;
-  const points = series.map((s) => ({ label: s.finished_at ? fmtDate(s.finished_at) : "—", value: s.high_critical + s.medium + s.low }));
-  const latest = points.length ? points[points.length - 1].value : 0;
-  const diff = points.length ? latest - points[0].value : 0;
+  const { points, latest, diff, text } = trendOf(series);
   return (
     <Card title="Findings — trend" className="gpanel-card">
       {points.length < 2 ? (
@@ -433,7 +447,7 @@ function TrendCard({ series }: { series: SeriesPoint[] | null }) {
           <div className="trend-head">
             <span className="trend-now">{latest.toLocaleString()}</span>
             <span className={`trend-delta ${diff > 0 ? "worse" : diff < 0 ? "better" : ""}`}>
-              {diff === 0 ? "no change" : `${diff > 0 ? "▲" : "▼"} ${Math.abs(diff).toLocaleString()} since ${points[0].label}`}
+              {diff !== 0 && <span aria-hidden="true">{diff > 0 ? "▲" : "▼"} </span>}{text}
             </span>
           </div>
           <AreaTrend points={points} stroke="var(--g1)" fillFrom="var(--g1)" fillTo="var(--g2)" />
@@ -455,28 +469,78 @@ function sourcesOf(o: Overview): { passive: Src[]; active: Src[] } {
   return { passive: all.filter((x) => !x.active), active: all.filter((x) => x.active) };
 }
 
-function CoverageCard({ o, assets, scanId, go }: { o: Overview; assets: Asset[] | null; scanId: string; go: (l: NavLink) => void }) {
+/** What the scan collected and what it couldn't, in one card. `note`: also count the findings it didn't check, where the briefing isn't on the page to say so. */
+function CoverageCard({ o, assets, scanId, go, note }: { o: Overview; assets: Asset[] | null; scanId: string; go: (l: NavLink) => void; note: boolean }) {
+  const stages = useStages()?.stages;   // each stage's own description says what it would have looked for
   const { passive, active } = sourcesOf(o);
   const ok = passive.filter((x) => x.ok).length;
-  const pct = Math.round((ok / passive.length) * 100);
-  const chip = (x: Src) => <span key={x.short} className={`chip-ico${x.ok ? "" : " off"}`} title={`${x.detail ?? x.name}${x.why ? ` Not collected: ${x.why}.` : ""}`}>{x.short}</span>;
+  const pct = passive.length ? Math.round((ok / passive.length) * 100) : 0;
+  const failed = o.failed_stages ?? [], missed = o.not_collected ?? [], off = o.didnt_run ?? [];
+  const live = (assets ?? []).filter((a) => a.is_live);
+  const list = (srcs: Src[]) => (
+    <ul className="cov">
+      {srcs.map((x) => (
+        <li key={x.short} className="src" title={x.detail ?? x.name}>
+          <span className={`chip-ico${x.ok ? "" : " off"}`}>{x.short}</span>
+          <span>{x.name}{x.why || x.active ? <span className="muted small"> — {x.why ?? "active, opt-in"}</span> : null}
+            {!x.ok && x.detail && <span className="muted small src-detail">{x.detail}</span>}</span>
+        </li>
+      ))}
+    </ul>
+  );
   return (
-    <Card title="Coverage & sources">
-      <div className="covprog"><span style={{ width: `${pct}%` }} /></div>
-      <p className="muted small" style={{ margin: "0 0 6px" }}>{ok} of {passive.length} passive sources · confidence {pct > 85 ? "high" : "medium"}</p>
+    <Card title={<span id="ov-coverage" tabIndex={-1}>What the scan saw, and what it couldn't</span>}>
+      <div className="covhead">
+        <Ring segs={[{ key: "ok", value: ok, color: "var(--good)", label: "collected" }, { key: "miss", value: passive.length - ok, color: "var(--neutral)", label: "missing" }]} label={`${ok} of ${passive.length} passive sources collected`} centre={`${pct}%`} />
+        <p className="muted small m-0">{ok} of {passive.length} passive sources collected · confidence {pct > 85 ? "high" : "medium"}</p>
+      </div>
       <div className="chainlbl">Passive discovery</div>
-      <div className="chain">{passive.map((x, i) => <Fragment key={x.short}>{i ? <span className="clink" /> : null}{chip(x)}</Fragment>)}</div>
+      {list(passive)}
       <div className="chainlbl">Active (opt-in)</div>
-      <div className="chain">{active.length ? active.map(chip) : <span className="chip-ico off">—</span>}</div>
-      {assets && assets.some((a) => a.is_live) && (() => {
-        const live = assets.filter((a) => a.is_live);
-        const have = live.filter((a) => a.security_txt);
-        return <div className="covgap">security.txt: {have.length} of {live.length} live hosts</div>;
-      })()}
-      {o.added_stages && <div className="covgap">Turned on because the app gained them after this scan's stages were chosen: {o.added_stages.join(", ")}</div>}
-      {o.not_collected?.length > 0 && <div className="covgap">Not collected: {o.not_collected.join("; ")}</div>}
-      <NotCheckedNote scanId={scanId} go={go} />
+      {active.length ? list(active) : <span className="chip-ico off">—</span>}
+      {live.length > 0 && <p className="small">security.txt: {live.filter((a) => a.security_txt).length} of {live.length} live hosts</p>}
+      {o.added_stages && <p className="small">Turned on because the app gained them after this scan's stages were chosen: {o.added_stages.join(", ")}</p>}
+      {(failed.length > 0 || missed.length > 0 || off.length > 0) && <div className="card-part"><h3>What could be missed</h3></div>}
+      {failed.length > 0 && (
+        <div className="small">
+          <p><strong className="vconf-bad-text">{failed.length} stage{failed.length === 1 ? "" : "s"} failed</strong> — re-run to complete coverage. {BROKE_OFF}</p>
+          <ul className="cov-gaps" aria-label="Stages that failed">{failed.map((k) => <Gap key={k} title={stageInfo(k)?.title ?? k.replace(/_/g, " ")} looks={stageInfo(k)?.description} />)}</ul>
+        </div>
+      )}
+      {missed.length > 0 && (
+        <div className="small">
+          <p><strong>Not collected in this run.</strong> {NO_RESULT}</p>
+          <ul className="cov-gaps" aria-label="Not collected">{missed.map((x) => <li key={x}>{x}</li>)}</ul>
+        </div>
+      )}
+      {off.length > 0 && (
+        <div className="small">
+          <p><strong>{off.length} check{off.length === 1 ? "" : "s"} didn't run,</strong> so what {off.length === 1 ? "it looks" : "they look"} for is unknown. Select one for what it does.</p>
+          <ul className="cov-gaps" aria-label="Checks that didn't run">{off.map((x) => <Gap key={x.title} title={x.title} why={x.why} looks={stages?.find((d) => d.title === x.title)?.description} />)}</ul>
+        </div>
+      )}
+      {note && <NotCheckedNote scanId={scanId} go={go} />}
     </Card>
+  );
+}
+
+function Gap({ title, why, looks }: { title: string; why?: string; looks?: string }) {
+  const name = <>{title}{why && <span className="muted"> — {why}</span>}</>;
+  return <li>{looks ? <details><summary>{name}</summary><p className="muted">{looks}</p></details> : name}</li>;
+}
+
+/** The findings of each scan: bars by severity, with the same totals as one line behind a fold. */
+function Trends({ series }: { series: SeriesPoint[] | null }) {
+  if (!series || series.length < 2) return <TrendCard series={series} />;
+  const { latest, text } = trendOf(series);
+  return (
+    <>
+      <VulnTrendsCard series={series} />
+      <details className="secondary-detail">
+        <summary>The same numbers as one line <span className="small">{latest.toLocaleString()} finding{latest === 1 ? "" : "s"} rated low or higher, {text}</span></summary>
+        <div className="secondary-body"><TrendCard series={series} /></div>
+      </details>
+    </>
   );
 }
 
@@ -501,7 +565,7 @@ function VulnTrendsCard({ series }: { series: SeriesPoint[] | null }) {
   });
   return (
     <Card title="Findings over time — by severity">
-      <StackedBars bars={bars} />
+      <StackedBars bars={bars} label={`Findings per scan, by severity. ${bars.map((b) => `${b.label}: ${b.total} (${[...b.segments].reverse().map((x) => `${x.value} ${x.key}`).join(", ")})`).join("; ")}`} />
       <div className="chart-legend small muted">
         <span><i className="lg seg-crit" />critical</span>
         <span><i className="lg seg-high" />high</span>
@@ -566,37 +630,6 @@ function ExposureClassCard({ assets, findings, onEntity }: { assets: Asset[] | n
   );
 }
 
-function ScanCoverageCard({ o }: { o: Overview }) {
-  const { passive, active } = sourcesOf(o);
-  const all = [...passive, ...active];
-  const ok = passive.filter((x) => x.ok).length;
-  const pct = Math.round((ok / passive.length) * 100);
-  const failed = o.failed_stages ?? [];
-  return (
-    <Card title={<span id="ov-coverage" tabIndex={-1}>Scan coverage & not collected</span>}>
-      <div className="covhead">
-        <Ring segs={[{ key: "ok", value: ok, color: "var(--good)", label: "collected" }, { key: "miss", value: passive.length - ok, color: "var(--neutral)", label: "missing" }]} label={`${ok} of ${passive.length} passive sources collected`} centre={`${pct}%`} />
-        <p className="muted small m-0">{ok} of {passive.length} passive sources collected · confidence {pct > 85 ? "high" : "medium"}</p>
-      </div>
-      <div className="cov">
-        {all.map((x) => (
-          <div key={x.short} className="src" title={x.detail ?? x.name}>
-            <span className="d" style={{ background: x.ok ? "var(--good)" : "var(--neutral)" }} />
-            {x.name}{x.why || x.active ? <span className="faint small"> — {x.why ?? "active, opt-in"}</span> : null}
-          </div>
-        ))}
-      </div>
-      {o.not_collected?.length > 0 && <div className="gap">Not collected in this run: {o.not_collected.join("; ")}</div>}
-      {!!o.didnt_run?.length && (
-        <div className="gap">{o.didnt_run.length} check{o.didnt_run.length === 1 ? "" : "s"} didn't run, so what {o.didnt_run.length === 1 ? "it looks" : "they look"} for is unknown:
-          <ul className="cov" aria-label="Checks that didn't run">{o.didnt_run.map((x) => <li key={x.title} className="src">{x.title} <span className="faint small">— {x.why}</span></li>)}</ul>
-        </div>
-      )}
-      {failed.length > 0 && <p className="small mt-8"><strong className="vconf-bad-text">{failed.length} stage{failed.length === 1 ? "" : "s"} failed</strong> — re-run to complete coverage.</p>}
-    </Card>
-  );
-}
-
 function HeatmapCard({ findings, go }: { findings: Finding[] | null; go: (l: NavLink) => void }) {
   const AREAS = ["exposure", "web", "tls", "email", "brand", "people", "vulns", "surface", "intel"];
   const SEV = ["critical", "high", "medium", "low"];
@@ -609,11 +642,12 @@ function HeatmapCard({ findings, go }: { findings: Finding[] | null; go: (l: Nav
     return m;
   }, [findings]);
   if (!findings) return null;
-  const rowsKeys = AREAS.filter((a) => data[a] && SEV.some((sv) => (data[a][sv] || 0) > 0));
+  const rowsKeys = [...AREAS, ...Object.keys(data).filter((a) => !AREAS.includes(a))].filter((a) => data[a] && SEV.some((sv) => (data[a][sv] || 0) > 0));
   if (rowsKeys.length === 0) return null;
   const toneFor = (ci: number) => ["var(--bad)", "var(--high)", "var(--warn)", "var(--good)"][ci];
   return (
     <Card title="Findings by area × severity">
+      <p className="muted small mt-0">Select a number to open those findings.</p>
       <Heatmap
         rows={rowsKeys.map((a) => AREA_LABEL[a] ?? a)}
         cols={SEV}
@@ -633,7 +667,7 @@ function KpiCards({ o, series, scanId, go }: { o: Overview; series: SeriesPoint[
   const total = Object.values(sev).reduce((n, x) => n + (x || 0), 0);
   const changes = useScan<Changes>(scanId, "/changes").data;
   // the briefing's words, so the two can't disagree: a green rating never stands for more than was checked
-  const ragLabel = o.rag === "green" ? "Green" : RATING_WORD[o.rag] ?? o.rag;
+  const ragLabel = RATING_WORD[o.rag] ?? o.rag;
   const gaps = o.rag === "green" && gap(o, changes);
   const ragReason: Record<string, string> = { red: "needs action", amber: "needs attention", green: "no rating rule fired" };
   const net = findingsNetChange(series, scanId);
@@ -816,118 +850,68 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
       </div>
     </details>
   );
-  // #181: Rail, Sidebar and Chapters split the Overview into sections the sidebar lists; Original and the static demo keep the one page
-  if (sectioned) {
-    const body: Record<OvSec, ReactNode> = {
-      posture: (
-        <>
-          {briefing}
-          <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} />
-          {nextInLine}
-          {glance}
-          <AiOverviewTeaser scanId={props.scanId} go={props.go} />
-        </>
-      ),
-      exposure: (
-        <>
-          <SurfaceMap scanId={props.scanId} issues={issues} go={props.go} onEntity={props.onEntity} />
-          <HeatmapCard findings={findings} go={props.go} />
-          <div className="ov-trends">
-            <ExposedServices assets={assets} onEntity={props.onEntity} />
-            <ExposureClassCard assets={assets} findings={findings} onEntity={props.onEntity} />
-          </div>
-          <AgentSurfaceCard scanId={props.scanId} onEntity={props.onEntity} go={props.go} />
-        </>
-      ),
-      threats: (
+  const ai = <AiOverviewTeaser scanId={props.scanId} go={props.go} />;
+  const body: Record<OvSec, ReactNode> = {
+    posture: (
+      <>
+        {briefing}
+        <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} />
+        {nextInLine}
+        {glance}
+        {sectioned && ai}
+      </>
+    ),
+    exposure: (
+      <>
         <div className="ov-trends">
-          <RadarCard scanId={props.scanId} onEntity={props.onEntity} />
-          {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} onEntity={props.onEntity} />}
+          <ExposedServices assets={assets} onEntity={props.onEntity} />
+          <ExposureClassCard assets={assets} findings={findings} onEntity={props.onEntity} />
         </div>
-      ),
-      change: (
-        <>
-          {o.previous && <WhatChanged scanId={props.scanId} go={props.go} />}
-          <VulnTrendsCard series={winSeries} />
-          <TrendCard series={winSeries} />
-        </>
-      ),
-      hygiene: (
-        <>
-          <div className="ov-pair">
-            <CoverageCard o={o} assets={assets} scanId={props.scanId} go={props.go} />
-            <ScanCoverageCard o={o} />
-          </div>
-          <NewHostsCard key={props.scanId} scanId={props.scanId} />
-          <EmailPostureCard scanId={props.scanId} go={props.go} />
-          <SignInCard scanId={props.scanId} onEntity={props.onEntity} />
-          <ThirdPartyCard scanId={props.scanId} onEntity={props.onEntity} />
-          <TenantCard scanId={props.scanId} />
-          <DiscoveredEmails scanId={props.scanId} />
-          {techBlock}
-        </>
-      ),
-    };
-    const open = props.sec ?? "posture";
-    return (
-      <div className="stack">
-        {banner}
-        {filterbar}
-        {chapters
-          ? OV_SECTIONS.map((x, i) => (
-              <section key={x.id} id={`sec-${x.id}`} className="chapter stack" aria-labelledby={`sec-${x.id}-h`}>
-                <h2 id={`sec-${x.id}-h`} className="chapter-h"><span>{String(i + 1).padStart(2, "0")}</span>{x.label}</h2>
-                {body[x.id]}
-              </section>
-            ))
-          : body[open]}
+        <HeatmapCard findings={findings} go={props.go} />
+        <SurfaceMap scanId={props.scanId} issues={issues} go={props.go} onEntity={props.onEntity} />
+        <AgentSurfaceCard scanId={props.scanId} onEntity={props.onEntity} go={props.go} />
+      </>
+    ),
+    threats: (
+      <div className="ov-trends">
+        {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} findings={findings} onEntity={props.onEntity} go={props.go} />}
+        <RadarCard scanId={props.scanId} onEntity={props.onEntity} />
       </div>
-    );
-  }
+    ),
+    change: (
+      <>
+        {o.previous && <WhatChanged scanId={props.scanId} go={props.go} />}
+        <Trends series={winSeries} />
+      </>
+    ),
+    hygiene: (
+      <>
+        <NewHostsCard key={props.scanId} scanId={props.scanId} />
+        <CoverageCard o={o} assets={assets} scanId={props.scanId} go={props.go} note={sectioned && !chapters} />
+        <EmailPostureCard scanId={props.scanId} go={props.go} />
+        <SignInCard scanId={props.scanId} onEntity={props.onEntity} />
+        <ThirdPartyCard scanId={props.scanId} onEntity={props.onEntity} />
+        <TenantCard scanId={props.scanId} />
+        <DiscoveredEmails scanId={props.scanId} />
+        {techBlock}
+      </>
+    ),
+  };
+  // #181: Rail and Sidebar show one section at a time, Chapters all five under headings; Original is the same order without them
   return (
     <div className="stack">
       {banner}
       {filterbar}
-      {briefing}
-      <KpiCards o={o} series={series} scanId={props.scanId} go={props.go} />
-
-      {/* Attack surface: full-width map above the worklist */}
-      <SurfaceMap scanId={props.scanId} issues={issues} go={props.go} onEntity={props.onEntity} />
-      {nextInLine}
-
-      <HeatmapCard findings={findings} go={props.go} />
-
-      <div className="ov-trends">
-        <ExposedServices assets={assets} onEntity={props.onEntity} />
-        <RadarCard scanId={props.scanId} onEntity={props.onEntity} />
-      </div>
-
-      <div className="ov-charts">
-        <VulnTrendsCard series={winSeries} />
-        <CoverageCard o={o} assets={assets} scanId={props.scanId} go={props.go} />
-        <ExposureClassCard assets={assets} findings={findings} onEntity={props.onEntity} />
-      </div>
-
-      {o.previous && <WhatChanged scanId={props.scanId} go={props.go} />}
-
-      <TrendCard series={winSeries} />
-
-      {glance}
-
-      <div className="ov-pair">
-        {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} onEntity={props.onEntity} />}
-        <ScanCoverageCard o={o} />
-      </div>
-      <NewHostsCard key={props.scanId} scanId={props.scanId} />
-      <EmailPostureCard scanId={props.scanId} go={props.go} />
-      <SignInCard scanId={props.scanId} onEntity={props.onEntity} />
-      <ThirdPartyCard scanId={props.scanId} onEntity={props.onEntity} />
-      <TenantCard scanId={props.scanId} />
-      <DiscoveredEmails scanId={props.scanId} />
-      <AgentSurfaceCard scanId={props.scanId} onEntity={props.onEntity} go={props.go} />
-
-      {techBlock}
-      <AiOverviewTeaser scanId={props.scanId} go={props.go} />
+      {!sectioned
+        ? <>{OV_SECTIONS.map((x) => <Fragment key={x.id}>{body[x.id]}</Fragment>)}{ai}</>
+        : chapters
+        ? OV_SECTIONS.map((x, i) => (
+            <section key={x.id} id={`sec-${x.id}`} className="chapter stack" aria-labelledby={`sec-${x.id}-h`}>
+              <h2 id={`sec-${x.id}-h`} className="chapter-h"><span>{String(i + 1).padStart(2, "0")}</span>{x.label}</h2>
+              {body[x.id]}
+            </section>
+          ))
+        : body[props.sec ?? "posture"]}
     </div>
   );
 }
@@ -972,8 +956,6 @@ function WhatChanged(props: { scanId: string; go: (l: NavLink) => void }) {
   const { data: c, error: err, reload: retry } = useScan<Changes>(props.scanId, "/changes");
   if (err) return <CardLoadError title="What changed" what="the changes" err={err} retry={retry} />;
   if (!c?.against || !c.headline) return null;
-  const nNew = c.findings?.new.length ?? 0;
-  const nRes = c.findings?.resolved.length ?? 0;
   return (
     <Card
       title={`What changed since ${fmtDate(c.against.finished_at)}`}
@@ -989,19 +971,22 @@ function WhatChanged(props: { scanId: string; go: (l: NavLink) => void }) {
         ))}
       </ul>
       <div className="change-stats">
-        <ChangeStat n={c.hosts?.added.length ?? 0} label="new hosts" bad />
-        <ChangeStat n={c.ports?.opened.length ?? 0} label="ports opened" bad />
-        <ChangeStat n={nNew} label="new findings" bad />
-        <ChangeStat n={nRes} label="resolved" />
+        <ChangeStat n={c.hosts?.added.length} label="new hosts" bad />
+        <ChangeStat n={c.ports?.opened.length} label="ports opened" bad />
+        <ChangeStat n={c.findings?.new.length} label="new findings" bad />
+        <ChangeStat n={c.findings?.new.filter((f) => f.regression).length} label="of them came back" bad />
+        <ChangeStat n={c.findings?.resolved.length} label="resolved" />
+        <ChangeStat n={c.findings?.not_checked?.length} label="not checked" neutral />
       </div>
     </Card>
   );
 }
 
-function ChangeStat(props: { n: number; label: string; bad?: boolean }) {
+/** `n` is undefined when the answer leaves it out, which is not the same as none. */
+function ChangeStat(props: { n: number | undefined; label: string; bad?: boolean; neutral?: boolean }) {
   return (
-    <div className={`change-stat ${props.n ? (props.bad ? "up" : "down") : ""}`}>
-      <span className="change-n">{props.n}</span>
+    <div className={`change-stat ${props.n && !props.neutral ? (props.bad ? "up" : "down") : ""}`}>
+      <span className="change-n">{props.n ?? "?"}</span>
       <span className="small muted">{props.label}</span>
     </div>
   );
