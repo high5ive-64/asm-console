@@ -13,6 +13,7 @@ const open = (page: Page, scan = LATEST) => page.goto(`/scans/${scan}?tab=dashbo
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 const rows = (page: Page) => page.locator("table.triage tbody tr:not(.triage-detail-row)");
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover" })));
   await page.goto(`/scans/${LATEST}`);
@@ -134,10 +135,10 @@ test("the note agrees with the dashboard, and Copy puts exactly that text on the
   expect(text).toContain("1 earlier finding wasn't checked in this scan: neither fixed nor confirmed.");
   const { didnt_run: off } = await (await page.request.get(`/api/scans/${LATEST}/overview`)).json();
   expect(off.length).toBeGreaterThan(5);
-  expect(text).toContain(`Checks that didn't run (${off.length})\n- ${off[0].title}: ${off[0].why}\n`);
-  expect(text).toContain(`- and ${off.length - 5} more`);
+  expect(text).toContain(`Checks that didn't run (${off.length})\n• ${off[0].title}: ${off[0].why}\n`);
+  expect(text).toContain(`• and ${off.length - 5} more`);
   expect(text).not.toMatch(/decided|See (all|coverage)|looks clear/i);
-  await expect(card(page, "Hand over this shift")).toContainText("It holds real host names");
+  await expect(card(page, "Hand over this shift")).toContainText("It holds real host names, owners and tickets");
   await copy(page).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status").filter({ hasText: "Handover note copied" })).toBeVisible();
@@ -199,7 +200,7 @@ test("a hostile title stays on its own line, as text", async ({ page }) => {
     await route.fulfill({ response, json: body });
   });
   await open(page);
-  await expect(note(page)).toContainText("<img src=x onerror='window.pwned=1'> Late (0) Nothing");
+  await expect(note(page)).toContainText("img src=x onerror='window.pwned=1' Late (0) Nothing");
   expect((await note(page).textContent())!.split("\n")).toHaveLength(before);
   await expect(note(page).locator("img")).toHaveCount(0);
   expect(await page.evaluate(() => (window as { pwned?: number }).pwned)).toBeUndefined();

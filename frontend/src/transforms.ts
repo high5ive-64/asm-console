@@ -141,6 +141,9 @@ export function railSteps(rows: Pick<WorkRow, "stage" | "ticket_state" | "outcom
 }
 export const priorityRank = (p: string | null | undefined): number => (p ? Number(p.slice(1)) : 9);
 export const priorityTone = (p: string | null | undefined): "bad" | "warn" | "muted" => (p === "P1" ? "bad" : p === "P2" ? "warn" : "muted");
+/** A ticket's short name: its key (Jira, ServiceNow) or owner/repo#n (GitHub). */
+export const ticketLabel = (t: string) => t.match(/(?:\/browse\/|sysparm_query=number=)([^/&]+)$/)?.[1]
+  ?? t.replace("https://github.com/", "").replace("https://www.github.com/", "");
 export const slaText = (s: HostWork["sla"] | undefined): string =>
   !s ? "no clock yet" : s.overdue ? `overdue ${-s.left_days} d` : `${s.left_days} d left of ${s.target_days}`;
 

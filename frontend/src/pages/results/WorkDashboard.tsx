@@ -41,7 +41,7 @@ function HandoverCard(props: { scanId: string; hosts: TriageHost[]; changes: Loa
   };
   return (
     <Card title="Hand over this shift" actions={<Button small onClick={copy} disabled={!note}>Copy</Button>}>
-      <p className="muted small mt-0">It holds real host names and what is weak on them, so be careful where you paste it. It leaves out evidence and your notes.</p>
+      <p className="muted small mt-0">It holds real host names, owners and tickets, and what is weak on each host, so be careful where you paste it. It leaves out evidence and your notes.</p>
       {failed.map(([what, p]) => <LoadError key={what} compact what={what} error={p.error} onRetry={p.reload} />)}
       {note ? <pre className="wd-note" tabIndex={0} role="region" aria-label="Handover note">{note}</pre>
         : <p className="muted small m-0" role="status">{failed.length ? "Copy is off because part of the note is missing." : "Loading… Copy is off until the whole note is here."}</p>}
