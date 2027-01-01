@@ -12,7 +12,7 @@ import { ChangesTab } from "./results/Changes";
 import { DnsTab } from "./results/Dns";
 import { EntityDrawer } from "./results/EntityDrawer";
 import { FilesTab } from "./results/Files";
-import { FindingPage } from "./results/FindingPage";
+import { FindingDraft, FindingPage } from "./results/FindingPage";
 import { FindingsTab } from "./results/Findings";
 import { IpsTab } from "./results/Ips";
 import { OverviewTab, ScheduleControl } from "./results/Overview";
@@ -56,6 +56,7 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
   useEffect(() => { setResultsOpen(true); return () => setResultsOpen(false); }, []);
   const shown = useRef({ tab: view0.tab, filter: JSON.stringify(view0.filter) });
   const [last, setLast] = useState<Decided | null>(null);   // what Undo puts back; it outlives the page it was decided on
+  const [draft, setDraft] = useState<FindingDraft | null>(null);   // and so does what is open and typed there
   const [nav, setNav] = useState(0); // remounts the tab so a new link or tab click starts from its own filters
   const go = useCallback((l: NavLink) => {
     setFilter(l.filter ?? {});
@@ -163,7 +164,7 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
       {tab === "paths" && <AttackPathsTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "findings" && !work && <FindingsTab key={nav} scanId={props.scan.id} initial={filter} onOpen={openFinding} go={go} />}
       {tab === "findings" && work && <WorkQueue key={nav} scan={props.scan} initial={filter} onOpen={openFinding} go={go} last={last} onLast={setLast} everything={(p) => <FindingsTab {...p} />} />}
-      {tab === "finding" && <FindingPage key={nav} scanId={props.scan.id} initial={filter} go={go} onEntity={openEntity} last={last} onLast={setLast} />}
+      {tab === "finding" && <FindingPage key={nav} scanId={props.scan.id} initial={filter} go={go} onEntity={openEntity} last={last} onLast={setLast} draft={draft} onDraft={setDraft} />}
       {tab === "dashboard" && <WorkDashboard key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
       {tab === "triage" && <TriageTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
       {tab === "dns" && <DnsTab key={nav} scanId={props.scan.id} onEntity={openEntity} />}

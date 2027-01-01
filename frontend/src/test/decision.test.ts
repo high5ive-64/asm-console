@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Finding } from "../api";
 import type { QueueHost } from "../workQueue";
-import { bounces, canRestore, changing, choicesFor, coverOf, effectOf, expected, leaveOut, matchesAfter, nextStep, restoreBatches, sameDecision } from "../decision";
+import { bounces, canRestore, changing, choicesFor, coverOf, effectOf, namedIn, expected, leaveOut, matchesAfter, nextStep, restoreBatches, sameDecision } from "../decision";
 
 const NOW = new Date("2026-12-10T12:00:00Z");
 const f = (o: Partial<Finding> = {}): Finding =>
@@ -58,6 +58,24 @@ describe("what each choice says it will do", () => {
     expect(real(f({ status: "resolved", resolved_by: "manual" }))).not.toMatch(/ticket/);
     expect(effectOf("false_positive", [f({ status: "resolved", resolved_by: "ticket" })], map(), NOW).join(" ")).toMatch(/can't be undone here/i);
   });
+  it("gives the same warning for a dismissed finding whose hosts a ticket had fixed", () => {
+    const fp = f({ status: "false_positive", status_reason: "config", hosts: ["a.example", "b.example"], hosts_resolved: ["a.example", "b.example"], hosts_resolved_by: { "a.example": "ticket", "b.example": "manual" } });
+    for (const to of ["verified", "observation"] as const) expect(effectOf(to, [fp], map(), NOW).join(" ")).toMatch(/Hosts marked fixed open again.*A closed ticket.*can't be undone here/);
+    expect(real({ ...fp, hosts_resolved: ["a.example"] })).not.toMatch(/ticket/);      // still open on one: its marks stay
+  });
+  it("says a decision carries on only once every copy has it, when another copy doesn't", () => {
+    const a = f(), copy = f({ id: 2, title: "t1 (3 instances)", evidence_ref: "192.0.2.2:443" });
+    const said = (to: "verified" | "false_positive", items: Finding[], all: Finding[]) => effectOf(to, items, map(), NOW, all).join(" ");
+    expect(said("verified", [a], [a, copy])).toContain("Once every copy of it is marked real, later scans that find it again keep it marked real");
+    expect(said("false_positive", [a], [a, copy])).toContain("only once every copy of it is dismissed");
+    for (const other of [{ ...copy, status: "verified" as const }, { ...copy, status: "resolved" as const }, { ...copy, host: "b.example" }, { ...copy, title: "t2" }]) expect(said("verified", [{ ...a, host: "a.example" }], [a, { ...other, host: other.host ?? "a.example" }])).not.toContain("every copy");
+    expect(said("verified", [a, copy], [a, copy])).not.toContain("every copy");
+    expect(said("false_positive", [a], [a])).not.toContain("every copy");
+  });
+  it("knows a CVE is named only by its whole id", () => {
+    expect(namedIn("pan-os 10.2: CVE-2024-3400", "CVE-2024-3400")).toBe(true);
+    expect(namedIn("pan-os 10.2: CVE-2024-3400", "CVE-2024-340")).toBe(false);
+  });
   it("counts the ones that can't be put back", () => {
     expect(real(f(), f({ id: 2, status: "false_positive", status_reason: null }))).toContain("1 of these 2 can't be undone here");
   });
@@ -77,24 +95,47 @@ describe("what each choice says it will do", () => {
 });
 
 describe("the suggested next step", () => {
-  const step = (x: Partial<Finding>, ...hs: QueueHost[]) => nextStep([f(x)], map(...hs));
+  const step = (x: Partial<Finding>, ...hs: QueueHost[]) => nextStep([f(x)], map(...hs), NOW);
   it("suggests Real only when the scan confirmed it", () => {
     expect(step({ version_confidence: "confirmed" }, host("a.example", "escalate"))).toMatchObject({ choice: "real" });
     for (const c of ["probable", "unconfirmed", null] as const) expect(step({ version_confidence: c }, host("a.example", "escalate")).choice).toBeNull();
     expect(step({ version_confidence: "probable" }).text).toMatch(/Not proven yet/);
   });
+  it("says what a confirmed CVE finding rests on: the version the scan read", () => {
+    expect(step({ version_confidence: "confirmed", cves: ["CVE-2024-1"] })).toEqual({ choice: "real", text: "The version the scan read is in the affected range, and nobody has decided yet." });
+    expect(step({ version_confidence: "confirmed" }).text).toBe("The scan confirmed it, and nobody has decided yet.");
+  });
+  it.each<[string, Partial<Finding>, QueueHost[], RegExp]>([
+    ["new since the ticket", { hosts_first_seen: { "a.example": "2026-12-08T00:00:00Z" } }, [held], /^New since Ann was given this host\. /],
+    ["back after being fixed", { regression: 1 }, [held], /^Came back after being marked fixed\. /],
+    ["on a host whose ticket was reopened", {}, [{ ...held, work: { ...held.work!, outcome: "reopened" } } as QueueHost], /^Its host's ticket was closed, but problems remain\. /],
+    ["overdue", { overdue: true, age_days: 9, sla_days: 7 }, [held], /^Late by 2 days\. /],
+    ["also open on a host nobody knows", { hosts: ["a.example", "b.example"] }, [held], /^High risk\. /],
+  ])("doesn't say its owner has an urgent finding %s", (_, o, hs, why) => {
+    const open = step({ ...urgentHeld, version_confidence: "confirmed", ...o }, ...hs), real = step({ ...urgentHeld, status: "verified", ...o }, ...hs);
+    expect(open).toEqual({ choice: "real", text: expect.stringMatching(why) });
+    expect(open.text).toContain("The scan confirmed it");
+    expect(real).toEqual({ choice: null, text: expect.stringMatching(why) });
+    expect(real.text).toContain("It is real. Its host already has a ticket.");
+  });
   it("suggests Send only for a real finding on a host with an owner and no ticket", () => {
     expect(step({ status: "verified" }, host("a.example", "escalate", { owner: "Ann" }))).toEqual({ choice: "send", text: "It is real, Ann owns a.example, and there is no ticket yet." });
     expect(step({ status: "verified" }, host("a.example", "owner"))).toEqual({ choice: null, text: "It is real. Next, name an owner for a.example." });
     expect(step({ status: "verified" }, host("a.example", "identify")).text).toContain("whose a.example is");
-    expect(step({ status: "verified" }, held)).toEqual({ choice: null, text: "It is with Ann." });
+    expect(step({ ...urgentHeld, status: "verified" }, held)).toEqual({ choice: null, text: "It is with Ann." });
     expect(step({ status: "verified" }, { ...held, ticket_state: "closed" }).text).toContain("ticket is closed");
     expect(step({ status: "verified" }).choice).toBeNull();
+  });
+  it("names the owner of late work that can wait, and says how late it is", () => {
+    const calm = { ...urgentHeld, severity: "low", risk_band: "low", urgent_since: null, overdue: true, age_days: 9, sla_days: 7 };
+    expect(step(calm, held)).toEqual({ choice: null, text: "It is with Ann, late by 2 days." });
+    const two = { ...calm, hosts: ["a.example", "b.example"], hosts_first_seen: {} };
+    expect(step(two, held, { ...held, host: "b.example", owner: "Bo" }).text).toBe("It is with 2 owners, late by 2 days.");
   });
   it("suggests nothing for a closed finding, one its owner has, or a host that isn't ours", () => {
     expect(step({ status: "false_positive" }).choice).toBeNull();
     expect(step({ status: "resolved" }).choice).toBeNull();
-    expect(step({ version_confidence: "confirmed" }, held)).toEqual({ choice: null, text: "It is with Ann." });
+    expect(step({ ...urgentHeld, version_confidence: "confirmed" }, held)).toEqual({ choice: null, text: "It is with Ann." });
     expect(step({ version_confidence: "confirmed" }, host("a.example", "closed", { decision: "not_ours" }))).toMatchObject({ choice: null, text: expect.stringContaining("not ours") });
   });
   it("never suggests False positive or Not ours, whatever the facts", () => {
@@ -102,8 +143,8 @@ describe("the suggested next step", () => {
       expect([null, "real", "send"]).toContain(step({ status, version_confidence: c, top_priority: true }, host("a.example", s)).choice);
   });
   it("suggests nothing for a group at different steps", () => {
-    expect(nextStep([f({ version_confidence: "confirmed" }), f({ id: 2 })], map()).choice).toBeNull();
-    expect(nextStep([f({ version_confidence: "confirmed" }), f({ id: 2, version_confidence: "confirmed" })], map()).choice).toBe("real");
+    expect(nextStep([f({ version_confidence: "confirmed" }), f({ id: 2 })], map(), NOW).choice).toBeNull();
+    expect(nextStep([f({ version_confidence: "confirmed" }), f({ id: 2, version_confidence: "confirmed" })], map(), NOW).choice).toBe("real");
   });
 });
 

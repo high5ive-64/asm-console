@@ -167,11 +167,14 @@ All of it is in `WorkQueue.tsx`, which draws `ReadingPane.tsx` from 1200 px. `e2
 
 With *Try the new Work screens* on, `FindingPage` draws `DecisionPanel.tsx` under a three-row header (`FindingHeaderShort`), and question 1 loses its own verdict (`Verdict`). With it off, neither runs; `e2e/decision-panel.e2e.ts` checks the page and its requests.
 
-- **The caller holds the open choice (`choice`) and the last decision (`last`).** A reading pane or a key can drive it by setting `choice`. `Results.tsx` holds `last`, because every link remounts the finding page and Undo must outlive that. It is not saved anywhere, so a reload ends it.
+- **The caller holds the open choice (`choice`) and the last decision (`last`).** A reading pane or a key can drive it by setting `choice`. `Results.tsx` holds `last`, because every link remounts the finding page and Undo must outlive that. It is not saved anywhere, so a reload ends it. `draft` (what is open and typed) is there for the same reason; it is optional, and without it nothing is kept. Clear it only for the finding it is about, as a slow save can end on another finding's page. An open choice is drawn only while `choicesFor()` offers it.
 - **Each sentence states what the server does.** They are in `effectOf()` (`decision.ts`). If you change `findings_patch`, `stamp_first_seen`, `_needs_new_check` or `clock_since`, check them.
 - **Top-priority findings leave a group** (`leaveOut()`), and a finding whose priority isn't known counts as one.
 - **Undo** sends the earlier status, reason and note back. It first reads the findings again and leaves any that changed. A fixed finding can't be put back, because the server forgets its ticket link and fixed hosts; nor can a dismissal it would refuse today (`canRestore()`). The panel says so before the save.
-- **Undo is a new decision to the server**, so `status_at` moves. An urgent finding its owner had comes back to Needs you, as with any change of status after the ticket.
+- **A lost reply isn't a failure.** After an error from a save or undo, the findings are read again, and if every one shows the decision it counts as done. If only some do, the others changed since, and the panel names them. A 4xx is a refusal and never counts as saved. If they can't be read either, `last.unsure` holds what was sent until they can.
+- **"It is with Ann" comes only from `workQueue()`.** A ticket on the host isn't enough, as the finding may be newer than it.
+- **A change saved at the same moment can still be lost (#568).** The panel reads the findings just before it saves, but the server can't refuse a save that is out of date.
+- **Undo is a new decision to the server**, so `status_at` moves (#569). An urgent finding its owner had comes back to Needs you, as with any change of status after the ticket.
 - **Not ours saves nothing here.** It counts what the host holds, then calls `onHost`. `openHost` in `FindingPage.tsx` is the one place that decides where that goes: today the host's step on the Triage tab.
 - **Send to owner opens `TicketPanel`**, the same preview as everywhere else.
 

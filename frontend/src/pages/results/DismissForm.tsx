@@ -16,6 +16,7 @@ export function FpReasonText(props: { scanId: string; reason: string | null | un
 }
 
 type Item = { id: number; title: string; host: string | null; top_priority?: boolean };
+export interface DismissDraft { reason: string; note: string }
 export interface FindingsChange { ids: number[]; status: string; reason?: string; note?: string }
 
 /** Save a person's decision on these findings. Counts, issues and paths move on every tab, so all of them ask again. */
@@ -25,12 +26,12 @@ export async function saveFindings(scanId: string, change: FindingsChange): Prom
 }
 
 /** Focus goes to the form, then back to what opened it, or to `after` once saved (the opener may be gone by then). Call what it
- *  returns once saved. */
-export function useFormFocus(form: RefObject<HTMLElement | null>, after: RefObject<HTMLElement | null>): () => void {
-  const saved = useRef(false);
+ *  returns once saved. `quiet`: it was open already when the page was drawn again, so it takes no focus. */
+export function useFormFocus(form: RefObject<HTMLElement | null>, after: RefObject<HTMLElement | null>, quiet?: boolean): () => void {
+  const saved = useRef(false), calm = useRef(quiet);
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null, done = after.current;
-    form.current?.focus();
+    const opener = calm.current ? null : document.activeElement as HTMLElement | null, done = after.current;
+    if (!calm.current) form.current?.focus();
     return () => {
       if (document.activeElement !== document.body) return;      // the person has already moved on
       (saved.current || !opener?.isConnected ? done : opener)?.focus({ preventScroll: true });
@@ -53,16 +54,17 @@ export function HeldBack({ held, onOpen, titled }: { held: Item[]; onOpen: (id: 
 }
 
 /** Asks why before marking `items`. Top-priority ones are left out of a group, with a way to open each. With `save`, the
- *  caller saves and says so; what it throws is shown here, and the form keeps what was typed. */
-export function DismissForm(props: { scanId: string; items: Item[]; after: RefObject<HTMLElement | null>; onOpen: (id: number) => void; onClose: (saved: boolean) => void; save?: (change: FindingsChange) => Promise<void>; children?: ReactNode }) {
+ *  caller saves and says so; what it throws is shown here, and the form keeps what was typed. `draft` is what the
+ *  form starts with and `onDraft` hears each change, for a caller that outlives it. */
+export function DismissForm(props: { scanId: string; items: Item[]; after: RefObject<HTMLElement | null>; onOpen: (id: number) => void; onClose: (saved: boolean) => void; save?: (change: FindingsChange) => Promise<void>; draft?: DismissDraft; onDraft?: (d: DismissDraft) => void; quiet?: boolean; children?: ReactNode }) {
   const { scanId, items, after, onClose } = props;
   const reasons = useFpReasons(scanId);
   const toast = useToast();
   const uid = useId();
   const form = useRef<HTMLFormElement>(null);
-  const markSaved = useFormFocus(form, after);
-  const [reason, setReason] = useState("");
-  const [note, setNote] = useState("");
+  const markSaved = useFormFocus(form, after, props.quiet);
+  const [reason, setReason] = useState(props.draft?.reason ?? "");
+  const [note, setNote] = useState(props.draft?.note ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const held = items.length > 1 ? items.filter((i) => i.top_priority) : [];
@@ -107,12 +109,12 @@ export function DismissForm(props: { scanId: string; items: Item[]; after: RefOb
           <fieldset className="plain" aria-describedby={err ? `${uid}-e` : undefined}>
             <legend>Why is it not real?</legend>
             <div className="opts">
-              {reasons.data?.map((r) => <Option key={r.key} name={uid} label={r.label} help={r.help} on={reason === r.key} onPick={() => { setReason(r.key); setErr(""); }} />)}
+              {reasons.data?.map((r) => <Option key={r.key} name={uid} label={r.label} help={r.help} on={reason === r.key} onPick={() => { setReason(r.key); props.onDraft?.({ reason: r.key, note }); setErr(""); }} />)}
             </div>
           </fieldset>
           <label htmlFor={`${uid}-n`}>What did you check? <span className="muted">{mustNote ? "(required)" : "(optional)"}</span></label>
           <textarea id={`${uid}-n`} rows={2} maxLength={2000} value={note} required={mustNote} aria-describedby={err ? `${uid}-e` : undefined}
-            placeholder="What you looked at. Don't paste passwords or keys." onChange={(e) => { setNote(e.target.value); setErr(""); }} />
+            placeholder="What you looked at. Don't paste passwords or keys." onChange={(e) => { setNote(e.target.value); props.onDraft?.({ reason, note: e.target.value }); setErr(""); }} />
           <p className="muted m-0">{top && <><b>Top priority</b>, so it needs a note. </>}It leaves the counts and the rating, and stays a false positive in later scans. A note here replaces the one there now.</p>
         </>
       ))}
