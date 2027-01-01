@@ -18,9 +18,10 @@ export function landOn(id: string, { focus = false, smooth = false } = {}): void
     if (left !== null && Math.abs(y - left) > 1 && !shorter) return letGo();
     if (!focused) { el.focus({ preventScroll: true }); focused = true; }
     left = null;
+    const off = el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).scrollMarginTop);
+    const there = Math.abs(off) <= 1 || (off > 0 && y + window.innerHeight >= root.scrollHeight - 1);
     el.scrollIntoView({ behavior, block: "start" });
-    if (behavior === "auto") note();
-    else setTimeout(() => { if (window.scrollY === y) note(); }, 150);   // already there: no scroll, so no scrollend
+    if (behavior === "auto" || there) note();   // already there: a smooth scroll doesn't move, so sends no scrollend
   };
   root.style.overflowAnchor = "none";   // the browser would move the scroll position for some late cards, which reads as the reader
   const sizes = new ResizeObserver(land);   // calls back once at the start, too
