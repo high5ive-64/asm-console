@@ -111,7 +111,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
   const [stage, setStage] = useState<string>(typeof props.initial.stage === "string" ? props.initial.stage : "all");
   // set by a Work dashboard tile (#215): overdue, due within 3 days, or one owner ("none" = no owner)
   const [wf, setWf] = useState({ overdue: props.initial.overdue === true, due: props.initial.due === true, priority: typeof props.initial.priority === "string" ? props.initial.priority : "", owner: typeof props.initial.owner === "string" ? props.initial.owner : "" });
-  const [lens, setLens] = useLens(props.initial.hide_cmdb === true ? "host" : undefined);   // By fix leaves out hosts with no findings
+  const [lens, setLens] = useLens(["hide_cmdb", "stage", "overdue", "due", "priority", "owner"].some((k) => props.initial[k]) ? "host" : undefined);   // a link that counts hosts: By fix leaves out those with no findings
   const [fixes, setFixes] = useState<WorkFix[]>([]);
   const [sort, setSort] = useState<Sort<"host" | "issues" | "status" | "priority"> | null>(null); // null: most issues first (#109)
   const [ticketF, setTicketF] = useUrlFilter("ticket", typeof props.initial.ticket === "string" ? props.initial.ticket : "");   // "" any, or open / closed
