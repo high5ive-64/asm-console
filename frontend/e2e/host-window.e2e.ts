@@ -389,6 +389,7 @@ test.describe("with the switch on", () => {
       await page.getByRole("button", { name: "Create ticket in GitHub" }).click();
       const panel = page.getByRole("dialog", { name: `Ticket · ${HOST}` });
       await expect(panel).toBeVisible();
+      await expect(page.getByText("Ticket created: acme/app#8")).toBeVisible();      // closed any sooner, Save rightly stops: the ticket has just changed
       await page.keyboard.press("Escape");
       await expect(panel).toHaveCount(0);
       const [r] = await Promise.all([page.waitForRequest((x) => x.method() === "PUT"), w.getByRole("button", { name: "Save" }).click()]);
