@@ -1,10 +1,10 @@
 // The Assets tab (Inventory): hosts, their status, TLS and hosting, and the row that opens each host.
-import { useMemo, useState } from "react";
-import { Asset } from "../../api";
+import { Fragment, useMemo, useState } from "react";
+import { Asset, NavLink } from "../../api";
 import { Chip, Button, Empty, LoadError } from "../../components/ui";
-import { AssetStatus, EntityChip, HostingChips, NONE, OpenEntity, RiskChip, SEVS, SEV_TONE, TlsChip, clickRow, fileUrl, pickTriage, useUrlFilter } from "./shared";
+import { AssetStatus, EntityChip, HostingChips, NONE, OpenEntity, RiskChip, SEVS, SEV_TONE, TlsChip, clickRow, fileUrl, pickTriage, useUrlFilter, pickFindings } from "./shared";
 import { useScan } from "../../scanData";
-import { hostSummary } from "../../transforms";
+import { findingLabels, findingsOn, hostSummary } from "../../transforms";
 import { WorkChips } from "./WorkState";
 
 const ASSET_FILTERS: { key: string; label: string; test: (a: Asset) => boolean }[] = [
@@ -21,7 +21,9 @@ const ASSET_FILTERS: { key: string; label: string; test: (a: Asset) => boolean }
 /** An asset's status as Host decisions files it (#104): the status set there, else "cmdb" or "undecided" (Needs review). */
 const assetStatusKey = (a: Asset) => a.triage || (a.in_cmdb ? "cmdb" : "undecided");
 
-export function AssetsTab(props: { scanId: string; initial: Record<string, string | boolean>; onEntity: OpenEntity }) {
+export function AssetsTab(props: { scanId: string; initial: Record<string, string | boolean>; onEntity: OpenEntity; go: (l: NavLink) => void }) {
+  const findings = useScan(props.scanId, "/findings", pickFindings).data;
+  const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
   const { data, error: err, reload } = useScan<{ assets: Asset[]; decisions?: Record<string, string> }>(props.scanId, "/assets");
   const assets = data?.assets, decisions = data?.decisions ?? {};
   const [on, setOn] = useState<Set<string>>(
@@ -90,7 +92,7 @@ export function AssetsTab(props: { scanId: string; initial: Record<string, strin
         </label>
       </div>
       <p className="muted small">
-        {rows.length} of {assets.length} assets · Select a host for its facts, findings and status in one place.
+        {rows.length} of {assets.length} assets · Select a host to open its page.
       </p>
       <div className="table-wrap">
         <table className="table assets stack-sm">
@@ -98,6 +100,8 @@ export function AssetsTab(props: { scanId: string; initial: Record<string, strin
             <tr>
               {shots && <th><span className="sr-only">Screenshot</span></th>}
               <th>Host</th>
+              <th>Findings</th>
+              <th>Owner</th>
               <th>Risk</th>
               <th>Technology</th>
               <th>Ports</th>
@@ -107,18 +111,31 @@ export function AssetsTab(props: { scanId: string; initial: Record<string, strin
             </tr>
           </thead>
           <tbody>
-            {rows.slice(0, limit).map((a) => (
-              <tr key={a.host} onClick={clickRow}>
+            {rows.slice(0, limit).map((a) => {
+              const here = unfolded.has(a.host), open = findings ? findingsOn(findings, [a.host]).open.sort((x, y) => SEVS.indexOf(x.severity) - SEVS.indexOf(y.severity)) : null;
+              const labels = here && open ? findingLabels(open) : null, who = (triage ?? []).find((h) => h.host === a.host);
+              return (
+              <Fragment key={a.host}>
+              <tr onClick={clickRow}>
                 {shots && <td className="thumb-cell">
                   {a.screenshot && fileUrl(props.scanId, a.screenshot) ? <img className="thumb" src={fileUrl(props.scanId, a.screenshot)} alt="" loading="lazy" /> : <span className="thumb none" />}
                 </td>}
                 <td data-label="Host">
-                  <button type="button" className="linklike row-open" onClick={() => props.onEntity("host", a.host)}><span className="mono">{a.host}</span></button>
+                  <button type="button" className="linklike row-open" onClick={() => props.go({ tab: "host", filter: { id: a.host } })}><span className="mono">{a.host}</span></button>
                   <WorkChips work={workOf.get(a.host)} />
                   <div className="muted small mono nowrap">
                     {[a.ips.length ? a.ips[0] + (a.ips.length > 1 ? ` +${a.ips.length - 1}` : "") : null, a.http_status ?? (a.is_live ? "live" : null)].filter((x) => x != null).join(" · ")}
                   </div>
                 </td>
+                <td data-label="Findings">
+                  {!open ? <span className="muted small">…</span> : !open.length ? <span className="muted small">none open</span> : (
+                    <button type="button" className="linklike nowrap" aria-expanded={here} aria-label={`${open.length} open findings on ${a.host}`}
+                      onClick={() => { const n = new Set(unfolded); if (here) n.delete(a.host); else n.add(a.host); setUnfolded(n); }}>
+                      {here ? "▾" : "▸"} {open.length}
+                    </button>
+                  )}
+                </td>
+                <td data-label="Owner" className="small">{[who?.owner, who?.team].filter(Boolean).join(" · ") || <span className="muted">–</span>}</td>
                 <td data-label="Risk">
                   <div className="cell-stack">
                     <RiskChip score={a.risk} band={a.risk_band} reasons={a.risk_reasons} />
@@ -149,7 +166,24 @@ export function AssetsTab(props: { scanId: string; initial: Record<string, strin
                   <span className="chips-wrap"><HostingChips a={a} /></span>
                 </td>
               </tr>
-            ))}
+              {labels && open && (
+                <tr className="host-findings">
+                  <td colSpan={shots ? 10 : 9}>
+                    <div className="reflist">
+                      {open.map((f) => (
+                        <div key={f.id}>
+                          <button type="button" className="reflink linklike ta-left" onClick={() => props.go({ tab: "finding", filter: { id: String(f.id) } })}>
+                            <Chip tone={SEV_TONE[f.severity]}>{f.severity}</Chip> <span>{labels.get(f.id)}</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              )}
+              </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </div>

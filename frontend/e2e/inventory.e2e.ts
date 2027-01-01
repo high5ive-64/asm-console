@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { LATEST } from "./helpers";
 
 // #99: Inventory → Assets reads one way per column, colours technology and ports by their worst open finding,
-// and a row opens the host's drawer, with the same host evidence Triage shows. Read-only against the latest seeded scan.
+// and the host's drawer shows the same host evidence Triage does. Read-only against the latest seeded scan.
 
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
 
@@ -14,6 +14,11 @@ const openInventory = async (page: Page) => {
 };
 const assetRow = (page: Page, h: string) =>
   page.locator("table.assets tbody tr", { has: page.getByText(h, { exact: true }) }).first();
+/** The side panel for a host, from its DNS record (a row in Hosts opens the host's own page: hosts-page.e2e.ts). */
+const openDrawer = async (page: Page, h: string) => {
+  await page.goto(`/scans/${LATEST}?tab=dns`);
+  await page.locator("main table tbody button.row-open", { hasText: new RegExp(`^${h.split(".").join("\\.")}$`) }).first().click();
+};
 const drawer = (page: Page) => page.getByRole("dialog", { name: "Detail" });
 const hostButton = (page: Page, h: string) => page.locator("main").getByRole("button", { name: h, exact: true }).first();
 const findingsList = (page: Page) => drawer(page).locator(".dsec", { has: page.getByRole("heading", { name: /^Findings (on this host|at this address)/ }) });
@@ -23,7 +28,7 @@ const evidenceIn = async (scope: Locator) => (await scope.locator(".td-row").all
 test("asset rows use one chip format, toned by the worst open finding", async ({ page }) => {
   await openInventory(page);
   const heads = await page.locator("table.assets thead th").allInnerTexts();
-  expect(heads.map((h) => h.trim()).filter(Boolean)).toEqual(["Host", "Risk", "Technology", "Ports", "TLS", "Asset status", "Hosting"]);
+  expect(heads.map((h) => h.trim()).filter(Boolean)).toEqual(["Host", "Findings", "Owner", "Risk", "Technology", "Ports", "TLS", "Asset status", "Hosting"]);
 
   const billing = assetRow(page, "billing.acme.com");
   await expect(billing.locator(".chip", { hasText: /^5432$/ })).toHaveClass(/tone-bad/);                 // PostgreSQL exposed (high)
@@ -36,8 +41,7 @@ test("asset rows use one chip format, toned by the worst open finding", async ({
 });
 
 test("the host drawer shows the same evidence and findings as Triage", async ({ page }) => {
-  await openInventory(page);
-  await assetRow(page, "billing.acme.com").click();
+  await openDrawer(page, "billing.acme.com");
   await expect(drawer(page).getByText("Chip colour: the worst open finding")).toBeVisible();
   await expect(drawer(page).getByRole("button", { name: "Set asset status" })).toBeVisible();
   await drawer(page).screenshot({ path: "e2e/screenshots/inventory-detail.png" });
@@ -55,8 +59,7 @@ test("the host drawer shows the same evidence and findings as Triage", async ({ 
   expect(await names(triage.locator(".td-findings li"))).toEqual(serious);
 
   // a finding in the drawer opens the finding itself
-  await page.locator("nav button.section", { hasText: "Inventory" }).click();
-  await assetRow(page, "billing.acme.com").click();
+  await openDrawer(page, "billing.acme.com");
   const first = findingsList(page).locator("button.reflink").first();
   const title = await first.locator("span").last().innerText();
   await first.click();
@@ -69,17 +72,16 @@ test("the host drawer shows the same evidence and findings as Triage", async ({ 
 });
 
 test("going from one finding to another keeps focus in the drawer", async ({ page }) => {
-  await openInventory(page);
-  await assetRow(page, "staging.acme.com").click();
+  await openDrawer(page, "staging.acme.com");
   await findingsList(page).locator("button", { hasText: "Application Error Disclosure" }).click();
   await drawer(page).getByRole("button", { name: /agent\.acme\.com/ }).and(page.getByTitle("Open this instance")).click();
   await expect(drawer(page).locator(".drawer-crumbs .cur")).toHaveText(/finding$/);
   await expect(drawer(page).getByRole("button", { name: "Close" })).toBeFocused();
 });
 
-test("a host opens from the keyboard, and closing the drawer returns focus to its row", async ({ page }) => {
-  await openInventory(page);
-  const host = hostButton(page, "billing.acme.com");
+test("a host opens from the keyboard, and closing the drawer returns focus to its button", async ({ page }) => {
+  await page.goto(`/scans/${LATEST}?tab=dns`);
+  const host = page.locator("main table tbody button.row-open", { hasText: /^billing\.acme\.com$/ }).first();
   for (const key of ["Enter", "Space"]) {
     await host.focus();
     await page.keyboard.press(key);
@@ -89,11 +91,8 @@ test("a host opens from the keyboard, and closing the drawer returns focus to it
     await expect(drawer(page)).toHaveCount(0);
     await expect(host).toBeFocused();
   }
-  await assetRow(page, "billing.acme.com").locator("td").last().click();   // the mouse can use the whole row
-  await expect(drawer(page)).toBeVisible();
-  await drawer(page).getByRole("button", { name: "Close" }).click();
-  await expect(host).toBeFocused();
-  await expect(page.locator("table.assets tr[role=button]")).toHaveCount(0);   // a row is a row, with one button in it
+  await openInventory(page);
+  await expect(page.locator("table.assets tr[role=button]")).toHaveCount(0);   // a row is a row: its buttons say what they do
 });
 
 test("the asset search filters as you type", async ({ page }) => {
@@ -110,7 +109,7 @@ test("the asset search filters as you type", async ({ page }) => {
 
 test("the picture column shows only when a host has a screenshot", async ({ page }) => {
   await openInventory(page);
-  await expect(page.locator("table.assets thead th")).toHaveCount(7);   // the seed has none
+  await expect(page.locator("table.assets thead th")).toHaveCount(9);   // the seed has none
   await expect(page.locator("table.assets .thumb")).toHaveCount(0);
   await page.route(`**/api/scans/${LATEST}/assets`, async (route) => {
     const r = await route.fetch(), body = await r.json();
@@ -118,10 +117,10 @@ test("the picture column shows only when a host has a screenshot", async ({ page
     await route.fulfill({ response: r, json: body });
   });
   await page.reload();
-  await expect(page.locator("table.assets thead th")).toHaveCount(8);
+  await expect(page.locator("table.assets thead th")).toHaveCount(10);
   await expect(page.locator("table.assets img.thumb")).toHaveCount(1);
   await page.getByLabel("Search this scan by host, IP or technology").fill("vpn");
-  await expect(page.locator("table.assets thead th")).toHaveCount(8);   // filtering doesn't move the columns
+  await expect(page.locator("table.assets thead th")).toHaveCount(10);   // filtering doesn't move the columns
 });
 
 test("IPs count the open findings on each address and link to them", async ({ page }) => {
@@ -201,8 +200,7 @@ test("the drawer shows a listed port the check didn't confirm, and keeps risky p
     const a = as.find((x) => x.host === "mail.acme.com")!;
     Object.assign(a, { ports: [25, 587, 3389], risky_ports: [25, 3389], ports_confirmed: [25], evidence: { ...(a.evidence as object), ports: [25], port_severity: {} } });
   });
-  await openInventory(page);
-  await assetRow(page, "mail.acme.com").click();
+  await openDrawer(page, "mail.acme.com");
   const listed = drawer(page).locator(".kv .k", { hasText: "Listed, not confirmed" }).locator("+ div");
   await expect(listed.getByRole("button")).toHaveText(["587", "3389"]);
   await expect(listed.getByRole("button", { name: "3389" })).toHaveClass(/tone-bad/);
@@ -308,14 +306,12 @@ test("DNS marks the records an open finding is about and links to it", async ({ 
 });
 
 test("a finding naming several hosts is on each host's list, not only its first (#101)", async ({ page }) => {
-  await openInventory(page);
-  await assetRow(page, "portal.acme.com").click();   // CSP names www, portal, api and billing; www is its first host
+  await openDrawer(page, "portal.acme.com");   // CSP names www, portal, api and billing; www is its first host
   await expect(findingsList(page).locator("button", { hasText: "Content Security Policy" })).toBeVisible();
 });
 
 test("a host already resolved within a shared finding drops it from its open list (#139)", async ({ page }) => {
-  await openInventory(page);
-  await assetRow(page, "api.acme.com").click();   // api's ticket is closed in the seed: CSP is resolved on api only
+  await openDrawer(page, "api.acme.com");   // api's ticket is closed in the seed: CSP is resolved on api only
   await expect(findingsList(page)).toBeVisible();
   await expect(findingsList(page).locator("button", { hasText: "Content Security Policy" })).toHaveCount(0);
 });
@@ -326,7 +322,7 @@ test("a CVE colours the technology its CPE names, even when the product names di
   const gp = assetRow(page, "vpn.acme.com").locator(".chip", { hasText: "Palo Alto GlobalProtect" });
   await expect(gp).toHaveClass(/tone-bad/);
   await expect(gp).toHaveAttribute("title", "Worst open finding about it: critical (vendor match)");
-  await assetRow(page, "vpn.acme.com").click();
+  await openDrawer(page, "vpn.acme.com");
   const chip = drawer(page).locator(".chip", { hasText: "Palo Alto GlobalProtect" });
   await expect(chip).toHaveClass(/tone-bad/);
   await drawer(page).screenshot({ path: "e2e/screenshots/cpe-vpn-1280.png" });

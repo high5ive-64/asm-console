@@ -17,6 +17,7 @@ import { FindingsTab } from "./results/Findings";
 import { IpsTab } from "./results/Ips";
 import { OverviewTab, ScheduleControl } from "./results/Overview";
 import { RiskDashboard } from "./results/RiskDashboard";
+import { HostPage } from "./results/HostPage";
 import { ReportsTab } from "./results/Reports";
 import { TriageTab } from "./results/Triage";
 import { WorkDashboard } from "./results/WorkDashboard";
@@ -25,14 +26,16 @@ import { Entity, EntityKind, OvSec, SEV_TONE, readView, setResultsOpen, tabLabel
 
 const SECTIONS: { key: string; label: string; tabs: ResultsTab[] }[] = [
   { key: "overview", label: "Overview", tabs: ["overview"] },
-  { key: "inventory", label: "Inventory", tabs: ["assets", "ips", "dns"] },
+  { key: "inventory", label: "Inventory", tabs: ["assets", "ips", "dns", "host"] },
   { key: "risk", label: "Risk", tabs: ["risk", "paths"] },
   // a finding has its own page, with no sub-tab
   { key: "work", label: "Work", tabs: ["dashboard", "findings", "triage", "changes", "finding"] },
   { key: "outputs", label: "Outputs", tabs: ["ai", "reports", "files"] },
 ];
 
-const NO_SUBTAB: ResultsTab[] = ["finding"];
+const NO_SUBTAB: ResultsTab[] = ["finding", "host"];
+/** A page with no sub-tab of its own lights the one it was opened from. */
+const PARENT: Partial<Record<ResultsTab, ResultsTab>> = { finding: "findings", host: "assets" };
 
 /** Left, Right, Home and End move the focus along a tab bar, which is one Tab stop; Enter or Space opens the tab. */
 const moveTab = (e: KeyboardEvent<HTMLElement>) => {
@@ -148,9 +151,9 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
               <button
                 key={k}
                 role="tab"
-                aria-selected={tab === k || (k === "findings" && tab === "finding")}
-                tabIndex={tab === k || (k === "findings" && tab === "finding") ? 0 : -1}
-                className={tab === k || (k === "findings" && tab === "finding") ? "tab on" : "tab"}
+                aria-selected={tab === k || PARENT[tab] === k}
+                tabIndex={tab === k || PARENT[tab] === k ? 0 : -1}
+                className={tab === k || PARENT[tab] === k ? "tab on" : "tab"}
                 onClick={() => go({ tab: k, filter: {} })}
               >
                 {tabLabel(k)}
@@ -163,7 +166,8 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
       {tab === "risk" && <RiskDashboard key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
       {tab === "ai" && <AiScanTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "changes" && <ChangesTab key={nav} scanId={props.scan.id} go={go} />}
-      {tab === "assets" && <AssetsTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
+      {tab === "assets" && <AssetsTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} go={go} />}
+      {tab === "host" && <HostPage key={nav} scanId={props.scan.id} host={String(filter.id ?? "")} go={go} onEntity={openEntity} onOpen={openFinding} />}
       {tab === "ips" && <IpsTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
       {tab === "paths" && <AttackPathsTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "findings" && !work && <FindingsTab key={nav} scanId={props.scan.id} initial={filter} onOpen={openFinding} go={go} />}

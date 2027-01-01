@@ -20,7 +20,7 @@ test("the scan list opens the latest scan's results", async ({ page }) => {
 
 test("each results section renders without an error", async ({ page }) => {
   await page.goto(`/scans/${LATEST}`);
-  for (const [section, tab] of [["Inventory", "Assets"], ["Risk", "Dashboard"], ["Work", "Changes"]] as const) {
+  for (const [section, tab] of [["Inventory", "Hosts"], ["Risk", "Dashboard"], ["Work", "Changes"]] as const) {
     await page.locator("nav button.section", { hasText: section }).click();
     if (tab === "Changes") await page.getByRole("tab", { name: "Changes" }).click();
     await expect(page.getByRole("tab", { name: tab, selected: true })).toBeVisible();
