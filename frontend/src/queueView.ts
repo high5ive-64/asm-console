@@ -1,6 +1,7 @@
 // What the new findings list (pages/results/WorkQueue.tsx) shows around the order workQueue() gives. Pure: no fetching, no React.
 // It filters and groups that order and never changes it: no rule, score or sort of its own belongs here.
-import type { Overview, WorkFix } from "./api";
+import type { Changes, Overview, WorkFix } from "./api";
+import { unseen } from "./briefing";
 import type { StageRegistry } from "./stages";
 import { hostsOf, openHostsOf } from "./transforms";
 import type { Placed, QueueHost, QueueView } from "./workQueue";
@@ -29,11 +30,12 @@ export function matches({ item }: Placed, severity: string, q: string): boolean 
   return (!severity || severity.split(",").includes(item.severity)) && (!ql || text.some((t) => t.toLowerCase().includes(ql)));
 }
 
-/** The hosts a row is about: still open and ours, or all of them when none is. */
+/** The hosts a row is about: open and ours. When none is, the fixed ones, which are what is left to check; failing those, all of them. */
 export function rowHosts({ item }: Placed, hosts: Hosts): string[] {
   if (!("id" in item)) return item.host ? [item.host] : [];
-  const open = openHostsOf(item), ours = open.filter((h) => hosts.get(h)?.decision !== "not_ours");
-  return ours.length ? ours : open;
+  const open = openHostsOf(item), ours = (names: string[]) => names.filter((h) => hosts.get(h)?.decision !== "not_ours");
+  const fixed = item.hosts_resolved ?? [];
+  return [ours(open), ours(fixed), fixed].find((names) => names.length) ?? open;
 }
 
 const ownerOf = (h: QueueHost | undefined): string | undefined => h?.owner || h?.team || undefined;
@@ -67,35 +69,36 @@ export function groupRows(list: Placed[], by: string, hosts: Hosts, fixes: WorkF
   return [...out].map(([name, rows]) => ({ name, rows, total: rows.length }));
 }
 
-/** The first `n` rows across the groups; `total` still counts them all. */
+/** Every group with its first row, so none is hidden, then the rows after those up to `n`; `total` still counts them all. */
 export function capGroups(groups: RowGroup[], n: number): RowGroup[] {
-  const out: RowGroup[] = [];
-  for (const g of groups) {
-    if (n <= 0) break;
-    out.push({ ...g, rows: g.rows.slice(0, n) });
-    n -= g.rows.length;
-  }
-  return out;
+  let left = n - 1;   // ungrouped, the one first row is part of `n`
+  return groups.map((g) => {
+    const rows = g.rows.slice(0, 1 + left);
+    left -= rows.length - 1;
+    return { ...g, rows };
+  });
 }
 
-const ENDED: Partial<Record<string, string>> = {
-  completed_with_errors: "The scan finished with errors", running: "The scan is still running", cancelled: "The scan was cancelled",
-  interrupted: "The scan was interrupted", failed: "The scan failed",
-};
-/** `why_missing`'s words for a source someone chose not to run. */
-const LEFT_OUT = ["turned off for this scan", "not part of this scan"];
+/** The findings a list sends as previous and next: `n` of them around the one that was opened, so the address stays short. */
+export function around(ids: number[], id: number, n = 200): number[] {
+  const from = Math.max(0, Math.min(ids.indexOf(id) - n / 2, ids.length - n));
+  return ids.slice(from, from + n);
+}
 
-/** What this scan can't vouch for, one line each; empty only when nothing reports a gap. `chosen` is the scan's own list of stages. */
-export function notLookedAt(o: Overview, chosen: unknown, reg: StageRegistry | null): string[] {
-  const missing = (o.sources ?? []).filter((s) => !s.ok), out = (s: { why?: string | null }) => LEFT_OUT.includes(s.why ?? "");
-  const broke = missing.filter((s) => !out(s)).map((s) => (s.why ? `${s.name} (${s.why})` : s.name));
-  const left = reg && Array.isArray(chosen)
-    ? reg.stages.filter((s) => s.key !== "consolidate" && !chosen.includes(s.key)).map((s) => s.title)
-    : missing.filter(out).map((s) => s.name);
-  const failed = (o.failed_stages ?? []).map((k) => reg?.stages.find((s) => s.key === k)?.title ?? k.replace(/_/g, " "));
+/** What this scan can't vouch for, one line each, naming what the briefing only counts. Ask gap() whether there is anything: this is its wording. */
+export function notLookedAt(o: Overview, changes: Changes | undefined, reg: StageRegistry | null): string[] {
+  // a "?" line that links to the coverage card is a count of what is named below
+  const said = unseen(o, changes).filter((l) => l.mark === "?" && !l.parts.some((p) => typeof p !== "string" && p.to === "coverage"))
+    .map((l) => l.parts.map((p) => (typeof p === "string" ? p : p.text)).join(""));
   const line = (label: string, names: string[]) => (names.length ? [`${label}: ${names.join(", ")}`] : []);
+  const off = o.didnt_run ?? [];
+  // a source whose check never ran is one of those checks; with no list of them, the source is all there is to go on
+  const silent = (o.sources ?? []).filter((s) => !s.ok && !(off.length && /^(turned off|not part|skipped)/.test(s.why ?? "")));
   return [
-    ...(o.status === "completed" ? [] : [ENDED[o.status] ?? `The scan is ${o.status.replace(/_/g, " ")}`]),
-    ...line("Failed", failed), ...line("Didn't run or finish", broke), ...line("Not run in this scan", left), ...line("Not collected", o.not_collected),
+    ...said,
+    ...line("Failed", (o.failed_stages ?? []).map((k) => reg?.stages.find((s) => s.key === k)?.title ?? k.replace(/_/g, " "))),
+    ...[...new Set(off.map((x) => x.why))].flatMap((why) => line(`Not run (${why})`, off.filter((x) => x.why === why).map((x) => x.title))),
+    ...line("No answer", silent.map((s) => (s.why ? `${s.name} (${s.why})` : s.name))),
+    ...line("Not collected", o.not_collected ?? []),
   ];
 }

@@ -80,6 +80,10 @@ Charts (#179): the gauge, ring, segmented bar and sparkline in `components/Chart
 token (`var(--bad)` etc.), so they restyle with every design for free. Their arithmetic lives in `chartGeometry.ts`
 and is unit-tested; a new chart adds a helper there with a zero/empty case, and a text label (`aria-label`) naming its values.
 
+The Overview's briefing (`pages/results/Briefing.tsx`) gets its sentences from pure functions in `src/briefing.ts`: `verdict`, `gap`, `sinceLast` and `unseen`. A new kind of gap is a
+"?" line in `unseen`: `gap` reads those, so the verdict and the *Security posture* card then say "Green, but not everything was checked". `workRows()` in `Overview.tsx` builds one worst-first list: the briefing draws its first three rows and *Next in line* the rest.
+The Work dashboard's handover note (`src/handover.ts`) uses `verdict`, `sinceLast` and `unseen` too, so a new kind of gap reaches it too. Every line of it goes through `oneLine`, because titles and host names come from scanned hosts.
+
 The Risk dashboard's top (`pages/results/RiskTop.tsx`) and the Surface map's Attack paths view (`AttackPathCards.tsx`, shared with the dashboard's featured path) count in the
 browser from data the other tabs already load: `observedVsTheoretical`, `servicesSummary`, `openBySeverity`, `openLine`, `pathBreak` and `sharedStart` in `transforms.ts` are the unit-tested arithmetic. Their
 classes are prefixed `rt-` (dashboard) and `pc-` (path chains) so they cannot collide with the older shared ones (`.rag-pill` is the Home table's). The Surface map reads `?map=paths`
@@ -90,7 +94,8 @@ hand-styled `<span>`; `.chip` is for things you click. One-off spacing uses the 
 `styles.css` (`mt-*`, `m-0`, `ta-left`, `break-all`) rather than inline `style={{}}`.
 
 Unit tests (Vitest) cover the data layer only, with coverage floors in `vitest.config.mjs` (`npm run test:coverage`): the scan data cache (`src/scanData.ts`), the demo
-snapshot adapter (`src/demoAdapter.ts`), the display transforms (`src/transforms.ts`) the Work queue's rule (`src/workQueue.ts`, held at 100%) and what its list shows around it (`src/queueView.ts`):
+snapshot adapter (`src/demoAdapter.ts`), the display transforms (`src/transforms.ts`), the briefing's sentences (`src/briefing.ts`), the handover note (`src/handover.ts`), the Work queue's rule
+(`src/workQueue.ts`, held at 100%) and what its list shows around it (`src/queueView.ts`):
 
     cd frontend && npm test
 
@@ -135,13 +140,15 @@ So urgent work on a ticket linked before migration `038` stays in Needs you, unt
 
 - **The order and the reasons come only from `workQueue()`.** `queueView.ts` filters and groups that order. Don't add a sort, rule or score to either file.
 - **The address holds everything:** `view`, `group`, `severity` and `q`. A link with any parameter but no known `view` opens *Everything*, so old links show the same rows. A link that promises every finding uses `everyFinding()` (`viewState.ts`), not `{}`, which opens *Needs you*.
-- **No counts and no list** until `/findings`, `/triage` and `/changes` have all answered.
-- **An empty *Needs you*** lists what the scan didn't look at (`notLookedAt()`, from `/overview` and the scan's own stages). Never word it as all clear.
+- **No counts and no list** until `/findings`, `/triage` and `/changes` have all answered. After a change the list stays and each count reads "…" until the new answers are in (`refreshing`, from `useScan`).
+- **After a write call `invalidateScan()`**, which asks again even if a request is under way, because that answer may be from before the write. To read again with nothing written, call `refreshScan()`, which joins it.
+- **A group is never hidden:** `capGroups()` always gives every group its first row, and the 200-row step applies to the rest. With many groups, more than 200 rows are drawn.
+- **An empty *Needs you*** lists what the scan didn't look at (`notLookedAt()`). Whether there is a gap is the briefing's `gap()`; this only names what the briefing counts, such as each check in `didnt_run`. Never word it as all clear.
 - **One window per host:** `HostWindow.tsx`, opened by a row of `Triage.tsx` and by a host's name in `WorkQueue.tsx`. It reads `GET /triage/brief` and shares its options with `HostTriage.tsx` and its ticket controls with `HostWorkflow.tsx`. With the switch on a Host decisions row only shows the answers; off, it keeps its own fields.
 - **What an answer will do is worded in `hostDecision.ts`** and must match the server (`scan_view/work.py`, `host_work()`, `unknown_hosts`, `risk.py`). If you change what a decision does there, change the sentence and its test.
 - **The window saves only what was changed.** Before a save and before an undo it reads the host again: each answer that differs from what the server had when its edit began is named, never overwritten unseen. If a save's reply is lost it reads the host once more and says what is there. The check and the save are two requests, so a change in between can still be lost. Undo never touches the ticket.
 - **A not-checked row can't be opened:** `/changes` sends no finding id for it.
-- `leaveList()` keeps the view, row and scroll position when a finding opens, for this visit only.
+- `leaveList()` keeps the view, row and scroll position when a finding opens, for this visit only. `backToList()` uses them only for a finding opened from that list. Previous and next cover 200 findings around it (`around()`).
 
 ### The finding's Triage tab
 

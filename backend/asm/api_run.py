@@ -18,6 +18,7 @@ from .scan_run.run import estimate_minutes, estimate_total, run_scan, start_task
 from .scan_run.stages.zap import zap_candidates
 from .stages import ACTIVE_LABELS, STAGE_DEPS, STAGE_KEYS, STAGES, UNSHOWN, active_now
 from .runner import DECLINED, GATES, ZAP_PROGRESS, ACTIVE, TASKS, waiting_stages, reach_lists
+from .scan_view import FINISHED, unrecorded
 from .scope import is_public_ip, snapshot_scope
 from .settings_model import Settings
 from .tools import TRUFFLEHOG
@@ -205,7 +206,6 @@ def readiness(state) -> dict[str, dict]:
     return out
 
 
-FINISHED = ("completed", "completed_with_errors", "cancelled", "failed", "interrupted")
 PROGRESS_RE = re.compile(r"Events produced so far: (.*)$")
 
 
@@ -787,19 +787,14 @@ def routes(state) -> list[Route]:
             db.close()
         out = []
         run_opts = json.loads(scan["options"]).get("run") or {}
-        # a stage with no record on a finished scan was added in a later version: it never ran here
-        missing = "not_run" if scan["status"] in FINISHED else "pending"
         for s in STAGES:
             r = by.get(s.key)
-            # an off-by-default stage added later wasn't chosen for this scan: "turned off", not offered as new
-            miss = missing if s.default or missing == "pending" else "skipped"
+            miss, none = unrecorded(s, scan["status"] in FINISHED)
             out.append({"key": s.key, "title": s.title, "traffic": s.traffic, "description": s.description,
                         "active_now": active_now(s.key, run_opts),
                         "status": r["status"] if r else miss, "started_at": r["started_at"] if r else None,
                         "finished_at": r["finished_at"] if r else None,
-                        "summary": {k: v for k, v in json.loads(r["summary"]).items() if k not in UNSHOWN} if r else
-                        ({"reason": "added after this scan ran"} if miss == "not_run" else
-                         {"reason": "turned off in options"} if miss == "skipped" else {}), "activity": activity.get(s.key),
+                        "summary": {k: v for k, v in json.loads(r["summary"]).items() if k not in UNSHOWN} if r else none, "activity": activity.get(s.key),
                         "depends_on": sorted(STAGE_DEPS.get(s.key, set()) - {"consolidate"}) if s.key != "consolidate" else []})
         r = ACTIVE.get(sid)
         return JSONResponse({"status": scan["status"], "started_at": scan["started_at"], "finished_at": scan["finished_at"],

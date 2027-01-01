@@ -2,6 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, Page, Request, test } from "@playwright/test";
 import { LATEST } from "./helpers";
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
+
 // Marking a false positive asks for a reason first (#516), in the Findings tab and on the finding page, with the keyboard alone.
 const ISSUE = /Application Error Disclosure/;
 const PATH = new RegExp(`/api/scans/${LATEST}/findings$`);
@@ -191,4 +193,19 @@ test("a note the server refuses to blank comes back in its box", async ({ page }
   await box.press("Enter");
   await expect(page.getByText("this false positive needs its note")).toBeVisible();
   await expect(box).toHaveValue("checked by hand");
+});
+
+test("when the list can't be fetched again after a change, it says so above the old rows", async ({ page }) => {
+  await holdWrites(page);
+  await page.goto(`/scans/${LATEST}?tab=findings`);
+  await page.getByRole("button", { name: ISSUE }).click();
+  let fail = true;
+  await page.route(PATH, (route) => (fail && route.request().method() === "GET" ? route.fulfill({ status: 500, json: { error: "boom" } }) : route.fallback()));
+  await page.getByRole("button", { name: "Verified", exact: true }).click();
+  const alert = page.getByRole("alert").filter({ hasText: "Couldn't load the latest findings" });
+  await expect(alert).toBeVisible();
+  await expect(page.getByRole("button", { name: ISSUE })).toBeVisible();   // what was there stays
+  fail = false;
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await expect(alert).toHaveCount(0);
 });

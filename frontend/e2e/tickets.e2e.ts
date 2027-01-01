@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { LATEST } from "./helpers";
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
+
 // #31: the seeded acme.com scan has a closed ticket on api.acme.com (its two nginx findings resolved by it)
 // and an open one on agent.acme.com. The seed applies those states through the real auto-resolve path; the
 // server has no ticketing credentials, so a live poll answers "unknown" and the UI shows the last state seen.

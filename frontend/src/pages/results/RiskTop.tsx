@@ -4,11 +4,11 @@
 import { Fragment } from "react";
 import type { ReactNode } from "react";
 import { Asset, AttackPath, Changes, Finding, NavLink, Overview, ScanHistoryPoint } from "../../api";
+import { RATING_WORD, STOPPED } from "../../briefing";
 import { Button, Card, Empty } from "../../components/ui";
 import { countFixed, fixedText, observedVsTheoretical, openLine, servicesSummary } from "../../transforms";
 import { LikelihoodChip, PathChain, SevChip, useCrowns } from "./AttackPathCards";
-import { RATING_WORD } from "./OverviewDrawers";
-import { CAT_LABEL, OpenEntity, pushView } from "./shared";
+import { CAT_LABEL, everyFinding, OpenEntity, pushView } from "./shared";
 
 const RAG_GLYPH: Record<string, string> = { red: "✖", amber: "!", green: "✔" };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -18,8 +18,6 @@ export type Reveal = (id: "why" | "new" | "sla") => void;
 
 /** `why_missing`'s words for a source someone chose not to run: no reason to doubt the rating. */
 const LEFT_OUT = ["turned off for this scan", "not part of this scan"];
-/** A scan that ended early, by its status: what it never reached is missing without a failed stage to show for it. */
-const STOPPED: Partial<Record<string, string>> = { cancelled: "the scan was cancelled", interrupted: "the scan was interrupted", failed: "the scan failed" };
 
 export function Hero(props: {
   o: Overview; open: Record<string, number>; changes: Changes | null; overdue: number; overdueTicketed: number; oldest: number | null; pathCount: number;
@@ -54,7 +52,7 @@ export function Hero(props: {
           {props.overdue > 0 && <button type="button" className="chip" onClick={() => props.reveal("sla")}>{props.overdue} past SLA</button>}
         </div>
         {o.what_if && <p className="small muted rt-whatif">Close the {o.what_if.rules} {o.what_if.level} rule{o.what_if.rules === 1 ? "" : "s"} ({o.what_if.findings} item{o.what_if.findings === 1 ? "" : "s"}) and this becomes <b>{RATING_WORD[o.what_if.becomes]}</b>.</p>}
-        {Object.values(open).some((n) => n > 0) && <div><Button kind="primary" small onClick={() => props.go({ tab: "findings", filter: {} })}>Work on these in Findings</Button></div>}
+        {Object.values(open).some((n) => n > 0) && <div><Button kind="primary" small onClick={() => props.go({ tab: "findings", filter: everyFinding() })}>Work on these in Findings</Button></div>}
       </div>
       <div className="rt-hero-r">
         {big("critical", open.critical ?? 0, <SevChip severity="critical" />, "open now", sevLink("critical"), open.critical ? "rt-bad" : "")}

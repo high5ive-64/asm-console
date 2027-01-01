@@ -361,14 +361,15 @@ def earlier_findings(db: DB, scan) -> list[dict]:
 
 def out_of_scope(db: DB, scan, hosts: Collection[str]) -> set[str]:
     """Those of `hosts` that someone took out of `scan`'s scope: excluded, as snapshot_scope reads it, or under a related domain an
-    earlier scan covered and this one excludes. A host only missing from the target list isn't: discovery may have failed."""
-    rows = db.all("SELECT value, kind, decision FROM scope_items WHERE scan_id = ?", scan["id"])
+    earlier scan covered and a person excluded in this one (discovery's own exclusions have no decided_at). A host only missing from
+    the target list isn't: discovery may have failed."""
+    rows = db.all("SELECT value, kind, decision, decided_at FROM scope_items WHERE scan_id = ?", scan["id"])
     barred = {r["value"] for r in rows if r["kind"] == "exclusion" or (r["kind"] == "subdomain" and r["decision"] == "excluded")}
     roots = {r["value"] for r in rows if r["kind"] == "related" and r["decision"] == "included"} | {scan["root_domain"]}
     covered = {r["value"] for r in db.all("SELECT DISTINCT i.value FROM scope_items i JOIN scans s ON s.id = i.scan_id WHERE s.root_domain = ? "
                                           "AND s.rowid < (SELECT rowid FROM scans WHERE id = ?) AND i.kind = 'related' AND i.decision = 'included'",
                                           scan["root_domain"], scan["id"])}
-    dropped = covered & {r["value"] for r in rows if r["kind"] == "related" and r["decision"] == "excluded"}
+    dropped = covered & {r["value"] for r in rows if r["kind"] == "related" and r["decision"] == "excluded" and r["decided_at"]}
     return set(in_scope(hosts, barred)) | (set(in_scope(hosts, dropped)) - set(in_scope(hosts, roots)))
 
 

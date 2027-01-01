@@ -1,9 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
-import type { Changes, Finding, FindingsResponse, TriageHost } from "../src/api";
+import type { Changes, Finding, FindingsResponse, Overview, TriageHost } from "../src/api";
 import { workQueue } from "../src/workQueue";
 import { card, LATEST, OLDEST } from "./helpers";
+
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
 
 // "Try the new Work screens" (off by default): the Findings tab opens on the Work queue's views. Reads only, so nothing here changes the seed.
 const LIST = `/scans/${LATEST}?tab=findings`;
@@ -12,7 +14,7 @@ const LABEL = { needs: "Needs you", plan: "Plan", owners: "With owners", fix: "C
 const prefs = (page: Page, work: boolean, look: object = { layout: "original", color: "classic" }) =>
   page.addInitScript((p) => localStorage.setItem("asm-theme-prefs", p), JSON.stringify({ rail: "hover", ...look, ...(work ? { work: true } : {}) }));
 const views = (page: Page) => page.getByRole("group", { name: "Views" });
-const view = (page: Page, name: string) => views(page).getByRole("button", { name: new RegExp(`^${name}( \\d+)?$`) });
+const view = (page: Page, name: string) => views(page).getByRole("button", { name: new RegExp(`^${name}( (\\d+|…))?$`) });
 const rows = (page: Page): Locator => page.locator(".q-row");
 const counts = async (page: Page) => Promise.all(Object.values(LABEL).map(async (l) => Number(/\d+$/.exec(await view(page, l).innerText())?.[0] ?? NaN)));
 const width = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
@@ -83,7 +85,7 @@ test.describe("with the switch on", () => {
 
   test("every view shows what workQueue puts there, in its order, with its reason and a true count", async ({ page }) => {
     const { q } = await seed(page);
-    expect(q.needs.length * q.plan.length * q.not_checked.length).toBeGreaterThan(0);   // the seed exercises them
+    expect(Object.entries(q).filter(([, rows]) => !rows.length).map(([k]) => k)).toEqual([]);   // the seed has rows for every view
     await page.goto(LIST);
     await expect(rows(page).first()).toBeVisible();
     expect(await counts(page)).toEqual(Object.keys(LABEL).map((k) => q[k as keyof typeof LABEL].length));
@@ -107,8 +109,8 @@ test.describe("with the switch on", () => {
     await expect(row).toContainText(`${due.overdue ? "Late, was due" : "Due"} `);
     await expect(row).toContainText(String(new Date(due.due).getUTCFullYear()));
     await view(page, "With owners").click();
-    const held = (await seed(page)).q.owners[0];
-    if (held) await expect(rows(page).first()).not.toContainText("No owner");
+    await expect(rows(page).first()).toBeVisible();
+    await expect(rows(page).first()).not.toContainText("No owner");
   });
 
   test("CVEs the title doesn't name are listed, and a scanner's text stays text", async ({ page }) => {
@@ -181,17 +183,17 @@ test.describe("with the switch on", () => {
   });
 
   // every parameter today's list reads, and one it doesn't: the rows must be the ones the switch off shows
-  for (const link of ["severity=high", "severity=critical%2Chigh", "status=resolved", "status=all", "status=open-ticket", "area=vulns&confidence=probable", "tag=kev", "q=staging.acme.com", "tool=zap", "attack=T1190", "issue=ISSUE", "ids=1,2"]) {
+  for (const link of ["severity=high", "severity=critical%2Chigh", "status=resolved", "status=all", "status=open-ticket", "area=vulns&confidence=probable", "tag=kev", "q=staging.acme.com", "tool=zap", "attack=ATTACK", "issue=ISSUE", "ids=1,2"]) {
     test(`an old link opens Everything with the same rows: ${link}`, async ({ page, browser }) => {
       const { f } = await seed(page);
-      const url = `${LIST}&${link.replace("ISSUE", encodeURIComponent(f.issues[0].key))}`;
+      const url = `${LIST}&${link.replace("ISSUE", encodeURIComponent(f.issues[0].key)).replace("ATTACK", f.findings.find((x) => x.attack?.length && x.status === "observation")!.attack![0])}`;
       const ctx = await browser.newContext({ storageState: "e2e/.tmp/state.json", baseURL: new URL((await page.request.get("/api/health")).url()).origin });
       const old = await ctx.newPage();
       await prefs(old, false);
       const list = async (p: Page) => { await p.goto(url); await expect(p.getByText(/^\d+ issues? \(/)).toBeVisible(); return [await p.getByText(/^\d+ issues? \(/).innerText(), ...(await p.locator(".fgroup-toggle").allInnerTexts())]; };
       const want = await list(old);
       await ctx.close();
-      expect(want.length).toBeGreaterThan(link.startsWith("attack") ? 0 : 1);
+      expect(want.length).toBeGreaterThan(1);
       expect(await list(page)).toEqual(want);
       await expect(view(page, "Everything")).toHaveAttribute("aria-pressed", "true");
     });
@@ -206,6 +208,7 @@ test.describe("with the switch on", () => {
     await view(page, "Needs you").click();
     await expect(page).toHaveURL(/severity=high/);
     expect(page.url()).not.toContain("area=");
+    await expect(rows(page).first()).toBeVisible();   // the address changes before the list has loaded
     expect(new Set(await rows(page).locator(".tag").filter({ hasText: /^▲/ }).allInnerTexts())).toEqual(new Set(["▲ High"]));
     await view(page, "Everything").click();   // and back, still filtered
     await expect(page.locator(".toolbar .chips button.chip", { hasText: "high" })).toHaveAttribute("aria-pressed", "true");
@@ -251,13 +254,30 @@ test.describe("with the switch on", () => {
     await page.goto(LIST);
     const empty = page.locator(".q-empty");
     await expect(empty.getByRole("heading")).toHaveText("Nothing here needs you, but this scan didn't look at everything");
-    for (const t of ["The scan finished with errors", "Failed: TLS and certificates", "Not run in this scan:", "Confirm open ports", "Not collected:"]) await expect(empty).toContainText(t);
+    for (const t of ["Failed: TLS and certificates", "Not run (turned off for this scan):", "Confirm open ports", "Not collected:"]) await expect(empty).toContainText(t);
     await expect(empty).toContainText("1 earlier finding wasn't checked");
     await expect(page.locator("main")).not.toContainText(/all clear|queue clear/i);
     await empty.getByRole("button", { name: /earlier finding/ }).click();
     await expect(view(page, "Not checked")).toHaveAttribute("aria-pressed", "true");
     await expect(rows(page)).toHaveCount(1);
   });
+
+  for (const [what, didnt_run, says] of [
+    ["a chosen check that skipped itself", [{ title: "Web hygiene (ZAP)", why: "skipped: its container wasn't reachable" }], "Not run (skipped: its container wasn't reachable): Web hygiene (ZAP)"],
+    ["an answer that doesn't say which checks ran", undefined, "Not known: which checks didn't run."],
+    ["nothing missing at all", [], null],
+  ] as const) {
+    test(`nothing to do with ${what}`, async ({ page }) => {
+      await alter<FindingsResponse>(page, "/findings", (b) => { b.findings = []; b.issues = []; });
+      await alter<Changes>(page, "/changes", (b) => { b.against = null; b.findings!.not_checked = []; b.ports!.not_checked = []; });
+      await alter<Overview>(page, "/overview", (b) => { Object.assign(b, { didnt_run, not_collected: [], failed_stages: [], partial: false, status: "completed", sources: b.sources!.filter((s) => s.ok) }); });
+      await page.goto(LIST);
+      const empty = page.locator(".q-empty");
+      await expect(empty.getByRole("heading")).toHaveText(says ? "Nothing here needs you, but this scan didn't look at everything" : "Nothing here needs you in what this scan checked");
+      if (says) await expect(empty.getByRole("listitem")).toHaveText([says]);
+      else await expect(empty.getByRole("listitem")).toHaveCount(0);
+    });
+  }
 
   test("nothing to do, when what the scan looked at can't be loaded, says so", async ({ page }) => {
     await alter<FindingsResponse>(page, "/findings", (b) => { b.findings = b.findings.filter((f) => f.severity === "low" && f.risk_band === "low"); });
@@ -269,7 +289,7 @@ test.describe("with the switch on", () => {
     await expect(page.locator(".q-empty").getByRole("heading")).toHaveText("Nothing here needs you, but this scan may not have looked at everything");
     fail = false;
     await page.getByRole("button", { name: "Try again" }).click();
-    await expect(page.locator(".q-empty")).toContainText("Not run in this scan:");
+    await expect(page.locator(".q-empty")).toContainText("Not run (turned off for this scan):");
     await page.locator(".q-empty").getByRole("button", { name: /can wait/ }).click();
     await expect(view(page, "Plan")).toHaveAttribute("aria-pressed", "true");
   });
@@ -315,8 +335,121 @@ test.describe("with the switch on", () => {
       return performance.now() - t;
     });
     expect(ms).toBeLessThan(1500);   // far above what it takes: it catches work that grows with the square of the list
-    await expect(rows(page)).toHaveCount(200);
+    await expect(page.locator(".q-group")).toHaveCount(500);                    // every group is there, with its first row
+    await expect(rows(page)).toHaveCount(699);
     await expect(page.locator(".q-group").first().getByRole("heading")).toContainText("4 findings");
+  });
+
+  const many = (page: Page, n: number, host: (i: number) => string, over: (i: number) => Partial<Finding> = () => ({})) =>
+    alter<FindingsResponse>(page, "/findings", (b) => {
+      const one = b.findings.find((f) => /pan-os/.test(f.title))!;
+      b.findings = Array.from({ length: n }, (_, i) => ({ ...one, id: 10_000 + i, title: `${one.title} #${i}`, hosts: [host(i)], host: host(i), ...over(i) }));
+    });
+
+  test("a group past the first 200 rows is never hidden, and paging to the end gives every row once", async ({ page }) => {
+    await many(page, 650, (i) => (i < 649 ? "a.acme.com" : "z.acme.com"), (i) => (i < 649 ? { risk: 90 } : { risk: 1, title: "The lone one" }));
+    await page.goto(`${LIST}&view=needs&group=host`);
+    await expect(rows(page).filter({ hasText: "The lone one" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^z\.acme\.com/ })).toContainText("1 finding");
+    const more = page.getByRole("button", { name: /^Show more/ });
+    for (let n = 0; await more.count(); n++) { expect(n).toBeLessThan(5); await more.click(); }
+    const titles = await rows(page).locator(".q-title").allInnerTexts();
+    expect([titles.length, new Set(titles).size]).toEqual([650, 650]);
+    await expect(rows(page).nth(600).locator("button.q-title")).toBeFocused();   // the button went away: on to the first row it brought
+  });
+
+  test("previous and next work from a row past the first 200", async ({ page }) => {
+    await many(page, 650, () => "a.acme.com");
+    await page.route(/\/findings\/\d+$/, async (route) => {   // the made-up ones have no page of their own
+      const id = Number(/\d+$/.exec(route.request().url())![0]), { f } = await seed(page);
+      const body = await (await page.request.get(`/api/scans/${LATEST}/findings/${f.findings[0].id}`)).json();
+      await route.fulfill({ json: { ...body, id } });
+    });
+    await page.goto(LIST);
+    for (let i = 0; i < 2; i++) await page.getByRole("button", { name: /^Show more/ }).click();
+    const at = rows(page).nth(450).locator("button.q-title"), next = await rows(page).nth(451).locator("button.q-title").getAttribute("data-row");
+    await at.click();
+    await expect(page.locator(".drawer-pos")).toHaveText("101 / 200");
+    await page.getByRole("button", { name: "Next finding" }).click();
+    await expect(page).toHaveURL(new RegExp(`id=${/\d+$/.exec(next!)![0]}&`));
+    await page.getByRole("button", { name: "‹ Back to Findings" }).click();
+    await expect(rows(page)).toHaveCount(600);                                  // still the list it was opened from
+  });
+
+  test("Back to Findings ignores the saved list when the finding was opened from somewhere else", async ({ page }) => {
+    const { q } = await seed(page);
+    await page.goto(`${LIST}&view=plan&severity=low`);
+    await rows(page).first().locator("button.q-title").click();
+    await expect(page.locator(".finding-page")).toBeVisible();
+    const other = (q.needs.find((p) => "id" in p.item)!.item as Finding).id;
+    await page.evaluate(([id]) => { history.pushState({}, "", `?tab=finding&id=${id}`); window.dispatchEvent(new PopStateEvent("popstate")); }, [other]);   // as the detail pane's link does
+    await expect(page).toHaveURL(new RegExp(`id=${other}$`));
+    await page.getByRole("button", { name: "‹ Back to Findings" }).click();
+    await expect(view(page, "Needs you")).toHaveAttribute("aria-pressed", "true");
+    expect(page.url()).not.toContain("severity");
+  });
+
+  test("Back to Findings keeps the view and filters for a finding that isn't the first of its issue", async ({ page }) => {
+    const { f } = await seed(page);
+    const issue = f.issues.find((i) => i.severity === "medium" && f.findings.filter((x) => x.issue === i.key && x.status === "observation").length > 1)!;
+    await page.goto(`${LIST}&view=all&severity=medium`);
+    await page.getByRole("button", { name: issue.title, exact: true }).first().click();
+    await page.locator(".fgroup.open tbody tr").nth(1).getByRole("button", { name: /Details, references/ }).click();
+    await page.getByRole("button", { name: "‹ Back to Findings" }).click();
+    await expect(view(page, "Everything")).toHaveAttribute("aria-pressed", "true");
+    await expect(page).toHaveURL(/severity=medium/);
+  });
+
+  test("a button that goes away hands the focus on", async ({ page }) => {
+    await page.goto(LIST);
+    await page.getByRole("button", { name: "See which, and why" }).click();
+    await expect(view(page, "Not checked")).toBeFocused();
+    await page.goto(`${LIST}&view=plan&severity=low`);
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(page.getByLabel("Search findings")).toBeFocused();
+    await alter<FindingsResponse>(page, "/findings", (b) => { b.findings = b.findings.filter((f) => f.severity === "low" && f.risk_band === "low"); });
+    for (const [link, to] of [[/can wait/, "Plan"], [/earlier finding/, "Not checked"]] as const) {
+      await page.goto(LIST);
+      await page.locator(".q-empty").getByRole("button", { name: link }).click();
+      await expect(view(page, to)).toBeFocused();
+    }
+  });
+
+  test("two rows with one title are told apart by severity, reason and host", async ({ page }) => {
+    await many(page, 2, (i) => `h${i}.acme.com`, () => ({ title: "Same title" }));
+    await page.goto(LIST);
+    for (const i of [0, 1]) await expect(page.getByRole("button", { name: "Same title" }).nth(i)).toHaveAccessibleDescription(new RegExp(`Critical.* · h${i}\\.acme\\.com`));
+  });
+
+  test("after a change the numbers wait for the new answers, and then are right", async ({ page }) => {
+    const before = (await seed(page)).q.needs.length;
+    let after = false, release = () => {};
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route(/\/api\/scans\/[^/]+\/findings$/, async (route) => {
+      if (route.request().method() === "PATCH") { after = true; return route.fulfill({ json: { updated: 1 } }); }
+      const response = await route.fetch(), body = (await response.json()) as FindingsResponse;
+      if (after) { await held; for (const f of body.findings) if (/pan-os/.test(f.title)) f.status = "resolved"; }
+      return route.fulfill({ response, json: body });
+    });
+    await page.goto(`${LIST}&view=all&q=pan-os`);
+    await expect(view(page, "Needs you")).toContainText(String(before));
+    await page.locator(".fgroup-toggle").first().click();
+    await page.getByRole("button", { name: "Resolved", exact: true }).click();
+    await expect(view(page, "Needs you")).toHaveText("Needs you …");
+    await expect(views(page)).not.toContainText(/\d/);
+    await view(page, "Needs you").click();
+    await page.getByLabel("Search findings").fill("");
+    await expect(rows(page).first()).toBeVisible();                             // the list itself stays
+    await expect(page.getByRole("status").filter({ hasText: "Updating…" })).toBeVisible();
+    release();
+    await expect(view(page, "Needs you")).toContainText(String(before - 1));
+    await expect(rows(page).filter({ hasText: "pan-os" })).toHaveCount(0);
+  });
+
+  test("the Risk dashboard's way to the open findings shows them all", async ({ page }) => {
+    await page.goto(`/scans/${LATEST}?tab=risk`);
+    await page.getByRole("button", { name: "Work on these in Findings" }).click();
+    await expect(view(page, "Everything")).toHaveAttribute("aria-pressed", "true");
   });
 
   test("the keyboard reaches views, filters and rows, and Enter opens one", async ({ page }) => {
@@ -379,7 +512,7 @@ for (const scheme of ["light", "dark"] as const) for (const [layout, color] of [
     }
     await alter<FindingsResponse>(page, "/findings", (b) => { b.findings = []; b.issues = []; });
     await page.goto(LIST);
-    await expect(page.locator(".q-empty")).toContainText("Not run in this scan");
+    await expect(page.locator(".q-empty")).toContainText("Not run (turned off for this scan)");
     await check("nothing to do");
     await page.goto("/settings/appearance");
     await expect(page.getByRole("checkbox", { name: "Try the new Work screens" })).toBeVisible();

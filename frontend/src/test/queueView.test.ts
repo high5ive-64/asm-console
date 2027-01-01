@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Finding, Overview, WorkFix } from "../api";
-import type { StageRegistry } from "../stages";
+import type { Changes, Finding, Overview, WorkFix } from "../api";
 import type { NotChecked, Placed, QueueHost } from "../workQueue";
-import { capGroups, groupRows, matches, notLookedAt, ownersOf, rowHosts, viewOf } from "../queueView";
+import { around, capGroups, groupRows, matches, notLookedAt, ownersOf, rowHosts, viewOf } from "../queueView";
 
 const f = (id: number, o: Partial<Finding> = {}): Placed =>
   ({ view: "needs", reason: "", item: { id, title: `t${id}`, group: `g${id}`, severity: "high", status: "observation", hosts: ["a.example"], ...o } as Finding });
@@ -34,6 +33,12 @@ describe("the hosts and owners a row names", () => {
     expect(rowHosts(f(1, { hosts: ["c.example"] }), hosts)).toEqual(["c.example"]);
     expect(rowHosts(nc({ host: null }), hosts)).toEqual([]);
   });
+  it("names the fixed hosts when no open one is ours: they are what there is to check", () => {
+    const p = f(1, { hosts: ["c.example", "a.example"], hosts_resolved: ["a.example"] });
+    expect(rowHosts(p, hosts)).toEqual(["a.example"]);
+    expect(groupRows([p], "host", hosts, []).map((g) => g.name)).toEqual(["a.example"]);
+    expect(groupRows([p], "owner", hosts, []).map((g) => g.name)).toEqual(["Ann"]);
+  });
   it("says how many hosts nobody owns, the ones it doesn't know included", () => {
     expect(ownersOf(["a.example", "b.example", "d.example", "new.example"], hosts)).toEqual({ names: ["Ann", "Web"], none: 2 });
     expect(ownersOf([], hosts)).toEqual({ names: [], none: 0 });
@@ -50,25 +55,42 @@ describe("grouping keeps the order it is given and loses nothing", () => {
   it("by host, under each host", () => expect(by("host")).toEqual([["b.example", ["t2"]], ["a.example", ["t2", "t1"]], ["c.example", ["gone"]], ["No host", ["t3"]]]));
   it("by owner, once per owner", () => expect(by("owner")).toEqual([["Bo", ["t2"]], ["Ann", ["t2", "t1", "gone"]], ["No owner", ["t3"]]]));
   it("by fix, as the server grouped them", () => expect(by("fix")).toEqual([["Close it", ["t2"]], ["Patch it", ["t2", "t1"]], ["No fix listed", ["gone", "t3"]]]));
-  it("a cap cuts rows, not the group's own count", () => {
-    expect(capGroups(groupRows(list, "host", hosts, fixes), 2).map((g) => [g.name, g.rows.length, g.total])).toEqual([["b.example", 1, 1], ["a.example", 1, 2]]);
-    expect(capGroups(groupRows(list, "", hosts, fixes), 99)[0].rows).toHaveLength(4);
+  it("a cap never hides a group or its first row, only the rows after it, and the group's own count stays true", () => {
+    const many = [1, 2, 3, 4].map((id) => f(id)), lone = f(9, { severity: "critical", hosts: ["b.example"] });
+    const cut = (n: number) => capGroups(groupRows([...many, lone], "host", hosts, fixes), n).map((g) => [g.name, g.rows.map((p) => p.item.title), g.total]);
+    expect(cut(1)).toEqual([["a.example", ["t1"], 4], ["b.example", ["t9"], 1]]);
+    expect(cut(3)).toEqual([["a.example", ["t1", "t2", "t3"], 4], ["b.example", ["t9"], 1]]);
+    expect(cut(99)).toEqual([["a.example", ["t1", "t2", "t3", "t4"], 4], ["b.example", ["t9"], 1]]);
+    expect(capGroups(groupRows(many, "", hosts, fixes), 2)[0].rows).toHaveLength(2);   // ungrouped, the cap is the number of rows
   });
 });
 
+describe("previous and next on the finding's page", () => {
+  const ids = Array.from({ length: 1000 }, (_, i) => i);
+  it.each([[0, 0], [99, 0], [100, 0], [500, 400], [999, 800]])("row %i is in a window of 200 that starts at %i", (id, from) => {
+    const w = around(ids, id);
+    expect([w.length, w[0], w.includes(id)]).toEqual([200, from, true]);
+  });
+  it("sends a short list whole", () => expect(around([5, 6, 7], 7)).toEqual([5, 6, 7]));
+});
+
 describe("what the scan didn't look at", () => {
-  const reg = { stages: [["zap", "Web hygiene"], ["tls", "TLS"], ["consolidate", "Consolidate"]].map(([key, title]) => ({ key, title })), tools: {} } as unknown as StageRegistry;
-  const o = (x: Partial<Overview> = {}) => ({ status: "completed", not_collected: [], sources: [], ...x }) as unknown as Overview;
-  it("is empty only when every check was chosen and none reports a gap", () => expect(notLookedAt(o(), ["zap", "tls"], reg)).toEqual([]));
-  it("names checks left out, failed stages, silent sources and what wasn't collected", () => {
-    expect(notLookedAt(o({ status: "completed_with_errors", failed_stages: ["tls", "new_one"], not_collected: ["leaks (no key)"],
-      sources: [{ name: "crt.sh", short: "c", ok: false, why: "crt.sh didn't answer" }, { name: "Naabu", short: "n", ok: false, why: "turned off for this scan" }, { name: "DNS", short: "d", ok: true }] }), ["tls"], reg)).toEqual([
-      "The scan finished with errors", "Failed: TLS, new one", "Didn't run or finish: crt.sh (crt.sh didn't answer)", "Not run in this scan: Web hygiene", "Not collected: leaks (no key)"]);
+  const o = (x: Partial<Overview> = {}) => ({ status: "completed", not_collected: [], didnt_run: [], failed_stages: [], sources: [{ name: "DNS", short: "d", ok: true }], ...x }) as unknown as Overview;
+  const c = (x: Partial<Changes> = {}) => ({ against: null, ...x }) as unknown as Changes;
+  it("is empty only when nothing reports a gap", () => expect(notLookedAt(o(), c(), null)).toEqual([]));
+  it("names failed stages, checks that didn't run with why, silent sources and what wasn't collected", () => {
+    const off = "turned off for this scan";
+    expect(notLookedAt(o({ status: "completed_with_errors", partial: true, failed_stages: ["tls", "new_one"], not_collected: ["leaks (no key)"],
+      didnt_run: [{ title: "Ports", why: off }, { title: "ZAP", why: "skipped: its container wasn't reachable" }, { title: "Names", why: off }],
+      sources: [{ name: "crt.sh", short: "c", ok: false, why: "crt.sh didn't answer" }, { name: "Naabu", short: "n", ok: false, why: off }] }), c(),
+      { stages: [{ key: "tls", title: "TLS" }], tools: {} } as never)).toEqual([
+      "Failed: TLS, new one", "Not run (turned off for this scan): Ports, Names", "Not run (skipped: its container wasn't reachable): ZAP", "No answer: crt.sh (crt.sh didn't answer)", "Not collected: leaks (no key)"]);
   });
-  it.each([["running", "The scan is still running"], ["cancelled", "The scan was cancelled"], ["interrupted", "The scan was interrupted"], ["failed", "The scan failed"], ["odd_state", "The scan is odd state"]])("says a scan is %s", (status, text) =>
-    expect(notLookedAt(o({ status }), ["zap", "tls"], reg)).toEqual([text]));
-  it("uses the sources' own list when the stages aren't known", () => {
-    const x = o({ sources: [{ name: "Naabu", short: "n", ok: false, why: "turned off for this scan" }, { name: "Odd", short: "o", ok: false }] });
-    for (const [chosen, r] of [[undefined, reg], [["zap"], null]] as const) expect(notLookedAt(x, chosen, r)).toEqual(["Didn't run or finish: Odd", "Not run in this scan: Naabu"]);
+  it.each(["running", "cancelled", "interrupted", "failed"])("says a scan is %s", (status) => expect(notLookedAt(o({ status }), c(), null)).toEqual([expect.stringMatching(/^(The s|S)can|^The scan/)]));
+  it("an answer that doesn't say which checks ran is unknown, not none", () => {
+    expect(notLookedAt(o({ didnt_run: undefined }), c(), null)).toEqual(["Not known: which checks didn't run."]);
+    const src = [{ name: "Naabu", short: "n", ok: false, why: "turned off for this scan" }];
+    expect(notLookedAt(o({ didnt_run: undefined, sources: src }), c(), null)).toContain("No answer: Naabu (turned off for this scan)");
   });
+  it("counts earlier ports that weren't checked", () => expect(notLookedAt(o(), c({ ports: { not_checked: [{}] } as never }), null)[0]).toMatch(/1 earlier port wasn't checked/));
 });

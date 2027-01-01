@@ -3,6 +3,8 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { card, LATEST, OLDEST } from "./helpers";
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
+
 // #517: a finding the scan could not check is neither fixed nor clean, and every list that got shorter says so.
 // The seed's latest scan skipped the port check, so "SSH exposed" on staging is one.
 const LINE = "1 earlier finding wasn't checked in this scan";
@@ -118,7 +120,7 @@ for (const scheme of ["light", "dark"] as const) for (const color of ["classic",
     for (const [tab, sel] of [["overview", ".covgap"], ["findings", ".covgap"], ["changes&show=not_checked", "#not-checked"]]) {
       await page.goto(`/scans/${LATEST}?tab=${tab}`);
       await expect(page.locator(sel).first()).toBeVisible();
-      if (sel === ".covgap") await expect(page.getByText(LINE)).toBeVisible();
+      if (sel === ".covgap") await expect(page.getByText(LINE).first()).toBeVisible();   // the Overview has it in the briefing and on the coverage card
       await page.locator(sel).first().evaluate((el) => el.querySelectorAll("[disabled]").forEach((b) => b.removeAttribute("disabled")));   // axe skips the contrast of disabled rows
       const { violations } = await new AxeBuilder({ page }).include(sel).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
       expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);

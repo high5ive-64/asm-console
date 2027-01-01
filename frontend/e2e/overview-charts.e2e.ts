@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { LATEST } from "./helpers";
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
+
 // #179: the gauge, rings, segmented bar and sparkline on the Overview cards. They add to the numbers, never replace them.
 for (const design of ["classic", "emerald", "violet", "amber"]) {
   test(`${design}: the Overview cards draw the gauge, rings and bar, and stay clickable (#179)`, async ({ page }) => {
@@ -42,7 +44,7 @@ test("an Overview card has an arrow only for a change since the previous scan (#
   await expect(line("Attack paths")).toHaveText(/^\d+ agent-related$/);
   changed = true;
   await page.reload();
-  await expect(line("Security posture")).toHaveText("GREEN · was RED in the previous scan");
+  await expect(line("Security posture")).toHaveText("GREEN · not everything was checked · was RED in the previous scan");
   await expect(line("Assets in scope")).toHaveText("▲ 2 more than previous scan · 8 live web");
   await expect(line("Attack paths")).toHaveText(/^\d+ agent-related$/);
   await expect(page.getByRole("button", { name: /Assets in scope.*2 more than previous scan/ })).toBeVisible();

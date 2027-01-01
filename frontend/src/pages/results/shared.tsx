@@ -2,11 +2,12 @@
 // what two of them need lives here.
 import { useCallback, useEffect, useState } from "react";
 import { api, capabilities, scanFileUrl, AttackPathsResponse, Asset, Changes, EmailPostureResponse, Finding, FindingsResponse, HostEvidence, NavLink, TriageHost } from "../../api";
+import { notCheckedText } from "../../briefing";
 import { useScan } from "../../scanData";
 import { SEVS, hostsOf } from "../../transforms";
 import { Button, Card, Chip, LoadError, Tone } from "../../components/ui";
 // the open view of a scan (tab, filters, Overview section) lives in ../../viewState so the sidebar can use it too
-export { OV_SECTIONS, SectionsCtx, everyFinding, leaveList, listPlace, pushView, readView, setResultsOpen, tabLabel, useResultsOpen, useViewParams, viewUrl } from "../../viewState";
+export { OV_SECTIONS, SectionsCtx, backToList, everyFinding, leaveList, listPlace, pushView, readView, setResultsOpen, tabLabel, useResultsOpen, useViewParams, viewUrl } from "../../viewState";
 export type { OvSec, View } from "../../viewState";
 
 export const SEV_TONE: Record<string, Tone> = { critical: "bad", high: "bad", medium: "warn", low: "info", info: "muted" };
@@ -214,7 +215,7 @@ export function NotCheckedNote({ scanId, go }: { scanId: string; go: (l: NavLink
   if (!n) return null;
   return (
     <div className="covgap">
-      {n} earlier finding{n === 1 ? " wasn't" : "s weren't"} checked in this scan: neither fixed nor confirmed.{" "}
+      {notCheckedText(n)}{" "}
       <button type="button" className="linklike" onClick={() => go({ tab: "changes", filter: { show: "not_checked" } })}>See which, and why</button>
     </div>
   );

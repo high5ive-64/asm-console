@@ -3,6 +3,8 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { LATEST, OLDEST } from "./helpers";
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
+
 // Accessibility: axe-core (WCAG 2.1 A/AA) on every screen, light and dark. Fails on a serious or critical
 // violation unless it is in KNOWN below, and fails when a KNOWN entry stops occurring, so the list only shrinks.
 const TABS = ["overview", "ai", "changes", "assets", "ips", "risk", "paths", "findings", "dashboard", "triage", "files", "reports"];

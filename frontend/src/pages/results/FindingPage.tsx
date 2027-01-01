@@ -2,7 +2,7 @@
 // (lifecycle rail, owner, ticket, SLA, and each host's decision). The drawer, the Findings tab and the page's own links open it.
 import { useMemo, useState } from "react";
 import { Brief, FindingDetail, NavLink, TriageHost } from "../../api";
-import { useScan } from "../../scanData";
+import { invalidateScan, useScan } from "../../scanData";
 import { Empty, LoadError } from "../../components/ui";
 import { briefActions, exploitRefs, nextAction, urgencyGate } from "../../findingFacts";
 import { AffectedHosts, AiFindingExplainer, FindingEvidenceSec, FindingFix, FindingGuidance, FindingHeader, FindingInstances, FindingKillChains, FindingReferences, KillChainRef, RemediationSteps, strongestLikelihood, useFindingDetail, useFindingPaths } from "./EntityDrawer";
@@ -11,7 +11,7 @@ import { ActionsRequired } from "./ActionsRequired";
 import { AssetContext } from "./AssetContext";
 import { Question, RealCheck, Techniques, ThreatSummary, UrgencyCard } from "./FindingVerdict";
 import { HostTriage } from "./HostTriage";
-import { EntityKind, OpenEntity, listPlace, pickTriage, useCardData } from "./shared";
+import { EntityKind, OpenEntity, backToList, pickTriage, useCardData } from "./shared";
 import { FindingWork } from "./WorkState";
 
 /** The host being triaged: a chip per affected host, then its four steps and what the asset is and links to. */
@@ -37,7 +37,7 @@ function HostPanel({ d, hosts, scanId, onEntity, onDetail }: { d: FindingDetail;
           <div className="dtitle mono ht-title">{b.host}</div>
           <ActionsRequired actions={briefActions(d, b)} onDetail={onDetail} />
           <HostTriage key={b.host} b={b} scanId={scanId} retry={retry} allHosts={hosts} />
-          <AssetContext key={`ctx-${b.host}`} host={b.host} ctx={b.context} onEntity={onEntity} onChanged={retry} />
+          <AssetContext key={`ctx-${b.host}`} host={b.host} ctx={b.context} onEntity={onEntity} onChanged={() => { invalidateScan(scanId); retry(); }} />
         </>
       )}
     </div>
@@ -107,7 +107,7 @@ export function FindingPage(props: { scanId: string; initial: Record<string, str
   return (
     <div className="stack finding-page">
       <div className="toolbar" style={{ justifyContent: "space-between" }}>
-        <button className="linklike" onClick={() => props.go({ tab: "findings", filter: listPlace(props.scanId)?.filter ?? {} })}>‹ Back to Findings</button>
+        <button className="linklike" onClick={() => props.go({ tab: "findings", filter: backToList(props.scanId, id, sibs) })}>‹ Back to Findings</button>
         {i >= 0 && sibs.length > 1 && (
           <span className="drawer-nav-group">
             <button className="drawer-nav" disabled={i === 0} onClick={() => open(sibs[i - 1], view === "triage" ? "triage" : undefined)} aria-label="Previous finding">↑</button>
