@@ -7,7 +7,7 @@ export default defineConfig({
     include: ["src/**/*.test.ts"],
     coverage: {
       provider: "v8",
-      include: ["src/transforms.ts", "src/briefing.ts", "src/handover.ts", "src/tableSort.ts", "src/scanData.ts", "src/demoAdapter.ts", "src/workQueue.ts"],
+      include: ["src/transforms.ts", "src/briefing.ts", "src/handover.ts", "src/tableSort.ts", "src/scanData.ts", "src/demoAdapter.ts", "src/workQueue.ts", "src/queueView.ts"],
       reporter: ["text-summary", "text"],
       thresholds: { statements: 83, branches: 75, functions: 80, lines: 86, "src/workQueue.ts": { 100: true } },
     },

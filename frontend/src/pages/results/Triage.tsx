@@ -210,6 +210,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
       const r = await api<{ added: number }>(`/api/scans/${props.scanId}/triage/cmdb`, { method: "POST", json: { hosts: hs } });
       toast(`${r.added} host${r.added === 1 ? "" : "s"} added to the CMDB`, "good");
       setSel(new Set());
+      invalidateScan(props.scanId);
       load();
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn't add", "bad");

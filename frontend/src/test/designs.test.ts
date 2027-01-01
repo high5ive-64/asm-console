@@ -51,6 +51,25 @@ describe("the saved look (#181)", () => {
   });
 });
 
+describe("Try the new Work screens", () => {
+  it("is off unless it was turned on, and only true turns it on", () => {
+    expect(readPrefs().work).toBeUndefined();
+    for (const work of [false, "true", 1]) {
+      store[PREFS_KEY] = JSON.stringify({ layout: "rail", color: "amber", rail: "hover", work });
+      expect(readPrefs().work).toBeUndefined();
+    }
+  });
+
+  it("is saved with the look, survives a change of colour, and off leaves nothing behind", () => {
+    initTheme();
+    setPrefs({ work: true });
+    setPrefs({ color: "violet" });
+    expect(readPrefs()).toEqual({ layout: "rail", color: "violet", rail: "hover", work: true });
+    setPrefs({ work: undefined });
+    expect(JSON.parse(store[PREFS_KEY])).toEqual({ layout: "rail", color: "violet", rail: "hover" });
+  });
+});
+
 describe("showing a look (#181)", () => {
   it("Original sets only data-design, so Classic and the three shells are untouched", () => {
     applyPrefs({ layout: "rail", color: "violet", rail: "pinned" });

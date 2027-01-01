@@ -15,7 +15,7 @@ import { Briefing, WorkRow, WorkRows } from "./Briefing";
 import { ExposedServices } from "./EntityDrawer";
 import { SurfaceMap } from "./SurfaceMap";
 import { usePrefs } from "../../designs";
-import { AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, NotCheckedNote, OV_SECTIONS, OpenEntity, OvSec, SEVS, SectionsCtx, SeriesPoint, VCONF_LABEL, VCONF_SUB, isClosed, pickAssets, pickFindings, pickSeries, pushView, readView, useCardData, useUrlFilter } from "./shared";
+import { everyFinding, AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, NotCheckedNote, OV_SECTIONS, OpenEntity, OvSec, SEVS, SectionsCtx, SeriesPoint, VCONF_LABEL, VCONF_SUB, isClosed, pickAssets, pickFindings, pickSeries, pushView, readView, useCardData, useUrlFilter } from "./shared";
 
 // colour an at-a-glance tile when its number is worth noticing — red for exposure/exploitation, amber
 // for hygiene gaps, blue for the agent surface; plain when zero or neutral
@@ -957,10 +957,10 @@ function workRows(o: Overview, issues: ScanIssue[], go: (l: NavLink) => void, on
 function Worklist({ rows, go }: { rows: WorkRow[]; go: (l: NavLink) => void }) {
   const shown = LIST_ROWS - BRIEF_ROWS, extra = rows.length - shown;
   return (
-    <Card className="ov-worklist" title="Next in line" actions={<Button small kind="ghost" onClick={() => go({ tab: "findings", filter: {} })}>All findings</Button>}>
+    <Card className="ov-worklist" title="Next in line" actions={<Button small kind="ghost" onClick={() => go({ tab: "findings", filter: everyFinding() })}>All findings</Button>}>
       <WorkRows rows={rows.slice(0, shown)} />
       {extra > 0 && (
-        <button className="linklike small wl-more" onClick={() => go({ tab: "findings", filter: {} })}>+{extra} more — view all in Findings →</button>
+        <button className="linklike small wl-more" onClick={() => go({ tab: "findings", filter: everyFinding() })}>+{extra} more — view all in Findings →</button>
       )}
     </Card>
   );
