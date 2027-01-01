@@ -5,6 +5,8 @@ import pytest
 
 from asm import findings as fmod
 from asm.db import DB, migrate
+from asm.notifier import _summary
+from asm.reports import collect
 from asm.scan_run.intake import REENRICH_EVIDENCE, _clear, _clear_prefix, _upsert_asset
 from asm.scan_view import compute_changes, scan_history, scan_row, stamp_first_seen
 from asm.scan_view.age import CENSYS_MARK, NOT_CHECKED, gone_since, why_not_checked
@@ -464,3 +466,231 @@ def test_a_top_priority_one_is_marked(db):
     rows = {f["title"]: f["top_priority"] for f in compute_changes(db, "b", "a")["findings"]["not_checked"]}
     by_rule = {f["title"]: fmod.top_priority(dict(f)) for f in db.all("SELECT * FROM findings WHERE scan_id = 'a'")}
     assert rows == by_rule and set(rows.values()) == {True, False}
+
+
+# ---- #542: unchecked by two scans in a row -----------------------------------------------------
+
+def _unchecked(db, sid, against):
+    return [(f["title"], f["last_seen"][:7]) for f in compute_changes(db, sid, against)["findings"]["not_checked"]]
+
+
+def _scope(db, sid, value, decision="included", kind="subdomain", decided_at=None):
+    db.run("INSERT INTO scope_items (scan_id, value, kind, decision, decided_at) VALUES (?, ?, ?, ?, ?)", sid, value, kind, decision, decided_at)
+
+
+@NOT_RUN
+def test_it_stays_listed_for_as_long_as_no_scan_looks(db, status):
+    scan(db, "a", "01", "done", found=True)
+    for sid, month, before in (("b", "02", "a"), ("c", "03", "b"), ("d", "04", "c")):
+        scan(db, sid, month, status)
+        ch = compute_changes(db, sid, before)
+        [f] = ch["findings"]["not_checked"]
+        assert (f["title"], f["reason"], f["why"], f["last_seen"][:7]) == (TITLE, "not_finished", NOT_CHECKED["not_finished"], "2026-01"), sid
+        assert f["top_priority"] == fmod.top_priority(dict(db.one("SELECT * FROM findings WHERE scan_id = 'a'")))
+        assert ch["findings"]["resolved"] == [] and any("1 earlier finding wasn't checked" in line for line in ch["headline"])
+    assert [h["fixed"] for h in scan_history(db, dict(scan_row(db, "d")))] == [0, 0, 0, 0]
+
+
+@pytest.mark.parametrize("found", [False, True])
+def test_it_leaves_the_list_once_a_scan_looks(db, found):
+    scan(db, "a", "01", "done", found=True)
+    scan(db, "b", "02", "skipped")
+    scan(db, "c", "03", "done", found=found)
+    assert _unchecked(db, "c", "b") == []
+    scan(db, "d", "04", "skipped")
+    scan(db, "e", "05", "skipped")
+    assert _unchecked(db, "e", "d") == ([(TITLE, "2026-03")] if found else [])
+
+
+@pytest.mark.parametrize("who", ["manual", "ticket"])
+def test_one_marked_resolved_that_no_scan_has_checked_is_listed(db, who):
+    """The mark is a claim the next scan checks. The scan it was made in lists it as resolved; the next one listed it nowhere."""
+    scan(db, "z", "01", "done")
+    fid = scan(db, "a", "02", "done", found=True)
+    db.run("UPDATE findings SET status = 'resolved', resolved_by = ? WHERE id = ?", who, fid)
+    scan(db, "b", "03", "skipped")
+    scan(db, "c", "04", "skipped")
+    first = compute_changes(db, "a", "z")["findings"]
+    assert len(first["resolved"]) == 1 and first["not_checked"] == []
+    for sid, before in (("b", "a"), ("c", "b")):
+        assert _unchecked(db, sid, before) == [(TITLE, "2026-02")] and compute_changes(db, sid, before)["findings"]["resolved"] == []
+    scan(db, "d", "05", "done")
+    assert _unchecked(db, "d", "c") == []
+
+
+def test_a_dismissed_one_is_not_listed(db):
+    fid = scan(db, "a", "01", "done", found=True)
+    db.run("UPDATE findings SET status = 'false_positive' WHERE id = ?", fid)
+    scan(db, "b", "02", "skipped")
+    scan(db, "c", "03", "skipped")
+    assert _unchecked(db, "b", "a") == _unchecked(db, "c", "b") == []
+
+
+@pytest.mark.parametrize("later,listed", [([(HOST, "included", "subdomain")], True), ([], True), ([(HOST, "excluded", "subdomain")], False),
+                                          ([(HOST, "included", "subdomain"), ("acme.com", "included", "exclusion")], False)])
+def test_one_on_a_host_that_left_the_scope_is_not_listed(db, later, listed):
+    """Someone has to exclude it: a host that is only missing from the target list may be there because discovery failed."""
+    for sid, month, status in (("a", "01", "done"), ("b", "02", "skipped"), ("c", "03", "skipped")):
+        scan(db, sid, month, status, found=sid == "a")
+    _scope(db, "a", HOST)
+    _scope(db, "b", HOST)
+    for value, decision, kind in later:
+        _scope(db, "c", value, decision, kind)
+    assert bool(_unchecked(db, "c", "b")) == listed
+
+
+@pytest.mark.parametrize("decided_at", ["2026-04-01T00:00:00+00:00", None])
+def test_one_under_a_related_domain_is_not_listed_once_someone_drops_it(db, decided_at):
+    """BBOT can find a host there that was never on the target list itself. Discovery excludes one that looks like a third party's by
+    itself, with no decision date: nobody chose that, so it stays."""
+    for sid, month, status in (("a", "01", "done"), ("b", "02", "skipped"), ("c", "03", "skipped"), ("d", "04", "skipped")):
+        scan(db, sid, month, status)
+        _scope(db, sid, "acme.io", *(("excluded", "related", decided_at) if sid == "d" else ("included", "related")))
+    fmod.record(db, "a", "exposure", "high", TITLE, "new.acme.io", "webfiles")
+    assert len(_unchecked(db, "c", "b")) == 1 and bool(_unchecked(db, "d", "c")) == (decided_at is None)
+
+
+def test_an_excluded_parent_domain_does_not_empty_the_list(db):
+    """Scanning shop.acme.com, with acme.com suggested as related and turned down."""
+    for sid, month, status in (("a", "01", "done"), ("b", "02", "skipped"), ("c", "03", "skipped")):
+        scan(db, sid, month, status)
+        _scope(db, sid, "acme.com", "excluded", kind="related")
+        _scope(db, sid, "www.shop.acme.com")
+    db.run("UPDATE scans SET root_domain = 'shop.acme.com'")
+    for host in ("shop.acme.com", "www.shop.acme.com"):
+        fmod.record(db, "a", "exposure", "high", TITLE, host, "webfiles")
+    assert len(_unchecked(db, "c", "b")) == 2
+
+
+def test_comparing_with_a_chosen_scan_starts_from_that_scan(db):
+    """What a scan after the chosen one found is that scan's own news; what was already waiting by then is not."""
+    scan(db, "a", "01", "done", found=True)
+    scan(db, "b", "02", "skipped", other=True)
+    scan(db, "c", "03", "skipped")
+    db.run("UPDATE stages SET status = 'skipped' WHERE scan_id = 'c' AND stage_key = 'email'")
+    assert _unchecked(db, "c", "a") == [(TITLE, "2026-01")]
+    assert sorted(_unchecked(db, "c", "b")) == [(TITLE, "2026-01"), ("No DMARC record", "2026-02")]
+    assert _unchecked(db, "b", "c") == []      # against a later scan
+
+
+def test_the_date_is_when_a_scan_in_between_last_saw_it(db):
+    scan(db, "a", "01", "done", found=True)
+    scan(db, "b", "02", "done", found=True)
+    scan(db, "c", "03", "skipped")
+    assert _unchecked(db, "c", "a") == [(TITLE, "2026-02")]
+
+
+def test_a_host_gone_to_someone_else_keeps_that_reason(db):
+    for sid, month, theirs in (("a", "01", False), ("b", "02", True), ("c", "03", True)):
+        _theirs_scan(db, sid, month, theirs, tool="intel-cve", found=sid == "a")
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'intel', 'done')", sid)
+    assert _why(db) == _why(db, "c", "b") == [("third_party", NOT_CHECKED["third_party"])]
+
+
+def test_an_open_ticket_is_still_offered_for_closing(db):
+    """An older finding nobody has checked must not change which resolved ones say their ticket can be closed."""
+    fid = scan(db, "a", "01", "done", found=True, other=True)
+    db.run("UPDATE findings SET status = 'resolved', resolved_by = 'manual' WHERE id = ?", fid)
+    _upsert_asset(db, "a", HOST)
+    db.run("INSERT INTO triage (scan_id, host, ticket, decided_at) VALUES ('a', ?, 'OPS-1', '')", HOST)
+    scan(db, "b", "02", "skipped", other=False)
+    _upsert_asset(db, "b", HOST)
+    db.run("INSERT INTO triage (scan_id, host, ticket, decided_at) VALUES ('b', ?, 'OPS-1', '')", HOST)
+    ch = compute_changes(db, "b", "a")["findings"]
+    assert [f["ticket_open"] for f in ch["resolved"]] == [True] and len(ch["not_checked"]) == 1
+
+
+def test_the_report_and_the_webhook_count_the_same_ones(db):
+    scan(db, "a", "01", "done", found=True)
+    scan(db, "b", "02", "skipped")
+    scan(db, "c", "03", "skipped", other=True)
+    db.run("UPDATE findings SET severity = 'high' WHERE scan_id = 'c'")
+    want = compute_changes(db, "c", "b")["headline"]
+    assert any("1 earlier finding wasn't checked" in line for line in want)
+    assert collect(db, "c")["changes"]["headline"] == want and _summary(db, "c")["lines"] == want
+
+
+def test_a_scan_that_covered_it_though_not_its_stages_other_findings_there_settles_it(db):
+    """The DNS pass still covers a host on someone else's servers, where the rest of the stage's checks don't look."""
+    for sid, month, theirs, status in (("a", "01", False, "done"), ("b", "02", True, "done"), ("c", "03", True, "failed")):
+        scan(db, sid, month, None)
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'bbot_light', ?)", sid, status)
+        with db.tx():
+            _upsert_asset(db, sid, HOST, third_party=theirs)
+    fmod.record(db, "a", "exposure", "high", "Dangling CNAME", HOST, "bbot:baddns", efile="bbot/dnsonly/output.json")
+    fmod.record(db, "a", "exposure", "high", "Open panel", HOST, "bbot:nuclei", efile="bbot/light/output.json")
+    assert [t for t, _ in _unchecked(db, "c", "b")] == ["Open panel"]
+
+
+def _gone(db, tool, sev="low", title="Problem", evidence=None, discovery="done", scoped=True, host=HOST, efile=None):
+    """How many are listed by each of the three scans after the one that found it, when they have no record of its host."""
+    stage = stage_of_finding({"source_tool": tool, "evidence_file": efile}).key
+    for sid, month in (("a", "01"), ("b", "02"), ("c", "03"), ("d", "04")):
+        scan(db, sid, month, None)
+        first = sid == "a"
+        for key, status in {"bbot_light": "done" if first else discovery, stage: "done" if first else "failed"}.items():
+            db.run("INSERT OR REPLACE INTO stages (scan_id, stage_key, status) VALUES (?, ?, ?)", sid, key, status)
+        if scoped and host != "acme.com":
+            _scope(db, sid, host)
+    with db.tx():
+        _upsert_asset(db, "a", host)
+    fmod.record(db, "a", "exposure", sev, title, host, tool, evidence, efile=efile)
+    return [len(_unchecked(db, *pair)) for pair in (("b", "a"), ("c", "b"), ("d", "c"))]
+
+
+def test_a_minor_web_finding_on_a_host_that_is_gone_is_listed_once_as_before(db):      # #504
+    assert _gone(db, "webfiles") == [1, 0, 0]
+
+
+@pytest.mark.parametrize("args", [
+    dict(tool="webfiles", discovery="failed"),                    # discovery broke off, so it says nothing about the host
+    dict(tool="webfiles", scoped=False),                          # found late, never on the target list: discovery doesn't record it
+    dict(tool="webfiles", sev="critical"), dict(tool="webfiles", sev="high"),
+    dict(tool="webfiles", title="Exposed environment file"),      # top priority, whatever its severity
+    dict(tool="trufflehog", host="acme.com"),                     # a leaked key outlives the domain
+    dict(tool="buckets"), dict(tool="service-auth", evidence="192.0.2.1:6379 auth_required: no"), dict(tool="naabu", evidence="192.0.2.1: 22"),
+    dict(tool="internetdb", evidence="192.0.2.1:22"), dict(tool="censys", evidence="192.0.2.1:22"), dict(tool="intel-cve", evidence="192.0.2.1"),
+    dict(tool="baddns-live"), dict(tool="checkdmarc")], ids=lambda a: "-".join(map(str, a.values())))
+def test_what_a_missing_host_record_does_not_settle(db, args):
+    assert _gone(db, **args) == [1, 1, 1]
+
+
+def test_a_host_that_missed_one_scan_stays_listed(db):
+    for sid, month, there in (("a", "01", True), ("b", "02", False), ("c", "03", True), ("d", "04", False)):
+        scan(db, sid, month, "done" if sid == "a" else "skipped")
+        _scope(db, sid, HOST)
+        db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, 'bbot_light', 'done')", sid)
+        if there:
+            with db.tx():
+                _upsert_asset(db, sid, HOST)
+    fmod.record(db, "a", "exposure", "low", "Problem", HOST, "webfiles")
+    assert [len(_unchecked(db, *pair)) for pair in (("b", "a"), ("c", "b"), ("d", "c"))] == [1, 1, 1]
+
+
+def test_two_scans_findings_are_each_judged_from_their_own_scan(db):
+    """Found by a, and by b: c looked at b's stage only, on a host that had moved to someone else's servers by then."""
+    for sid, month, theirs, ran in (("a", "01", False, "webfiles"), ("b", "02", False, "takeover"), ("c", "03", True, "takeover"), ("d", "04", True, "")):
+        scan(db, sid, month, None)
+        for stage in ("webfiles", "takeover"):
+            db.run("INSERT INTO stages (scan_id, stage_key, status) VALUES (?, ?, ?)", sid, stage, "done" if stage == ran else "skipped")
+        with db.tx():
+            _upsert_asset(db, sid, HOST, third_party=theirs)
+    fmod.record(db, "a", "exposure", "high", TITLE, HOST, "webfiles")
+    fmod.record(db, "b", "exposure", "high", "Dangling CNAME", HOST, "baddns-live")
+    assert sorted(_unchecked(db, "c", "b")) == [(TITLE, "2026-01")] == _unchecked(db, "d", "c")
+    db.run("UPDATE stages SET status = 'skipped' WHERE scan_id = 'c'")
+    assert sorted(_unchecked(db, "d", "c")) == [("Dangling CNAME", "2026-02"), (TITLE, "2026-01")]
+
+
+def test_the_report_agrees_about_a_port_another_address_still_has(db):
+    """#453: the scan before saw it on one IP; an older one saw it on another, which Censys wasn't asked about this time."""
+    for sid, month, ip, unasked in (("a", "01", "192.0.2.2", []), ("b", "02", "192.0.2.1", ["192.0.2.2"]), ("c", "03", None, ["192.0.2.2"])):
+        scan(db, sid, month, None)
+        db.run("INSERT INTO stages (scan_id, stage_key, status, summary) VALUES (?, 'ports', 'done', ?)", sid, json.dumps({"censys_unasked": unasked}))
+        with db.tx():
+            _upsert_asset(db, sid, HOST, ips=["192.0.2.1", "192.0.2.2"])
+        if ip:
+            fmod.record(db, sid, "exposure", "high", "Redis open", HOST, "censys", f"{ip}:6379")
+    want = compute_changes(db, "c", "b")
+    assert len(want["findings"]["not_checked"]) == 1
+    assert collect(db, "c")["changes"] == want

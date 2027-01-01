@@ -14,7 +14,7 @@ class _View:
         self.overview = {"rag": rag, "severity": severity or {}}
         self._changes = changes
 
-    def changes(self, prev):
+    def changes(self, prev, past=None):
         return self._changes
 
 
@@ -25,6 +25,7 @@ def _changes(before, after, new=(), live=(), ports=()):
 
 def _summary(monkeypatch, cur, prev_id="p1"):
     monkeypatch.setattr(notifier, "previous_scan", lambda db, scan: prev_id)
+    monkeypatch.setattr(notifier, "look_back", lambda *a: [])
     monkeypatch.setattr(notifier.ScanView, "load", lambda db, sid: cur if sid == "cur" else _View())
     return notifier._summary(NO_ROWS, "cur")
 

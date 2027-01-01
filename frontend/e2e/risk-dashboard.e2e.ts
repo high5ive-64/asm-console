@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { LATEST, card } from "./helpers";
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
+
 // #218: the Security posture card opens the Risk dashboard, which explains the rating. Redesign: numbers and charts first, explainers below.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })));

@@ -8,8 +8,8 @@ from ..db import DB
 from ..surface import MANAGEMENT_PORTS, is_agent_surface
 import json
 from .work import fixed_text
-from .age import HOST_CHECKS, NOT_CHECKED, checked, departed, unanswered, earlier_findings, hosted_unvisited, stage_results, fixed_between, gone_since, is_latest, unchecked_hosts, previous_scan, scan_row, ticketed_hosts, unvisited, with_tickets
-from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
+from .age import HOST_CHECKS, NOT_CHECKED, checked, departed, unanswered, earlier_findings, hosted_unvisited, look_back, stage_results, fixed_between, gone_since, is_latest, unchecked_hosts, previous_scan, why_not_checked, scan_row, ticketed_hosts, unvisited, with_tickets
+from .grouping import SEV_ORDER, VCONF_ORDER, _SEV_MED_UP, aligned_keys, finding_keys, _tech_display, _tech_name, build_issues, group_title, issue_key, tags_for
 
 
 TURNED_OFF = "turned off in options"          # the reason scan_run/run.py stores for a stage nobody ticked
@@ -108,9 +108,10 @@ class ScanView:
                     out.setdefault(h, set()).add(int(port))
         return out
 
-    def changes(self, other: ScanView, between: dict | None = None, older: list[dict] | None = None) -> dict:
-        """What changed since `other` (an earlier scan). between: fixed_between() them, when there can be scans in between."""
-        return _changes(self, other, between, older)
+    def changes(self, other: ScanView, between: dict | None = None, past: list[dict] | None = None) -> dict:
+        """What changed since `other` (an earlier scan). between: fixed_between() them, when there can be scans in between.
+        past: look_back(), for the findings that scan couldn't check either."""
+        return _changes(self, other, between, past)
 
     def headline(self, prev: ScanView | None) -> dict:
         """The overview plus its metric cards, each with a trend against `prev`, and which scan that was."""
@@ -380,7 +381,8 @@ def compute_changes(db: DB, sid: str, against: str) -> dict:
     new, old = ScanView.load(db, sid), ScanView.load(db, against)
     if new is None or old is None:
         raise LookupError("scan not found")
-    return new.changes(old, fixed_between(db, old.scan, new.scan), censys_older(db, new.scan))
+    past = look_back(db, new.scan, old.scan)
+    return new.changes(old, fixed_between(db, old.scan, new.scan), past=past)
 
 
 def censys_older(db: DB, scan) -> list[dict]:
@@ -388,7 +390,11 @@ def censys_older(db: DB, scan) -> list[dict]:
     if not db.one("SELECT 1 FROM findings f JOIN scans s ON s.id = f.scan_id WHERE s.root_domain = ? AND (f.source_tool = 'censys' OR f.evidence_ref LIKE ?)",
                   scan["root_domain"], fmod.CENSYS_MARK + "%"):
         return []      # spare a target without them the walk back: the history chart asks once per scan
-    return [f for f in earlier_findings(db, scan) if f["status"] not in fmod.CLOSED_STATUSES
+    return _on_censys(earlier_findings(db, scan))
+
+
+def _on_censys(past: list[dict]) -> list[dict]:
+    return [f for f in past if f["status"] not in fmod.CLOSED_STATUSES
             and (f["source_tool"] == "censys" or str(f["evidence_ref"] or "").startswith(fmod.CENSYS_MARK))]
 
 
@@ -435,7 +441,7 @@ def _cert_changes(new: ScanView, old: ScanView) -> tuple[list[dict], dict]:
     return list(out.values()), summary
 
 
-def _changes(new: ScanView, old: ScanView, between: dict | None = None, older: list[dict] | None = None) -> dict:
+def _changes(new: ScanView, old: ScanView, between: dict | None = None, past: list[dict] | None = None) -> dict:
     def snap(v: ScanView, against=()):
         assets = {a["host"]: a for a in v.assets}
         fs: dict = {}
@@ -454,6 +460,8 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None, older: l
     row = lambda r: {"area": r["area"], "severity": r["severity"], "title": r["title"], "host": r["host"], "tool": r["source_tool"],
                      "regression": bool(r.get("regression"))}
     sevkey = lambda r: (SEV_ORDER[r["severity"]], r["title"], r["host"] or "")
+    past = past or []
+    older = _on_censys(past)
     ran, ran_old = (stage_results(v.stages) for v in (new, old))
     began = old.scan["created_at"]
     theirs: set = {h for h, a in a_new.items() if a["third_party"] and h in a_old and not a_old[h]["third_party"]}     # not visited any more (#395)
@@ -474,7 +482,22 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None, older: l
     done_with = set() if new.unchecked is None else ((new.ticketed | ((old.ticketed - a_new.keys()) & new.in_scope))
                                                      - new.unchecked - {h for f in [*new.open, *(f for f, _ in unchecked)] for h in f["hosts"]})
     resolved = sorted(({**row(f), "fixed_by": by, "ticket_open": by == "ticket" and not done_with.isdisjoint(f["hosts"])} for f, by in fixed), key=sevkey)
-    not_checked = sorted(({**row(f), "top_priority": fmod.top_priority(f), "reason": why, "why": NOT_CHECKED[why]} for f, why in unchecked), key=sevkey)
+    # Left unchecked by the older scan too, so not open there (#542). Not part of done_with: which tickets can be closed stays as it was.
+    waiting_keys = aligned_keys(past, pairs_old)
+    here = set(aligned_keys(new.findings, zip(past, waiting_keys, strict=True)))
+    hosted = {h for h, a in a_new.items() if a["third_party"]}
+    hosted_units = hosted | hosted_unvisited(hosted)
+    theirs_since = {sid: hosted_units & moved for sid, moved in {f["scan_id"]: f["moved"] for f in past}.items()}
+    still = {k: (f, why) for f, k in sorted(zip(past, waiting_keys, strict=True), key=lambda p: -SEV_ORDER[p[0]["severity"]])      # duplicates: the most severe
+             if f["waiting"] and k not in f_old and k not in here and (why := why_not_checked(f, ran, f["moved"], silent, theirs_since[f["scan_id"]]))}
+    unchecked += still.values()
+    seen_on: dict = {}      # the newest scan that has it, when that is one between the two
+    for f in past:
+        for k in finding_keys(f):
+            seen_on.setdefault(k, f["last_seen"])
+    seen_old = old.scan["finished_at"] or began
+    last_seen = lambda f: max([seen_old, *(seen_on[k] for k in finding_keys(f) if k in seen_on)]) if f["scan_id"] == against else f["last_seen"]
+    not_checked = sorted(({**row(f), "top_priority": fmod.top_priority(f), "last_seen": last_seen(f), "reason": why, "why": NOT_CHECKED[why]} for f, why in unchecked), key=sevkey)
     changed = sorted(({**row(f_new[k]), "was": f_old[k]["severity"]} for k in f_new.keys() & f_old.keys()
                       if f_new[k]["severity"] != f_old[k]["severity"]), key=sevkey)
     o_new, o_old = new.overview, old.overview
