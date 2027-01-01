@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import type { Changes, Finding, FindingsResponse, Overview, TriageHost } from "../src/api";
 import { workQueue } from "../src/workQueue";
-import { card, LATEST, OLDEST } from "./helpers";
+import { LATEST, OLDEST } from "./helpers";
 
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
 
