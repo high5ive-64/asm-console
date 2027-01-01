@@ -28,7 +28,7 @@ from .db import DB
 from .findings import open_hosts
 from .hunts import HARDENING, HUNTS, SOURCES
 from .redaction import Redactor, SHARE_PACK, for_scan
-from .scan_view import FIXED_BY, SEV_ORDER, fixed_between, group_title, load_with_previous
+from .scan_view import FIXED_BY, SEV_ORDER, fixed_between, group_title, load_with_previous, look_back
 from .stages import tool_folder, tool_label
 from .graph import build_graph, graph_summary
 from .attackpaths import simulate, CATEGORIES
@@ -102,7 +102,7 @@ def collect(db: DB, sid: str, against: str | None = None, data_dir=None) -> dict
         raise KeyError(sid)
     scan = view.scan
     overview = view.headline(prev)               # includes "previous": the scan it is compared with
-    changes = view.changes(prev, fixed_between(db, prev.scan, view.scan)) if prev else None
+    changes = view.changes(prev, fixed_between(db, prev.scan, view.scan), past=look_back(db, view.scan, prev.scan)) if prev else None
     try:
         paths = simulate(db, sid)
     except Exception:
@@ -261,7 +261,7 @@ def _rag_box(d: dict, R: Redactor) -> str:
     rag = ov["rag"]
     hexc = RAG_RGB[rag]
     lines = "".join(f'[#text(size: 9pt)[• {_t(R.text(r["text"]))}]],\n' for r in ov["reasons"][:10]) \
-        or '[#text(size: 9pt, fill: rgb("#1e8449"))[No material issues outstanding.]],'
+        or '[#text(size: 9pt, fill: rgb("#1e8449"))[No material issues found in what this scan checked.]],'
     return f"""#block(width: 100%, fill: rgb("{hexc}1a"), stroke: (left: 3pt + rgb("{hexc}")), inset: 10pt, radius: 3pt)[
   #text(size: 13pt, weight: "bold", fill: rgb("{hexc}"))[Overall status: {RAG_WORD[rag]}]
   #v(4pt)

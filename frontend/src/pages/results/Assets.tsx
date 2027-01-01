@@ -18,7 +18,7 @@ const ASSET_FILTERS: { key: string; label: string; test: (a: Asset) => boolean }
   { key: "agent", label: "AI-agent / MCP", test: (a) => (a.tags ?? []).some((t) => ["mcp", "agent", "ai", "twin"].includes(t)) },
 ];
 
-/** An asset's status as Triage files it (#104): the status set there, else "cmdb" or "undecided" (Needs review). */
+/** An asset's status as Host decisions files it (#104): the status set there, else "cmdb" or "undecided" (Needs review). */
 const assetStatusKey = (a: Asset) => a.triage || (a.in_cmdb ? "cmdb" : "undecided");
 
 export function AssetsTab(props: { scanId: string; initial: Record<string, string | boolean>; onEntity: OpenEntity }) {

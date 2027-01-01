@@ -97,6 +97,7 @@ def test_a_green_summary_names_the_checks_that_didnt_run(authed, tools):    # #5
     plain, hidden = (reports._sec_exec(d, for_scan(on, d)) for on in (False, True))
     for src in (plain, hidden):
         assert f"{clean} 1 check didn't run, so what it looks for is unknown: " + _t('Port "check" #1') in src
+        assert "No material issues found in what this scan checked." in src and "outstanding" not in src.split("== What changed")[0]
         assert "secret.acme.com" not in src                 # the reason can hold a scan's own words, so it stays out
     d["overview"]["didnt_run"] *= 2
     assert "2 checks didn't run, so what they look for is unknown: " in reports._sec_exec(d, for_scan(False, d))

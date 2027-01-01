@@ -3,6 +3,8 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { card, LATEST, OLDEST } from "./helpers";
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
+
 // The posture briefing at the top of the Overview: the verdict, three things to start with, what changed, and what the scan couldn't see.
 const LAYOUTS = ["rail", "sidebar", "chapters", "original"];
 const COLOURS = ["classic", "emerald", "violet", "amber"];
