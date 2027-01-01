@@ -5,7 +5,7 @@ import { LATEST } from "./helpers";
 // the asset is and links to. The writes here (a custom action, a declared dependency) are each removed again, so the shared database
 // ends as it began.
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover" })));
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover", work: false })));
 });
 
 async function openTriage(page: Page) {

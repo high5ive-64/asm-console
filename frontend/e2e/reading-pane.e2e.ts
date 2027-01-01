@@ -6,7 +6,7 @@ import { LATEST } from "./helpers";
 
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
 
-// "Try the new Work screens": the reading pane, the keys and deciding on several. Writes are answered by a stand-in for the server.
+// "Use the new Work screens": the reading pane, the keys and deciding on several. Writes are answered by a stand-in for the server.
 const API = `/api/scans/${LATEST}`, LIST = `/scans/${LATEST}?tab=findings`;
 const prefs = (page: Page, over: object = {}) =>
   page.addInitScript((p) => { if (sessionStorage.getItem("seeded")) return; sessionStorage.setItem("seeded", "1"); localStorage.setItem("asm-theme-prefs", p); }, JSON.stringify({ rail: "hover", layout: "original", color: "classic", work: true, ...over }));
@@ -68,7 +68,7 @@ async function agree(page: Page, name: string) {
 const freeHost = async (page: Page) => (await get<{ hosts: TriageHost[] }>(page, "/triage")).hosts.find((x) => x.decision !== "not_ours" && !x.ticket)!.host;
 const bodies = (sent: Request[]) => sent.map((r) => r.postDataJSON());
 test("with the switch off it is today's list: the same requests, no new key, and nothing new on the page or in Settings", async ({ page }) => {
-  await prefs(page, { work: undefined });
+  await prefs(page, { work: false });
   const asked: string[] = [], writes: unknown[] = [];
   page.on("request", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith(API)) asked.push(`${r.method()} ${u.pathname.slice(API.length)}${u.search}`); });
   await page.route(new RegExp(`${API}/findings$`), (route) => {
@@ -95,7 +95,7 @@ test("with the switch off it is today's list: the same requests, no new key, and
   await page.keyboard.press("Enter");
   await expect.poll(() => writes.length).toBe(1);
   await page.goto("/settings/appearance");
-  await expect(page.getByRole("checkbox", { name: "Try the new Work screens" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Use the new Work screens" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /Single-letter keys/ })).toHaveCount(0);
 });
 

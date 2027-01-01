@@ -4,7 +4,7 @@ import type { Page, Request } from "@playwright/test";
 import type { Brief, FindingsResponse, Overview } from "../src/api";
 import { LATEST } from "./helpers";
 
-// "Try the new Work screens" on: one window per host, from its row in Host decisions and from its name in the queue.
+// "Use the new Work screens" on: one window per host, from its row in Host decisions and from its name in the queue.
 // What is really saved goes to scan 2, and is put back: no other spec reads these hosts there.
 const SCAN = "acme000000000002";
 const HOST = "staging.acme.com";          // not in the CMDB, 4 open findings, 2 of them top priority
@@ -14,7 +14,7 @@ type Triage = Pick<Brief["triage"], "decision" | "owner" | "team" | "criticality
 const NONE: Triage = { decision: null, owner: null, team: null, criticality: null, note: null };
 
 const prefs = (page: Page, work: boolean, look: object = { layout: "original", color: "classic" }) =>
-  page.addInitScript((p) => localStorage.setItem("asm-theme-prefs", p), JSON.stringify({ rail: "hover", ...look, ...(work ? { work: true } : {}) }));
+  page.addInitScript((p) => localStorage.setItem("asm-theme-prefs", p), JSON.stringify({ rail: "hover", work: false, ...look, ...(work ? { work: true } : {}) }));
 const win = (page: Page, host = HOST) => page.getByRole("dialog", { name: `Host decision: ${host}` });
 const decide = (page: Page, host = HOST) => page.getByRole("button", { name: `Decide… ${host}` });
 const get = async <T>(page: Page, sub: string, scan = SCAN) => (await (await page.request.get(`/api/scans/${scan}${sub}`)).json()) as T;
@@ -669,7 +669,7 @@ test.describe("with the switch on", () => {
 test("the demo site opens the window and says it can't save", async ({ page }) => {
   const demo = `http://127.0.0.1:${process.env.ASM_E2E_DEMO_PORT || "8491"}/index.html`;
   await page.goto(`${demo}#/settings`);
-  await page.getByRole("checkbox", { name: "Try the new Work screens" }).check();
+  await page.getByRole("checkbox", { name: "Use the new Work screens" }).check();
   await page.goto(`${demo}?tab=triage#/c/acme`);
   await page.getByRole("button", { name: /^Decide…/ }).first().click();
   const w = page.getByRole("dialog", { name: /^Host decision/ });

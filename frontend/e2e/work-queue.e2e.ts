@@ -3,16 +3,16 @@ import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import type { Changes, Finding, FindingsResponse, Overview, TriageHost } from "../src/api";
 import { workQueue } from "../src/workQueue";
-import { card, LATEST, OLDEST } from "./helpers";
+import { LATEST, OLDEST } from "./helpers";
 
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
 
-// "Try the new Work screens" (off by default): the Findings tab opens on the Work queue's views. Reads only, so nothing here changes the seed.
+// "Use the new Work screens" (on by default): the Findings tab opens on the Work queue's views. Reads only, so nothing here changes the seed.
 const LIST = `/scans/${LATEST}?tab=findings`;
 const LABEL = { needs: "Needs you", plan: "Plan", owners: "With owners", fix: "Check the fix", not_checked: "Not checked", dismissed: "Dismissed" } as const;
 
 const prefs = (page: Page, work: boolean, look: object = { layout: "original", color: "classic" }) =>
-  page.addInitScript((p) => localStorage.setItem("asm-theme-prefs", p), JSON.stringify({ rail: "hover", ...look, ...(work ? { work: true } : {}) }));
+  page.addInitScript((p) => localStorage.setItem("asm-theme-prefs", p), JSON.stringify({ rail: "hover", work: false, ...look, ...(work ? { work: true } : {}) }));
 const views = (page: Page) => page.getByRole("group", { name: "Views" });
 const view = (page: Page, name: string) => views(page).getByRole("button", { name: new RegExp(`^${name}( (\\d+|…))?$`) });
 const rows = (page: Page): Locator => page.locator(".q-row");
@@ -63,21 +63,24 @@ test.describe("with the switch off", () => {
   });
 });
 
-test("the switch is in Settings, Appearance: off at first, kept after a reload, and it can be turned off again", async ({ page }) => {
+test("the switch is in Settings, Appearance: on at first, and turning it off is kept after a reload", async ({ page }) => {
+  await page.addInitScript(() => { if (!sessionStorage.getItem("fresh")) { sessionStorage.setItem("fresh", "1"); localStorage.removeItem("asm-theme-prefs"); } });   // as a browser that never chose
   await page.goto("/settings/appearance");
-  const box = page.getByRole("checkbox", { name: "Try the new Work screens" });
-  await expect(box).not.toBeChecked();
-  await expect(card(page, "New Work screens")).toContainText("Still being tested");
-  await box.check();
-  await page.reload();
+  const box = page.getByRole("checkbox", { name: "Use the new Work screens" });
   await expect(box).toBeChecked();
   await page.goto(LIST);
   await expect(view(page, "Needs you")).toHaveAttribute("aria-pressed", "true");
   await page.goto("/settings/appearance");
   await box.uncheck();
+  await page.reload();
+  await expect(box).not.toBeChecked();
   await page.goto(LIST);
   await expect(page.locator(".fgroup-toggle").first()).toBeVisible();
   await expect(views(page)).toHaveCount(0);
+  await page.goto("/settings/appearance");
+  await box.check();
+  await page.goto(LIST);
+  await expect(views(page)).toBeVisible();
 });
 
 test.describe("with the switch on", () => {
@@ -482,7 +485,7 @@ test.describe("with the switch on", () => {
 test("the demo site: the switch is in its settings, and the new list reads the sample data", async ({ page }) => {
   const demo = `http://127.0.0.1:${process.env.ASM_E2E_DEMO_PORT || "8491"}/index.html`;
   await page.goto(`${demo}#/settings`);
-  await page.getByRole("checkbox", { name: "Try the new Work screens" }).check();
+  await page.getByRole("checkbox", { name: "Use the new Work screens" }).check();
   for (const co of ["acme", "kestrel", "quarry"]) {
     await page.goto(`${demo}?tab=findings#/c/${co}`);
     await expect(view(page, "Needs you")).toContainText(/\d/);
@@ -515,7 +518,7 @@ for (const scheme of ["light", "dark"] as const) for (const [layout, color] of [
     await expect(page.locator(".q-empty")).toContainText("Not run (turned off for this scan)");
     await check("nothing to do");
     await page.goto("/settings/appearance");
-    await expect(page.getByRole("checkbox", { name: "Try the new Work screens" })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: "Use the new Work screens" })).toBeVisible();
     await check("settings");
   });
 }

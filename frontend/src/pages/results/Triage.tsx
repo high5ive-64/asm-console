@@ -121,7 +121,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
   const [ticketF, setTicketF] = useUrlFilter("ticket", typeof props.initial.ticket === "string" ? props.initial.ticket : "");   // "" any, or open / closed
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [ticketHost, setTicketHost] = useState<string | null>(null);   // the host whose ticket panel is open (#169)
-  const { work } = usePrefs();   // "Try the new Work screens": a row shows the answers, and HostWindow changes them
+  const work = usePrefs().work !== false;   // the new Work screens: a row shows the answers, and HostWindow changes them
   const [deciding, setDeciding] = useState<string | null>(null);
   const [bulk, setBulk] = useState("");
   const [pending, setPending] = useState<{ text: string; run: () => void } | null>(null);
@@ -370,7 +370,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
                   )}
                 </td>
                 <td data-label="Next step">
-                  <NextStep h={h} onBrief={() => props.onEntity("brief", h.host)} onIdentify={() => setIdent((cur) => { const n = new Set(cur); if (n.has(h.host)) n.delete(h.host); else n.add(h.host); return n; })} identifying={ident.has(h.host)} onDecide={work && (() => setDeciding(h.host))} />
+                  <NextStep h={h} onBrief={() => props.onEntity("brief", h.host)} onIdentify={() => setIdent((cur) => { const n = new Set(cur); if (n.has(h.host)) n.delete(h.host); else n.add(h.host); return n; })} identifying={ident.has(h.host)} onDecide={work ? (() => setDeciding(h.host)) : undefined} />
                 </td>
                 <td data-label="SLA" className="sla-cell"><SlaBar w={h.work} /></td>
                 <td data-label="Issues">{h.issues ? <Chip tone="warn">{h.issues}</Chip> : ""}</td>

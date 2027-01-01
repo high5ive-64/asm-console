@@ -8,7 +8,7 @@ const HOSTS = {
 };
 for (const width of [690, 1440]) for (const [name, text] of Object.entries(HOSTS)) test(`a Findings row keeps ${name} off its title at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
-  await page.goto(`/scans/${LATEST}?tab=findings`);
+  await page.goto(`/scans/${LATEST}?tab=findings&view=all`);
   const row = page.locator(".fissue-head").first();
   await row.locator(".fgroup-facts > .muted").evaluate((e, t) => { e.textContent = t; }, text);
   const title = (await row.locator(".fgroup-title").boundingBox())!;

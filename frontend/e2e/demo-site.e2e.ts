@@ -36,7 +36,7 @@ test("each company shows its own scan history, and the ratings differ", async ({
 });
 
 test("a company opens in the hash route; its sections, scan button and reload follow it", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })));   // expanded, so the scan button's text is on screen
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned", work: false })));   // expanded, so the scan button's text is on screen
   await page.goto("/index.html");
   await page.locator("section.card", { has: page.getByRole("heading", { name: /Kestrel Health/ }) }).getByRole("button", { name: "Open latest scan" }).click();
   await expect(page).toHaveURL(/#\/c\/kestrel$/);
@@ -85,7 +85,7 @@ test("the demo installs a pasted theme but has no address field, because it has 
 });
 
 test("a saved Original layout opens as the Rail; New scan explains itself", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "violet", rail: "hover" })));
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "violet", rail: "hover", work: false })));
   await page.goto("/index.html#/scans/new");
   await expect(html(page)).toHaveAttribute("data-layout", "rail");
   await expect(html(page)).toHaveAttribute("data-design", "violet");
@@ -104,7 +104,7 @@ test("an empty stylesheet and an empty data file from the CDN don't break the pa
 });
 
 test("the Overview slide-outs work in the demo too, on the data it carries (#192)", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })));
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned", work: false })));
   await page.goto("/index.html?sec=exposure#/c/kestrel");
   await page.getByRole("button", { name: /^Own hosts/ }).click();
   const drawer = page.getByRole("dialog", { name: "Detail" });
@@ -117,7 +117,7 @@ test("the Overview slide-outs work in the demo too, on the data it carries (#192
 });
 
 test("the posture card explains its rating in the demo too (#193)", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })));
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned", work: false })));
   await page.goto("/index.html#/c/kestrel");
   await page.locator(".kpibig", { hasText: "Security posture" }).click();
   await page.locator("#rd-why > summary").click();   // the explainers start folded
@@ -127,7 +127,7 @@ test("the posture card explains its rating in the demo too (#193)", async ({ pag
 });
 
 test("the Work tab shows identification progress and a host's brief in the demo, AI steps off (#194)", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })));
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned", work: false })));
   await page.goto("/index.html#/c/kestrel");
   await expect(page.locator(".kpibig").first()).toBeVisible();   // the company has loaded; a click before that is lost on a slow runner
   await page.goto("/index.html?tab=triage#/c/kestrel");
@@ -140,7 +140,7 @@ test("the Work tab shows identification progress and a host's brief in the demo,
 });
 
 test("Work opens on the dashboard in the demo, and a tile opens the filtered queue (#215)", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })));
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned", work: false })));
   await page.goto("/index.html#/c/kestrel");
   await expect(page.locator(".kpibig").first()).toBeVisible();
   await page.locator("nav button", { hasText: /^Work/ }).first().click();
@@ -153,7 +153,7 @@ test("Work opens on the dashboard in the demo, and a tile opens the filtered que
 
 // #217: the By fix lens reads the demo's `fixes`, with no backend behind it.
 test("the demo's Work → Host decisions groups by fix, and fits a phone", async ({ page }) => {
-  await page.addInitScript(() => { localStorage.setItem("asm-work-lens", "fix"); localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned" })); });
+  await page.addInitScript(() => { localStorage.setItem("asm-work-lens", "fix"); localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: "amber", rail: "pinned", work: false })); });
   await page.goto("/index.html#/c/kestrel");
   await page.goto("/index.html?tab=triage#/c/kestrel");
   const row = page.getByTestId("fix-row").first();

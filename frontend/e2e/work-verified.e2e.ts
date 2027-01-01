@@ -6,7 +6,7 @@ import { LATEST } from "./helpers";
 // #423), has no outcome. Verified (the
 // findings are gone) needs a scan pair the seed doesn't have: backend/tests/test_work.py covers it.
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover" })));
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover", work: false })));
   await page.goto(`/scans/${LATEST}?tab=triage`);
 });
 

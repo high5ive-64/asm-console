@@ -11,7 +11,7 @@ test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
 const look = (page: Page, layout: string, color = "amber", mode?: string) => page.addInitScript(([p, m]) => {
   localStorage.setItem("asm-theme-prefs", p!);
   if (m) localStorage.setItem("asm-theme", m);
-}, [JSON.stringify({ layout, color, rail: "hover" }), mode]);
+}, [JSON.stringify({ layout, color, rail: "hover", work: false }), mode]);
 const change = (page: Page, path: string, edit: (body: any) => void) => page.route(`**/api/scans/${LATEST}/${path}`, async (route) => {   // eslint-disable-line @typescript-eslint/no-explicit-any
   const response = await route.fetch(), body = await response.json();
   edit(body);
@@ -109,7 +109,7 @@ for (const ms of [50, 400, 1500]) for (const motion of ["reduce", "no-preference
   await late(page, () => new Promise((r) => setTimeout(r, ms)));
   for (const layout of ["rail", "chapters"]) {
     await page.goto("/about");
-    await page.evaluate((l) => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: l, color: "amber", rail: "hover" })), layout);
+    await page.evaluate((l) => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: l, color: "amber", rail: "hover", work: false })), layout);
     await page.goto(`/scans/${LATEST}`);
     await page.getByRole("button", { name: /^\d+ of \d+ passive sources$/ }).click();
     await settled(page, "#ov-coverage");

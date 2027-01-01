@@ -6,12 +6,12 @@ import { LATEST } from "./helpers";
 
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
 
-// "Try the new Work screens": the decision panel on the finding page. Writes are answered by a small stand-in for the server unless the
+// "Use the new Work screens": the decision panel on the finding page. Writes are answered by a small stand-in for the server unless the
 // test says otherwise, and the two that do save put back what they changed.
 const API = `/api/scans/${LATEST}`;
 const FINDINGS = new RegExp(`${API}/findings$`), ONE = new RegExp(`${API}/findings/\\d+$`), TRIAGE = new RegExp(`${API}/triage$`);
 const prefs = (page: Page, work = true, look: object = { layout: "original", color: "classic" }) =>
-  page.addInitScript((p) => localStorage.setItem("asm-theme-prefs", p), JSON.stringify({ rail: "hover", ...look, ...(work ? { work: true } : {}) }));
+  page.addInitScript((p) => localStorage.setItem("asm-theme-prefs", p), JSON.stringify({ rail: "hover", work: false, ...look, ...(work ? { work: true } : {}) }));
 const get = async <T>(page: Page, sub: string) => (await (await page.request.get(API + sub)).json()) as T;
 const all = async (page: Page) => (await get<FindingsResponse>(page, "/findings")).findings;
 const find = async (page: Page, title: RegExp) => (await all(page)).find((f) => title.test(f.title))!;

@@ -137,7 +137,7 @@ function DetailTab(props: {
 /** `last` is the last decision made in this visit, and `draft` the one being made. Results keeps both, as every link remounts this page. */
 export function FindingPage(props: { scanId: string; initial: Record<string, string | boolean>; go: (l: NavLink) => void; onEntity: OpenEntity; last: Decided | null; onLast: (d: Decided | null) => void;
   draft: FindingDraft | null; onDraft: Dispatch<SetStateAction<FindingDraft | null>> }) {
-  const { work } = usePrefs();
+  const work = usePrefs().work !== false;
   const [changed, setChanged] = useState(0);
   const id = Number(props.initial.id);
   const view = props.initial.view === "triage" ? "triage" : "detail";
