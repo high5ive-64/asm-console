@@ -33,8 +33,8 @@ function Line(props: { l: ContextLine; onEntity: OpenEntity; confirm?: () => voi
   );
 }
 
-export function AssetContext(props: { host: string; ctx: BriefContext; onEntity: OpenEntity; onChanged: () => void }) {
-  const { host, ctx } = props;
+export function AssetContext(props: { host: string; ctx: BriefContext; onEntity: OpenEntity; onChanged: () => void; linksOnly?: boolean }) {
+  const { host, ctx, linksOnly } = props;
   const toast = useToast();
   const file = useRef<HTMLInputElement>(null);
   const [rel, setRel] = useState<"depends_on" | "used_by">("depends_on");
@@ -68,10 +68,12 @@ export function AssetContext(props: { host: string; ctx: BriefContext; onEntity:
     </ul>
   );
   return (
-    <section className="ctx" aria-label="What this asset is and what it links to">
+    <section className="ctx" aria-label={linksOnly ? "What it links to" : "What this asset is and what it links to"}>
+      {!linksOnly && <>
       <h3 className="ctx-h">What this asset is</h3>
       <p className="mt-0">{ctx.summary}</p>
       {ctx.facts.length > 0 && <dl className="ctx-facts">{ctx.facts.map((f) => <div key={f.label}><dt>{f.label}</dt><dd className="mono">{f.value}</dd></div>)}</dl>}
+      </>}
       <h3 className="ctx-h">What it links to</h3>
       <p className="ctx-legend muted small">
         {(Object.keys(TAG) as ContextLine["kind"][]).map((k) => <span key={k}><span className={`ctx-tag ctx-${k}`}>{TAG[k].text}</span> {TAG[k].title.toLowerCase()}</span>)}

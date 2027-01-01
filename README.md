@@ -92,7 +92,7 @@ A finished scan has five sections. Each tab answers one question:
 | Section | Tab | The question it answers |
 |---|---|---|
 | **Overview** | Overview | How bad is it, and where do I start? |
-| **Inventory** | Assets, IPs, DNS | What do we have exposed? |
+| **Inventory** | Hosts, IPs, DNS | What do we have exposed? |
 | **Risk** | Dashboard | Why is the rating what it is? |
 | | Attack paths | How could this be chained, and how do I break it? |
 | **Work** | Dashboard | What's due, what's stuck and who has what? |
@@ -103,7 +103,7 @@ A finished scan has five sections. Each tab answers one question:
 
 ![Overview: the briefing, with the verdict, where to start, what changed and what wasn't checked, above the number cards](screenshots/overview.jpg)
 
-**Getting around.** **Settings → Appearance** chooses the layout (**Rail** by default, or Sidebar, Chapters, Original) and the colour (Amber by default, or Classic, Emerald, Violet, each light and dark), and can install more themes: a theme is a small JSON file of colours, never code ([format](REFERENCE.md)). Your choice is remembered in the browser. In the Rail, Sidebar and Chapters layouts the Overview splits into Posture, Exposure, Threats, Change and Hygiene. **⌘K** jumps to any page or scan. Searches and filters on Assets, Findings and Host decisions are kept in the address, so you can bookmark or share a view. On a phone the sidebar closes to a **Menu** button. The scan header says how long ago it ran; **Delete scan** is under **More**, and on a phone so are **Export report** and **Schedule**.
+**Getting around.** **Settings → Appearance** chooses the layout (**Rail** by default, or Sidebar, Chapters, Original) and the colour (Amber by default, or Classic, Emerald, Violet, each light and dark), and can install more themes: a theme is a small JSON file of colours, never code ([format](REFERENCE.md)). Your choice is remembered in the browser. In the Rail, Sidebar and Chapters layouts the Overview splits into Posture, Exposure, Threats, Change and Hygiene. **⌘K** jumps to any page or scan. Searches and filters on Hosts, Findings and Host decisions are kept in the address, so you can bookmark or share a view. On a phone the sidebar closes to a **Menu** button. The scan header says how long ago it ran; **Delete scan** is under **More**, and on a phone so are **Export report** and **Schedule**.
 
 ### Overview
 
@@ -118,7 +118,7 @@ Below it are the number cards (an arrow means a count changed since the previous
 
 ### Inventory
 
-**Assets** lists every in-scope host with its status, IPs, technologies and versions, TLS expiry, ports, CMDB / third-party / CDN flags, issue counts, risk score and any screenshot. **IPs** shows each address, its services, the hosts sharing it and their open findings. **DNS** shows every record, and marks the ones an open finding is about (no mark doesn't mean a record is safe). Selecting a row opens the host, with its facts, evidence and findings.
+**Hosts** lists every in-scope host with its findings (unfold the count to see them), owner, status, IPs, technologies and versions, TLS expiry, ports, CMDB / third-party / CDN flags, risk score and any screenshot. Select a host to open **its own page**: priority and why, due date, owner and ticket with **Decide…**, its open and resolved findings, what it is, what it links to and its history. **IPs** shows each address, its services, the hosts sharing it and their open findings. **DNS** shows every record, and marks the ones an open finding is about (no mark doesn't mean a record is safe). Selecting a row opens the host, with its facts, evidence and findings.
 
 ### Risk
 
