@@ -1,5 +1,6 @@
 // The per-host work controls (criticality, owner, team, ticket, note): shared by the Host decisions tab and the finding page.
 import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { api, TriageHost } from "../../api";
 import { useToast } from "../../components/ui";
 import { NoteBox } from "./shared";
@@ -28,8 +29,9 @@ export function WfInput(props: { label: string; value: string; placeholder: stri
 const TICKET_POLL_MS = 60_000;
 
 
-/** A linked ticket on a host that isn't under investigation: read-only, with the last state seen (#94). */
-export function TriageWorkflow({ h, save, openTicket, scanId, onTicketChange }: { h: TriageHost; save: (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => void; openTicket: (host: string) => void; scanId: string; onTicketChange: () => void }) {
+/** A host's ticket: its link and live state, or a field for a reference, then Manage or Create (#94). `field` replaces that field,
+ *  which saves on leaving it. */
+export function HostTicket({ h, unlink, save, openTicket, scanId, onTicketChange, field }: { h: Pick<TriageHost, "host" | "ticket" | "ticket_state">; unlink: () => void; save?: (ticket: string) => void; openTicket: (host: string) => void; scanId: string; onTicketChange: () => void; field?: ReactNode }) {
   const isUrl = !!h.ticket && h.ticket.startsWith("http");
   const toast = useToast();
   const [tstate, setTstate] = useState<string | null>(null);
@@ -58,17 +60,7 @@ export function TriageWorkflow({ h, save, openTicket, scanId, onTicketChange }: 
     return () => { window.clearInterval(id); document.removeEventListener("visibilitychange", poll); };
   }, [isUrl, loadStatus]);
   return (
-    <div className="triage-wf">
-      <label className="wf-field">
-        <span className="wf-label">Criticality</span>
-        <select className="wf-input" value={h.criticality ?? "standard"} onChange={(e) => save([h.host], { criticality: e.target.value })}>
-          <option value="crown_jewel">Crown jewel</option>
-          <option value="standard">Standard</option>
-          <option value="low">Low</option>
-        </select>
-      </label>
-      <WfInput label="Owner" value={h.owner ?? ""} placeholder="name / email" onSave={(v) => save([h.host], { owner: v })} />
-      <WfInput label="Team" value={h.team ?? ""} placeholder="team" onSave={(v) => save([h.host], { team: v })} />
+    <>
       {isUrl ? (
         <div className="wf-field">
           <span className="wf-label">Ticket</span>
@@ -76,11 +68,11 @@ export function TriageWorkflow({ h, save, openTicket, scanId, onTicketChange }: 
             <a className="linklike mono" href={h.ticket!} target="_blank" rel="noreferrer">{ticketLabel(h.ticket!)}</a>
             <TicketState state={shown} />
             <button type="button" className="linklike small" onClick={loadStatus} title="Refresh ticket status">↻</button>
-            <button type="button" className="linklike small" onClick={() => save([h.host], { ticket: "" })} aria-label="Unlink ticket" title="Unlink this ticket (it stays open in the provider)">×</button>
+            <button type="button" className="linklike small" onClick={unlink} aria-label="Unlink ticket" title="Unlink this ticket (it stays open in the provider)">×</button>
           </span>
         </div>
       ) : (
-        <WfInput label="Ticket" value={h.ticket ?? ""} placeholder="JIRA-123" onSave={(v) => save([h.host], { ticket: v })} />
+        field ?? <WfInput label="Ticket" value={h.ticket ?? ""} placeholder="JIRA-123" onSave={(v) => save?.(v)} />
       )}
       {/* its own line, so the ticket line keeps its width and the table's columns don't move */}
       {isUrl && (
@@ -94,6 +86,26 @@ export function TriageWorkflow({ h, save, openTicket, scanId, onTicketChange }: 
         <button type="button" className="linklike small wf-ticket-btn" onClick={() => openTicket(h.host)}
           title="Review this host's ticket (description, triage, remediation), then create it in GitHub, Jira or ServiceNow">+ Create ticket</button>
       )}
+    </>
+  );
+}
+
+type HostSave = (hs: string[], body: { note?: string; owner?: string; team?: string; ticket?: string; criticality?: string }) => void;
+/** An Investigating host's fields, each saved on leaving it. */
+export function TriageWorkflow({ h, save, openTicket, scanId, onTicketChange }: { h: TriageHost; save: HostSave; openTicket: (host: string) => void; scanId: string; onTicketChange: () => void }) {
+  return (
+    <div className="triage-wf">
+      <label className="wf-field">
+        <span className="wf-label">Criticality</span>
+        <select className="wf-input" value={h.criticality ?? "standard"} onChange={(e) => save([h.host], { criticality: e.target.value })}>
+          <option value="crown_jewel">Crown jewel</option>
+          <option value="standard">Standard</option>
+          <option value="low">Low</option>
+        </select>
+      </label>
+      <WfInput label="Owner" value={h.owner ?? ""} placeholder="name / email" onSave={(v) => save([h.host], { owner: v })} />
+      <WfInput label="Team" value={h.team ?? ""} placeholder="team" onSave={(v) => save([h.host], { team: v })} />
+      <HostTicket h={h} save={(ticket) => save([h.host], { ticket })} unlink={() => save([h.host], { ticket: "" })} openTicket={openTicket} scanId={scanId} onTicketChange={onTicketChange} />
       <NoteBox initial={h.note ?? ""} placeholder="Message / context…" onSave={(n) => save([h.host], { note: n })} compact />
     </div>
   );

@@ -5,8 +5,11 @@
 import os
 from pathlib import Path
 
+import pytest
 from hypothesis import given, settings, strategies as st
 
+from asm.scan_view import TRIAGE_DECISIONS
+from asm.scan_view.work import owner_actions
 from asm.tickets import compose, draft
 from asm.tickets.compose import WJ, esc, fit, spans, to_adf, to_text
 
@@ -151,6 +154,42 @@ def test_draft_for_a_host_with_nothing_open():
     assert d["title"] == "[Outsider ASM] portal.acme.com — no open findings"
     assert "No open findings on this host." in d["sections"]["description"]
     assert "- Decision: not decided yet" in d["sections"]["triage"]
+
+
+@pytest.mark.parametrize("decision", TRIAGE_DECISIONS)      # every current answer, so a new one can't be missed
+def test_draft_names_the_decision_that_was_made(decision):
+    text = draft.build({**CTX, "triage": {**CTX["triage"], "decision": decision}})["sections"]["triage"]
+    line = next(x for x in text.splitlines() if x.startswith("- Decision: "))
+    assert line == f"- Decision: {TRIAGE_DECISIONS[decision] if decision != 'investigating' else 'under investigation'}"
+
+
+def test_draft_still_names_the_decisions_of_old_scans():
+    for decision, label in (("known", "known (expected)"), ("third_party", "third party"), ("decommission", "to decommission"), ("ignore", "ignored")):
+        assert f"- Decision: {label}\n" in draft.triage({**CTX, "triage": {**CTX["triage"], "decision": decision}})
+
+
+@pytest.mark.parametrize("decision", TRIAGE_DECISIONS)
+def test_draft_asks_for_what_the_brief_asks_for(decision):
+    """#564: a host that shouldn't exist is taken down, not patched. The brief's list is owner_actions."""
+    rem = draft.remediation({**CTX, "triage": {**CTX["triage"], "decision": decision}})
+    asked = [a["text"] for a in owner_actions(CTX["issues"], decision=decision, due=None) if a["closes"]]
+    assert asked and all(text in rem for text in asked)
+    assert ("taking the host down does not undo a copy" in rem) is (decision == "should_not_exist")
+    for fix in ("Patch to the fixed version.", "Add the missing headers.", "Break the attack paths"):
+        assert (fix in rem) is (decision != "should_not_exist")
+    assert "### Verify" in rem
+
+
+def test_a_decommission_with_nothing_open_speaks_of_no_findings():
+    rem = draft.remediation({**CTX, "issues": [], "more_issues": 0, "triage": {**CTX["triage"], "decision": "should_not_exist"}})
+    assert "Decommission this host" in rem and "above" not in rem and "copy" not in rem
+    assert [a["text"] for a in owner_actions([], decision="should_not_exist", due=None)] == ["Decommission this host and remove its DNS record", "Reply to confirm it is done or give a date"]
+
+
+def test_a_decommission_ticked_off_in_the_brief_is_not_asked_for():
+    step = owner_actions(CTX["issues"], decision="should_not_exist", due=None)[0]["text"]
+    rem = draft.remediation({**CTX, "triage": {**CTX["triage"], "decision": "should_not_exist", "actions": {"off": [step], "extra": ["Ask the vendor"]}}})
+    assert step not in rem and "Ask the vendor" in rem and "Patch to the fixed version." not in rem
 
 
 def test_document_skips_empty_sections_and_non_http_links():

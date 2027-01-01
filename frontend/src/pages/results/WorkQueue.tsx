@@ -1,6 +1,6 @@
 // The Findings tab with "Try the new Work screens" on: one list per view of workQueue(), in its order and with its reason, plus
 // Everything, which is today's list. On a wide screen the current row is open in ReadingPane.tsx beside it, and keys move through it. What is
-// saved goes through DecisionPanel.tsx: one finding in the pane, or the selected ones above the list.
+// saved goes through DecisionPanel.tsx: one finding in the pane, or the selected ones above the list. A host's name opens its window.
 import { memo, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import type { Changes, Finding, FindingsResponse, NavLink, Overview, Scan, TriageHost, WorkFix } from "../../api";
@@ -16,6 +16,7 @@ import { Placed, QueueHost, QueueView, workQueue } from "../../workQueue";
 import { SevChip } from "./AttackPathCards";
 import { DecisionPanel, KEY } from "./DecisionPanel";
 import { useMediaQuery } from "./EntityDrawer";
+import { HostNames, HostWindow } from "./HostWindow";
 import { KeysList, ReadingPane } from "./ReadingPane";
 import { leaveList, listPlace, NotCheckedNote, readView, RiskChip, View, viewUrl } from "./shared";
 
@@ -32,7 +33,7 @@ const NO_ROWS: Placed[] = [];
 /** The row being read. `order` is the list when it was last in it, so the next one is known after it has gone; `where` is the view and filters. */
 interface Current { key: string; p: Placed; order: string[]; where: string; choice: Choice | null }
 /** What a row tells the list. It never changes, so moving the current row draws two rows again, not all of them. */
-interface RowActs { focus: (row: string) => void; press: (row: string) => void; click: (id: number, row: string, e: MouseEvent) => void; select: (id: number) => void }
+interface RowActs { focus: (row: string) => void; press: (row: string) => void; click: (id: number, row: string, e: MouseEvent) => void; select: (id: number) => void; host: (host: string) => void }
 
 const Row = memo(function Row({ p, rowKey, hosts, current, selected, keys, acts }: { p: Placed; rowKey: string; hosts: ReadonlyMap<string, QueueHost>; current: boolean; selected: boolean; keys: boolean; acts: RowActs }) {
   const f = "id" in p.item ? p.item : null, old = "id" in p.item ? null : p.item;
@@ -51,7 +52,7 @@ const Row = memo(function Row({ p, rowKey, hosts, current, selected, keys, acts 
           {f ? <button type="button" className="fgroup-toggle fgroup-title q-title" data-row={rowKey} aria-current={current || undefined} aria-describedby={`${uid}-sev ${uid}-why`}
             onMouseDown={() => acts.press(rowKey)} onClick={(e) => acts.click(f.id, rowKey, e)}>{f.title}</button>
             : <span className="q-title" data-row={rowKey} aria-current={current || undefined} tabIndex={-1}>{p.item.title}</span>}
-          <span id={`${uid}-why`} className="small muted"><b className="q-why">{p.reason}</b>{on.length > 0 && <> · <span className="mono" title={on.length > 3 ? on.join("\n") : undefined}>{fmtHosts(on)}</span></>}</span>
+          <span id={`${uid}-why`} className="small muted"><b className="q-why">{p.reason}</b>{on.length > 0 && <> · {f ? <HostNames hosts={on} known={(h) => hosts.has(h)} onOpen={acts.host} /> : <span className="mono" title={on.length > 3 ? on.join("\n") : undefined}>{fmtHosts(on)}</span>}</>}</span>
           {more.length > 0 && <span className="small muted">{more.slice(0, 3).join(", ")}{more.length > 3 && ` +${more.length - 3}`}</span>}
           {old && <span className="small muted">From an earlier scan{old.last_seen && `, last seen ${day(old.last_seen)}`}</span>}
         </div>
@@ -99,6 +100,7 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
   const [sel, setSel] = useState<ReadonlySet<number>>(new Set()), [dropped, setDropped] = useState(0), [batchChoice, setBatchChoice] = useState<Choice | null>(null);
   const [done, setDone] = useState<{ ids: number[]; ticket?: true } | null>(null), [said, setSaid] = useState<{ n: number; text: string } | null>(null), [undoShown, setUndoShown] = useState(false);
   const select = (ids: number[]) => { setSel(new Set(ids)); setDropped(0); if (!ids.length) setBatchChoice(null); };
+  const [host, setHost] = useState<string | null>(null);   // the host whose window is open
   const view = viewOf(filter), severity = text(filter.severity), q = text(filter.q), group = text(filter.group);
   // like the other tabs' filters: kept in the address without a history entry each
   useEffect(() => window.history.replaceState(window.history.state, "", viewUrl({ tab: "findings", filter })), [filter]);
@@ -281,6 +283,7 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
     press: (key) => { pressed.current = live.current.cur?.key === key; },
     click: (id, key, e) => live.current.click(id, key, e),
     select: (id) => live.current.toggle(id),
+    host: setHost,
   }), []);
 
   const count = (n: number) => (busy ? "…" : n);
@@ -303,6 +306,7 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
         ))}
         <button type="button" data-view="all" className={`chip ${view === "all" ? "on" : ""}`} aria-pressed={view === "all"} onClick={() => showView("all")}>Everything</button>
       </div>
+      {host && <HostWindow key={host} scanId={scan.id} host={host} onClose={() => setHost(null)} />}
       {view === "all" ? (
         <>
           {/* today's list says itself when the other two don't load */}
