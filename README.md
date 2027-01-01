@@ -21,12 +21,14 @@ Built for security teams to review **their own** infrastructure, and for consult
 
 ## What it does
 
-- **Discovers** your external footprint passively — subdomains, related domains, DNS, certificates, cloud assets — before touching a single target server.
-- **Scans light-touch by default** — one front-page request per host, TLS and DNS posture, email/brand spoofing exposure, technology versions. Anything that sends attack traffic (port scanning, ZAP active, vuln probes, the agent/MCP probe) is **off by default, authorisation-gated, and confirmed per stage**.
-- **Enriches** every finding with authoritative intel: CISA KEV, FIRST EPSS, NVD/CVSS, CWE, OWASP, NIST SP 800-53, plus breach exposure and end-of-life version currency.
-- **Models attack paths** as kill chains (MITRE ATT&CK / ATLAS), including the AI-agent / MCP surface — theoretically, reasoning over collected exposure without sending traffic.
-- **Tracks work across scans** — triage, linked tickets, verified findings and false positives carry to the next scan, a resolved finding that comes back is flagged as a regression, and a closed ticket resolves its findings automatically.
-- **Reports** with a RAG verdict, a surface map, trend-vs-last-scan, and a redacted share pack safe to hand to a vendor, insurer or the board.
+- **Finds what you expose.** Subdomains, related domains, DNS, certificates and cloud assets, found passively before a single target server is touched.
+- **Scans lightly by default.** One front-page request per host, TLS and DNS posture, email and brand spoofing, technology versions. Anything that sends attack traffic (port scanning, ZAP active, vulnerability probes, the agent/MCP probe) is **off by default, authorisation-gated, and confirmed per stage**.
+- **Tells you where to start.** Each scan opens with a short briefing: the verdict, the three things to do first, what changed since last time and what it couldn't check.
+- **Explains each finding.** Is it real here, how bad is it, how would an attacker use it, how do I fix it, backed by CISA KEV, FIRST EPSS, NVD, CWE, OWASP, NIST SP 800-53, breach and end-of-life data.
+- **Shows how an attack could chain.** Kill chains (MITRE ATT&CK / ATLAS), including AI agent and MCP endpoints, worked out from what was collected, without sending traffic.
+- **Follows the work through.** Whose host is it, who owns it, what's the ticket, when is it due, and did the next scan confirm the fix.
+- **Doesn't dress up gaps as good news.** A skipped stage, a failed lookup or a missing key is named, and a finding nobody could check is not counted as fixed.
+- **Reports** for your team, and a redacted share pack for a vendor, insurer or the board.
 
 ## Demo
 
@@ -68,6 +70,8 @@ After that, reading or backing up those folders on the host needs `sudo`. Docker
 
 Back up `secrets/master.key` together with `data/`: without the key, saved API keys can't be decrypted.
 
+**Updating an existing install.** Back up `data/` and `secrets/master.key` first: the latest update adds two database columns, and the app can't undo that. Then run `make build` and `make up`. A script that marks findings as false positives through the API must now send a `reason` ([API](REFERENCE.md)).
+
 ## Running a scan
 
 1. **New scan** — enter the root domain and pick discovery sources. Candidates are grouped (*resolves* / *third-party* / *no-DNS* / *wildcard*); review and confirm the scope.
@@ -83,50 +87,97 @@ To scan a target again now, press **Re-run scan** on the Overview, then press it
 
 ## Results
 
-A finished scan opens on **thirteen tabs**, grouped into five sections (Overview / Inventory / Risk / Work / Outputs; a finding's own page sits under Work) beside a RAG-aware target sidebar. In the default **Rail** layout (or **Sidebar** / **Chapters**) the sidebar also splits the Overview into five sections (Posture, Exposure, Threats, Change, Hygiene), with Scans, Settings and a quick Theme control at its bottom. On a phone the sidebar closes to a **Menu** button. A scan's header says how long ago it ran; **Delete scan** is under its **More** menu, and on a phone so are **Export report** and **Schedule**. **Settings → Appearance** chooses the layout (Rail, Sidebar, Chapters, Original) and the colour (Classic, Emerald, Violet, Amber, each in light and dark), and can install more themes from a file, pasted text or an https address (a theme is a small JSON file of colours, never code; format in REFERENCE.md). The Overview's top cards chart their figures (a posture gauge, a severity ring, a live-hosts ring, an attack-path bar and a findings sparkline). A **command palette (⌘K)** jumps to any page or scan; a light/dark toggle and a **design picker** (Amber by default, or Classic, Emerald, Violet) live in the sidebar; each has a light and a dark version (Classic can also follow your system; the other three start dark), and your choice is remembered per browser. Search and filters on Assets, Findings and Host decisions live in the URL, so a filtered view can be bookmarked or shared.
+A finished scan has five sections. Each tab answers one question:
+
+| Section | Tab | The question it answers |
+|---|---|---|
+| **Overview** | Overview | How bad is it, and where do I start? |
+| **Inventory** | Assets, IPs, DNS | What do we have exposed? |
+| **Risk** | Dashboard | Why is the rating what it is? |
+| | Attack paths | How could this be chained, and how do I break it? |
+| **Work** | Dashboard | What's due, what's stuck and who has what? |
+| | Findings | What is wrong, and is it real? |
+| | Host decisions | Whose is each host, and who owns it? |
+| | Changes | What is different from last time? |
+| **Outputs** | AI, Reports, Files | What do I hand on? |
 
 ![Overview: the briefing, with the verdict, where to start, what changed and what wasn't checked, above the number cards](screenshots/overview.jpg)
 
-| Tab | What it holds |
-|---|---|
-| **Overview** | Opens with a short briefing: the RAG verdict and [why](#the-rag-verdict), the three things to start with, what came back, is new, changed severity or was fixed since the last scan, and what the scan couldn't see, including how many checks were turned off or skipped. Each number links to where it comes from. A green rating reads "Green, but not everything was checked" when anything was left out. KPI boxes (security posture, findings, assets in scope, attack paths; an arrow means the number of findings or hosts changed since the previous scan, and the text says how; a different earlier rating is named, not called better or worse, because the two scans may not have checked the same things), a worst-first list that carries on from the briefing's three, and 16 counts folded under **At a glance**. The rest follows in the same order in every layout. **Exposure:** open services, exposure by asset class, an area × severity heatmap whose numbers open those findings, the surface map (a treemap of where risk concentrates, an attack graph of how it chains, and every attack path drawn as a chain from the internet to the impact), and the agent / MCP (non-human identity) inventory. **Threats:** a version-confidence CVE matrix with the CVEs listed under it, and an ATT&CK tactic-coverage radar. **Change:** what is new, came back, was resolved or wasn't checked, and findings over time by severity, with the same numbers as one line behind a fold. **Hygiene:** new hosts to decide on, one card for what the scan saw and what it couldn't (each source, with the reason for anything not collected: no key, turned off, or a scan stage's BBOT module that didn't load; the checks that failed or didn't run, and what each one does), email security, sign-in pages, the third parties your sites and domains rely on, the Microsoft tenant behind your domains, discovered emails and technologies. A scan-window selector re-ranges the trend charts. An *Incomplete scan* banner appears if any stage failed, so a green rating is never mistaken for a clean bill. |
-| **AI** | Optional local-model board narrative and technical appendix, with an approve-for-report gate, plus **Copy for AI** (see [Integrations](#integrations)). Says so when no model is set up. |
-| **Changes** | Against any earlier scan: new and removed hosts, **new public IP addresses** of yours (not a CDN's or third party's), **certificates issued** that it hadn't seen, with any issuer not used before for that domain marked, ports opened and closed with management ports such as RDP and SSH named (ports a skipped stage or broken-off BBOT pass couldn't confirm are listed as not checked), new and resolved findings, **regressions** in their own section at the top, then earlier findings this scan **didn't check** because their stage was skipped or didn't finish, or their BBOT pass broke off, failed or never reached their host, or their address looked like a shared platform this time (each says why; they are neither fixed nor confirmed, stay listed until a scan looks for them, someone dismisses them or excludes their host, or, for a medium or lower web or TLS finding, the host is gone, and Overview and Findings link here), DNS drift and RAG movement. Lists with nothing in them share one line at the end, except those this scan is known not to have fully checked. Resolved findings are split into **with a ticket**, **by hand** and **with no ticket**, and, when comparing into the latest scan, one whose ticket can now be closed says so. |
-| **Assets** | Every in-scope host: status, IPs, technologies and versions (a chip is coloured by the CVE that matched it), TLS expiry, ports, CMDB / third-party / CDN flags, issue counts, risk score, and a screenshot column when any were taken. Select a host for its facts, evidence, findings and status in one drawer. |
-| **IPs** | Resolved IPs, their services, the hosts sharing each one and the open findings on those hosts. Sortable by address, host count, open findings or netblock. |
-| **DNS** | Every resolved record (A/AAAA, CNAME, NS/MX, TXT, CAA), sortable by host, type or value. A record an open finding is about (a possible takeover, an SPF problem, a private address) is marked and links to it; no mark doesn't mean a record is safe. |
-| **Dashboard** (Risk) | Why the rating is what it is: its rules and what would change it, where the score comes from, whether there is a clear attack path, crown jewels at risk, findings past their SLA and regressions. The explanations start folded, and a short list says what the page can't tell you. The Security posture card opens it. |
-| **Attack paths** | Kill chains with precondition, impact, assets, MITRE ATT&CK/ATLAS links, agent-risk tags, and likelihood. Each says how to break it, links the finding behind it if there is one, and names who has the hosts it starts from. Theoretical only. |
-| **Findings** (Work) | Grouped by issue; each opens on its own page with a **Detail** tab (four questions in order: is it real here, how bad is it, how would an attacker use it, how do I fix it, beside an urgency card with a verdict and the four lights real, reachable, exploited and valuable; CVSS, EPSS, KEV and each CVE's affected versions and fix; MITRE ATT&CK techniques with their tactic and whether the path is observed or theoretical; remediation and AI fix steps, evidence, references) and a **Triage** tab (an Actions required list saying what to do, who does it and when, then the lifecycle rail, owner, ticket, SLA and each host's decisions). See [Findings and triage](#findings-and-triage). |
-| **Dashboard** (Work) | Where Work opens: what is overdue or due soon, hosts with no owner, the bottleneck step, SLA health per priority, the five hosts to do next and workload by owner. Each number opens the list it counts. It ends with a handover note to copy. See [Work → Dashboard](#seeing-it-at-a-glance). |
-| **Host decisions** (Work) | Every host in scope: whose it is, how critical it is and who owns it, with the evidence needed to decide. A decision applies to all the host's findings but doesn't close any of them. When the next scan completes, it carries over if that scan found the host again. Work dashboard tiles open it already filtered, its address is still `?tab=triage`, and each finding's Triage tab carries the same per-host controls. See [Findings and triage](#findings-and-triage). |
-| **Files** | Read-only browser of the run folder. Each folder names the checks that write to it. HTML downloads rather than opens, since tool output can be hostile. |
-| **Reports** | Pick by who will read it. For your team, the full document with real host names; for someone outside (a vendor, insurer or the board), a **redacted share-zip** (hosts, IPs and emails become `asset-01` / `ip-07` / `email-01`, the root domain hidden everywhere including the file name) safe to send outside the team. Both end with queries for hunting ARTEX activity in your own logs, which the app never runs itself. |
+**Getting around.** **Settings → Appearance** chooses the layout (**Rail** by default, or Sidebar, Chapters, Original) and the colour (Amber by default, or Classic, Emerald, Violet, each light and dark), and can install more themes: a theme is a small JSON file of colours, never code ([format](REFERENCE.md)). Your choice is remembered in the browser. In the Rail, Sidebar and Chapters layouts the Overview splits into Posture, Exposure, Threats, Change and Hygiene. **⌘K** jumps to any page or scan. Searches and filters on Assets, Findings and Host decisions are kept in the address, so you can bookmark or share a view. On a phone the sidebar closes to a **Menu** button. The scan header says how long ago it ran; **Delete scan** is under **More**, and on a phone so are **Export report** and **Schedule**.
+
+### Overview
+
+The briefing comes first: the RAG verdict and [why](#the-rag-verdict), three things to start with, what came back, is new, changed severity or was fixed, and what the scan couldn't see. Each number links to where it comes from. A green rating reads **"Green, but not everything was checked"** when anything was left out, and an *Incomplete scan* banner appears if a stage failed.
+
+Below it are the number cards (an arrow means a count changed since the previous scan, and the text says how; an earlier rating is named, not called better or worse, because the two scans may not have checked the same things), the rest of the worst findings, and 16 counts folded under **At a glance**. Then, in the same order in every layout:
+
+- **Exposure:** open services, asset classes, an area × severity heatmap, the surface map (where risk concentrates, how it chains, every attack path) and the agent / MCP inventory.
+- **Threats:** CVEs by how well their version is confirmed, and ATT&CK tactic coverage.
+- **Change:** what is new, came back, was resolved or wasn't checked, and findings over time.
+- **Hygiene:** new hosts to decide on, what the scan saw and couldn't (with the reason for each gap: no key, turned off, or a module that didn't load), email security, sign-in pages, third parties, the Microsoft tenant, discovered emails and technologies.
+
+### Inventory
+
+**Assets** lists every in-scope host with its status, IPs, technologies and versions, TLS expiry, ports, CMDB / third-party / CDN flags, issue counts, risk score and any screenshot. **IPs** shows each address, its services, the hosts sharing it and their open findings. **DNS** shows every record, and marks the ones an open finding is about (no mark doesn't mean a record is safe). Selecting a row opens the host, with its facts, evidence and findings.
+
+### Risk
+
+The **Dashboard** explains the rating: the rules that fired and what would change them, where the score comes from, whether there is a clear attack path, crown jewels at risk, late findings and regressions, and what the page can't tell you. **Attack paths** gives each chain its precondition, impact, assets and ATT&CK / ATLAS links, says **how to break it** and who has the hosts it starts from. All paths are theoretical; nothing is tried against your systems.
 
 ![Attack paths: each with how to break it and who has the hosts it starts from](screenshots/attack-paths.jpg)
 
 ### Findings and triage
 
-- **Status.** Mark a finding observation, verified, resolved or false positive. Resolved and false-positive findings stay listed but leave the counts and the RAG verdict. The status filter also splits open findings by whether a ticket covers them, and resolved ones by ticket or by hand.
-- **A false positive needs a reason.** Choose one of six: the fix is already in; wrong product, version or date; belongs to someone else; expected and harmless; the flawed part is off or blocked; something else. *Something else* needs a note, and so does any top-priority finding (one with a score floor, such as a known-exploited CVE). When you mark a whole issue, its top-priority findings are left out for you to decide one at a time. The reason shows on the finding page and in the Findings list; reports leave false positives out. Findings marked before this say "No reason recorded".
-- **Per-host resolve.** A finding that covers several hosts tracks each one: "2 of 3 hosts resolved", with *Mark resolved* per host in the detail view. A host it is resolved on stops counting it towards its score, priority and clock. The issue's own risk follows the hosts still open. So do an issue's host list and count, and the hosts named in Top risks, the CVE register, ticket drafts and AI prompts. The finding resolves when its last host does. A resolved or false-positive finding shows its own hosts, and is scored on its own, not with the others still open in its issue. Like any closed finding, it gets no score floor.
-- **Try the new Work screens** (Settings → Appearance; off by default, still being tested). Findings then opens on *Needs you*: what can't wait, each with the reason. *Plan*, *With owners*, *Check the fix*, *Not checked* and *Dismissed* hold the rest, and *Everything* is the usual list. Group by fix, host or owner. When nothing needs you, it says what the scan didn't look at. A finding's page gets one place to decide: *Real*, *False positive*, *Not ours* or *Send to owner*. Each says what it will do before you save, and what can't be undone. *Undo* puts back the earlier status, reason and note, unless someone has changed the finding since; it goes when you leave or reload the scan. If two people save at the same moment, one change can still be lost (#568). On a screen 1200 px wide or more, a reading pane beside the list shows the current finding and its decision. Keys: *j* and *k* move, *Enter* opens, *x* selects, *r* *f* *n* *e* show a choice without saving it, *u* undoes at once, *?* lists them. Turn them off in that list or in Settings. Select several findings to mark them real or false positive together; top-priority ones are left out, each with a link to decide it alone. In Host decisions, and from a host's name in Findings, *Decide…* opens one window for a host: whose it is, how critical, who owns it, a note and its ticket. It says what each answer will do before you save, and **Undo** takes back the last save in this scan while the window is open (not a ticket). The choice is saved in your browser.
-- **Regressions.** A finding that was resolved in the target's previous scan and is found again opens with a red *Regression* flag, a filter chip and an amber overview reason. False positives carry over with their reason and note instead.
-- **Verified carries over.** A finding you mark verified stays verified in later scans, with its note and date. A CVE finding opens again when a scan reads a different version of the software (for a CVE matched by address, of any software seen there), so someone checks it again. So does one that names another CVE, or turns up at an added address. A scan that reads no version changes nothing.
-- **Risk score.** Findings and assets carry a 0–100 business-risk score and band that fuses severity, exploitability (*act now / verify / defer*), live exposure and the host's business criticality (*crown jewel / standard / low*, set in Host decisions). Each score explains itself in plain English; the weights are tunable in Settings → Defaults → Risk score weights.
-- **AI risk explainer.** Optionally, each finding shows what / why / impact and a "Fix first" verdict built on the curated guidance.
-- **Host decisions.** Each host expands to its IPs, reverse DNS / CNAME, hosting / ASN owner, ports, technology, TLS and findings, with heuristic and local-model suggestions you can accept in one click. Undecided hosts count as unknown (amber). *Investigating* reveals owner, team, ticket and a message. Tables sort by any column header.
-- **Work opens on a dashboard.** Overdue, due soon, no owner, the bottleneck step, SLA health per priority, what to do next and workload by owner, each tile opening Host decisions already filtered.
-- **Work follows the order of work.** Identify, find the owner, escalate, wait on the owner: each host shows its step, a P1 to P4 priority, an SLA clock and a pre-filled brief with the actions the owner must take. See [From finding to fix](#from-finding-to-fix).
-- **By fix.** **By host | By fix** on Work → Host decisions groups the queue by the fix that closes it (one change, many hosts and owners), most urgent first.
-- **See where a finding is in the pipeline.** Every finding row and drawer shows its hosts' stages, owners and tickets as chips, and the drawer adds a lifecycle rail with one next action per host.
-- **Closed tickets are checked by the next scan:** a host reads Verified or Reopened, and the overview keeps new-versus-fixed counts for the last four scans.
-- **Tickets.** **Create ticket** opens a panel that previews a GitHub issue, Jira issue or ServiceNow incident for the host. The ticket carries a **Description** (exposure, and each open finding with its risk score, CVEs with KEV, EPSS and CVSS, version confidence, ATT&CK techniques and evidence), **Triage** (owner, team, criticality, the ATT&CK kill chain, the attack paths through the host and the hosts sharing its servers) and **Remediation** (the built-in fix for each finding, highest risk first, with NVD, KEV, CWE, OWASP and NIST references). You can edit any section (and reset it), add notes and links, and on Remediation ask a configured AI model for extra steps, marked advisory; **Create** sends exactly what the panel shows. GitHub gets Markdown, Jira the same structure in its own format, ServiceNow plain text. Once linked, **Manage ticket** opens the same panel to post a comment (a work note on ServiceNow; the description is never rewritten, so edits made in the tool are kept) or to close, reopen or mark the ticket in progress in the tool. The token needs write access for this: GitHub issues read and write, Jira edit, comment and transition, ServiceNow incident write. When the ticket closes, from here or in the tool, the host's open findings resolve; if it reopens, they go back to their earlier status. A background poller re-checks linked tickets every 15 minutes, so nobody needs to open Host decisions for this to happen.
-- **Carried forward.** When a scan completes, it inherits the previous scan's triage, criticality and linked tickets for every host it found again. Anything already decided on the new scan wins.
-- **From your CMDB.** A ServiceNow CMDB sync fills owner, team and criticality where a host has none, and never replaces what someone set. Hosts not yet under investigation show what's known about them on their row.
-- **Triage steps and what the asset links to.** A finding's **Triage** tab walks each affected host through four steps (is it ours, how critical, who owns it, escalate), with the next one recommended at the top. Every step offers what the scan suggests first, with its evidence, then the other choices, then your own; a choice saves on click, and **Apply my choices to all hosts** saves it for every host of the finding. The owner's actions are a checklist you can untick or add to, and the ticket carries exactly what is ticked. Below the steps, **What this asset is** and **What it links to** show upstream and downstream, each line tagged **fact** (DNS, ASN, TLS), **shared** (shares a server or certificate), **web** (a page mentions it) or **declared** (you or ServiceNow said so). A scan sees an estate from outside and can't tell which application calls which, so only declared lines are confirmed dependencies: add **Depends on** / **Used by** on the page, import a CSV (host, relation, target, note), or **Sync from ServiceNow** to read `cmdb_rel_ci` (read-only). Web references are host names found on each live host's front page (scripts, styles, forms, frames, redirects); the pages behind them are never fetched.
-
 ![Findings: issues by severity, each with its host, source, owner and ticket](screenshots/findings.jpg)
+
+Findings are grouped by issue. Each opens on its own page with a **Detail** tab (is it real here, how bad, how would an attacker use it, how do I fix it, beside an urgency card) and a **Triage** tab (what to do, who does it and by when).
+
+- **Status.** Observation, verified, resolved or false positive. Resolved and false-positive findings stay listed but leave the counts and the rating.
+- **A false positive needs a reason:** the fix is already in; wrong product, version or date; belongs to someone else; expected and harmless; the flawed part is off or blocked; something else. *Something else* needs a note, and so does any top-priority finding. Marking a whole issue leaves its top-priority findings for you to decide one at a time. Older ones say "No reason recorded", and reports leave false positives out.
+- **Verified carries over** to later scans. A CVE finding opens again if a scan reads a different version of the software (for a CVE matched by address, of any software seen there), or it names another CVE or turns up at a new address.
+- **Regressions.** A finding resolved in the previous scan and found again is flagged. False positives carry over with their reason and note.
+- **Per host.** A finding on several hosts can be resolved host by host; score, priority and clock follow the hosts still open.
+- **Risk score.** 0–100 per finding and asset, with the reasons spelled out. See [how risk is worked out](#how-risk-is-worked-out).
+- **AI risk explainer** (optional): what, why, impact and a "Fix first" verdict for a finding, built on the curated guidance.
+- **Not checked.** A finding a scan couldn't look at again stays listed, with why, until a scan looks for it, someone dismisses it or excludes its host (or, for a medium or lower web or TLS finding, the host is gone).
+
+### The new Work screens (optional)
+
+Turn on **Settings → Appearance → Try the new Work screens**. It is off by default and still being tested, and the choice is saved in your browser.
+
+![The new Findings list: what needs you, with the reason for each row, and a reading pane with the decision](screenshots/new-findings.jpg)
+
+![One window per host: whose it is, how critical, who owns it, and what each answer will do](screenshots/new-host-window.jpg)
+
+- **A list that starts with what needs you**, with the reason for each row. *Plan*, *With owners*, *Check the fix*, *Not checked* and *Dismissed* hold the rest, and *Everything* is the usual list. Group by fix, host or owner. When nothing needs you, it says what the scan didn't look at.
+- **One place to decide** on a finding: *Real*, *False positive*, *Not ours* or *Send to owner*. Each says what it will do before you save, and what can't be undone. **Undo** restores the earlier status, reason and note, unless someone has changed the finding since; it goes when you leave or reload the scan.
+- **A reading pane** beside the list on screens 1200 px or wider.
+- **Keys:** *j* and *k* move, *Enter* opens, *x* selects, *r* *f* *n* *e* show a choice without saving it, *u* undoes at once, *?* lists them all. Turn them off in that list or in Settings.
+- **Several at once:** mark selected findings real or false positive together. Top-priority ones are left out, each with a link to decide it alone.
+- **One window per host**, from Host decisions or a host's name: whose it is, how critical, who owns it, a note and its ticket, with what each answer will do. **Undo** takes back the last save while the window is open, but not a ticket.
+
+If two people save at the same moment, one change can still be lost ([#568](https://github.com/high5ive-64/asm-console/issues/568)).
+
+### Host decisions, and tickets
+
+- **Every host in scope** opens to its IPs, names, hosting owner, ports, technology, TLS and findings, with suggestions you can accept in one click. A decision applies to all the host's findings but closes none of them. Undecided hosts count as unknown (amber). *Investigating* adds owner, team, ticket and a message.
+- **By host | By fix** groups the queue by the host, or by the one change that closes several findings.
+- **Stage chips** on every finding show where its hosts are (step, owner, ticket), and the finding's drawer adds the next action per host.
+- **Triage tab.** Four steps for each host (is it ours, how critical, who owns it, escalate), each offering what the scan suggests with its evidence first. A choice saves on click. The owner's actions are a checklist, and the ticket carries exactly what is ticked.
+- **What the host links to:** upstream and downstream, each line marked **fact**, **shared**, **web** or **declared**. Only declared lines are confirmed dependencies: add them by hand, import a CSV or sync from ServiceNow.
+- **Create ticket** previews a GitHub issue, Jira issue or ServiceNow incident, with description, triage and remediation sections you can edit. It names the decision made about the host. **Create** sends exactly what you see. **Manage ticket** posts a comment or changes the ticket's state. The token needs write access: GitHub issues, Jira edit, comment and transition, ServiceNow incident write.
+- **A closed ticket resolves its findings**, and reopening it puts them back. Linked tickets are checked every 15 minutes, and the next scan says whether each host reads **Verified** or **Reopened**.
+- **Carried forward.** A new scan keeps the previous triage, criticality and tickets for hosts it found again. A ServiceNow CMDB sync fills empty owner, team and criticality, and never overwrites what someone set.
+
+### Changes
+
+Against any earlier scan: new and removed hosts, new public IPs of yours, new certificates (and any unfamiliar issuer), ports opened and closed, new and resolved findings, DNS drift and rating movement. **Regressions** come first, then what this scan **didn't check** and why. Resolved findings are split into with a ticket, by hand and with no ticket.
+
+### AI, Reports and Files
+
+- **AI:** an optional local-model board narrative and appendix, which you approve before it enters a report, and **Copy for AI** (see [Integrations](#integrations)).
+- **Reports:** For your team, the full document with real host names; for someone outside (a vendor, insurer or the board), a **redacted share-zip** (hosts, IPs and emails become `asset-01` / `ip-07` / `email-01`, the root domain hidden everywhere including the file name) safe to send outside the team. Both end with queries for hunting ARTEX activity in your own logs, which the app never runs itself.
+- **Files:** Read-only browser of the run folder. Each folder names the checks that write to it. HTML downloads rather than opens, since tool output can be hostile.
 
 ## From finding to fix
 
