@@ -160,7 +160,7 @@ for (const scheme of ["light", "dark"] as const) for (const color of ["classic",
   test(`axe: Changes, ${color} ${scheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.addInitScript(([c, s]) => {
-      localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: c, rail: "hover" }));
+      localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: c, rail: "hover", work: false }));
       localStorage.setItem("asm-theme", s);
     }, [color, scheme]);
     await page.goto(`/scans/${LATEST}?tab=changes`);

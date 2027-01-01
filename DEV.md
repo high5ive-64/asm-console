@@ -137,7 +137,7 @@ So urgent work on a ticket linked before migration `038` stays in Needs you, unt
 
 ### The new Work screens
 
-*Try the new Work screens* (Settings → Appearance) is `work: true` in `Prefs` (`designs.ts`), absent when off. With it on, `Results.tsx` draws `WorkQueue.tsx` for the Findings tab instead of `FindingsTab`, and hands it `FindingsTab` as its *Everything* view, because tabs may not import each other. With it off nothing of the new list runs, and `e2e/work-queue.e2e.ts` checks the requests.
+The new Work screens are the default. Unticking *Use the new Work screens* (Settings → Appearance) saves `work: false` in `Prefs` (`designs.ts`); it is absent when on. With it on, `Results.tsx` draws `WorkQueue.tsx` for the Findings tab instead of `FindingsTab`, and hands it `FindingsTab` as its *Everything* view, because tabs may not import each other. With it off nothing of the new list runs, and `e2e/work-queue.e2e.ts` checks the requests.
 
 - **The order and the reasons come only from `workQueue()`.** `queueView.ts` filters and groups that order. Don't add a sort, rule or score to either file.
 - **The address holds everything:** `view`, `group`, `severity` and `q`. A link with any parameter but no known `view` opens *Everything*, so old links show the same rows. A link that promises every finding uses `everyFinding()` (`viewState.ts`), not `{}`, which opens *Needs you*.
@@ -168,7 +168,7 @@ All of it is in `WorkQueue.tsx`, which draws `ReadingPane.tsx` from 1200 px. `e2
 
 ### The decision panel
 
-With *Try the new Work screens* on, `FindingPage` draws `DecisionPanel.tsx` under a three-row header (`FindingHeaderShort`), and question 1 loses its own verdict (`Verdict`). With it off, neither runs; `e2e/decision-panel.e2e.ts` checks the page and its requests.
+With the new Work screens on, `FindingPage` draws `DecisionPanel.tsx` under a three-row header (`FindingHeaderShort`), and question 1 loses its own verdict (`Verdict`). With it off, neither runs; `e2e/decision-panel.e2e.ts` checks the page and its requests.
 
 - **The caller holds the open choice (`choice`) and the last decision (`last`).** A reading pane or a key can drive it by setting `choice`. `Results.tsx` holds `last`, because every link remounts the finding page and Undo must outlive that. It is not saved anywhere, so a reload ends it. `draft` (what is open and typed) is there for the same reason; it is optional, and without it nothing is kept. Clear it only for the finding it is about, as a slow save can end on another finding's page. An open choice is drawn only while `choicesFor()` offers it.
 - **Each sentence states what the server does.** They are in `effectOf()` (`decision.ts`). If you change `findings_patch`, `stamp_first_seen`, `_needs_new_check` or `clock_since`, check them.

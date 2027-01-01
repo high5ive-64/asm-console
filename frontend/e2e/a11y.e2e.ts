@@ -117,7 +117,7 @@ for (const { theme, scheme, layout, design, screens, pin } of MODES) {
   test.describe(`a11y ${theme}`, () => {
     test.use({ colorScheme: scheme });
     test.beforeEach(async ({ page }) => {
-      await page.addInitScript((j) => localStorage.setItem("asm-theme-prefs", j), JSON.stringify({ layout, color: design, rail: "hover" }));
+      await page.addInitScript((j) => localStorage.setItem("asm-theme-prefs", j), JSON.stringify({ layout, color: design, rail: "hover", work: false }));
       if (pin) await page.addInitScript(() => localStorage.setItem("asm-theme", "light"));
     });
     for (const s of screens) {

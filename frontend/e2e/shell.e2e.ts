@@ -16,7 +16,7 @@ const PHONE = { width: 390, height: 844 };
 const look = (page: Page, layout: string, color: string, mode?: "light" | "dark") => page.addInitScript(([p, m]) => {
   localStorage.setItem("asm-theme-prefs", p!);
   if (m) localStorage.setItem("asm-theme", m);
-}, [JSON.stringify({ layout, color, rail: "hover" }), mode]);
+}, [JSON.stringify({ layout, color, rail: "hover", work: false }), mode]);
 const open = async (page: Page, tab = "findings") => {
   await page.goto(`/scans/${LATEST}?tab=${tab}`);
   await expect(page.locator(".results-header")).toBeVisible();

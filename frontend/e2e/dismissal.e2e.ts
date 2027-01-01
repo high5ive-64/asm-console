@@ -9,7 +9,7 @@ const ISSUE = /Application Error Disclosure/;
 const PATH = new RegExp(`/api/scans/${LATEST}/findings$`);
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover" })));
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover", work: false })));
 });
 
 /** Answer the page's writes without saving them, and collect what it sent. */

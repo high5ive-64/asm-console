@@ -292,7 +292,7 @@ const scheme = (page: Page) => page.evaluate(() => getComputedStyle(document.doc
 for (const color of ["emerald", "violet", "amber"]) {
   test(`${color} is dark by default, even when the OS prefers light, and light when asked (#201)`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
-    await page.addInitScript((c) => { if (!sessionStorage.getItem("seen")) { sessionStorage.setItem("seen", "1"); localStorage.clear(); localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: c, rail: "hover" })); } }, color);
+    await page.addInitScript((c) => { if (!sessionStorage.getItem("seen")) { sessionStorage.setItem("seen", "1"); localStorage.clear(); localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "rail", color: c, rail: "hover", work: false })); } }, color);
     await page.goto("/settings");
     expect(await scheme(page)).toBe("dark");
     await expect(html(page)).not.toHaveAttribute("data-theme", /.+/);

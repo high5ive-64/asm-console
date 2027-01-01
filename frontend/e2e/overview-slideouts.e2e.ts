@@ -3,7 +3,7 @@ import { LATEST } from "./helpers";
 
 // #192: asset class, ATT&CK and CVE confidence open a slide-out, in every layout the Overview shows them in.
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover" })));
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover", work: false })));
   await page.goto(`/scans/${LATEST}`);
 });
 

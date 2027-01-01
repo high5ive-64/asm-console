@@ -4,7 +4,7 @@ import { LATEST } from "./helpers";
 // #214: a finding's place in the work pipeline: chips on every row that names it, and on its page's Triage tab a lifecycle rail with
 // one row per host and the next action for each. Read-only: opening a brief or a ticket panel writes nothing.
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover" })));
+  await page.addInitScript(() => localStorage.setItem("asm-theme-prefs", JSON.stringify({ layout: "original", color: "amber", rail: "hover", work: false })));
 });
 
 const openFromOverview = async (page: import("@playwright/test").Page, pill: string) => {

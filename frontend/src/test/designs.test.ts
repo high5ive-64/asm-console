@@ -52,19 +52,19 @@ describe("the saved look (#181)", () => {
 });
 
 describe("Try the new Work screens", () => {
-  it("is off unless it was turned on, and only true turns it on", () => {
+  it("is on unless it was turned off, and only false turns it off", () => {
     expect(readPrefs().work).toBeUndefined();
-    for (const work of [false, "true", 1]) {
+    for (const work of [true, "false", 0]) {
       store[PREFS_KEY] = JSON.stringify({ layout: "rail", color: "amber", rail: "hover", work });
       expect(readPrefs().work).toBeUndefined();
     }
   });
 
-  it("is saved with the look, survives a change of colour, and off leaves nothing behind", () => {
+  it("stays off once turned off, through a change of colour, and on leaves nothing behind", () => {
     initTheme();
-    setPrefs({ work: true });
+    setPrefs({ work: false });
     setPrefs({ color: "violet" });
-    expect(readPrefs()).toEqual({ layout: "rail", color: "violet", rail: "hover", work: true });
+    expect(readPrefs()).toEqual({ layout: "rail", color: "violet", rail: "hover", work: false });
     setPrefs({ work: undefined });
     expect(JSON.parse(store[PREFS_KEY])).toEqual({ layout: "rail", color: "violet", rail: "hover" });
   });
