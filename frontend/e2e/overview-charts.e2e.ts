@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { LATEST } from "./helpers";
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
+
 // #179: the gauge, rings, segmented bar and sparkline on the Overview cards. They add to the numbers, never replace them.
 for (const design of ["classic", "emerald", "violet", "amber"]) {
   test(`${design}: the Overview cards draw the gauge, rings and bar, and stay clickable (#179)`, async ({ page }) => {

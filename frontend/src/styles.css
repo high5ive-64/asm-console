@@ -1272,6 +1272,9 @@ ul.cov { list-style: none; margin: 8px 0 0; padding: 0; }
 @media (max-width: 600px) {
   .tabs { overflow-x: auto; scrollbar-width: none; }
   .tab { flex: none; white-space: nowrap; }
+  /* #241: Work has four tabs; closer together they all fit at 390px, so none is hidden past the edge */
+  :root nav.subtabs:has(> :nth-child(4)) { gap: 0; justify-content: space-between; }
+  :root .subtabs:has(> :nth-child(4)) .tab { padding-inline: 4px; font-size: 13px; }
 }
 
 /* #185: the static demo's scan lists */

@@ -254,8 +254,8 @@ export function crownRisk(hosts: TriageHost[]): { host: string; issues: number; 
 export const overdueHosts = (hosts: TriageHost[]): TriageHost[] =>
   hosts.filter((h) => h.work?.sla?.overdue && h.work.stage !== "closed").sort((a, b) => (a.work!.sla!.left_days) - (b.work!.sla!.left_days));
 
-// ---- the Work dashboard (#215): everything counted from the Triage list, so a tile and its filtered list always agree ----
-/** The filters a dashboard tile hands to Triage. `stage` may also be "open" (not closed); `owner` may be "none". */
+// ---- the Work dashboard (#215): everything counted from the Host decisions list, so a tile and its filtered list always agree ----
+/** The filters a dashboard tile hands to Host decisions. `stage` may also be "open" (not closed); `owner` may be "none". */
 export type WorkFilter = { stage?: string; overdue?: boolean; due?: boolean; owner?: string; priority?: string };
 export const DUE_SOON_DAYS = 3;
 const isOpen = (h: TriageHost): boolean => !!h.work && h.work.stage !== "closed";
@@ -276,7 +276,7 @@ export function matchesWork(h: TriageHost, f: WorkFilter): boolean {
   return true;
 }
 
-/** Most urgent first: priority, then the least time left on the SLA, then the most issues (the Triage queue's order). */
+/** Most urgent first: priority, then the least time left on the SLA, then the most issues (the Host decisions order). */
 export const urgentFirst = (a: TriageHost, b: TriageHost): number =>
   priorityRank(a.work?.priority) - priorityRank(b.work?.priority)
   || (a.work?.sla?.left_days ?? 9999) - (b.work?.sla?.left_days ?? 9999)

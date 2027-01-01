@@ -3,6 +3,8 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { card, LATEST, OLDEST } from "./helpers";
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
+
 // #517: a finding the scan could not check is neither fixed nor clean, and every list that got shorter says so.
 // The seed's latest scan skipped the port check, so "SSH exposed" on staging is one.
 const LINE = "1 earlier finding wasn't checked in this scan";

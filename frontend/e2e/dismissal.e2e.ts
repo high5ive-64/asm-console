@@ -2,6 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, Page, Request, test } from "@playwright/test";
 import { LATEST } from "./helpers";
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));   // a reply still being mocked must not outlive its test
+
 // Marking a false positive asks for a reason first (#516), in the Findings tab and on the finding page, with the keyboard alone.
 const ISSUE = /Application Error Disclosure/;
 const PATH = new RegExp(`/api/scans/${LATEST}/findings$`);
