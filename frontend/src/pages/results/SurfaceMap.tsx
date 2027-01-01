@@ -106,7 +106,7 @@ export function SurfaceMap(props: { scanId: string; issues: ScanIssue[] | null; 
       }
     >
       {mode === "graph" && paths.length > 0 && (
-        <p className="small mt-0">Left: your hosts. Right: what an attacker could do with them. <button type="button" className="linklike" onClick={() => props.go({ tab: "paths", filter: {} })}>How to break each path</button></p>
+        <p className="small mt-0">Left: your hosts. Right: what an attacker could do with them. <button type="button" className="linklike small" onClick={() => props.go({ tab: "paths", filter: {} })}>How to break each path</button></p>
       )}
       {mode === "tree" && (
         <div className="smap-sevfilter">
