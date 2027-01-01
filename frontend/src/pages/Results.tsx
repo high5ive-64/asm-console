@@ -1,6 +1,7 @@
 import { KeyboardEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { api, capabilities, NavLink, ResultsTab, Scan, SearchResponse } from "../api";
-import { invalidateScan } from "../scanData";
+import { usePrefs } from "../designs";
+import { invalidateScan, refreshScan } from "../scanData";
 import { useStages } from "../stages";
 import { Chip, Button, ErrorBoundary, MoreMenu, useNarrow } from "../components/ui";
 import { AiScanTab } from "./results/Ai";
@@ -18,6 +19,7 @@ import { RiskDashboard } from "./results/RiskDashboard";
 import { ReportsTab } from "./results/Reports";
 import { TriageTab } from "./results/Triage";
 import { WorkDashboard } from "./results/WorkDashboard";
+import { WorkQueue } from "./results/WorkQueue";
 import { Entity, EntityKind, OvSec, SEV_TONE, readView, setResultsOpen, tabLabel, viewUrl } from "./results/shared";
 
 const SECTIONS: { key: string; label: string; tabs: ResultsTab[] }[] = [
@@ -44,6 +46,7 @@ const moveTab = (e: KeyboardEvent<HTMLElement>) => {
  *  `children` go between that row and the tabs. */
 export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   const narrow = useNarrow();
+  const { work } = usePrefs();
   useStages(); // tool labels come from the stage registry; re-render once it has loaded
   const [view0] = useState(readView);
   const [tab, setTab] = useState<ResultsTab>(view0.tab);
@@ -95,7 +98,11 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
   const running = props.scan.status === "running";
   // stages change the shared answers (scanData): fetch them again on opening the results, on each tab while the scan runs, and when it ends
   const runNav = running ? nav : 0;
-  useEffect(() => invalidateScan(props.scan.id), [running, runNav, props.scan.id]);
+  const ran = useRef(running);
+  useEffect(() => {   // when it ends, a request still under way may have been answered before the last stage saved
+    (ran.current && !running ? invalidateScan : refreshScan)(props.scan.id);
+    ran.current = running;
+  }, [running, runNav, props.scan.id]);
   const activeSection = SECTIONS.find((sec) => sec.tabs.includes(tab)) ?? SECTIONS[0];
   const share = (close?: () => void) => (
     <>
@@ -152,7 +159,8 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
       {tab === "assets" && <AssetsTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
       {tab === "ips" && <IpsTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
       {tab === "paths" && <AttackPathsTab key={nav} scanId={props.scan.id} go={go} />}
-      {tab === "findings" && <FindingsTab key={nav} scanId={props.scan.id} initial={filter} onOpen={openFinding} go={go} />}
+      {tab === "findings" && !work && <FindingsTab key={nav} scanId={props.scan.id} initial={filter} onOpen={openFinding} go={go} />}
+      {tab === "findings" && work && <WorkQueue key={nav} scan={props.scan} initial={filter} onOpen={openFinding} go={go} everything={(p) => <FindingsTab {...p} />} />}
       {tab === "finding" && <FindingPage key={nav} scanId={props.scan.id} initial={filter} go={go} onEntity={openEntity} />}
       {tab === "dashboard" && <WorkDashboard key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
       {tab === "triage" && <TriageTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}

@@ -88,3 +88,12 @@ test.describe("narrow screen", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);   // no sideways scroll
   });
 });
+
+test("after a ServiceNow sync, owners and due dates are asked for again", async ({ page }) => {
+  await page.route("**/api/cmdb/sync", (route) => route.fulfill({ json: { links: 2 } }));   // nothing is contacted or saved
+  const view = await openTriage(page);
+  await page.waitForLoadState("networkidle");
+  const again = page.waitForRequest((r) => r.url().endsWith(`/api/scans/${LATEST}/triage`), { timeout: 5_000 });
+  await view.getByRole("button", { name: "Sync from ServiceNow" }).click();
+  await again;
+});

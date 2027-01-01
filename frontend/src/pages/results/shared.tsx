@@ -7,7 +7,7 @@ import { useScan } from "../../scanData";
 import { SEVS, hostsOf } from "../../transforms";
 import { Button, Card, Chip, LoadError, Tone } from "../../components/ui";
 // the open view of a scan (tab, filters, Overview section) lives in ../../viewState so the sidebar can use it too
-export { OV_SECTIONS, SectionsCtx, pushView, readView, setResultsOpen, tabLabel, useResultsOpen, useViewParams, viewUrl } from "../../viewState";
+export { OV_SECTIONS, SectionsCtx, backToList, everyFinding, leaveList, listPlace, pushView, readView, setResultsOpen, tabLabel, useResultsOpen, useViewParams, viewUrl } from "../../viewState";
 export type { OvSec, View } from "../../viewState";
 
 export const SEV_TONE: Record<string, Tone> = { critical: "bad", high: "bad", medium: "warn", low: "info", info: "muted" };

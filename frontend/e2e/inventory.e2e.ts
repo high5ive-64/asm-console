@@ -259,6 +259,31 @@ test("when the scan ends, rows and counts refresh together and keep the search a
   }
 });
 
+test("an answer asked for before the last stage saved is not kept when the scan ends", async ({ page }) => {
+  let ended = false, asked = 0, release = () => {};
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route(`**/api/scans/${LATEST}/candidates`, async (route) => {
+    const r = await route.fetch(), body = await r.json();
+    body.scan.status = ended ? "completed" : "running";
+    await route.fulfill({ response: r, json: body });
+  });
+  await page.route(`**/api/scans/${LATEST}/findings`, async (route) => {
+    const r = await route.fetch(), body = await r.json(), last = ended;
+    asked++;
+    if (!last) await held;
+    else body.findings.push({ ...body.findings[0], id: 9999, title: "From the last stage", group: "From the last stage", issue: "last", hosts_resolved: [], status: "observation" });
+    await route.fulfill({ response: r, json: body });
+  });
+  await page.goto(`/scans/${LATEST}?tab=findings`);
+  await page.locator("button.step-btn", { hasText: "Results" }).click();
+  await expect(page.getByText("The scan is still running")).toBeVisible();
+  await expect.poll(() => asked).toBe(1);
+  ended = true;
+  await expect(page.getByText("The scan is still running")).toHaveCount(0, { timeout: 10_000 });   // the page asks every 4 seconds
+  release();
+  await expect(page.getByRole("button", { name: "From the last stage" })).toBeVisible();
+});
+
 test("DNS marks the records an open finding is about and links to it", async ({ page }) => {
   await page.goto(`/scans/${LATEST}?tab=dns`);
   const cname = page.locator("table tbody tr", { hasText: "acme-legacy.herokuapp.com" });

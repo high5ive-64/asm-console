@@ -13,7 +13,7 @@ import { SevChip } from "./AttackPathCards";
 import { mitreChips } from "./EntityDrawer";
 import { RatingView } from "./OverviewDrawers";
 import { FeaturedPath, Hero, ObservedCard, Reveal, ServicesCard, TrendCard, day } from "./RiskTop";
-import { AREA_LABEL, CAT_LABEL, NONE, OpenEntity, RiskChip, SEV_TONE, agePhrase, pickAssets } from "./shared";
+import { everyFinding, AREA_LABEL, CAT_LABEL, NONE, OpenEntity, RiskChip, SEV_TONE, agePhrase, pickAssets } from "./shared";
 
 const BAND_COLOR: Record<string, string> = { critical: "var(--bad)", high: "var(--warn)", medium: "var(--info)", low: "var(--muted)", unscored: "var(--panel-3)" };
 const BANDS = ["critical", "high", "medium", "low", "unscored"];
@@ -156,7 +156,7 @@ function Score(p: { findings: FindingsResponse["findings"]; go: (l: NavLink) => 
       <div className="rd-ring">
         <Ring segs={segs} label={label} centre={String(open)} />
         <div className="rd-legend">
-          {segs.filter((s) => s.value).map((s) => <button key={s.key} className="chip" onClick={() => p.go({ tab: "findings", filter: {} })} title="Open the Findings tab">{s.value} {s.label}</button>)}
+          {segs.filter((s) => s.value).map((s) => <button key={s.key} className="chip" onClick={() => p.go({ tab: "findings", filter: everyFinding() })} title="Open the Findings tab">{s.value} {s.label}</button>)}
         </div>
       </div>
       <SegBar label={`Open findings by area: ${Object.entries(byArea).map(([a, n]) => `${n} ${AREA_LABEL[a] ?? a}`).join(", ")}`}

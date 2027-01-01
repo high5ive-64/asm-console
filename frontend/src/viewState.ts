@@ -3,6 +3,7 @@
 // use it, so it sits outside pages/ and components/.
 import { createContext, useEffect, useState, useSyncExternalStore } from "react";
 import type { ResultsTab } from "./api";
+import { getPrefs } from "./designs";
 
 const TABS: { key: ResultsTab; label: string }[] = [
   { key: "overview", label: "Overview" },
@@ -57,6 +58,21 @@ export function viewUrl(v: View): string {
   const s = p.toString();
   return window.location.pathname + (s ? `?${s}` : "") + window.location.hash;   // the hash is the static demo's route (#185)
 }
+
+/** The filter for a link that promises every finding: the new list opens on Needs you, so it has to ask for the whole one. */
+export const everyFinding = (): View["filter"] => (getPrefs().work ? { view: "all" } : {});
+
+/** Where the new findings list was left to open a finding, so Back finds the same view and row. Kept for this visit only. */
+export interface ListPlace { scanId: string; filter: View["filter"]; row: string; shown: number; y: number; opened: number; ids: number[] }
+let left: ListPlace | null = null;
+export const leaveList = (p: ListPlace): void => { left = p; };
+export const listPlace = (scanId: string): ListPlace | null => (getPrefs().work && left?.scanId === scanId ? left : null);
+/** The filter for "Back to Findings": the list as it was left, if that is where this finding was opened. `ids` is what the list sent as previous and next,
+ *  which in Everything is one finding per issue, so `opened` may not be among them. */
+export const backToList = (scanId: string, id: number, sibs: number[]): View["filter"] => {
+  const p = listPlace(scanId);
+  return p && (p.opened === id || p.ids.includes(id)) && (sibs.length ? sibs.join() === p.ids.join() : p.ids.length === 1) ? p.filter : {};
+};
 
 // Whether a scan's Results are on screen, so the sidebar knows its section links have something to drive.
 let resultsOpen = false;
