@@ -85,7 +85,7 @@ To scan a target again now, press **Re-run scan** on the Overview, then press it
 
 A finished scan opens on **thirteen tabs**, grouped into five sections (Overview / Inventory / Risk / Work / Outputs; a finding's own page sits under Work) beside a RAG-aware target sidebar. In the default **Rail** layout (or **Sidebar** / **Chapters**) the sidebar also splits the Overview into five sections (Posture, Exposure, Threats, Change, Hygiene), with Scans, Settings and a quick Theme control at its bottom. On a phone the sidebar closes to a **Menu** button. A scan's header says how long ago it ran; **Delete scan** is under its **More** menu, and on a phone so are **Export report** and **Schedule**. **Settings → Appearance** chooses the layout (Rail, Sidebar, Chapters, Original) and the colour (Classic, Emerald, Violet, Amber, each in light and dark), and can install more themes from a file, pasted text or an https address (a theme is a small JSON file of colours, never code; format in REFERENCE.md). The Overview's top cards chart their figures (a posture gauge, a severity ring, a live-hosts ring, an attack-path bar and a findings sparkline). A **command palette (⌘K)** jumps to any page or scan; a light/dark toggle and a **design picker** (Amber by default, or Classic, Emerald, Violet) live in the sidebar; each has a light and a dark version (Classic can also follow your system; the other three start dark), and your choice is remembered per browser. Search and filters on Assets, Findings and Host decisions live in the URL, so a filtered view can be bookmarked or shared.
 
-![Overview — the RAG verdict, a change-since-last-scan summary, metric cards and the surface map](screenshots/overview.jpg)
+![Overview: the briefing, with the verdict, where to start, what changed and what wasn't checked, above the number cards](screenshots/overview.jpg)
 
 | Tab | What it holds |
 |---|---|
@@ -103,7 +103,7 @@ A finished scan opens on **thirteen tabs**, grouped into five sections (Overview
 | **Files** | Read-only browser of the run folder. Each folder names the checks that write to it. HTML downloads rather than opens, since tool output can be hostile. |
 | **Reports** | Pick by who will read it. For your team, the full document with real host names; for someone outside (a vendor, insurer or the board), a **redacted share-zip** (hosts, IPs and emails become `asset-01` / `ip-07` / `email-01`, the root domain hidden everywhere including the file name) safe to send outside the team. Both end with queries for hunting ARTEX activity in your own logs, which the app never runs itself. |
 
-![Attack paths — kill chains grouped by type, with AI-agent threat tags, likelihood and MITRE mapping](screenshots/attack-paths.jpg)
+![Attack paths: each with how to break it and who has the hosts it starts from](screenshots/attack-paths.jpg)
 
 ### Findings and triage
 
@@ -126,7 +126,7 @@ A finished scan opens on **thirteen tabs**, grouped into five sections (Overview
 - **From your CMDB.** A ServiceNow CMDB sync fills owner, team and criticality where a host has none, and never replaces what someone set. Hosts not yet under investigation show what's known about them on their row.
 - **Triage steps and what the asset links to.** A finding's **Triage** tab walks each affected host through four steps (is it ours, how critical, who owns it, escalate), with the next one recommended at the top. Every step offers what the scan suggests first, with its evidence, then the other choices, then your own; a choice saves on click, and **Apply my choices to all hosts** saves it for every host of the finding. The owner's actions are a checklist you can untick or add to, and the ticket carries exactly what is ticked. Below the steps, **What this asset is** and **What it links to** show upstream and downstream, each line tagged **fact** (DNS, ASN, TLS), **shared** (shares a server or certificate), **web** (a page mentions it) or **declared** (you or ServiceNow said so). A scan sees an estate from outside and can't tell which application calls which, so only declared lines are confirmed dependencies: add **Depends on** / **Used by** on the page, import a CSV (host, relation, target, note), or **Sync from ServiceNow** to read `cmdb_rel_ci` (read-only). Web references are host names found on each live host's front page (scripts, styles, forms, frames, redirects); the pages behind them are never fetched.
 
-![Findings — issues grouped by severity and area, each tracing back to the tool and evidence that produced it](screenshots/findings.jpg)
+![Findings: issues by severity, each with its host, source, owner and ticket](screenshots/findings.jpg)
 
 ## From finding to fix
 
