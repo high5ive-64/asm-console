@@ -454,6 +454,7 @@ fieldset.plain[disabled] .cand input { cursor: not-allowed; }
 .fissue-head button.step-pill, .fissue-head [title] { position: relative; z-index: 1; }   /* above that, for clicks and tooltips */
 button.step-pill { font-family: inherit; line-height: inherit; cursor: pointer; }
 .fgroup-facts { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 12px; min-width: 0; }
+.fgroup-facts > .muted { min-width: 0; overflow-wrap: anywhere; }   /* long host names wrap here, not over the title (#585) */
 .fgroup.open { background: color-mix(in srgb, var(--panel-2) 50%, transparent); }
 .fgroup-body { padding: 4px 14px 14px; display: grid; gap: 10px; }
 /* the new findings list (WorkQueue.tsx): the same rows, with what they say under the title */
