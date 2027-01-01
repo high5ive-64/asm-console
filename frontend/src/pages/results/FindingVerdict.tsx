@@ -2,12 +2,11 @@
 // facts the server already sent (the finding, its CVE facts, its kill chains, the lead host's brief); the urgency gate and the action
 // list are worked out in findingFacts.ts. The one thing written from here is a person's verdict on the finding (verified, or not affected).
 import { ReactNode, useRef, useState } from "react";
-import { api, ApiError, Brief, FindingDetail, MitreLink, WorkRow } from "../../api";
+import { ApiError, Brief, FindingDetail, MitreLink, WorkRow } from "../../api";
 import { Button, Chip, useToast } from "../../components/ui";
 import { exploitRefsText, headerCommand, HostAction, Light, nvdStatusText, ssvcText, Tone, UrgencyGate } from "../../findingFacts";
-import { invalidateScan } from "../../scanData";
 import { slaText, WORK_STAGES } from "../../transforms";
-import { DismissForm, FpReasonText } from "./DismissForm";
+import { DismissForm, FpReasonText, saveFindings } from "./DismissForm";
 import { KillChainRef } from "./EntityDrawer";
 import { RiskChip } from "./shared";
 import { ticketLabel } from "./TicketPanel";
@@ -32,34 +31,14 @@ const LADDER = [
   { id: "confirmed", label: "Confirmed", sub: "version in the affected range" },
 ] as const;
 
-/** Question 1: is the finding real on this environment? The version ladder, what the scan saw, how to check it by hand, and the person's verdict. */
-export function RealCheck(props: { d: FindingDetail; scanId: string; host: string | null; asset: Brief["asset"] | null; gate: UrgencyGate; onChanged: () => void; onOpen: (id: number) => void }) {
+/** Question 1: is the finding real on this environment? The version ladder, what the scan saw, how to check it by hand, and `children`: the person's verdict. */
+export function RealCheck(props: { d: FindingDetail; host: string | null; asset: Brief["asset"] | null; gate: UrgencyGate; children?: ReactNode }) {
   const { d, gate, asset, host } = props;
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const verdict = useRef<HTMLDivElement>(null);
-  const self = d.members.find((m) => m.id === d.id);
-  const alone = self?.top_priority ? d.members.length - 1 : 0;      // a top-priority finding is decided without the rest of its issue
-  const ids = [...new Set([d.id, ...d.members.map((m) => m.id)])];
   const conf = d.version_confidence;
   const rung = d.status === "verified" ? 2 : conf ? LADDER.findIndex((l) => l.id === conf) : -1;
   const fact = d.cve_facts?.[0];
   const cmd = headerCommand(d.title, asset, host);
-  const set = async (status: string) => {
-    setBusy(true);
-    try {
-      await api(`/api/scans/${props.scanId}/findings`, { method: "PATCH", json: { ids, status } });
-      invalidateScan(props.scanId);
-      toast(status === "verified" ? "Marked verified" : "Reopened", "good");
-      setAsking(false);
-      props.onChanged();
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Couldn't save", "bad");
-    } finally {
-      setBusy(false);
-    }
-  };
   const answer = gate.real.tone === "good" ? gate.real.label : gate.real.tone === "muted" ? gate.real.label : `Likely, ${gate.real.label.toLowerCase()}`;
   return (
     <Question n={1} label="Is it real here?" answer={<>{answer} <span className="muted small fq-sub">{gate.real.detail}</span></>} tone={gate.real.tone}>
@@ -88,6 +67,36 @@ export function RealCheck(props: { d: FindingDetail; scanId: string; host: strin
           )}
         </div>
       )}
+      {props.children}
+    </Question>
+  );
+}
+
+/** The person's verdict, under question 1. With "Try the new Work screens" on, DecisionPanel takes its place. */
+export function Verdict(props: { d: FindingDetail; scanId: string; onChanged: () => void; onOpen: (id: number) => void }) {
+  const { d } = props;
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const verdict = useRef<HTMLDivElement>(null);
+  const self = d.members.find((m) => m.id === d.id);
+  const alone = self?.top_priority ? d.members.length - 1 : 0;      // a top-priority finding is decided without the rest of its issue
+  const ids = [...new Set([d.id, ...d.members.map((m) => m.id)])];
+  const set = async (status: string) => {
+    setBusy(true);
+    try {
+      await saveFindings(props.scanId, { ids, status });
+      toast(status === "verified" ? "Marked verified" : "Reopened", "good");
+      setAsking(false);
+      props.onChanged();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn't save", "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
       <div ref={verdict} tabIndex={-1}>
       {d.status === "verified" || d.status === "false_positive" ? (
         <p className="small fv-verdict">Marked <b>{d.status === "verified" ? "verified" : "not affected"}</b> by a person, for every host of this finding.{" "}
@@ -107,7 +116,7 @@ export function RealCheck(props: { d: FindingDetail; scanId: string; host: strin
           {alone > 0 && <p className="m-0">This covers only this finding. The other {alone} in the issue stay{alone === 1 ? "s" : ""} as {alone === 1 ? "it is" : "they are"}.</p>}
         </DismissForm>
       )}
-    </Question>
+    </>
   );
 }
 

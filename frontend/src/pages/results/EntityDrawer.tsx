@@ -974,6 +974,25 @@ export function AffectedHosts(props: { d: FindingDetail; scanId: string; onEntit
   );
 }
 
+/** The same in three rows, for the finding page with "Try the new Work screens" on: what it is, its title, its facts. The risk's reasons, the
+ *  likelihood, the techniques and the CVEs its title names are on the page below (questions 2 and 3, and the kill chains). */
+export function FindingHeaderShort({ d }: { d: FindingDetail }) {
+  return (
+    <>
+      <div className="dtype">Finding · {AREA_LABEL[d.area] ?? d.area} · {toolLabel(d.tool)}</div>
+      <div className="dtitle"><Chip tone={SEV_TONE[d.severity]}>{d.severity}</Chip> {d.group}</div>
+      <div className="inline wrap small mt-6">
+        <RiskChip score={d.risk} band={d.risk_band} reasons={d.risk_reasons} prefix="Risk " />
+        {d.version_confidence && <ConfBadge c={d.version_confidence} />}
+        {d.kev && <span className="chip sev-critical">CISA KEV</span>}
+        {overdueText(d) && <span className="chip sev-critical" title="Open longer than the remediation SLA set in Settings">{overdueText(d)}</span>}
+        {d.cves.filter((c) => !d.group.includes(c)).map((c) => <span key={c} className="chip mono">{c}</span>)}
+        {d.first_seen && <span className="muted" title="When this finding was first seen for the target">First seen {fmtDate(d.first_seen)} ({agePhrase(d.first_seen)})</span>}
+      </div>
+    </>
+  );
+}
+
 /** Title, severity, KEV, CVEs, risk and, once the kill chains are known, whether it is observed or only modelled, with its MITRE techniques. */
 export function FindingHeader(props: { d: FindingDetail; paths: KillChainRef[] | null }) {
   const { d, paths } = props;

@@ -16,16 +16,51 @@ export function FpReasonText(props: { scanId: string; reason: string | null | un
 }
 
 type Item = { id: number; title: string; host: string | null; top_priority?: boolean };
+export interface FindingsChange { ids: number[]; status: string; reason?: string; note?: string }
 
-/** Asks why before marking `items`. Top-priority ones are left out of a group, with a way to open each. Focus goes to the form, then back
- *  to what opened it, or to `after` once saved (the opener may be gone by then). */
-export function DismissForm(props: { scanId: string; items: Item[]; after: RefObject<HTMLElement | null>; onOpen: (id: number) => void; onClose: (saved: boolean) => void; children?: ReactNode }) {
+/** Save a person's decision on these findings. Counts, issues and paths move on every tab, so all of them ask again. */
+export async function saveFindings(scanId: string, change: FindingsChange): Promise<void> {
+  await api(`/api/scans/${scanId}/findings`, { method: "PATCH", json: change });
+  invalidateScan(scanId);
+}
+
+/** Focus goes to the form, then back to what opened it, or to `after` once saved (the opener may be gone by then). Call what it
+ *  returns once saved. */
+export function useFormFocus(form: RefObject<HTMLElement | null>, after: RefObject<HTMLElement | null>): () => void {
+  const saved = useRef(false);
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null, done = after.current;
+    form.current?.focus();
+    return () => {
+      if (document.activeElement !== document.body) return;      // the person has already moved on
+      (saved.current || !opener?.isConnected ? done : opener)?.focus({ preventScroll: true });
+    };
+  }, [form, after]);
+  return () => { saved.current = true; };
+}
+
+/** The top-priority findings a group leaves out, with a way to open each. */
+export function HeldBack({ held, onOpen }: { held: Item[]; onOpen: (id: number) => void }) {
+  return (
+    <div>
+      <p className="tk-warn">{held.length} top-priority finding{held.length === 1 ? "" : "s"} left out. Decide {held.length === 1 ? "it" : "them"} one at a time.</p>
+      <ul className="dismiss-held">
+        {held.slice(0, 20).map((i) => <li key={i.id}><button type="button" className="linklike small" onClick={() => onOpen(i.id)}>Open {i.host ?? i.title} ›</button></li>)}
+        {held.length > 20 && <li className="muted">and {held.length - 20} more</li>}
+      </ul>
+    </div>
+  );
+}
+
+/** Asks why before marking `items`. Top-priority ones are left out of a group, with a way to open each. With `save`, the
+ *  caller saves and says so; what it throws is shown here, and the form keeps what was typed. */
+export function DismissForm(props: { scanId: string; items: Item[]; after: RefObject<HTMLElement | null>; onOpen: (id: number) => void; onClose: (saved: boolean) => void; save?: (change: FindingsChange) => Promise<void>; children?: ReactNode }) {
   const { scanId, items, after, onClose } = props;
   const reasons = useFpReasons(scanId);
   const toast = useToast();
   const uid = useId();
   const form = useRef<HTMLFormElement>(null);
-  const saved = useRef(false);
+  const markSaved = useFormFocus(form, after);
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -34,15 +69,6 @@ export function DismissForm(props: { scanId: string; items: Item[]; after: RefOb
   const batch = items.filter((i) => !held.includes(i));
   const top = batch.length === 1 && !!batch[0].top_priority;
   const mustNote = top || reason === "other";
-
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null, done = after.current;
-    form.current?.focus();
-    return () => {
-      if (document.activeElement !== document.body) return;      // the person has already moved on
-      (saved.current || !opener?.isConnected ? done : opener)?.focus({ preventScroll: true });
-    };
-  }, [after]);
 
   const refuse = (text: string, field: string) => {
     setErr(text);
@@ -56,16 +82,17 @@ export function DismissForm(props: { scanId: string; items: Item[]; after: RefOb
     setBusy(true);
     setErr("");
     try {
-      await api(`/api/scans/${scanId}/findings`, { method: "PATCH", json: { ids: batch.map((i) => i.id), status: "false_positive", reason, ...(note.trim() ? { note: note.trim() } : {}) } });
+      await (props.save ?? ((c) => saveFindings(scanId, c)))({ ids: batch.map((i) => i.id), status: "false_positive", reason, ...(note.trim() ? { note: note.trim() } : {}) });
     } catch (x) {
       setErr(x instanceof ApiError ? x.message : "Couldn't save");
       setBusy(false);
       return;
     }
-    saved.current = true;
-    toast(`${batch.length} finding${batch.length === 1 ? "" : "s"} marked false positive`, "good");
-    invalidateScan(scanId);      // counts, issues and paths move on every tab
-    await fetchScan(scanId, "/findings").catch(() => undefined);      // stay open until the list behind has caught up
+    markSaved();
+    if (!props.save) {
+      toast(`${batch.length} finding${batch.length === 1 ? "" : "s"} marked false positive`, "good");
+      await fetchScan(scanId, "/findings").catch(() => undefined);      // stay open until the list behind has caught up
+    }
     onClose(true);
   };
 
@@ -74,15 +101,7 @@ export function DismissForm(props: { scanId: string; items: Item[]; after: RefOb
       onKeyDown={(e) => e.key === "Escape" && onClose(false)}>
       <b id={`${uid}-h`}>Mark {batch.length > 1 ? `${batch.length} findings` : ""} as false positive</b>
       {props.children}
-      {held.length > 0 && (
-        <div>
-          <p className="tk-warn">{held.length} top-priority finding{held.length === 1 ? "" : "s"} left out. Decide {held.length === 1 ? "it" : "them"} one at a time.</p>
-          <ul className="dismiss-held">
-            {held.slice(0, 20).map((i) => <li key={i.id}><button type="button" className="linklike small" onClick={() => props.onOpen(i.id)}>Open {i.host ?? i.title} ›</button></li>)}
-            {held.length > 20 && <li className="muted">and {held.length - 20} more</li>}
-          </ul>
-        </div>
-      )}
+      {held.length > 0 && <HeldBack held={held} onOpen={props.onOpen} />}
       {batch.length > 0 && (reasons.error ? <LoadError what="the reasons" error={reasons.error} onRetry={reasons.reload} compact /> : (
         <>
           <fieldset className="plain" aria-describedby={err ? `${uid}-e` : undefined}>

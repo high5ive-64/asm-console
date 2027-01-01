@@ -94,7 +94,7 @@ hand-styled `<span>`; `.chip` is for things you click. One-off spacing uses the 
 
 Unit tests (Vitest) cover the data layer only, with coverage floors in `vitest.config.mjs` (`npm run test:coverage`): the scan data cache (`src/scanData.ts`), the demo
 snapshot adapter (`src/demoAdapter.ts`), the display transforms (`src/transforms.ts`), the briefing's sentences (`src/briefing.ts`), the Work queue's rule
-(`src/workQueue.ts`, held at 100%) and what its list shows around it (`src/queueView.ts`):
+(`src/workQueue.ts`, held at 100%) what its list shows around it (`src/queueView.ts`) and the decision panel's rules (`src/decision.ts`):
 
     cd frontend && npm test
 
@@ -146,9 +146,21 @@ So urgent work on a ticket linked before migration `038` stays in Needs you, unt
 - **A not-checked row can't be opened:** `/changes` sends no finding id for it.
 - `leaveList()` keeps the view, row and scroll position when a finding opens, for this visit only. `backToList()` uses them only for a finding opened from that list. Previous and next cover 200 findings around it (`around()`).
 
+### The decision panel
+
+With *Try the new Work screens* on, `FindingPage` draws `DecisionPanel.tsx` under a three-row header (`FindingHeaderShort`), and question 1 loses its own verdict (`Verdict`). With it off, neither runs; `e2e/decision-panel.e2e.ts` checks the page and its requests.
+
+- **The caller holds the open choice (`choice`) and the last decision (`last`).** A reading pane or a key can drive it by setting `choice`. `Results.tsx` holds `last`, because every link remounts the finding page and Undo must outlive that. It is not saved anywhere, so a reload ends it.
+- **Each sentence states what the server does.** They are in `effectOf()` (`decision.ts`). If you change `findings_patch`, `stamp_first_seen`, `_needs_new_check` or `clock_since`, check them.
+- **Top-priority findings leave a group** (`leaveOut()`), and a finding whose priority isn't known counts as one.
+- **Undo** sends the earlier status, reason and note back. It first reads the findings again and leaves any that changed. A fixed finding can't be put back, because the server forgets its ticket link and fixed hosts; nor can a dismissal it would refuse today (`canRestore()`). The panel says so before the save.
+- **Undo is a new decision to the server**, so `status_at` moves. An urgent finding its owner had comes back to Needs you, as with any change of status after the ticket.
+- **Not ours saves nothing here.** It counts what the host holds, then calls `onHost`. `openHost` in `FindingPage.tsx` is the one place that decides where that goes: today the host's step on the Triage tab.
+- **Send to owner opens `TicketPanel`**, the same preview as everywhere else.
+
 ### The finding's Triage tab
 
-`FindingPage`'s Detail tab (`DetailTab`) is four numbered questions from `FindingVerdict.tsx` (`RealCheck`, `ThreatSummary`, `Techniques`, then the fix) beside `UrgencyCard`. What it decides is in `findingFacts.ts`, pure and unit-tested: `urgencyGate` (the four lights and the verdict), `headerCommand` (the "Confirm it yourself" command, or none where a header can't answer, #519) and `hostActions` / `briefActions` (the ranked actions, which `ActionsRequired.tsx` draws at the top of the Triage tab). The only write from the Detail tab is the person's verdict, `PATCH /findings` with `verified`, or `false_positive` with a reason (`DismissForm.tsx`, which the Findings tab opens too; the list of reasons is `findings.FP_REASONS`, #516). CVE facts come from `cvefacts.py` (the NVD and KEV caches); technique names and tactics from `report_refs.ATTACK`, which a test keeps in step with `attackpaths.py`. New fields are optional in the UI, so the demo snapshot works with or without them.
+`FindingPage`'s Detail tab (`DetailTab`) is four numbered questions from `FindingVerdict.tsx` (`RealCheck`, `ThreatSummary`, `Techniques`, then the fix) beside `UrgencyCard`. What it decides is in `findingFacts.ts`, pure and unit-tested: `urgencyGate` (the four lights and the verdict), `headerCommand` (the "Confirm it yourself" command, or none where a header can't answer, #519) and `hostActions` / `briefActions` (the ranked actions, which `ActionsRequired.tsx` draws at the top of the Triage tab). The only write from the Detail tab is the person's verdict (`Verdict`, or the decision panel above), `PATCH /findings` with `verified`, or `false_positive` with a reason (`DismissForm.tsx`, which the Findings tab opens too; the list of reasons is `findings.FP_REASONS`, #516). CVE facts come from `cvefacts.py` (the NVD and KEV caches); technique names and tactics from `report_refs.ATTACK`, which a test keeps in step with `attackpaths.py`. New fields are optional in the UI, so the demo snapshot works with or without them.
 
 `FindingPage`'s Triage tab shows `FindingWork` (the rail and per-host table), a chip per affected host and, for the chosen host, `HostTriage` and `AssetContext`
 (`pages/results/`). Both read one payload, `GET /triage/brief` (`scan_view/brief.py::build_brief`), through `useCardData`; `BriefView` (the slide-out) renders the same `HostTriage`.
