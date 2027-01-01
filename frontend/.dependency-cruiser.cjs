@@ -21,7 +21,7 @@ module.exports = {
       name: "data-layer-has-no-ui",
       severity: "error",
       comment: "The data layer (api, demo adapter, cache, transforms, sorting, router) must not import React UI.",
-      from: { path: "^src/(api|demoAdapter|scanData|transforms|tableSort|router|stages|riskWeights|keyValue|scheduleText)\\.ts$" },
+      from: { path: "^src/(api|demoAdapter|scanData|transforms|tableSort|router|stages|riskWeights|keyValue|scheduleText|briefing)\\.ts$" },
       to: { path: "^src/(pages|components)/" },
     },
     {

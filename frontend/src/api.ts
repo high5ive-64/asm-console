@@ -551,6 +551,8 @@ export interface Overview {
   not_collected: string[];
   partial?: boolean;
   failed_stages?: string[];
+  /** Stages turned off, skipped, or added to the app since, with why: they never looked, and the rating doesn't say so. */
+  didnt_run?: { title: string; why: string }[];
   /** Stages a schedule or re-run turned on because they were added after its stages were chosen. */
   added_stages?: string[];
   sources?: { name: string; short: string; ok: boolean; why?: string | null; active?: boolean; detail?: string }[];

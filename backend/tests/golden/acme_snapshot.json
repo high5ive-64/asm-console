@@ -10301,6 +10301,68 @@
      "value": 280
     }
    ],
+   "didnt_run": [
+    {
+     "title": "Admin pages (Kudu, firewalls, hypervisors)",
+     "why": "turned off for this scan"
+    },
+    {
+     "title": "API descriptions, GraphQL and SAML metadata",
+     "why": "turned off for this scan"
+    },
+    {
+     "title": "Keys in your sites' JavaScript",
+     "why": "turned off for this scan"
+    },
+    {
+     "title": "Public cloud storage (S3, GCS, Azure)",
+     "why": "turned off for this scan"
+    },
+    {
+     "title": "Leaked secrets in GitHub repos (trufflehog, active)",
+     "why": "turned off for this scan"
+    },
+    {
+     "title": "Confirm open ports (naabu, active)",
+     "why": "turned off for this scan"
+    },
+    {
+     "title": "Data-service authentication check (active)",
+     "why": "turned off for this scan"
+    },
+    {
+     "title": "Cloud inventory (cloudlist)",
+     "why": "skipped: no cloudlist upload and no cloud keys saved"
+    },
+    {
+     "title": "Extra public IPs",
+     "why": "skipped: no extra IPs supplied and none from cloudlist"
+    },
+    {
+     "title": "Exposure feeds (LeakIX, Netlas)",
+     "why": "skipped: no LeakIX or Netlas key saved (both have free tiers)"
+    },
+    {
+     "title": "Published attacker addresses (ARTEX)",
+     "why": "added to the app since this scan"
+    },
+    {
+     "title": "Domain registrations (RDAP)",
+     "why": "added to the app since this scan"
+    },
+    {
+     "title": "New certificates (crt.sh)",
+     "why": "added to the app since this scan"
+    },
+    {
+     "title": "New hosts under your domains",
+     "why": "added to the app since this scan"
+    },
+    {
+     "title": "SpiderFoot (optional sidecar)",
+     "why": "turned off for this scan"
+    }
+   ],
    "failed_stages": [],
    "finished_at": "2026-12-04T15:03:47+00:00",
    "history": [

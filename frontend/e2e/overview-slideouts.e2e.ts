@@ -58,6 +58,7 @@ test("the technology drawer never colours a host green for severity", async ({ p
 });
 
 test("the port drawer never colours a host green for severity", async ({ page }) => {
+  await page.locator("summary", { hasText: "At a glance" }).click();
   await page.locator("button.mcard-c", { hasText: /open ports/i }).first().click();   // the exposed services drawer
   await drawer(page).locator("button.exposed-row").first().click();                  // then one port
   await expect(drawer(page).locator(".sev-dot").first()).toBeVisible();
