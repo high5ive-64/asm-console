@@ -63,10 +63,15 @@ export function viewUrl(v: View): string {
 export const everyFinding = (): View["filter"] => (getPrefs().work ? { view: "all" } : {});
 
 /** Where the new findings list was left to open a finding, so Back finds the same view and row. Kept for this visit only. */
-export interface ListPlace { scanId: string; filter: View["filter"]; row: string; shown: number; y: number }
+export interface ListPlace { scanId: string; filter: View["filter"]; row: string; shown: number; y: number; ids: number[] }
 let left: ListPlace | null = null;
 export const leaveList = (p: ListPlace): void => { left = p; };
 export const listPlace = (scanId: string): ListPlace | null => (getPrefs().work && left?.scanId === scanId ? left : null);
+/** The filter for "Back to Findings": the list as it was left, if that is where this finding was opened. `ids` is what the list sent as previous and next. */
+export const backToList = (scanId: string, id: number, sibs: number[]): View["filter"] => {
+  const p = listPlace(scanId);
+  return p?.ids.includes(id) && (sibs.length ? sibs.join() === p.ids.join() : p.ids.length === 1) ? p.filter : {};
+};
 
 // Whether a scan's Results are on screen, so the sidebar knows its section links have something to drive.
 let resultsOpen = false;

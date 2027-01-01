@@ -1,10 +1,11 @@
 // The Findings tab with "Try the new Work screens" on: one list per view of workQueue(), in its order and with its reason, plus
 // Everything, which is today's list. Read-only: a row opens the finding's page.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Changes, FindingsResponse, NavLink, Overview, Scan, TriageHost, WorkFix } from "../../api";
+import { gap } from "../../briefing";
 import { Button, Chip, Empty, LoadError } from "../../components/ui";
-import { capGroups, groupRows, GROUPS, matches, notLookedAt, ownersOf, rowHosts, VIEWS, viewOf } from "../../queueView";
+import { around, capGroups, groupRows, GROUPS, matches, notLookedAt, ownersOf, rowHosts, VIEWS, viewOf } from "../../queueView";
 import { useScan } from "../../scanData";
 import { useStages } from "../../stages";
 import { fmtHosts, SEVS } from "../../transforms";
@@ -23,6 +24,7 @@ const text = (v: string | boolean | undefined) => (typeof v === "string" ? v : "
 function Row({ p, rowKey, hosts, onOpen }: { p: Placed; rowKey: string; hosts: ReadonlyMap<string, QueueHost>; onOpen: (id: number, row: string) => void }) {
   const f = "id" in p.item ? p.item : null, old = "id" in p.item ? null : p.item;
   const on = rowHosts(p, hosts), { names, none } = ownersOf(on, hosts);
+  const uid = useId();   // two rows can have the same title: the button is described by what tells them apart
   const more = f?.cves?.filter((c) => !f.title.includes(c)) ?? [];
   // the soonest host clock; work that is done with has none to show
   const sla = p.view === "fix" || p.view === "dismissed" ? undefined
@@ -30,11 +32,11 @@ function Row({ p, rowKey, hosts, onOpen }: { p: Placed; rowKey: string; hosts: R
   return (
     <li className="fgroup">
       <div className={`fgroup-head fissue-head q-row${f ? "" : " q-still"}`}>
-        <SevChip severity={p.item.severity} />
+        <span id={`${uid}-sev`}><SevChip severity={p.item.severity} /></span>
         <div className="q-main">
-          {f ? <button type="button" className="fgroup-toggle fgroup-title q-title" data-row={rowKey} onClick={() => onOpen(f.id, rowKey)}>{f.title}</button>
-            : <span className="q-title">{p.item.title}</span>}
-          <span className="small muted"><b className="q-why">{p.reason}</b>{on.length > 0 && <> · <span className="mono" title={on.length > 3 ? on.join("\n") : undefined}>{fmtHosts(on)}</span></>}</span>
+          {f ? <button type="button" className="fgroup-toggle fgroup-title q-title" data-row={rowKey} aria-describedby={`${uid}-sev ${uid}-why`} onClick={() => onOpen(f.id, rowKey)}>{f.title}</button>
+            : <span className="q-title" data-row={rowKey} tabIndex={-1}>{p.item.title}</span>}
+          <span id={`${uid}-why`} className="small muted"><b className="q-why">{p.reason}</b>{on.length > 0 && <> · <span className="mono" title={on.length > 3 ? on.join("\n") : undefined}>{fmtHosts(on)}</span></>}</span>
           {more.length > 0 && <span className="small muted">{more.slice(0, 3).join(", ")}{more.length > 3 && ` +${more.length - 3}`}</span>}
           {old && <span className="small muted">From an earlier scan{old.last_seen && `, last seen ${day(old.last_seen)}`}</span>}
         </div>
@@ -53,11 +55,11 @@ function Row({ p, rowKey, hosts, onOpen }: { p: Placed; rowKey: string; hosts: R
 }
 
 /** Needs you with nothing in it: says what the scan didn't look at, never that all is well (#517). */
-function NothingToDo({ scan, notChecked, plan, show }: { scan: Scan; notChecked: number; plan: number; show: (v: QueueView) => void }) {
-  const o = useScan<Overview>(scan.id, "/overview"), stages = useStages();
-  if (!o.data && !o.error) return <Empty>Loading…</Empty>;
-  const gaps = o.data ? notLookedAt(o.data, scan.options?.stages, stages) : [];
-  const but = gaps.length || notChecked ? ", but this scan didn't look at everything" : o.error ? ", but this scan may not have looked at everything" : " in what this scan checked";
+function NothingToDo({ scanId, changes, notChecked, plan, show }: { scanId: string; changes: Changes | undefined; notChecked: number; plan: number; show: (v: QueueView) => void }) {
+  const o = useScan<Overview>(scanId, "/overview"), stages = useStages();
+  if (o.refreshing || (!o.data && !o.error)) return <Empty>Loading…</Empty>;
+  const gaps = o.data ? notLookedAt(o.data, changes, stages) : [];
+  const but = notChecked || (o.data && gap(o.data, changes)) ? ", but this scan didn't look at everything" : o.error ? ", but this scan may not have looked at everything" : " in what this scan checked";
   return (
     <div className="empty q-empty">
       <h3>Nothing here needs you{but}</h3>
@@ -99,7 +101,9 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
   const lines = groups.reduce((n, g) => n + g.total, 0);
 
   const ready = all !== null, back = useRef(place);
+  const top = useRef<HTMLDivElement>(null), before = useRef<Set<string> | null>(null);
   const showView = (v: QueueView | "all") => {
+    top.current?.querySelector<HTMLElement>(`[data-view="${v}"]`)?.focus();   // a link further down goes away with its view
     if (v === view) return;
     const f = readView().filter;   // today's list keeps its filters in the address: the two both have carry over, the rest stay behind
     setFilter({ view: v, severity: text(f.severity), q: text(f.q), group: text(f.group) });
@@ -112,29 +116,43 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
     window.scrollTo(0, back.current.y);
     back.current = null;
   }, [ready]);
-  const leave = (row: string) => leaveList({ scanId: scan.id, filter: readView().filter, row, shown, y: window.scrollY });
-  const open = (id: number, row: string) => {
-    leave(row);
-    onOpen(id, [...new Set(groups.flatMap((g) => g.rows.flatMap((p) => ("id" in p.item ? [p.item.id] : []))))]);
+  const drawn = capGroups(groups, shown), left = lines - drawn.reduce((n, g) => n + g.rows.length, 0);
+  useLayoutEffect(() => {   // the last "Show more" goes away: on to the first row it brought
+    if (!before.current) return;
+    const was = before.current;
+    before.current = null;
+    if (!left) [...document.querySelectorAll<HTMLElement>("[data-row]")].find((e) => !was.has(e.dataset.row!))?.focus({ preventScroll: true });
+  }, [shown, left]);
+  const showMore = () => {
+    before.current = new Set([...document.querySelectorAll<HTMLElement>("[data-row]")].map((e) => e.dataset.row!));
+    setShown(shown + STEP);
   };
+  const leave = (row: string, id: number, all: number[], v?: "triage") => {
+    const ids = around(all, id);
+    leaveList({ scanId: scan.id, filter: readView().filter, row, shown, y: window.scrollY, ids });
+    onOpen(id, ids, v);
+  };
+  const open = (id: number, row: string) => leave(row, id, [...new Set(groups.flatMap((g) => g.rows.flatMap((p) => ("id" in p.item ? [p.item.id] : []))))]);
 
+  const busy = sources.some((s) => s.refreshing);   // after a change: the list stays, the numbers wait for the new answers
+  const count = (n: number) => (busy ? "…" : n);
   const failed = sources.filter((s) => s.error !== undefined);
   const sevs = new Set(severity ? severity.split(",") : []);
   return (
-    <div className="stack">
+    <div className="stack" ref={top}>
       <div className="chips" role="group" aria-label="Views">
         {VIEWS.map((v) => (
-          <button key={v.id} type="button" className={`chip ${view === v.id ? "on" : ""}`} aria-pressed={view === v.id} onClick={() => showView(v.id)}>
-            {v.label}{queue && <> <span className="chip-n">{queue[v.id].length}</span></>}
+          <button key={v.id} type="button" data-view={v.id} className={`chip ${view === v.id ? "on" : ""}`} aria-pressed={view === v.id} onClick={() => showView(v.id)}>
+            {v.label}{queue && <> <span className="chip-n">{count(queue[v.id].length)}</span></>}
           </button>
         ))}
-        <button type="button" className={`chip ${view === "all" ? "on" : ""}`} aria-pressed={view === "all"} onClick={() => showView("all")}>Everything</button>
+        <button type="button" data-view="all" className={`chip ${view === "all" ? "on" : ""}`} aria-pressed={view === "all"} onClick={() => showView("all")}>Everything</button>
       </div>
       {view === "all" ? (
         <>
           {/* today's list says itself when the other two don't load */}
           {triage.error !== undefined && <LoadError compact what="owners and due dates" error={triage.error} onRetry={triage.reload} />}
-          {props.everything({ scanId: scan.id, initial: filter, go: props.go, onOpen: (id, sibs, v) => { leave(""); onOpen(id, sibs, v); } })}
+          {props.everything({ scanId: scan.id, initial: filter, go: props.go, onOpen: (id, sibs, v) => leave("", id, sibs ?? [id], v) })}
         </>
       ) : failed.length ? failed.map((s) => <LoadError key={s.what} what={s.what} error={s.error} onRetry={s.reload} />)
       : !all || !queue ? <Empty>Loading…</Empty> : (
@@ -145,23 +163,23 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
               {SEVS.map((s) => (
                 <button key={s} type="button" className={`chip sev-${s} ${sevs.has(s) ? "on" : ""}`} aria-pressed={sevs.has(s)}
                   onClick={() => put({ severity: SEVS.filter((x) => (x === s ? !sevs.has(x) : sevs.has(x))).join(",") })}>
-                  {s} <span className="chip-n">{all.filter((p) => p.item.severity === s).length}</span>
+                  {s} <span className="chip-n">{count(all.filter((p) => p.item.severity === s).length)}</span>
                 </button>
               ))}
             </span>
             <select value={group} onChange={(e) => put({ group: e.target.value })} aria-label="Group by">
               {GROUPS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select>
-            {(q || severity) && <button type="button" className="linklike small" onClick={() => put({ q: "", severity: "" })}>Clear filters</button>}
+            {(q || severity) && <button type="button" className="linklike small" onClick={() => { top.current?.querySelector<HTMLElement>("input.search")?.focus(); put({ q: "", severity: "" }); }}>Clear filters</button>}
           </div>
           <p className="muted small" role="status">
-            {q || severity ? `${list.length} of ${plural(all.length, "finding")}. ` : ""}{VIEWS.find((v) => v.id === view)!.about}
+            {busy ? "Updating… " : q || severity ? `${list.length} of ${plural(all.length, "finding")}. ` : ""}{VIEWS.find((v) => v.id === view)!.about}
             {lines > list.length && " A finding on several is listed under each."}
           </p>
           {view !== "not_checked" && !(view === "needs" && !all.length) && <NotCheckedNote scanId={scan.id} go={() => showView("not_checked")} />}
-          {capGroups(groups, shown).map((g) => (
+          {drawn.map((g) => (
             <section key={g.name ?? ""} className="q-group">
-              {g.name !== null && <h3>{g.name} <small>{plural(g.total, "finding")}</small></h3>}
+              {g.name !== null && <h3>{g.name} <small>{busy ? "…" : plural(g.total, "finding")}</small></h3>}
               <ul className="fgroups">
                 {g.rows.map((p, i) => {
                   const key = `${g.name ?? ""}|${"id" in p.item ? p.item.id : `old-${i}`}`;
@@ -170,10 +188,11 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
               </ul>
             </section>
           ))}
-          {lines > shown && <div><Button small kind="ghost" onClick={() => setShown(shown + STEP)}>Show more ({lines - shown} left)</Button></div>}
+          {left > 0 && <div><Button small kind="ghost" onClick={showMore}>Show more{busy ? "" : ` (${left} left)`}</Button></div>}
           {!list.length && (
             all.length ? <Empty>No findings here match these filters.</Empty>
-            : view === "needs" ? <NothingToDo scan={scan} notChecked={queue.not_checked.length} plan={queue.plan.length} show={showView} />
+            : busy ? <Empty>Loading…</Empty>
+            : view === "needs" ? <NothingToDo scanId={scan.id} changes={changes.data} notChecked={queue.not_checked.length} plan={queue.plan.length} show={showView} />
             : view === "not_checked" && !changes.data?.against ? <Empty>There is no earlier scan to compare with, so this can't be known yet.</Empty>
             : <Empty>Nothing in this view.</Empty>
           )}

@@ -489,6 +489,7 @@ home each, so readers can no longer disagree. Fixes below are bugs that disagree
   snapshot serves are listed once, in `frontend/src/demo_paths.json`, which the exporter also reads.
 
 ### Fixed
+- **Two quick changes no longer leave old numbers on screen.** A change made while the app was still fetching results could be missed until a reload. It now asks again.
 - **"Unknown hosts" links open every host they count.** The Overview's links left out hosts marked Investigating, so "3 unknown hosts" could open a list of 2. No count or rating changes.
 - **A report could be built with real host names after you ticked Redact.** If you switched between the two reports, a late answer from the server could clear the tick on the full report just before you pressed Generate. Your tick now stays until you change it, and the report is built the way the box shows. The redacted share pack was never affected. If you ticked Redact on a full report and sent it to someone, check that it shows `asset-01` rather than real names.
 - **A report preview that fails says so, with a retry,** instead of showing "Loading…" for ever. The sidebar's *Set up AI* link opens the AI models tab.

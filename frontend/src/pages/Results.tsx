@@ -1,7 +1,7 @@
 import { KeyboardEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { api, capabilities, NavLink, ResultsTab, Scan, SearchResponse } from "../api";
 import { usePrefs } from "../designs";
-import { invalidateScan } from "../scanData";
+import { refreshScan } from "../scanData";
 import { useStages } from "../stages";
 import { Chip, Button, ErrorBoundary, MoreMenu, useNarrow } from "../components/ui";
 import { AiScanTab } from "./results/Ai";
@@ -98,7 +98,7 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
   const running = props.scan.status === "running";
   // stages change the shared answers (scanData): fetch them again on opening the results, on each tab while the scan runs, and when it ends
   const runNav = running ? nav : 0;
-  useEffect(() => invalidateScan(props.scan.id), [running, runNav, props.scan.id]);
+  useEffect(() => refreshScan(props.scan.id), [running, runNav, props.scan.id]);
   const activeSection = SECTIONS.find((sec) => sec.tabs.includes(tab)) ?? SECTIONS[0];
   const share = (close?: () => void) => (
     <>

@@ -2,7 +2,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, Finding, FindingsResponse, Issue as ScanIssue, NavLink } from "../../api";
 import { toolLabel } from "../../stages";
-import { invalidateScan, useScan } from "../../scanData";
+import { invalidateScan, refreshScan, useScan } from "../../scanData";
 import { fmtHosts, hostsOf, matchesStatus, openHostsOf, overdueText } from "../../transforms";
 import { Chip, Button, Empty, fmtDate, LoadError, SortTh, useToast } from "../../components/ui";
 import { Sort, sortRows } from "../../tableSort";
@@ -46,7 +46,7 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
     setAll(shared.data.findings);
     setIssues(new Map((shared.data.issues ?? []).map((i) => [i.key, i])));
   }, [shared.data]);
-  const load = useCallback(async () => invalidateScan(props.scanId, ["/findings"]), [props.scanId]);
+  const load = useCallback(async () => refreshScan(props.scanId, ["/findings"]), [props.scanId]);
 
   const groups = useMemo(() => {
     if (!all) return [];

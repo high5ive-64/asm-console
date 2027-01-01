@@ -5,7 +5,7 @@ import { type Line, type Part, sinceLast, unseen, verdict } from "../../briefing
 import { useScan } from "../../scanData";
 import { Chip, Empty, LoadError } from "../../components/ui";
 import { day } from "./RiskTop";
-import { NotCheckedNote, SEV_TONE } from "./shared";
+import { everyFinding, NotCheckedNote, SEV_TONE } from "./shared";
 import { WorkChips } from "./WorkState";
 
 export type WorkRow = { severity: string; title: string; meta: string; onClick: () => void; work?: WorkSummary };
@@ -59,7 +59,7 @@ export function Briefing(props: {
             : !props.rows ? <Empty>Loading…</Empty>
             : props.rows.length ? <WorkRows rows={props.rows} />
             : <p className="m-0">Nothing above low severity in what this scan checked.</p>}
-          {props.all && <button type="button" className="linklike small wl-more" onClick={() => go({ tab: "findings", filter: {} })}>All findings →</button>}
+          {props.all && <button type="button" className="linklike small wl-more" onClick={() => go({ tab: "findings", filter: everyFinding() })}>All findings →</button>}
         </div>
         <div>
           <h3>Since {since}{o.status === "running" ? ", so far" : ""}</h3>

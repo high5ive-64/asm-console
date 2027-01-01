@@ -139,10 +139,12 @@ So urgent work on a ticket linked before migration `038` stays in Needs you, unt
 
 - **The order and the reasons come only from `workQueue()`.** `queueView.ts` filters and groups that order. Don't add a sort, rule or score to either file.
 - **The address holds everything:** `view`, `group`, `severity` and `q`. A link with any parameter but no known `view` opens *Everything*, so old links show the same rows. A link that promises every finding uses `everyFinding()` (`viewState.ts`), not `{}`, which opens *Needs you*.
-- **No counts and no list** until `/findings`, `/triage` and `/changes` have all answered.
-- **An empty *Needs you*** lists what the scan didn't look at (`notLookedAt()`, from `/overview` and the scan's own stages). Never word it as all clear.
+- **No counts and no list** until `/findings`, `/triage` and `/changes` have all answered. After a change the list stays and each count reads "…" until the new answers are in (`refreshing`, from `useScan`).
+- **After a write call `invalidateScan()`**, which asks again even if a request is under way, because that answer may be from before the write. To read again with nothing written, call `refreshScan()`, which joins it.
+- **A group is never hidden:** `capGroups()` always gives every group its first row, and the 200-row step applies to the rest. With many groups, more than 200 rows are drawn.
+- **An empty *Needs you*** lists what the scan didn't look at (`notLookedAt()`). Whether there is a gap is the briefing's `gap()`; this only names what the briefing counts, such as each check in `didnt_run`. Never word it as all clear.
 - **A not-checked row can't be opened:** `/changes` sends no finding id for it.
-- `leaveList()` keeps the view, row and scroll position when a finding opens, for this visit only.
+- `leaveList()` keeps the view, row and scroll position when a finding opens, for this visit only. `backToList()` uses them only for a finding opened from that list. Previous and next cover 200 findings around it (`around()`).
 
 ### The finding's Triage tab
 
