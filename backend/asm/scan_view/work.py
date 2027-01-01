@@ -19,6 +19,7 @@ from collections import Counter
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
+from ..findings import outlives_host
 from .age import _age_days
 
 PRIORITIES = ("P1", "P2", "P3", "P4")
@@ -164,20 +165,29 @@ def fix_text(issue: dict) -> str:
     return (issue.get("guidance") or {}).get("fix") or f"Review and fix: {issue['title']}"
 
 
+TAKEDOWN = "Decommission this host and remove its DNS record"
+COPY_REMAINS = "If anything above exposed a password or key, replace it too: taking the host down does not undo a copy."
+
+
 def owner_actions(issues: list[dict], *, decision: str | None, due: str | None) -> list[dict]:
-    """What the owner is asked to do: one line per distinct fix, worst first, then the reply-by line."""
+    """What the owner is asked to do: one line per distinct fix, worst first, then the reply-by line. A host that shouldn't exist is
+    taken down instead, which leaves only the fixes of what outlives it."""
     out: list[dict] = []
-    if decision == "should_not_exist":
-        out.append({"text": "Decommission this host and remove its DNS record", "closes": [i["title"] for i in issues]})
-    else:
-        seen: dict[str, int] = {}
-        for i in issues:
-            fix = fix_text(i)
-            if fix in seen:
-                out[seen[fix]]["closes"].append(i["title"])
-                continue
-            seen[fix] = len(out)
-            out.append({"text": fix, "closes": [i["title"]]})
+    gone = decision == "should_not_exist"
+    if gone:
+        out.append({"text": TAKEDOWN, "closes": [i["title"] for i in issues]})
+    seen: dict[str, int] = {}
+    for i in issues:
+        if gone and not outlives_host(i.get("tool"), i["title"]):
+            continue
+        fix = fix_text(i)
+        if fix in seen:
+            out[seen[fix]]["closes"].append(i["title"])
+            continue
+        seen[fix] = len(out)
+        out.append({"text": fix, "closes": [i["title"]]})
+    if gone and issues:
+        out.append({"text": COPY_REMAINS, "closes": []})
     out.append({"text": f"Reply by {due} to confirm it is done or give a date" if due else "Reply to confirm it is done or give a date", "closes": []})
     return out
 

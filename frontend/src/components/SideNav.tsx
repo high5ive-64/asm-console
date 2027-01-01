@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, Scan } from "../api";
 import { LAYOUTS, RailMode, setPrefs, usePrefs } from "../designs";
+import { landOn } from "../landing";
 import { navigate } from "../router";
 import type { Mode } from "../colorMode";
 import { OV_SECTIONS, OvSec, pushView, useResultsOpen, useViewParams } from "../viewState";
@@ -71,8 +72,8 @@ export function SideNav(props: { path: string; scanId: string | null; onLogout?:
 
   const openSec = (id: OvSec) => {
     if (chapters) {
-      const go = () => document.getElementById(`sec-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-      if (tab !== "overview") { pushView({ tab: "overview", filter: {} }); setTimeout(go, 250); } else setTimeout(go);   // after the phone menu has closed and the page moved up
+      if (tab !== "overview") pushView({ tab: "overview", filter: {} });
+      setTimeout(() => landOn(`sec-${id}`, { smooth: true }));   // after the phone menu has closed and the page moved up
     } else pushView({ tab: "overview", filter: {}, sec: id });
   };
   const here = (id: OvSec) => tab === "overview" && (chapters ? spy === id : sec === id);

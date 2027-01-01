@@ -49,7 +49,7 @@ export function AppearanceTab({ demo }: { demo?: boolean } = {}) {
           <input type="checkbox" checked={!!p.work} onChange={(e) => setPrefs({ work: e.target.checked || undefined })} aria-describedby="work-about" />
           Try the new Work screens
         </label>
-        <p id="work-about" className="muted small">Findings opens on what needs you first, with today's list under Everything. Still being tested; saved in this browser.</p>
+        <p id="work-about" className="muted small">Findings opens on what needs you first, with today's list under Everything, and each host's decision has its own window. Still being tested; saved in this browser.</p>
       </Card>
       <Themes demo={demo} />
     </div>
