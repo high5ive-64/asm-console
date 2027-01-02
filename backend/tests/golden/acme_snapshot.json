@@ -2477,6 +2477,603 @@
     "Mobile apps",
     "Public container images",
     "Servers hidden behind a CDN that answer directly"
+   ],
+   "threats": [
+    {
+     "count": 4,
+     "group": "Weak software",
+     "items": [
+      {
+       "confidence": "probable",
+       "finding": 80,
+       "host": "vpn.acme.com",
+       "hosts": 1,
+       "path": null,
+       "severity": "critical",
+       "text": "Known-exploited vulnerability for paloaltonetworks pan-os 10.2: CVE-2024-3400",
+       "why": "The scan worked out the product and version, but didn't match them to the affected range"
+      },
+      {
+       "confidence": "probable",
+       "finding": 71,
+       "host": "billing.acme.com",
+       "hosts": 1,
+       "path": null,
+       "severity": "high",
+       "text": "Known-exploited vulnerability for vmware spring_framework 5.3.17: CVE-2022-22965",
+       "why": "The scan worked out the product and version, but didn't match them to the affected range"
+      },
+      {
+       "confidence": "confirmed",
+       "finding": 70,
+       "host": "portal.acme.com",
+       "hosts": 1,
+       "path": null,
+       "severity": "high",
+       "text": "Known-exploited vulnerability for citrix netscaler_gateway 13.1: CVE-2023-4966",
+       "why": "The version the scan read is in the affected range"
+      },
+      {
+       "confidence": "confirmed",
+       "finding": 72,
+       "host": "staging.acme.com",
+       "hosts": 1,
+       "path": null,
+       "severity": "high",
+       "text": "Known-exploited vulnerability for apache http_server 2.4.25: CVE-2019-0211",
+       "why": "The version the scan read is in the affected range"
+      }
+     ],
+     "key": "kev",
+     "label": "Known-exploited vulnerabilities",
+     "reason": "",
+     "severity": "critical",
+     "state": "found"
+    },
+    {
+     "count": 1,
+     "group": "Weak software",
+     "items": [
+      {
+       "confidence": "probable",
+       "finding": 73,
+       "host": "portal.acme.com",
+       "hosts": 1,
+       "path": null,
+       "severity": "medium",
+       "text": "Likely-exploited vulnerability reported: CVE-2020-11022",
+       "why": "The scan worked out the product and version, but didn't match them to the affected range"
+      }
+     ],
+     "key": "likely_exploited",
+     "label": "Likely-exploited vulnerabilities",
+     "reason": "",
+     "severity": "medium",
+     "state": "found"
+    },
+    {
+     "count": 0,
+     "group": "Weak software",
+     "items": [],
+     "key": "other_cves",
+     "label": "Other vulnerabilities",
+     "reason": "2 found, and since closed",
+     "severity": null,
+     "state": "none"
+    },
+    {
+     "count": 5,
+     "group": "Weak software",
+     "items": [
+      {
+       "confidence": null,
+       "finding": 93,
+       "host": "agent.acme.com",
+       "hosts": 1,
+       "path": null,
+       "severity": "high",
+       "text": "Server-Side Request Forgery (OOB Interaction) Type: [GETPARAM] Parameter Name: [url] Probe: [http://] Interaction: [dns]",
+       "why": "Not rated: this source doesn't say how sure it is"
+      },
+      {
+       "confidence": null,
+       "finding": 94,
+       "host": "agent.acme.com",
+       "hosts": 1,
+       "path": null,
+       "severity": "medium",
+       "text": "Application Error Disclosure (2 instances)",
+       "why": "Not rated: this source doesn't say how sure it is"
+      },
+      {
+       "confidence": null,
+       "finding": 88,
+       "host": "billing.acme.com",
+       "hosts": 3,
+       "path": null,
+       "severity": "medium",
+       "text": "Content Security Policy (CSP) Header Not Set (4 instances)",
+       "why": "Not rated: this source doesn't say how sure it is"
+      },
+      {
+       "confidence": null,
+       "finding": 89,
+       "host": "billing.acme.com",
+       "hosts": 2,
+       "path": null,
+       "severity": "medium",
+       "text": "Missing Anti-clickjacking Header (2 instances)",
+       "why": "Not rated: this source doesn't say how sure it is"
+      },
+      {
+       "confidence": null,
+       "finding": 91,
+       "host": "staging.acme.com",
+       "hosts": 1,
+       "path": null,
+       "severity": "medium",
+       "text": "Application Error Disclosure (3 instances)",
+       "why": "Not rated: this source doesn't say how sure it is"
+      }
+     ],
+     "key": "web_flaws",
+     "label": "Weaknesses in your web pages",
+     "reason": "",
+     "severity": "high",
+     "state": "found"
+    },
+    {
+     "count": 1,
+     "group": "Weak software",
+     "items": [
+      {
+       "confidence": "confirmed",
+       "finding": 82,
+       "host": "vpn.acme.com",
+       "hosts": 1,
+       "path": null,
+       "severity": "medium",
+       "text": "TLS certificate expires within 30 days",
+       "why": "Read from the server's TLS handshake"
+      }
+     ],
+     "key": "tls_flaws",
+     "label": "Weak encryption and bad certificates",
+     "reason": "",
+     "severity": "medium",
+     "state": "found"
+    },
+    {
+     "count": 1,
+     "group": "Open doors",
+     "items": [
+      {
+       "confidence": "probable",
+       "finding": 79,
+       "host": "legacy.acme.com",
+       "hosts": 1,
+       "path": null,
+       "severity": "high",
+       "text": "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover",
+       "why": "baddns rates it likely"
+      }
+     ],
+     "key": "takeover",
+     "label": "Subdomain takeover",
+     "reason": "",
+     "severity": "high",
+     "state": "found"
+    },
+    {
+     "count": 1,
+     "group": "Open doors",
+     "items": [
+      {
+       "confidence": "probable",
+       "finding": 76,
+       "host": "billing.acme.com",
+       "hosts": 1,
+       "path": null,
+       "severity": "high",
+       "text": "PostgreSQL exposed on port 5432",
+       "why": "Shodan lists the port"
+      }
+     ],
+     "key": "risky_services",
+     "label": "Risky services in reach",
+     "reason": "",
+     "severity": "high",
+     "state": "found"
+    },
+    {
+     "count": 0,
+     "group": "Open doors",
+     "items": [],
+     "key": "open_services",
+     "label": "Data services that need no login",
+     "reason": "Turned off for this scan",
+     "severity": null,
+     "state": "off"
+    },
+    {
+     "count": 1,
+     "group": "Open doors",
+     "items": [
+      {
+       "confidence": "confirmed",
+       "finding": 95,
+       "host": "agent.acme.com",
+       "hosts": 1,
+       "path": null,
+       "severity": "high",
+       "text": "MCP server lists its tools without authentication (4 tools)",
+       "why": "The server listed its tools without a login"
+      }
+     ],
+     "key": "open_agents",
+     "label": "AI agents that need no login",
+     "reason": "",
+     "severity": "high",
+     "state": "found"
+    },
+    {
+     "count": 0,
+     "group": "Open doors",
+     "items": [],
+     "key": "open_storage",
+     "label": "Open cloud storage",
+     "reason": "Turned off for this scan",
+     "severity": null,
+     "state": "off"
+    },
+    {
+     "count": 0,
+     "group": "Open doors",
+     "items": [],
+     "key": "weak_admin",
+     "label": "Admin pages in reach",
+     "reason": "Turned off for this scan",
+     "severity": null,
+     "state": "off"
+    },
+    {
+     "count": 0,
+     "group": "Stolen or leaked",
+     "items": [],
+     "key": "code_secrets",
+     "label": "Secrets in GitHub repositories",
+     "reason": "Turned off for this scan",
+     "severity": null,
+     "state": "off"
+    },
+    {
+     "count": 0,
+     "group": "Stolen or leaked",
+     "items": [],
+     "key": "js_keys",
+     "label": "Keys in your sites' JavaScript",
+     "reason": "Turned off for this scan",
+     "severity": null,
+     "state": "off"
+    },
+    {
+     "count": 2,
+     "group": "Stolen or leaked",
+     "items": [
+      {
+       "confidence": "confirmed",
+       "finding": 77,
+       "host": "staging.acme.com",
+       "hosts": 1,
+       "path": null,
+       "severity": "high",
+       "text": "Exposed Git repository config",
+       "why": "The scan fetched it"
+      },
+      {
+       "confidence": "confirmed",
+       "finding": 78,
+       "host": "staging.acme.com",
+       "hosts": 1,
+       "path": null,
+       "severity": "high",
+       "text": "Exposed environment file (.env)",
+       "why": "The scan fetched it"
+      }
+     ],
+     "key": "web_files",
+     "label": "Secrets and repositories on your web servers",
+     "reason": "",
+     "severity": "high",
+     "state": "found"
+    },
+    {
+     "count": 0,
+     "group": "Stolen or leaked",
+     "items": [],
+     "key": "breaches",
+     "label": "Accounts in known breaches",
+     "reason": "No breach is listed for your domains",
+     "severity": null,
+     "state": "none"
+    },
+    {
+     "count": 0,
+     "group": "Stolen or leaked",
+     "items": [],
+     "key": "leaks",
+     "label": "Leaks seen by other scanners",
+     "reason": "Skipped: no LeakIX or Netlas key saved (both have free tiers)",
+     "severity": null,
+     "state": "not_set_up"
+    },
+    {
+     "count": 0,
+     "group": "Stolen or leaked",
+     "items": [],
+     "key": "osint",
+     "label": "Mentions found by SpiderFoot",
+     "reason": "Turned off for this scan",
+     "severity": null,
+     "state": "off"
+    },
+    {
+     "count": 1,
+     "group": "Impersonation",
+     "items": [
+      {
+       "confidence": "confirmed",
+       "finding": 96,
+       "host": "acrne-corp.example",
+       "hosts": 1,
+       "path": null,
+       "severity": "medium",
+       "text": "Registered lookalike with mail servers (look-alike characters): acrne-corp.example",
+       "why": "The domain's own DNS records were read. Whether it is meant to deceive isn't known"
+      }
+     ],
+     "key": "lookalikes",
+     "label": "Lookalike domains with mail",
+     "reason": "",
+     "severity": "medium",
+     "state": "found"
+    },
+    {
+     "count": 0,
+     "group": "Impersonation",
+     "items": [],
+     "key": "new_lookalikes",
+     "label": "Newly registered lookalikes",
+     "reason": "Nothing found",
+     "severity": null,
+     "state": "none"
+    },
+    {
+     "count": 1,
+     "group": "Impersonation",
+     "items": [
+      {
+       "confidence": "probable",
+       "finding": 97,
+       "host": "acme-login.example",
+       "hosts": 1,
+       "path": null,
+       "severity": "medium",
+       "text": "Live page on a lookalike domain: acme-login.example",
+       "why": "urlscan.io has a record of it"
+      }
+     ],
+     "key": "live_lookalikes",
+     "label": "Live pages on lookalike domains",
+     "reason": "",
+     "severity": "medium",
+     "state": "found"
+    },
+    {
+     "count": 2,
+     "group": "Impersonation",
+     "items": [
+      {
+       "confidence": "confirmed",
+       "finding": 84,
+       "host": "acme.com",
+       "hosts": 1,
+       "path": null,
+       "severity": "medium",
+       "text": "DMARC policy is p=none: spoofed mail is not blocked",
+       "why": "Read from public DNS"
+      },
+      {
+       "confidence": "confirmed",
+       "finding": 85,
+       "host": "acme.com",
+       "hosts": 1,
+       "path": null,
+       "severity": "medium",
+       "text": "SPF needs flattening: 12 DNS lookups (limit 10)",
+       "why": "Read from public DNS"
+      }
+     ],
+     "key": "spoofing",
+     "label": "Email spoofing",
+     "reason": "",
+     "severity": "medium",
+     "state": "found"
+    },
+    {
+     "count": 0,
+     "group": "Impersonation",
+     "items": [],
+     "key": "issuers",
+     "label": "Certificates from a new issuer",
+     "reason": "This check was added to the app after this scan ran",
+     "severity": null,
+     "state": "not_in_scan"
+    },
+    {
+     "count": 0,
+     "group": "Infrastructure",
+     "items": [],
+     "key": "attacker_ips",
+     "label": "Addresses on attacker lists",
+     "reason": "This check was added to the app after this scan ran",
+     "severity": null,
+     "state": "not_in_scan"
+    },
+    {
+     "count": 0,
+     "group": "Infrastructure",
+     "items": [],
+     "key": "domain_loss",
+     "label": "Losing a domain",
+     "reason": "This check was added to the app after this scan ran",
+     "severity": null,
+     "state": "not_in_scan"
+    },
+    {
+     "count": 1,
+     "group": "Attack paths",
+     "items": [
+      {
+       "confidence": "probable",
+       "finding": null,
+       "host": "agent.acme.com",
+       "hosts": 1,
+       "path": "mcp-open-agent",
+       "severity": "high",
+       "text": "Open agent/MCP endpoint: agent",
+       "why": "The scan saw a strong sign of it"
+      }
+     ],
+     "key": "path_agent",
+     "label": "Abuse of AI agents",
+     "reason": "",
+     "severity": "high",
+     "state": "found"
+    },
+    {
+     "count": 4,
+     "group": "Attack paths",
+     "items": [
+      {
+       "confidence": "probable",
+       "finding": null,
+       "host": "billing.acme.com",
+       "hosts": 1,
+       "path": "kev-71",
+       "severity": "high",
+       "text": "Known-exploited CVE as a breach entry point (billing.acme.com)",
+       "why": "It rests on a finding that is probable"
+      },
+      {
+       "confidence": "confirmed",
+       "finding": null,
+       "host": "portal.acme.com",
+       "hosts": 1,
+       "path": "kev-70",
+       "severity": "high",
+       "text": "Known-exploited CVE as a breach entry point (portal.acme.com)",
+       "why": "The scan saw the weakness this path starts from"
+      },
+      {
+       "confidence": "confirmed",
+       "finding": null,
+       "host": "staging.acme.com",
+       "hosts": 1,
+       "path": "kev-72",
+       "severity": "high",
+       "text": "Known-exploited CVE as a breach entry point (staging.acme.com)",
+       "why": "The scan saw the weakness this path starts from"
+      },
+      {
+       "confidence": "probable",
+       "finding": null,
+       "host": "vpn.acme.com",
+       "hosts": 1,
+       "path": "kev-80",
+       "severity": "high",
+       "text": "Known-exploited CVE as a breach entry point (vpn.acme.com)",
+       "why": "It rests on a finding that is probable"
+      }
+     ],
+     "key": "path_breach",
+     "label": "Break-in",
+     "reason": "",
+     "severity": "high",
+     "state": "found"
+    },
+    {
+     "count": 0,
+     "group": "Attack paths",
+     "items": [],
+     "key": "path_exfiltration",
+     "label": "Data theft",
+     "reason": "What the scan found gives no path of this kind. Would tell more: Keys in your sites' JavaScript, Leaked secrets in GitHub repos (trufflehog, active)",
+     "severity": null,
+     "state": "none"
+    },
+    {
+     "count": 0,
+     "group": "Attack paths",
+     "items": [],
+     "key": "path_lateral",
+     "label": "Movement between hosts",
+     "reason": "What the scan found gives no path of this kind",
+     "severity": null,
+     "state": "none"
+    },
+    {
+     "count": 2,
+     "group": "Attack paths",
+     "items": [
+      {
+       "confidence": "probable",
+       "finding": null,
+       "host": "legacy.acme.com",
+       "hosts": 1,
+       "path": "takeover-79",
+       "severity": "high",
+       "text": "Subdomain takeover of a trusted name (legacy.acme.com)",
+       "why": "It rests on a finding that is probable"
+      },
+      {
+       "confidence": "confirmed",
+       "finding": null,
+       "host": "acme.com",
+       "hosts": 1,
+       "path": "phish-agent",
+       "severity": "medium",
+       "text": "Email spoofing / lookalike into a phishing or agent-injection attack",
+       "why": "The scan saw the weakness this path starts from"
+      }
+     ],
+     "key": "path_phishing",
+     "label": "Phishing",
+     "reason": "",
+     "severity": "high",
+     "state": "found"
+    },
+    {
+     "count": 1,
+     "group": "Attack paths",
+     "items": [
+      {
+       "confidence": "probable",
+       "finding": null,
+       "host": "acme.com",
+       "hosts": 7,
+       "path": "ddos-direct",
+       "severity": "medium",
+       "text": "Direct-to-origin denial of service",
+       "why": "The scan saw a strong sign of it"
+      }
+     ],
+     "key": "path_ddos",
+     "label": "Denial of service",
+     "reason": "",
+     "severity": "medium",
+     "state": "found"
+    }
    ]
   },
   "/changes": {
@@ -2875,6 +3472,10 @@
      "attack": [
       "T1190"
      ],
+     "confidence": {
+      "level": "probable",
+      "why": "The scan worked out the product and version, but didn't match them to the affected range"
+     },
      "cves": [
       "CVE-2024-3400"
      ],
@@ -2929,6 +3530,10 @@
      "attack": [
       "T1190"
      ],
+     "confidence": {
+      "level": "confirmed",
+      "why": "The version the scan read is in the affected range"
+     },
      "cves": [
       "CVE-2019-0211"
      ],
@@ -2985,6 +3590,10 @@
      "attack": [
       "T1190"
      ],
+     "confidence": {
+      "level": "confirmed",
+      "why": "The version the scan read is in the affected range"
+     },
      "cves": [
       "CVE-2023-4966"
      ],
@@ -3040,6 +3649,10 @@
      "attack": [
       "T1190"
      ],
+     "confidence": {
+      "level": "probable",
+      "why": "The scan worked out the product and version, but didn't match them to the affected range"
+     },
      "cves": [
       "CVE-2022-22965"
      ],
@@ -3097,6 +3710,10 @@
      "attack": [
       "T1584.001"
      ],
+     "confidence": {
+      "level": "probable",
+      "why": "baddns rates it likely"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -3143,7 +3760,7 @@
      "title": "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover",
      "top_priority": true,
      "urgent_since": "2026-11-16T09:41:12+00:00",
-     "version_confidence": null
+     "version_confidence": "probable"
     },
     {
      "age_days": 19,
@@ -3151,6 +3768,10 @@
      "attack": [
       "T1133"
      ],
+     "confidence": {
+      "level": "confirmed",
+      "why": "The scan fetched it"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -3203,6 +3824,10 @@
      "attack": [
       "T1552.001"
      ],
+     "confidence": {
+      "level": "confirmed",
+      "why": "The scan fetched it"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -3255,6 +3880,10 @@
      "attack": [
       "T1190"
      ],
+     "confidence": {
+      "level": "confirmed",
+      "why": "The server listed its tools without a login"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -3304,6 +3933,10 @@
      "attack": [
       "T1589.001"
      ],
+     "confidence": {
+      "level": "probable",
+      "why": "Shodan lists the port"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -3356,6 +3989,10 @@
      "attack": [
       "T1190"
      ],
+     "confidence": {
+      "level": null,
+      "why": "Not rated: this source doesn't say how sure it is"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -3405,6 +4042,10 @@
      "attack": [
       "T1190"
      ],
+     "confidence": {
+      "level": "probable",
+      "why": "The scan worked out the product and version, but didn't match them to the affected range"
+     },
      "cves": [
       "CVE-2020-11022"
      ],
@@ -3458,6 +4099,10 @@
      "attack": [
       "T1583.001"
      ],
+     "confidence": {
+      "level": "probable",
+      "why": "urlscan.io has a record of it"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -3509,6 +4154,10 @@
      "attack": [
       "T1583.001"
      ],
+     "confidence": {
+      "level": "confirmed",
+      "why": "The domain's own DNS records were read. Whether it is meant to deceive isn't known"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -3559,6 +4208,10 @@
      "attack": [
       "T1566"
      ],
+     "confidence": {
+      "level": "confirmed",
+      "why": "Read from public DNS"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -3609,6 +4262,10 @@
      "attack": [
       "T1566"
      ],
+     "confidence": {
+      "level": "confirmed",
+      "why": "Read from public DNS"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -3659,6 +4316,10 @@
      "attack": [
       "T1557"
      ],
+     "confidence": {
+      "level": "confirmed",
+      "why": "Read from the server's TLS handshake"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -3710,6 +4371,10 @@
      "attack": [
       "T1190"
      ],
+     "confidence": {
+      "level": "probable",
+      "why": "The scan worked out the product and version, but didn't match them to the affected range"
+     },
      "cves": [
       "CVE-2021-23017"
      ],
@@ -3764,6 +4429,10 @@
      "attack": [
       "T1592"
      ],
+     "confidence": {
+      "level": null,
+      "why": "Not rated: this source doesn't say how sure it is"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -3815,6 +4484,10 @@
      "attack": [
       "T1592"
      ],
+     "confidence": {
+      "level": null,
+      "why": "Not rated: this source doesn't say how sure it is"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -3866,6 +4539,10 @@
      "attack": [
       "T1190"
      ],
+     "confidence": {
+      "level": null,
+      "why": "Not rated: this source doesn't say how sure it is"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -3928,6 +4605,10 @@
      "attack": [
       "T1190"
      ],
+     "confidence": {
+      "level": null,
+      "why": "Not rated: this source doesn't say how sure it is"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -3983,6 +4664,10 @@
      "attack": [
       "T1190"
      ],
+     "confidence": {
+      "level": null,
+      "why": "Not rated: this source doesn't say how sure it is"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -4031,6 +4716,10 @@
      "attack": [
       "T1557"
      ],
+     "confidence": {
+      "level": "confirmed",
+      "why": "Read from public DNS"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -4079,6 +4768,10 @@
      "attack": [
       "T1557"
      ],
+     "confidence": {
+      "level": "confirmed",
+      "why": "testssl.sh read it from the server's replies"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -4139,6 +4832,10 @@
      "attack": [
       "T1190"
      ],
+     "confidence": {
+      "level": null,
+      "why": "Not rated: this source doesn't say how sure it is"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -4187,6 +4884,10 @@
      "attack": [
       "T1190"
      ],
+     "confidence": {
+      "level": null,
+      "why": "Not rated: this source doesn't say how sure it is"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -4236,6 +4937,10 @@
      "attack": [
       "T1566"
      ],
+     "confidence": {
+      "level": "confirmed",
+      "why": "Read from public DNS"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -4284,6 +4989,10 @@
      "attack": [
       "T1595"
      ],
+     "confidence": {
+      "level": null,
+      "why": "Not rated: this source doesn't say how sure it is"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -4332,6 +5041,10 @@
      "attack": [
       "T1190"
      ],
+     "confidence": {
+      "level": null,
+      "why": "Not rated: this source doesn't say how sure it is"
+     },
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -5250,6 +5963,10 @@
   "/findings/70": {
    "age_days": 26,
    "area": "vulns",
+   "confidence": {
+    "level": "confirmed",
+    "why": "The version the scan read is in the affected range"
+   },
    "cve_facts": [],
    "cves": [
     "CVE-2023-4966"
@@ -5482,6 +6199,10 @@
   "/findings/71": {
    "age_days": 52,
    "area": "vulns",
+   "confidence": {
+    "level": "probable",
+    "why": "The scan worked out the product and version, but didn't match them to the affected range"
+   },
    "cve_facts": [],
    "cves": [
     "CVE-2022-22965"
@@ -5723,6 +6444,10 @@
   "/findings/72": {
    "age_days": 19,
    "area": "vulns",
+   "confidence": {
+    "level": "confirmed",
+    "why": "The version the scan read is in the affected range"
+   },
    "cve_facts": [],
    "cves": [
     "CVE-2019-0211"
@@ -5963,6 +6688,10 @@
   "/findings/73": {
    "age_days": 26,
    "area": "vulns",
+   "confidence": {
+    "level": "probable",
+    "why": "The scan worked out the product and version, but didn't match them to the affected range"
+   },
    "cve_facts": [],
    "cves": [
     "CVE-2020-11022"
@@ -6095,6 +6824,10 @@
   "/findings/74": {
    "age_days": null,
    "area": "vulns",
+   "confidence": {
+    "level": "probable",
+    "why": "The scan worked out the product and version, but didn't match them to the affected range"
+   },
    "cve_facts": [],
    "cves": [
     "CVE-2021-23017"
@@ -6226,6 +6959,10 @@
   "/findings/75": {
    "age_days": null,
    "area": "vulns",
+   "confidence": {
+    "level": null,
+    "why": "Not rated: this source doesn't say how sure it is"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -6350,6 +7087,10 @@
   "/findings/76": {
    "age_days": 52,
    "area": "exposure",
+   "confidence": {
+    "level": "probable",
+    "why": "Shodan lists the port"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -6499,6 +7240,10 @@
   "/findings/77": {
    "age_days": 19,
    "area": "exposure",
+   "confidence": {
+    "level": "confirmed",
+    "why": "The scan fetched it"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -6637,6 +7382,10 @@
   "/findings/78": {
    "age_days": 19,
    "area": "exposure",
+   "confidence": {
+    "level": "confirmed",
+    "why": "The scan fetched it"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -6775,6 +7524,10 @@
   "/findings/79": {
    "age_days": 67,
    "area": "exposure",
+   "confidence": {
+    "level": "probable",
+    "why": "baddns rates it likely"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -6878,7 +7631,7 @@
    "status_reason": null,
    "title": "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover",
    "tool": "bbot:baddns",
-   "version_confidence": null,
+   "version_confidence": "probable",
    "work": {
     "hosts": 1,
     "owners": [
@@ -6998,6 +7751,10 @@
   "/findings/80": {
    "age_days": 12,
    "area": "vulns",
+   "confidence": {
+    "level": "probable",
+    "why": "The scan worked out the product and version, but didn't match them to the affected range"
+   },
    "cve_facts": [],
    "cves": [
     "CVE-2024-3400"
@@ -7229,6 +7986,10 @@
   "/findings/81": {
    "age_days": 12,
    "area": "web",
+   "confidence": {
+    "level": null,
+    "why": "Not rated: this source doesn't say how sure it is"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -7371,6 +8132,10 @@
   "/findings/82": {
    "age_days": 12,
    "area": "tls",
+   "confidence": {
+    "level": "confirmed",
+    "why": "Read from the server's TLS handshake"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -7500,6 +8265,10 @@
   "/findings/83": {
    "age_days": 52,
    "area": "tls",
+   "confidence": {
+    "level": "confirmed",
+    "why": "testssl.sh read it from the server's replies"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -7711,6 +8480,10 @@
   "/findings/84": {
    "age_days": 26,
    "area": "email",
+   "confidence": {
+    "level": "confirmed",
+    "why": "Read from public DNS"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -7978,6 +8751,10 @@
   "/findings/85": {
    "age_days": 26,
    "area": "email",
+   "confidence": {
+    "level": "confirmed",
+    "why": "Read from public DNS"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -8134,6 +8911,10 @@
   "/findings/86": {
    "age_days": 26,
    "area": "email",
+   "confidence": {
+    "level": "confirmed",
+    "why": "Read from public DNS"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -8275,6 +9056,10 @@
   "/findings/87": {
    "age_days": 26,
    "area": "email",
+   "confidence": {
+    "level": "confirmed",
+    "why": "Read from public DNS"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -8416,6 +9201,10 @@
   "/findings/88": {
    "age_days": 52,
    "area": "web",
+   "confidence": {
+    "level": null,
+    "why": "Not rated: this source doesn't say how sure it is"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -8627,6 +9416,10 @@
   "/findings/89": {
    "age_days": 52,
    "area": "web",
+   "confidence": {
+    "level": null,
+    "why": "Not rated: this source doesn't say how sure it is"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -8792,6 +9585,10 @@
   "/findings/90": {
    "age_days": 26,
    "area": "web",
+   "confidence": {
+    "level": null,
+    "why": "Not rated: this source doesn't say how sure it is"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -8926,6 +9723,10 @@
   "/findings/91": {
    "age_days": 19,
    "area": "web",
+   "confidence": {
+    "level": null,
+    "why": "Not rated: this source doesn't say how sure it is"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -9098,6 +9899,10 @@
   "/findings/92": {
    "age_days": null,
    "area": "web",
+   "confidence": {
+    "level": null,
+    "why": "Not rated: this source doesn't say how sure it is"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -9217,6 +10022,10 @@
   "/findings/93": {
    "age_days": 12,
    "area": "web",
+   "confidence": {
+    "level": null,
+    "why": "Not rated: this source doesn't say how sure it is"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -9358,6 +10167,10 @@
   "/findings/94": {
    "age_days": 19,
    "area": "web",
+   "confidence": {
+    "level": null,
+    "why": "Not rated: this source doesn't say how sure it is"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -9530,6 +10343,10 @@
   "/findings/95": {
    "age_days": 12,
    "area": "exposure",
+   "confidence": {
+    "level": "confirmed",
+    "why": "The server listed its tools without a login"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -9687,6 +10504,10 @@
   "/findings/96": {
    "age_days": 19,
    "area": "brand",
+   "confidence": {
+    "level": "confirmed",
+    "why": "The domain's own DNS records were read. Whether it is meant to deceive isn't known"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -9927,6 +10748,10 @@
   "/findings/97": {
    "age_days": 12,
    "area": "brand",
+   "confidence": {
+    "level": "probable",
+    "why": "urlscan.io has a record of it"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -10056,6 +10881,10 @@
   "/findings/98": {
    "age_days": 26,
    "area": "surface",
+   "confidence": {
+    "level": null,
+    "why": "Not rated: this source doesn't say how sure it is"
+   },
    "cve_facts": [],
    "cves": [],
    "cvss": null,
@@ -15756,7 +16585,7 @@
        "url": "https://attack.mitre.org/techniques/T1584/001/"
       }
      ],
-     "confidence": null,
+     "confidence": "probable",
      "cves": [],
      "cvss": null,
      "epss": null,
@@ -18536,7 +19365,7 @@
    },
    "provider": null,
    "sections": {
-    "description": "## Description\n\n**legacy.acme.com** is on the external attack surface of acme.com (Outsider ASM scan `acme000000000004`, 2026-12-04). It has 1 open issue: 1 high.\n\n**Exposure:** not answering on the web, hosted by a third party.\n\n### Findings\n\n**1. Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover**\n- Severity: high; risk 45 (high) \u2014 possible subdomain takeover, not confirmed; high severity; takeover-prone; open 67d\n- ATT&CK: [T1584.001 Compromise Infrastructure: Domains](https://attack.mitre.org/techniques/T1584/001/) (Resource Development)\n- First seen 2026-10-06\n- Evidence: `legacy.acme.com CNAME acme-legacy.herokuapp.com`",
+    "description": "## Description\n\n**legacy.acme.com** is on the external attack surface of acme.com (Outsider ASM scan `acme000000000004`, 2026-12-04). It has 1 open issue: 1 high.\n\n**Exposure:** not answering on the web, hosted by a third party.\n\n### Findings\n\n**1. Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover**\n- Severity: high; risk 45 (high) \u2014 possible subdomain takeover, not confirmed; high severity; takeover-prone; open 67d\n- Version match: probable\n- ATT&CK: [T1584.001 Compromise Infrastructure: Domains](https://attack.mitre.org/techniques/T1584/001/) (Resource Development)\n- First seen 2026-10-06\n- Evidence: `legacy.acme.com CNAME acme-legacy.herokuapp.com`",
     "remediation": "## Remediation\n\n### 1. Decommission this host and remove its DNS record\n\nThis host shouldn't exist, so take it down.\n\nIf anything above exposed a password or key, replace it too: taking the host down does not undo a copy.\n\n### Verify\n\n- Re-scan after the fix to confirm the exposure has gone.\n- Closing this ticket marks these findings resolved in Outsider ASM; reopening it puts them back.",
     "triage": "## Triage\n\n- Decision: Shouldn't exist (decommission)\n- Owner: Marcus Webb\n- Team: Web Engineering\n- Business criticality: low\n- Triage note: Decommission the Heroku app and remove the CNAME.\n\n### Kill chain (MITRE ATT&CK)\n\n1. [Resource Development](https://attack.mitre.org/tactics/TA0042/) (TA0042): [T1584.001 Compromise Infrastructure: Domains](https://attack.mitre.org/techniques/T1584/001/)\n\n### Attack paths through this host\n\n**Subdomain takeover of a trusted name (legacy.acme.com)** \u2014 attack type: phishing; high severity, observed\nPrecondition: The domain is spoofable (no DMARC reject) or a lookalike is registered, giving an attacker a credible sender or site.\n\n1. Find a dangling DNS record: Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover ([T1590.002](https://attack.mitre.org/techniques/T1590/002/))\n1. Claim the abandoned target and serve content from a trusted name: legacy.acme.com resolves to an unclaimed third-party target an attacker can register. ([T1584.001](https://attack.mitre.org/techniques/T1584/001/), [T1656](https://attack.mitre.org/techniques/T1656/))\n\nImpact: Credential theft and business-email-compromise against staff, customers and suppliers; a lookalike can also feed poisoned content to agents."
    },

@@ -7,6 +7,7 @@ import urllib.parse
 
 from ..context import Ctx
 from ..intake import _finding
+from ._common import _http_code
 
 
 def _xon_breaches(obj) -> list:
@@ -41,6 +42,7 @@ async def st_hibp(c: Ctx) -> dict:
     per: dict[str, dict] = {}
     catalog_total = 0
     exposed_total = 0
+    unanswered = 0                   # a lookup that failed says nothing about breaches (#597)
     db = c.db()
     try:
         # (1) XposedOrNot breach catalogue per root domain — free, no key
@@ -51,6 +53,7 @@ async def st_hibp(c: Ctx) -> dict:
             except Exception as exc:
                 c.runner.event("hibp", f"XposedOrNot catalogue lookup failed for {d}: {exc}", "warn")
                 cat = None
+                unanswered += _http_code(exc) != 404         # 404: it knows of none
             bl = _xon_breaches(cat)
             per.setdefault(d, {})["known_breaches"] = len(bl)
             if bl:
@@ -71,6 +74,7 @@ async def st_hibp(c: Ctx) -> dict:
                 c.runner.event("hibp", f"XposedOrNot domain-breaches failed: {exc} "
                                        "(key invalid, or the domain isn't verified yet?)", "warn")
                 dom = None
+                unanswered += 1
             bl = _xon_breaches(dom)
             m = dom.get("metrics") if isinstance(dom, dict) else {}
             summ = m.get("Domain_Summary") if isinstance(m, dict) else {}
@@ -107,6 +111,7 @@ async def st_hibp(c: Ctx) -> dict:
                 if "404" in msg:
                     data = {}
                 else:
+                    unanswered += 1
                     c.runner.event("hibp", f"{d}: {msg} (domain not verified on your HIBP dashboard, or tier too small?)", "warn")
                     continue
             n = len(data or {})
@@ -125,4 +130,4 @@ async def st_hibp(c: Ctx) -> dict:
         pass
     sources = ["XposedOrNot"] + (["XposedOrNot domain key"] if xon_key else []) + (["HIBP"] if asked_hibp else [])
     return {"known_breaches": catalog_total, "exposed_accounts": exposed_total,
-            "domains": len(per), "sources": sources}
+            "domains": len(per), "sources": sources, "unanswered": unanswered}

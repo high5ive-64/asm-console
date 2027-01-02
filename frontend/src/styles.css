@@ -697,6 +697,10 @@ h3.opt-divider { font-size: 14px; margin: 14px 0 0; }
 .exb .segbar { max-width: none; width: 100%; }
 .exb-detail { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
 .exb-detail ul { margin: 0; padding: 0; list-style: none; }
+.exb-sure { margin: 2px 0 4px; color: var(--muted); }
+.thr-cell { min-width: 44px; min-height: 32px; font: inherit; font-weight: 700; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.thr-cell:hover, .thr-cell[aria-expanded="true"] { border-color: var(--accent); }
+.thr-critical, .thr-high { background: var(--bad-bg); color: var(--bad); } .thr-medium { background: var(--warn-bg); color: var(--warn); }
 .exb-detail li { padding: 3px 0; } .exb-detail li button { text-align: left; overflow-wrap: anywhere; }
 .smap-tabs { display: inline-flex; gap: 4px; }
 .smap-tabs button { background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); padding: 4px 12px; border-radius: 7px; font-weight: 600; font-size: 12.5px; cursor: pointer; }

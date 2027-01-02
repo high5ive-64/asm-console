@@ -179,6 +179,7 @@ for (const color of ["classic", "emerald", "violet", "amber"]) {
   test(`${color}: wells, segmented bars and the lifting CVE matrix (#184)`, async ({ page }) => {
     await saved(page, prefs("sidebar", color));
     await page.goto(`/scans/${LATEST}?sec=threats`);
+    await expect(page.getByRole("heading", { name: "Every type of threat" })).toBeVisible();      // loads later, and moves the tables
     const matrix = page.locator(".vmx tbody td").first();
     await expect(matrix).toBeVisible();
     const style = (l: import("@playwright/test").Locator) => l.evaluate((e) => { const c = getComputedStyle(e); return { bg: c.backgroundImage, shadow: c.boxShadow, border: c.borderTopWidth }; });

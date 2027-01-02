@@ -123,8 +123,10 @@ export const VCONF_LABEL: Record<string, string> = { confirmed: "Confirmed", pro
 
 const VCONF_TONE: Record<string, Tone> = { confirmed: "bad", probable: "warn", unconfirmed: "muted" };
 
-export function ConfBadge(props: { c: string }) {
-  return <Chip tone={VCONF_TONE[props.c] ?? "muted"}>{VCONF_LABEL[props.c] ?? props.c}</Chip>;
+/** How sure the app is. cve: red for confirmed, since a confirmed version match is what to act on; a confirmed fact of another kind may be minor. */
+export function ConfBadge({ c, why, cve = true }: { c: string | null; why?: string; cve?: boolean }) {
+  const tone: Tone = !c ? "muted" : cve ? VCONF_TONE[c] ?? "muted" : c === "unconfirmed" ? "muted" : "info";
+  return <Chip tone={tone} strong={!cve && c === "confirmed"} className="nowrap" title={why}>{c ? VCONF_LABEL[c] ?? c : "Not rated"}</Chip>;
 }
 
 /** The facts a finding carries as fields: on CISA KEV, its EPSS score, and how sure the version match is. */
@@ -171,7 +173,7 @@ export function HostProgress(props: { f: Finding }) {
 
 export function FactChips(props: { f: Finding }) {
   const { f } = props;
-  if (!f.kev && f.epss == null && f.cvss == null && !f.version_confidence && !f.exploit && !f.regression) return null;
+  if (!f.kev && f.epss == null && f.cvss == null && !f.confidence?.level && !f.exploit && !f.regression) return null;
   return (
     <span className="inline wrap" style={{ gap: 4, marginTop: 2 }}>
       {!!f.regression && <span className="exposed-flag" title={REGRESSION_TIP}>Regression</span>}
@@ -180,7 +182,7 @@ export function FactChips(props: { f: Finding }) {
       {f.kev && <span className="exposed-flag">CISA KEV</span>}
       {f.cvss != null && <span className="chip" title="NVD CVSS base score">CVSS {f.cvss.toFixed(1)}</span>}
       {f.epss != null && <span className="chip" title="FIRST EPSS: probability of exploitation in the next 30 days">EPSS {Math.round(f.epss * 100)}%</span>}
-      {f.version_confidence && <ConfBadge c={f.version_confidence} />}
+      {f.confidence?.level && <ConfBadge c={f.confidence.level} why={f.confidence.why} cve={f.area === "vulns"} />}
     </span>
   );
 }

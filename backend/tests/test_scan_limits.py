@@ -79,7 +79,7 @@ def test_bucket_names_past_the_limit_are_counted(tmp_path, monkeypatch):
 def _zap(monkeypatch, c, selected):
     hosts = ["a", "b", "c"]
     chosen = hosts[:2] if selected is None else selected
-    monkeypatch.setattr(zap, "zap_candidates", lambda *a: {"candidates": [{"host": h, "url": f"https://{h}/"} for h in hosts], "selected": chosen,
+    monkeypatch.setattr(zap, "zap_candidates", lambda *a: {"candidates": [{"host": h, "url": f"https://{h}/", "selected": h in chosen, "root": False, "note": None} for h in hosts], "selected": chosen,
                                                            "recommended": hosts[:2], "from_tls": False, "dead_ends": 0})
     zap.zap_targets(c)
     return list(c.over_limit.get("zap", ()))
@@ -90,6 +90,9 @@ def test_zap_counts_what_was_finally_picked(tmp_path, monkeypatch):
     cut = ["1 of 3 hosts in the ZAP crawl"]
     assert _zap(monkeypatch, c, None) == cut
     assert _zap(monkeypatch, c, ["a", "b", "c"]) == []              # the person then picked them all
+    assert c.results["zap_not_picked"] == 0
+    _zap(monkeypatch, c, ["a"])
+    assert c.results["zap_not_picked"] == 2
     assert _zap(monkeypatch, c, ["a", "b"]) == cut                  # the suggested pick, accepted as it was
     assert _zap(monkeypatch, c, ["c"]) == []                        # their own choice isn't a limit
 

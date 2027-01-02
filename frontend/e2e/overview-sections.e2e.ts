@@ -22,7 +22,7 @@ const drawer = (page: Page) => page.getByRole("dialog", { name: "Detail" });
 const top = async (l: Locator) => { await expect(l).toBeVisible(); return (await l.boundingBox())!.y; };
 const ORDER: Record<string, (string | RegExp)[]> = {
   exposure: ["Surface map", "Every type of exposure", "Exposed services", "Findings by area × severity", /^Agent \/ NHI surface/],
-  threats: ["CVE confidence", "ATT&CK coverage"],
+  threats: ["How sure, and how serious", "Every type of threat", "CVE confidence", "ATT&CK coverage"],
   change: [/^What changed since/, "Findings over time — by severity"],
   hygiene: [/^New hosts to decide on/, COVERAGE, "Email security posture", /^Sign-in pages/, /^Third parties/, "Microsoft tenant", /^Discovered emails/],
 };
@@ -57,6 +57,50 @@ test("every type of exposure is listed: a found one opens its items, an empty on
   await expect(board.getByRole("region", { name: "Cloud storage buckets" })).toContainText("Turned off for this scan.");
   await board.getByRole("button", { name: "Open the scan's run steps" }).click();
   await expect(page.getByText("Public cloud storage (S3, GCS, Azure)").first()).toBeVisible();
+});
+
+test("threats: the grid's counts open exactly what they count, and every threat says how sure the app is and why", async ({ page }) => {
+  await look(page, "rail");
+  await page.goto(`/scans/${LATEST}?sec=threats`);
+  const grid = card(page, "How sure, and how serious"), board = card(page, "Every type of threat");
+  const cells = grid.getByRole("button", { name: /^(Confirmed|Probable|Unconfirmed|Not rated), \w+: \d+$/ });
+  await expect(cells.nth(3)).toBeVisible();
+  for (const cell of await cells.all()) {
+    const n = Number(await cell.textContent());
+    await cell.click();
+    await expect(grid.locator(".exb-detail li")).toHaveCount(Math.min(n, 10));
+    await expect(grid.locator(".exb-detail .exb-sure")).toHaveCount(Math.min(n, 10));
+  }
+  await expect(board.locator(".exb-tile")).toHaveCount(30);
+  await board.getByRole("button", { name: /^Email spoofing/ }).click();
+  await expect(board.getByRole("region", { name: "Email spoofing" })).toContainText("Read from public DNS");
+  await board.getByRole("button", { name: /^Denial of service/ }).click();
+  await board.getByRole("button", { name: /Direct-to-origin denial of service/ }).click();
+  await expect(drawer(page)).toContainText("Direct-to-origin denial of service");
+  await page.keyboard.press("Escape");
+  await board.getByRole("button", { name: /^Open cloud storage/ }).click();
+  await expect(board.getByRole("region", { name: "Open cloud storage" })).toContainText("Turned off for this scan.");
+});
+
+test("a finding says how sure the app is, also when its source has no rule", async ({ page }) => {
+  await look(page, "rail");
+  await page.goto(`/scans/${LATEST}?sec=threats`);
+  const board = card(page, "Every type of threat");
+  await board.getByRole("button", { name: /^Weaknesses in your web pages/ }).click();
+  await expect(board.getByRole("region", { name: "Weaknesses in your web pages" })).toContainText("Not rated");
+  await board.getByRole("button", { name: /Application Error Disclosure/ }).first().click();
+  await expect(drawer(page)).toContainText("Not rated");
+});
+
+test("the threats that couldn't be loaded say so, and fit a phone", async ({ page }) => {
+  await look(page, "rail");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/scans/${LATEST}?sec=threats`);
+  await expect(card(page, "Every type of threat")).toBeVisible();
+  await fits(page);
+  await page.route("**/catalogue", (r) => r.fulfill({ status: 500, json: { error: "no" } }));
+  await page.reload();
+  await expect(card(page, "Threats").getByRole("button", { name: /again|retry/i })).toBeVisible();
 });
 
 test("the types of exposure that couldn't be loaded say so, and fit a phone", async ({ page }) => {
@@ -255,7 +299,7 @@ test("the CVE list says what it counts when the table above counts something els
   const c = card(page, "CVE confidence");
   await expect(c.getByRole("heading", { name: "Open findings that name a CVE (4)" })).toBeVisible();
   await expect(c.locator(".reflink")).toHaveCount(4);
-  await expect(c).toContainText("The table counts every finding with a confidence; this list only those that name a CVE, so the numbers can differ.");
+  await expect(c).toContainText("The table counts every vulnerability finding; this list only those that name a CVE, so the numbers can differ.");
 });
 
 test("What changed counts what came back and what wasn't checked, and never shows a missing count as none", async ({ page }) => {

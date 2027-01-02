@@ -34,7 +34,7 @@ export type View = { tab: ResultsTab; filter: Record<string, string | boolean>; 
 export const OV_SECTIONS = [
   { id: "posture", label: "Posture", sub: "Rating, worklist, key numbers", icon: "M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6zM9 12l2 2 4-4" },
   { id: "exposure", label: "Exposure", sub: "Services, areas, surface map", icon: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" },
-  { id: "threats", label: "Threats", sub: "CVE confidence, ATT&CK", icon: "M12 3l9.5 17h-19zM12 10v4M12 17h.01" },
+  { id: "threats", label: "Threats", sub: "Every type, how sure, ATT&CK", icon: "M12 3l9.5 17h-19zM12 10v4M12 17h.01" },
   { id: "change", label: "Change", sub: "What changed, trends", icon: "M3 17l6-6 4 4 8-9M15 6h6v6" },
   { id: "hygiene", label: "Hygiene", sub: "New hosts, coverage, email", icon: "M4 6h16M4 12h16M4 18h10M18 17l2 2 3-4" },
 ] as const;

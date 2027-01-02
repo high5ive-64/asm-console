@@ -87,6 +87,7 @@ async def st_spiderfoot(c: Ctx) -> dict:
         c.runner.event("spiderfoot", f"SpiderFoot {usecase} scan started for {d} (id {res[1]}).")
     deadline = time.monotonic() + c.timeout("spiderfoot", 120) - 120
     pending = set(ids)
+    broke = 0
     while pending and time.monotonic() < deadline:
         await c.runner.wait_while_paused()
         if c.runner.cancelled:
@@ -104,6 +105,7 @@ async def st_spiderfoot(c: Ctx) -> dict:
                 status = ""
             if status in ("FINISHED", "ABORTED", "ERROR-FAILED"):
                 pending.discard(sid)
+                broke += status != "FINISHED"
         if pending:
             await asyncio.sleep(30)
     if pending:
@@ -112,7 +114,7 @@ async def st_spiderfoot(c: Ctx) -> dict:
     events = [e for e in events if isinstance(e, dict)]
     stored = stored_events(events)
     c.file("spiderfoot/events.json").write_text(json.dumps(stored, indent=1)[:50_000_000])
-    new_hosts, counts = set(), {"events": len(events), "new_hosts": 0, "findings": 0}
+    new_hosts, counts = set(), {"events": len(events), "new_hosts": 0, "findings": 0, "unanswered": broke + len(pending)}
     db = c.db()
     try:
         with db.tx():

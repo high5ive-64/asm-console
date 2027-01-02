@@ -175,5 +175,6 @@ async def st_service_auth(c: Ctx) -> dict:
     finally:
         db.close()
     count = lambda a: sum(1 for r in results if r[3] == a)   # noqa: E731
-    return {"checked": len(results), "unauthenticated": count("no"), "auth_required": count("yes"), "unknown": count("unknown"), **({"no_answer": silent} if silent else {}),
+    return {"checked": len(results), "unauthenticated": count("no"), "auth_required": count("yes"), "unknown": count("unknown"),
+            "undecided": sum(auth == "unknown" and not said.startswith("no answer") for *_, auth, said, _ in results), **({"no_answer": silent} if silent else {}),
             **({"not_targeted": [f"greeting:{t}" for t in sorted(missed)]} if missed else {})}

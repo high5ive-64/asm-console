@@ -654,6 +654,7 @@ export interface Finding {
   exploit?: "act_now" | "verify" | "defer" | null;
   cves?: string[];
   version_confidence?: "confirmed" | "probable" | "unconfirmed" | null;
+  confidence?: Confidence;
   attack?: string[];
   /** Key of the issue (area + group) this finding belongs to; see FindingsResponse.issues. */
   issue: string;
@@ -758,6 +759,7 @@ export interface FindingDetail {
   raw: { evidence: string | null; tool: string; files_path: string; file: string | null };
   evidence?: FindingEvidence;
   version_confidence?: "confirmed" | "probable" | "unconfirmed" | null;
+  confidence?: Confidence;
   members: { id: number; severity: string; title: string; host: string | null; evidence_ref: string | null; top_priority?: boolean }[];
   /** The issue's work summary plus one row per host (#214). */
   work?: WorkSummary & { rows: WorkRow[] };
@@ -984,7 +986,13 @@ export type ExposureState = "found" | "none" | "no_record" | "partial" | "failed
 /** One type of exposure, found or not. Only "none" means every check behind it looked; `items` are worst first, `count` is hosts. */
 export interface ExposureRow {
   key: string; group: string; label: string; state: ExposureState; reason: string; count: number; severity: string | null;
-  items: { host: string; finding: number | null; severity: string | null; text: string }[];
+  items: { host: string | null; finding: number | null; severity: string | null; text: string }[];
+}
+/** How sure the app is, and why. level null: no rule for its source, so "not rated". Display only: no score reads it (#597). */
+export interface Confidence { level: "confirmed" | "probable" | "unconfirmed" | null; why: string }
+/** One type of threat: `items` are findings, or attack paths (`path`), each listed once with how many hosts it is on; `count` is items. */
+export interface ThreatRow extends Omit<ExposureRow, "items"> {
+  items: (ExposureRow["items"][number] & { path: string | null; hosts: number; confidence: Confidence["level"]; why: string })[];
 }
 /** A host a re-scan found under an approved root domain; decision is null until a person decides. */
 export interface NewHost { host: string; grp: "resolves" | "third_party"; reasons: string[]; first_seen: string; decision: "included" | "excluded" | null }

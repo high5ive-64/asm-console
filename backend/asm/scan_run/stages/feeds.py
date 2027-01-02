@@ -131,6 +131,7 @@ async def st_feeds(c: Ctx) -> dict:
                                                        headers={"X-API-Key": netlas}, timeout=60) or {}
                 except Exception as exc:
                     code = _http_code(exc)
+                    counts["netlas_unanswered"] = counts.get("netlas_unanswered", 0) + 1
                     c.runner.event("feeds", f"Netlas: {exc}" + (" (daily free quota used up?)" if code in (402, 429) else ""), "warn")
                     break
                 counts["netlas_requests"] += 1

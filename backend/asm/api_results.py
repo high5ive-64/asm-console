@@ -28,7 +28,7 @@ from . import findings as fmod
 from .findings import STATUSES as FINDING_STATUSES
 from . import risk
 from .scan_view import (
-    SCREENSHOT_EXT, SEV_ORDER, TRIAGE_DECISIONS, ScanView, build_assets_view, build_catalogue, build_export_view, build_finding_view,
+    SCREENSHOT_EXT, SEV_ORDER, TRIAGE_DECISIONS, ScanView, build_assets_view, build_catalogue, build_threats, build_export_view, build_finding_view,
     build_findings_view, build_ips_view, build_triage_view, compute_changes, load_with_previous,
     group_title, overview_summary, previous_scan, scan_history, scan_row,
 )
@@ -978,10 +978,14 @@ def routes(state) -> list[Route]:
         return JSONResponse({"pages": await run_in_threadpool(saved_pages, _run_dir(scan))})
 
     async def catalogue_view(request: Request) -> Response:
-        """Every kind of exposure the app looks for, each found, clean, or with why it can't tell (#594)."""
+        """Every kind of exposure and threat the app looks for, each found, clean, or with why it can't tell (#594, #597)."""
         db = state.db()
         try:
             view = ScanView.load(db, request.path_params["id"])
+            try:
+                paths = simulate(db, request.path_params["id"]) if view else {}
+            except Exception:                 # no graph to build them from: the rest of the page still holds
+                paths = {"paths": [], "failed": 1}
         finally:
             db.close()
         if view is None:
@@ -996,7 +1000,7 @@ def routes(state) -> list[Route]:
         except (OSError, ValueError):
             shared = None
         pages = await run_in_threadpool(saved_pages, run_dir) if has_list(run_dir) else None
-        return JSONResponse(build_catalogue(view, pages, shared))
+        return JSONResponse({**build_catalogue(view, pages, shared), "threats": build_threats(view, paths, shared)})
 
     async def tenants_view(request: Request) -> Response:
         """Microsoft tenants BBOT found, each with its domains that this scan's scope leaves out."""
