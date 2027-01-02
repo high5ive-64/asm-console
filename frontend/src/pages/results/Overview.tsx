@@ -861,12 +861,12 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
     ),
     exposure: (
       <>
+        <SurfaceMap scanId={props.scanId} issues={issues} go={props.go} onEntity={props.onEntity} />
         <div className="ov-trends">
           <ExposedServices assets={assets} onEntity={props.onEntity} />
           <ExposureClassCard assets={assets} findings={findings} onEntity={props.onEntity} />
         </div>
         <HeatmapCard findings={findings} go={props.go} />
-        <SurfaceMap scanId={props.scanId} issues={issues} go={props.go} onEntity={props.onEntity} />
         <AgentSurfaceCard scanId={props.scanId} onEntity={props.onEntity} go={props.go} />
       </>
     ),

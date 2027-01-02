@@ -99,7 +99,7 @@ test("See all attack paths opens the Surface map on Exposure, in its Attack path
 test("the Surface map has an Attack paths view next to Treemap and Attack graph", async ({ page }) => {
   await page.goto(`/scans/${LATEST}?sec=exposure`);   // the map lives in the Exposure section
   const tabs = page.locator(".smap-tabs");
-  await expect(tabs.getByRole("button")).toHaveText([/Treemap/, /Attack graph/, /Attack paths/]);
+  await expect(tabs.getByRole("button")).toHaveText(["Treemap", "Attack graph", "Attack paths detailed"]);
   await tabs.getByRole("button", { name: /Attack paths/ }).click();
   await expect(page.getByTestId("attack-path-cards")).toBeVisible();
 });

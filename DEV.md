@@ -85,7 +85,7 @@ The Overview's briefing (`pages/results/Briefing.tsx`) gets its sentences from p
 `RiskTop.tsx` and the rating slide-out use `verdict` and `gap` too, so no screen words a green rating by itself. What a stage without a full result means is worded once, in `src/stages.ts` (`BROKE_OFF`, `NO_RESULT`), for the Run step and the Overview's `CoverageCard`. A link or jump to a part of the Overview uses `landOn` (`src/landing.ts`), which keeps the target in place while cards above it load. Advice about a finding or port needs a source and the owner's sign-off, so cards only say what they show.
 The Work dashboard's handover note (`src/handover.ts`) uses `verdict`, `sinceLast` and `unseen` too, so a new kind of gap reaches it too. Every line of it goes through `oneLine`, because titles and host names come from scanned hosts.
 
-The Risk dashboard's top (`pages/results/RiskTop.tsx`) and the Surface map's Attack paths view (`AttackPathCards.tsx`, shared with the dashboard's featured path) count in the
+The Risk dashboard's top (`pages/results/RiskTop.tsx`) and the Surface map's Attack paths detailed view (`AttackPathCards.tsx`, shared with the dashboard's featured path) count in the
 browser from data the other tabs already load: `observedVsTheoretical`, `servicesSummary`, `openBySeverity`, `openLine`, `pathBreak` and `sharedStart` in `transforms.ts` are the unit-tested arithmetic. Their
 classes are prefixed `rt-` (dashboard) and `pc-` (path chains) so they cannot collide with the older shared ones (`.rag-pill` is the Home table's). The Surface map reads `?map=paths`
 at mount, and the dashboard's *See all* button uses `pushView` to reach it.

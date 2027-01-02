@@ -21,7 +21,7 @@ const fits = async (page: Page) => expect(await page.evaluate(() => document.doc
 const drawer = (page: Page) => page.getByRole("dialog", { name: "Detail" });
 const top = async (l: Locator) => { await expect(l).toBeVisible(); return (await l.boundingBox())!.y; };
 const ORDER: Record<string, (string | RegExp)[]> = {
-  exposure: ["Exposed services", "Findings by area × severity", "Surface map", /^Agent \/ NHI surface/],
+  exposure: ["Surface map", "Exposed services", "Findings by area × severity", /^Agent \/ NHI surface/],
   threats: ["CVE confidence", "ATT&CK coverage"],
   change: [/^What changed since/, "Findings over time — by severity"],
   hygiene: [/^New hosts to decide on/, COVERAGE, "Email security posture", /^Sign-in pages/, /^Third parties/, "Microsoft tenant", /^Discovered emails/],
@@ -43,6 +43,18 @@ for (const layout of LAYOUTS) test(`${layout}: each section's cards are in order
     await page.goto(`/scans/${LATEST}?sec=${sec}`);
     await inOrder(titles);
   }
+});
+
+test("the map keeps its place, and says why it is empty, when there is nothing to draw", async ({ page }) => {
+  await look(page, "rail");
+  await change(page, "findings", (b) => { b.issues = []; });
+  await page.goto(`/scans/${LATEST}?sec=exposure`);
+  await expect(page.locator(".smap-graph")).toBeVisible();   // attack paths can come from hosts alone
+  await page.getByRole("button", { name: "Treemap" }).click();
+  await expect(card(page, "Surface map")).toContainText("No open findings to draw.");
+  await change(page, "attack-paths", (b) => { b.paths = []; });
+  await page.reload();
+  await expect(card(page, "Surface map")).toContainText("No open findings or attack paths to map");
 });
 
 test("every heat-map number opens Findings with the same count, areas without a name of their own included", async ({ page }) => {

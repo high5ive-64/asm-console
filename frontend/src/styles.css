@@ -1603,8 +1603,6 @@ button.pc-node { cursor: pointer; } button.pc-node:hover { border-color: var(--a
 .pc-sum { display: flex; flex-wrap: wrap; gap: 8px 28px; }
 .pc-sum div { display: grid; } .pc-sum b { font-size: 26px; letter-spacing: -.02em; }
 .pc-legend { margin: 0; }
-.smap-new { font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; margin-left: 4px; padding: 1px 5px; border-radius: 4px; background: var(--accent-ink); color: var(--accent); }
-.smap-tabs button:not(.on) .smap-new { background: var(--accent); color: var(--accent-ink); }
 @media (max-width: 700px) { .pc-hop { flex: 1 1 100%; } .pc-node { max-width: none; flex: 1; } .pc-edge { flex-basis: 24px; } }
 
 .rt-trend { width: 100%; height: auto; display: block; }
