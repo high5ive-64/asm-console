@@ -9,7 +9,8 @@ test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
 // #108: long Changes lists grow with "Show more" instead of stopping silently.
 // #110: a bulk asset-status change to several hosts is said back before it happens.
 
-const openWork = async (page: Page, scan: string, tab: "Changes" | "Host decisions") => {
+const openChanges = (page: Page) => page.goto(`/scans/${LATEST}?tab=changes`);
+const openWork = async (page: Page, scan: string, tab: "Host decisions") => {
   await page.goto(`/scans/${scan}`);
   await page.locator("nav button.section", { hasText: "Work" }).click();
   await page.getByRole("tab", { name: tab }).click();
@@ -18,7 +19,7 @@ const openWork = async (page: Page, scan: string, tab: "Changes" | "Host decisio
 test("a failed load shows an error with a retry that recovers (#107)", async ({ page }) => {
   let fail = true;
   await page.route("**/api/scans/*/changes*", (route) => (fail ? route.fulfill({ status: 500, json: { error: "boom" } }) : route.fallback()));
-  await openWork(page, LATEST, "Changes");
+  await openChanges(page);
   const alert = page.getByRole("alert").filter({ hasText: "Couldn't load the changes" });
   await expect(alert).toContainText("boom");
   await expect(page.getByText("Loading…")).toHaveCount(0);
@@ -37,7 +38,7 @@ test("a long Changes list grows with Show more (#108)", async ({ page }) => {
     body.findings.new = Array.from({ length: 350 }, (_, i) => ({ ...one, title: `Synthetic change ${i}` }));
     await route.fulfill({ response: res, json: body });
   });
-  await openWork(page, LATEST, "Changes");
+  await openChanges(page);
   const more = page.getByRole("button", { name: "Show more (50 left)" });
   await expect(more).toBeVisible();
   await expect(page.getByText("Synthetic change 349")).toHaveCount(0);

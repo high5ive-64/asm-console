@@ -410,7 +410,7 @@ fieldset.plain[disabled] .cand input { cursor: not-allowed; }
 .risk:hover .risk-title { color: var(--accent); }
 .risk-title { flex: 1; min-width: 0; }
 .risk-why { display: block; }
-#not-checked, #ov-coverage, #ov-map { scroll-margin-top: 100px; }   /* below the section bar, two rows of it on a phone */
+#not-checked, #ov-coverage, #ov-map, [id^="chg-"] { scroll-margin-top: 100px; }   /* below the section bar, two rows of it on a phone */
 @media (max-width: 640px) { .risk { flex-wrap: wrap; } .risk-title { flex-basis: 65%; } }
 .toolbar.wrap { flex-wrap: wrap; row-gap: 8px; }
 .chips { display: inline-flex; flex-wrap: wrap; gap: 6px; }
@@ -508,11 +508,21 @@ ul.fgroups { list-style: none; margin: 0; padding: 0; }
 .invasive { margin: 8px 0 0; }
 .headline { margin: 0; padding-left: 18px; }
 .headline li { margin: 2px 0; }
-.change-stats { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
-.change-stat { display: flex; flex-direction: column; min-width: 110px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; }
-.change-stat .change-n { font-size: 22px; font-weight: 600; }
-.change-stat.up .change-n { color: var(--bad); }
-.change-stat.down .change-n { color: var(--good); }
+.chg-chart { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 4px 12px; align-items: center; margin-bottom: 12px; }
+.chg-row { display: contents; }
+.chg-foot { grid-column: 1 / -1; margin: 6px 0 0; text-align: center; }
+.chg-label { text-align: center; display: flex; flex-direction: column; min-width: 92px; }
+.chg-side { display: flex; align-items: center; gap: 8px; min-height: 28px; width: 100%; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; }
+button.chg-side { cursor: pointer; }
+button.chg-side:hover { background: var(--panel-2); }
+.chg-lost { flex-direction: row-reverse; }
+.chg-cap.chg-lost { text-align: right; }
+.chg-bar { height: 16px; border-radius: 4px; background: var(--info); flex: 0 1 auto; }
+.chg-lost .chg-bar { background: var(--muted); }
+.chg-risk.chg-gained .chg-bar { background: var(--bad); }
+.chg-risk.chg-lost .chg-bar { background: var(--good); }
+.chg-n { font-weight: 600; font-variant-numeric: tabular-nums; }
+.chip-still { cursor: default; }
 .table.compact td, .table.compact th { padding: 4px 8px; }
 .rag-pill-green { background: var(--good-bg); color: var(--good); }
 .switches { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin: 10px 0; display: flex; flex-direction: column; gap: 6px; }
@@ -1300,9 +1310,9 @@ ul.cov { list-style: none; margin: 8px 0 0; padding: 0; }
 @media (max-width: 600px) {
   .tabs { overflow-x: auto; scrollbar-width: none; }
   .tab { flex: none; white-space: nowrap; }
-  /* #241: Work has four tabs; closer together they all fit at 390px, so none is hidden past the edge */
-  :root nav.subtabs:has(> :nth-child(4)) { gap: 0; justify-content: space-between; }
-  :root .subtabs:has(> :nth-child(4)) .tab { padding-inline: 4px; font-size: 13px; }
+  /* #241: Work has three tabs; closer together they all fit at 390px, so none is hidden past the edge */
+  :root nav.subtabs[aria-label="Work"] { gap: 0; justify-content: space-between; }
+  :root .subtabs[aria-label="Work"] .tab { padding-inline: 4px; font-size: 13px; }
 }
 
 /* #185: the static demo's scan lists */

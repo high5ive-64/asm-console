@@ -20,9 +20,9 @@ test.beforeEach(async ({ page }) => {
   await page.locator("nav button.section", { hasText: "Work" }).click();
 });
 
-test("Work opens on the dashboard, with Findings, Host decisions and Changes beside it", async ({ page }) => {
+test("Work opens on the dashboard, with Findings and Host decisions beside it", async ({ page }) => {
   await expect(page.getByRole("tab", { name: "Dashboard", selected: true })).toBeVisible();
-  await expect(page.getByRole("tab")).toHaveText(["Dashboard", "Findings", "Host decisions", "Changes"]);
+  await expect(page.getByRole("tab")).toHaveText(["Dashboard", "Findings", "Host decisions"]);
   for (const id of ["queue", "overdue", "due", "noowner", "waiting", "fixed"]) await expect(kpi(page, id)).toBeVisible();
   for (const t of ["Order of work", "SLA health by priority", "Do next", "Workload by owner"]) await expect(page.getByRole("heading", { name: t })).toBeVisible();
   await expect(page.locator(".wd-row .tag", { hasText: "bottleneck" })).toHaveCount(1);
@@ -66,7 +66,7 @@ test("a step bar, a priority row and the Assign action open the matching Host de
   await expect(rows(page)).toHaveCount(none);
   await page.goBack();
   await kpi(page, "fixed").click();
-  await expect(page.getByRole("tab", { name: "Changes", selected: true })).toBeVisible();
+  await expect(page.getByLabel("Compare with")).toBeVisible();
 });
 
 test("Do next lists hosts in the Host decisions order and opens their brief", async ({ page }) => {

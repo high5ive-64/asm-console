@@ -31,7 +31,7 @@ const DEEP = [
   { id: "work", label: "Work", tab: "dashboard", icon: ICON.work },
   { id: "outputs", label: "Outputs", tab: "ai", icon: ICON.out2 },
 ] as const;
-const GROUP: Record<string, string> = { assets: "inventory", host: "inventory", ips: "inventory", dns: "inventory", risk: "risk", paths: "risk", dashboard: "work", findings: "work", finding: "work", triage: "work", changes: "work", ai: "outputs", reports: "outputs", files: "outputs" };
+const GROUP: Record<string, string> = { assets: "inventory", host: "inventory", ips: "inventory", dns: "inventory", risk: "risk", paths: "risk", dashboard: "work", findings: "work", finding: "work", triage: "work", ai: "outputs", reports: "outputs", files: "outputs" };
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
@@ -76,7 +76,7 @@ export function SideNav(props: { path: string; scanId: string | null; onLogout?:
       setTimeout(() => landOn(`sec-${id}`, { smooth: true }));   // after the phone menu has closed and the page moved up
     } else pushView({ tab: "overview", filter: {}, sec: id });
   };
-  const here = (id: OvSec) => tab === "overview" && (chapters ? spy === id : sec === id);
+  const here = (id: OvSec) => tab === "changes" ? id === "change" : tab === "overview" && (chapters ? spy === id : sec === id);
   const group = GROUP[tab];
   const showSecs = !!props.scanId && resultsOpen;
   const wide = layout !== "rail" || rail === "pinned";

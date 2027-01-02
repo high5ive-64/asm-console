@@ -482,7 +482,8 @@ def _changes(new: ScanView, old: ScanView, between: dict | None = None, past: li
     a_new, f_new, p_new, _ = snap(new, pairs_old)
     live_new = {h for h, a in a_new.items() if a["is_live"]}
     live_old = {h for h, a in a_old.items() if a["is_live"]}
-    row = lambda r: {"area": r["area"], "severity": r["severity"], "title": r["title"], "host": r["host"], "tool": r["source_tool"],
+    # An unchecked finding is a row of an earlier scan, and only opens there. Not called "id": the Work queue reads that as one of this scan's own.
+    row = lambda r: {"finding_id": r["id"], "scan_id": r["scan_id"], "area": r["area"], "severity": r["severity"], "title": r["title"], "host": r["host"], "tool": r["source_tool"],
                      "regression": bool(r.get("regression"))}
     sevkey = lambda r: (SEV_ORDER[r["severity"]], r["title"], r["host"] or "")
     past = past or []

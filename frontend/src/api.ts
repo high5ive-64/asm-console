@@ -171,6 +171,10 @@ export interface Readiness {
 }
 
 export interface ChangeFinding {
+  /** The finding and the scan it is a row of: an earlier one when this scan no longer has it. Older saved answers have neither.
+   *  Not `id`: the Work queue tells this scan's findings by that. */
+  finding_id?: number;
+  scan_id?: string;
   area: string;
   severity: string;
   title: string;

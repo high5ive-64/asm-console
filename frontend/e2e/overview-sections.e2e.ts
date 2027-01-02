@@ -27,6 +27,24 @@ const ORDER: Record<string, (string | RegExp)[]> = {
   hygiene: [/^New hosts to decide on/, COVERAGE, "Email security posture", /^Sign-in pages/, /^Third parties/, "Microsoft tenant", /^Discovered emails/],
 };
 
+const CHANGE_PAGE = ["Gone and new", "Findings over time — by severity", "Summary", /^New findings/];   // where the sidebar opens one section at a time
+
+for (const layout of ["rail", "sidebar"]) test(`${layout}: an old link to Changes opens the Change section, and lights it`, async ({ page }) => {
+  await look(page, layout);
+  await page.goto(`/scans/${LATEST}?tab=changes`);
+  await expect(card(page, "Gone and new")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Change/ })).toHaveAttribute("aria-current", "true");
+  await expect(page.locator(".subtabs")).toHaveCount(0);
+});
+
+test("the in-app demo has every section and the Changes tab, though the sidebar lists neither there", async ({ page }) => {
+  await look(page, "rail");
+  await page.goto("/demo");
+  await expect(card(page, "Surface map")).toBeVisible();
+  await page.getByRole("tab", { name: "Changes" }).click();
+  await expect(card(page, "Gone and new")).toBeVisible();
+});
+
 for (const layout of LAYOUTS) test(`${layout}: each section's cards are in order`, async ({ page }) => {
   await look(page, layout);
   const one = layout === "original" || layout === "chapters";   // everything on one page
@@ -39,9 +57,11 @@ for (const layout of LAYOUTS) test(`${layout}: each section's cards are in order
   if (one) {
     await page.goto(`/scans/${LATEST}`);
     await inOrder(["Next in line", ...Object.values(ORDER).flat()]);
+    await page.goto(`/scans/${LATEST}?tab=changes`);
+    await expect(page.getByRole("tab", { name: "Changes", selected: true })).toBeVisible();
   } else for (const [sec, titles] of Object.entries(ORDER)) {
     await page.goto(`/scans/${LATEST}?sec=${sec}`);
-    await inOrder(titles);
+    await inOrder(sec === "change" ? CHANGE_PAGE : titles);
   }
 });
 
@@ -210,14 +230,13 @@ test("What changed counts what came back and what wasn't checked, and never show
   await look(page, "rail");
   await change(page, "changes", (b) => { if (cut) delete b.findings.not_checked; });
   await page.goto(`/scans/${LATEST}?sec=change`);
-  const tiles = page.locator(".change-stat");
-  await expect(tiles.filter({ hasText: "new findings" })).toHaveText("2new findings");
-  await expect(tiles.filter({ hasText: "of them came back" })).toHaveText("1of them came back");
-  await expect(tiles.filter({ hasText: "resolved" })).toHaveText("2resolved");
-  await expect(tiles.filter({ hasText: "not checked" })).toHaveText("1not checked");
+  const chart = page.getByRole("group", { name: "Gone and new since the scan compared with" });
+  await expect(chart.getByRole("button", { name: "Findings: 2 new. Show the list" })).toBeVisible();
+  await expect(chart.getByRole("button", { name: "Findings: 2 resolved. Show the list" })).toBeVisible();
+  await expect(chart).toContainText("1 came back · 1 not checked");
   cut = true;
   await page.reload();
-  await expect(tiles.filter({ hasText: "not checked" })).toHaveText("?not checked");
+  await expect(chart).toContainText("1 came back · not-checked count unknown");
 });
 
 test("one trend chart shows, with its numbers for a screen reader; the line is behind a fold", async ({ page }) => {
@@ -232,7 +251,7 @@ test("one trend chart shows, with its numbers for a screen reader; the line is b
   await page.keyboard.press("Enter");
   await expect(line).toBeVisible();
   await expect(card(page, "Findings — trend")).toBeVisible();
-  const moving = await page.locator(".stackbars, .stackbars *, .area-trend, .area-trend *, .change-stat").evaluateAll((els) => els.filter((e) => {
+  const moving = await page.locator(".stackbars, .stackbars *, .area-trend, .area-trend *, .chg-side").evaluateAll((els) => els.filter((e) => {
     const s = getComputedStyle(e);
     return s.animationName !== "none" || s.transitionDuration.split(", ").some((d) => parseFloat(d) > 0);
   }).length);

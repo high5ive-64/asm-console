@@ -2062,16 +2062,20 @@
     "new": [
      {
       "area": "web",
+      "finding_id": 89,
       "host": "portal.acme.com",
       "regression": true,
+      "scan_id": "acme000000000004",
       "severity": "medium",
       "title": "Missing Anti-clickjacking Header (2 instances)",
       "tool": "zap"
      },
      {
       "area": "web",
+      "finding_id": 81,
       "host": "agent.acme.com",
       "regression": false,
+      "scan_id": "acme000000000004",
       "severity": "low",
       "title": "Cookie Without Secure Flag (1 instances)",
       "tool": "zap"
@@ -2080,10 +2084,12 @@
     "not_checked": [
      {
       "area": "exposure",
+      "finding_id": 48,
       "host": "staging.acme.com",
       "last_seen": "2026-11-30T10:12:05+00:00",
       "reason": "not_finished",
       "regression": false,
+      "scan_id": "acme000000000003",
       "severity": "medium",
       "title": "SSH exposed on port 22 (confirmed, not in Shodan's data)",
       "tool": "naabu",
@@ -2094,9 +2100,11 @@
     "resolved": [
      {
       "area": "vulns",
+      "finding_id": 74,
       "fixed_by": "ticket",
       "host": "api.acme.com",
       "regression": false,
+      "scan_id": "acme000000000004",
       "severity": "medium",
       "ticket_open": false,
       "title": "Vulnerability reported for nginx 1.18.0: CVE-2021-23017",
@@ -2104,9 +2112,11 @@
      },
      {
       "area": "vulns",
+      "finding_id": 75,
       "fixed_by": "ticket",
       "host": "api.acme.com",
       "regression": false,
+      "scan_id": "acme000000000004",
       "severity": "info",
       "ticket_open": false,
       "title": "12 CVEs listed for nginx 1.18.0 (low exploit likelihood)",

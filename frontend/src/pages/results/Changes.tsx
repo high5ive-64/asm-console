@@ -1,12 +1,21 @@
-// The Changes tab (Work): what's new, resolved or regressed since the previous scan.
+// The Change page (Overview): what is new, resolved or back since the previous scan. A picture first, then every list.
 import { Fragment, useEffect, useState } from "react";
 import { api, ChangeFinding, Changes, NavLink } from "../../api";
 import { toolLabel } from "../../stages";
 import { Chip, Card, Empty, fmtDate, LoadError } from "../../components/ui";
 import { FIXED_BY } from "../../transforms";
-import { Capped, readView, SEV_TONE } from "./shared";
+import { landOn } from "../../landing";
+import { useScan } from "../../scanData";
+import { ChangeChart, ChipItem, ChipList, earlier, hostOpener, LiveHosts } from "./ChangeGlance";
+import { Capped, NONE, OpenEntity, pickSeries, readView, SEV_TONE, SeriesPoint } from "./shared";
+import { Trends } from "./Trends";
 
-export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) {
+type Group = [id: string, title: string, items: ChipItem[]];
+const heading = (id: string, text: string) => <span id={`chg-${id}`} tabIndex={-1}>{text}</span>;   // where a bar of the chart lands
+
+/** `series`: the scans the page's own window picks, where it has one. */
+export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity; series?: SeriesPoint[] | null }) {
+  const scans = useScan(props.scanId, "/series", pickSeries, NONE).data ?? null;
   const [against, setAgainst] = useState<string>("");
   const [c, setC] = useState<Changes | null>(null);
   const [err, setErr] = useState<unknown>(null);
@@ -16,17 +25,20 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
     setErr(null);
     api<Changes>(`/api/scans/${props.scanId}/changes${against ? `?against=${encodeURIComponent(against)}` : ""}`).then(setC).catch(setErr);
   }, [props.scanId, against, tries]);
-  useEffect(() => {   // the "See which, and why" link (#517); not after choosing another scan to compare with
-    if (!c || against || readView().filter.show !== "not_checked") return;
-    const el = document.getElementById("not-checked");
-    el?.focus({ preventScroll: true });
-    el?.scrollIntoView({ block: "start" });
+  useEffect(() => {   // the "See which, and why" link (#517) and the bars of the Overview's chart; not after choosing another scan to compare with
+    const show = readView().filter.show;
+    if (!c || against || typeof show !== "string") return;
+    landOn(show === "not_checked" ? "not-checked" : `chg-${show}`, { focus: true });
   }, [c, against]);
   if (err) return <LoadError what="the changes" error={err} onRetry={() => setTries((n) => n + 1)} />;
   if (!c) return <Empty>Loading…</Empty>;
-  if (!c.against) return <Empty>No earlier finished scan of this domain to compare with. Run another scan later to see what changed.</Empty>;
-  const list = (title: string, items: ChangeFinding[], tone: "new" | "gone" | "moved", note?: string) => (
-    <Card title={`${title} (${items.length})`}>
+  const trends = <Trends series={props.series !== undefined ? props.series : scans?.slice(-4) ?? null} />;
+  if (!c.against) return <div className="stack"><Empty>No earlier finished scan of this domain to compare with. Run another scan later to see what changed.</Empty>{trends}</div>;
+  const openHost = hostOpener(c, props.onEntity);
+  const openFinding = (f: ChangeFinding) => (f.finding_id === undefined ? () => props.go({ tab: "findings", filter: { q: f.host ?? f.title } })
+    : f.scan_id === props.scanId ? () => props.go({ tab: "finding", filter: { id: String(f.finding_id) } }) : earlier(f.scan_id, `tab=finding&id=${f.finding_id}`));
+  const list = (title: string, items: ChangeFinding[], id: string, note?: string) => (
+    <Card title={heading(id, `${title} (${items.length})`)}>
       {note && <p className="muted small mt-0">{note}</p>}
       {items.length === 0 ? (
         <p className="muted small">None.</p>
@@ -35,7 +47,7 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
         <ul className="risk-list">
           {shown.map((f, i) => (
             <li key={i}>
-              <button className="risk" onClick={() => props.go({ tab: "findings", filter: { q: f.host ?? f.title } })} disabled={tone === "gone"}>
+              <button className="risk" onClick={openFinding(f)} disabled={!openFinding(f)} title={openFinding(f) && f.scan_id && f.scan_id !== props.scanId ? "Opens in the earlier scan that has it" : undefined}>
                 <Chip tone={SEV_TONE[f.severity]}>{f.was ? `${f.was} → ${f.severity}` : f.severity}</Chip>
                 <span className="risk-title">{f.title}{f.why && <span className="risk-why muted small">{f.why}</span>}</span>
                 <span className="muted small">
@@ -50,53 +62,49 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
       )}
     </Card>
   );
-  const hostList = (title: string, items: string[]) => (
-    <Card key={title} title={`${title} (${items.length})`}>
+  const chipCard = ([id, title, items]: Group) => (
+    <Card key={id} title={heading(id, `${title} (${items.length})`)}>
       {items.length === 0 ? (
         <p className="muted small">None.</p>
       ) : (
-        <Capped items={items} step={200}>{(shown) => (
-        <ul className="chips">
-          {shown.map((h) => (
-            <li key={h} className="chip mono">
-              {h}
-            </li>
-          ))}
-        </ul>
-        )}</Capped>
+        <ChipList items={items} />
       )}
     </Card>
   );
   const back = (c.findings?.new ?? []).filter((f) => f.regression);
   const fresh = (c.findings?.new ?? []).filter((f) => !f.regression);
   const resolved = c.findings?.resolved ?? [];
+  const firstFixed = FIXED_BY.find(([how]) => resolved.some((f) => (f.fixed_by ?? "none") === how))?.[0];
   const unchecked = c.findings?.not_checked ?? [];
   const portsUnchecked = c.ports?.not_checked ?? [];
-  const portGroups: [string, string[]][] = [
-    ["Management ports newly open", (c.ports?.management ?? []).map((p) => `${p.host}:${p.port} (${p.service})`)],
-    ["Ports newly open", (c.ports?.opened ?? []).map((p) => `${p.host}:${p.port}`)],
-    ["Ports closed", (c.ports?.closed ?? []).map((p) => `${p.host}:${p.port}`)],
+  const at = (p: { host: string; port: number }, more = ""): ChipItem => ({ text: `${p.host}:${p.port}${more}`, open: openHost(p.host) });
+  const hosts = (hs: string[] | undefined): ChipItem[] => (hs ?? []).map((h) => ({ text: h, open: openHost(h) }));
+  const portGroups: Group[] = [
+    ["management", "Management ports newly open", (c.ports?.management ?? []).map((p) => at(p, ` (${p.service})`))],
+    ["ports-up", "Ports newly open", (c.ports?.opened ?? []).map((p) => at(p))],
+    ["ports-down", "Ports closed", (c.ports?.closed ?? []).map((p) => at(p))],
   ];
-  const groups: [string, string[]][] = [
-    ["Hosts that appeared", c.hosts?.added ?? []],
-    ["Hosts that disappeared", c.hosts?.removed ?? []],
-    ["Newly live", c.live?.added ?? []],
-    ["No longer live", c.live?.removed ?? []],
-    ["New public IP addresses", (c.ips?.added ?? []).map((x) =>
-      x.ip + (x.hosts.some((h) => h !== x.ip) ? ` (${x.hosts.join(", ")})` : "") + (x.moved ? ", moved within the same cloud" : ""))],
-    ["Public IP addresses no longer seen", c.ips?.removed ?? []],
-    ...(c.certs?.length ? [["New certificates", [...new Set(c.certs.map((x) =>
-      `${x.names.join(", ")} (${x.issuer}, ${x.logged.slice(0, 10)})` + (x.new_issuer ? ", issuer not seen before" : "")))]] as [string, string[]]] : []),
+  const live: Group[] = [["live-up", "Newly live", hosts(c.live?.added)], ["live-down", "No longer live", hosts(c.live?.removed)]];   // shown at the top
+  const groups: Group[] = [
+    ["hosts-up", "Hosts that appeared", hosts(c.hosts?.added)],
+    ["hosts-down", "Hosts that disappeared", hosts(c.hosts?.removed)],
+    ...live,
+    ["ips-up", "New public IP addresses", (c.ips?.added ?? []).map((x) => ({
+      text: x.ip + (x.hosts.some((h) => h !== x.ip) ? ` (${x.hosts.join(", ")})` : "") + (x.moved ? ", moved within the same cloud" : ""),
+      open: () => props.go({ tab: "ips", filter: { q: x.ip } }) }))],
+    ["ips-down", "Public IP addresses no longer seen", (c.ips?.removed ?? []).map((ip) => ({ text: ip, open: earlier(c.against!.id, `tab=ips&q=${encodeURIComponent(ip)}`) }))],
+    ...(c.certs?.length ? [["certs", "New certificates", [...new Set(c.certs.map((x) =>
+      `${x.names.join(", ")} (${x.issuer}, ${x.logged.slice(0, 10)})` + (x.new_issuer ? ", issuer not seen before" : "")))].map((text) => ({ text }))] as Group] : []),
     ...portGroups,
-    ...(portsUnchecked.length ? [["Ports not checked in this scan", portsUnchecked.map((p) => `${p.host}:${p.port}`)] as [string, string[]]] : []),
+    ...(portsUnchecked.length ? [["ports-left", "Ports not checked in this scan", portsUnchecked.map((p) => at(p))] as Group] : []),
   ];
   // The empty lists share one line, except those this scan is known not to have fully checked: they keep their card.
-  const keeps = (g: [string, string[]]) => g[1].length > 0 || (portsUnchecked.length > 0 && portGroups.includes(g));
-  const cards = groups.filter(keeps);
+  const keeps = (g: Group) => g[2].length > 0 || (portsUnchecked.length > 0 && portGroups.includes(g));
+  const cards = groups.filter((g) => keeps(g) && !live.includes(g));
   const empty = [
     ...(fresh.length || unchecked.length ? [] : [`New findings${back.length ? ` other than the regression${back.length === 1 ? "" : "s"} above` : ""}`]),
     ...(resolved.length || unchecked.length ? [] : ["Resolved findings"]),
-    ...groups.filter((g) => !keeps(g)).map(([title]) => title),
+    ...groups.filter((g) => !keeps(g)).map(([, title]) => title),
   ];
   return (
     <div className="stack">
@@ -118,6 +126,9 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
           </span>
         )}
       </div>
+      <LiveHosts c={c} onEntity={props.onEntity} />
+      <Card title="Gone and new"><ChangeChart c={c} onPick={(list) => landOn(`chg-${list}`, { focus: true })} /></Card>
+      {trends}
       <Card title="Summary">
         <ul className="headline">
           {c.headline?.map((h, i) => (
@@ -145,19 +156,19 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
           </table>
         )}
       </Card>
-      {back.length > 0 && list("Regressions: resolved before, found again", back, "new")}
-      {unchecked.length > 0 && <div id="not-checked" tabIndex={-1} role="region" aria-label="Findings not checked">{list("Not checked: neither fixed nor confirmed", unchecked, "gone")}</div>}
+      {back.length > 0 && list("Regressions: resolved before, found again", back, "back")}
+      {unchecked.length > 0 && <div id="not-checked" tabIndex={-1} role="region" aria-label="Findings not checked">{list("Not checked: neither fixed nor confirmed", unchecked, "left")}</div>}
       {(fresh.length > 0 || unchecked.length > 0) && list("New findings", fresh, "new", back.length === 0 ? undefined
         : back.length === 1 ? "The regression above is new since that scan too. It isn't repeated here." : `The ${back.length} regressions above are new since that scan too. They aren't repeated here.`)}
       {FIXED_BY.map(([how, label]) => {
         const fs = resolved.filter((f) => (f.fixed_by ?? "none") === how);
-        return fs.length > 0 && <Fragment key={how}>{list(`Resolved ${label}`, fs, "gone")}</Fragment>;
+        return fs.length > 0 && <Fragment key={how}>{list(`Resolved ${label}`, fs, how === firstFixed ? "resolved" : `resolved-${how}`)}</Fragment>;
       })}
-      {resolved.length === 0 && unchecked.length > 0 && list("Resolved findings", [], "gone")}
-      {(c.findings?.seen_before?.length ?? 0) > 0 && list("Seen before: the earlier scan didn't finish their stage", c.findings!.seen_before!, "moved")}
-      {(c.findings?.changed.length ?? 0) > 0 && list("Severity changed", c.findings!.changed, "moved")}
+      {resolved.length === 0 && unchecked.length > 0 && list("Resolved findings", [], "resolved")}
+      {(c.findings?.seen_before?.length ?? 0) > 0 && list("Seen before: the earlier scan didn't finish their stage", c.findings!.seen_before!, "before")}
+      {(c.findings?.changed.length ?? 0) > 0 && list("Severity changed", c.findings!.changed, "severity")}
       {c.dns && c.dns.length > 0 && (
-        <Card title={`DNS changes on existing hosts (${c.dns.length})`}>
+        <Card title={heading("dns", `DNS changes on existing hosts (${c.dns.length})`)}>
           <Capped items={c.dns} step={400}>{(shown) => (
           <table className="table compact">
             <thead>
@@ -171,7 +182,7 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
             <tbody>
               {shown.map((d, i) => (
                 <tr key={i}>
-                  <td className="mono">{d.host}</td>
+                  <td className="mono"><button type="button" className="linklike" onClick={openHost(d.host)}>{d.host}</button></td>
                   <td>{d.type}</td>
                   <td className="mono small">{d.value}</td>
                   <td className={d.change === "added" ? "warn-text" : "muted"}>{d.change}</td>
@@ -182,7 +193,7 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void }) 
           )}</Capped>
         </Card>
       )}
-      {cards.length > 0 && <div className="grid-2">{cards.map(([title, items]) => hostList(title, items))}</div>}
+      {cards.length > 0 && <div className="grid-2">{cards.map(chipCard)}</div>}
       {empty.length > 0 && (
         <p className="muted small" data-testid="changes-empty">
           <b>Nothing new in:</b> {empty.map((t) => t[0].toLowerCase() + t.slice(1)).join(", ")}. A check that was skipped or didn't finish, in either scan, also leaves its list empty.

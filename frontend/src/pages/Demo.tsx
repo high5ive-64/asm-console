@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { enableDemo, disableDemo, demoScan } from "../api";
 import { ageless } from "../demoAdapter";
 import { Results } from "./Results";
+import { SectionsCtx } from "./results/shared";
 
 type Snapshot = { scanId: string; meta: Record<string, unknown>; endpoints: Record<string, unknown> };
 
@@ -53,5 +54,6 @@ export function DemoPage() {
   }, []);
   if (err) return <div className="page"><h1>Demo</h1><p className="muted">Demo snapshot not found. Rebuild the image (make build) to bundle it.</p></div>;
   if (!snap) return <div className="page boot">Loading demo…</div>;
-  return <DemoView snap={snap} />;
+  // the sidebar lists the sections of a saved scan only, so here they are all on one page
+  return <SectionsCtx.Provider value={false}><DemoView snap={snap} /></SectionsCtx.Provider>;
 }
