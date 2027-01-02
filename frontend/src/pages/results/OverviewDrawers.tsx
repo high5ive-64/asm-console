@@ -2,11 +2,19 @@
 // confidence. They only filter data the Results page already has; the server stays the owner of every derived fact.
 import { useMemo, useState } from "react";
 import type { Changes, Finding, MitreCoverage, NavLink, Overview } from "../../api";
+import { landOn } from "../../landing";
+import { navigate } from "../../router";
 import { useScan } from "../../scanData";
 import { RATING_WORD, verdict } from "../../briefing";
 import { AssetClass, CLASS_LABEL, cveOf, fmtHosts, hostsOf, inClass, withConfidence, withTechnique, worstFirst, sevDotClass } from "../../transforms";
 import { Empty } from "../../components/ui";
-import { ConfBadge, NONE, OpenEntity, VCONF_LABEL, VCONF_SUB, hostSeverity, isClosed, pickAssets, pickFindings, useCardData } from "./shared";
+import { ConfBadge, NONE, OpenEntity, VCONF_LABEL, VCONF_SUB, hostSeverity, isClosed, pickAssets, pickFindings, pushView, useCardData } from "./shared";
+
+/** A source that gave nothing: to Settings where a key is what it needs, else to the types of exposure, which say what was looked for. */
+export function NotCollected({ what }: { what: string }) {
+  const keys = /no( cloud)? key/.test(what);
+  return <button type="button" className="linklike ta-left" title={keys ? "Open Settings" : "Every type of exposure, found or not"} onClick={() => { if (keys) navigate("/settings"); else { pushView({ tab: "overview", sec: "exposure", filter: {} }); landOn("exposure-types", { focus: true }); } }}>{what}</button>;
+}
 
 export function FindingRows({ fs, onEntity, cap = 30 }: { fs: Finding[]; onEntity: OpenEntity; cap?: number }) {
   const shown = fs.slice(0, cap);
@@ -210,7 +218,7 @@ export function RatingView(props: { scanId: string; go: (l: NavLink) => void }) 
           {!changes && !!changesError && <li>Which earlier findings weren't checked couldn't be loaded, so some may be neither fixed nor confirmed.</li>}
           {o.partial && <li>This scan finished with errors{o.failed_stages?.length ? ` (${o.failed_stages.join(", ")})` : ""}, so a clear rule may be clear only because its source didn't finish.</li>}
           <li>A clear rule means nothing was found by the sources that ran, not that nothing exists.</li>
-          {o.not_collected.map((n) => <li key={n}>Not collected: {n}.</li>)}
+          {o.not_collected.map((n) => <li key={n}>Not collected: <NotCollected what={n} /></li>)}
         </ul>
       </div>
     </div>

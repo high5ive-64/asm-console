@@ -514,6 +514,24 @@ export function earlierRating(rag: string, previous: { rag: string } | null): st
 
 /** One line of the gained / lost chart. null: not known, which is not the same as none. `up` and `down` name the list each side opens. */
 export interface ChangeRow { key: string; label: string; gained: number | null; lost: number | null; up: string; down: string; words: [string, string]; note?: string; tone?: "risk" }
+/** The list on the Change page a summary line is about, by the words the server starts it with (`_changes`); undefined where it has none here.
+ *  A line in words this doesn't know stays plain text. */
+export function headlineList(line: string, c: Changes): string | undefined {
+  const f = c.findings, has = (x?: unknown[]) => !!x?.length;
+  const pick = (...of: [string, boolean][]) => of.find(([, there]) => there)?.[0];
+  if (/^\d+ new findings? \(/.test(line)) return pick(["new", !!f?.new.some((x) => !x.regression)], ["back", has(f?.new)], ["resolved", has(f?.resolved)]);
+  if (/regressions?: resolved before/.test(line)) return pick(["back", !!f?.new.some((x) => x.regression)]);
+  if (/^\d+ earlier findings? w/.test(line)) return pick(["not_checked", has(f?.not_checked)]);
+  if (/^\d+ findings? (was|were) seen before/.test(line)) return pick(["before", has(f?.seen_before)]);
+  if (/^\d+ earlier ports? w/.test(line)) return pick(["ports-left", has(c.ports?.not_checked)]);
+  if (/^\d+ hosts? appeared/.test(line)) return pick(["hosts-up", has(c.hosts?.added)], ["hosts-down", has(c.hosts?.removed)]);
+  if (/^\d+ (hosts? changed CNAME|DNS record change)/.test(line)) return pick(["dns", has(c.dns)]);
+  if (/^\d+ new public IP/.test(line)) return pick(["ips-up", has(c.ips?.added)], ["ips-down", has(c.ips?.removed)]);
+  if (/^\d+ new certificates? issued/.test(line)) return pick(["certs", has(c.certs)]);
+  if (/^\d+ ports? newly open/.test(line)) return pick(["ports-up", has(c.ports?.opened)], ["ports-down", has(c.ports?.closed)]);
+  if (/^\d+ of the resolved findings still/.test(line)) return pick(["resolved", has(f?.resolved)]);
+}
+
 export function changeRows(c: Changes): ChangeRow[] {
   const f = c.findings, left = f?.not_checked?.length, back = f?.new.filter((x) => x.regression).length ?? 0;
   const ports = c.ports?.not_checked?.length;

@@ -54,13 +54,13 @@ export function AreaTrend({
 export type StackBar = { label: string; total: number; segments: { key: string; value: number; className: string }[] };
 
 /** Vertical stacked bars (CSS, crisp at any width). Segments are drawn bottom-up in array order. The label names every bar for screen readers. */
-export function StackedBars({ bars, label, height = 150 }: { bars: StackBar[]; label: string; height?: number }) {
+export function StackedBars({ bars, label, height = 150, onPick }: { bars: StackBar[]; label: string; height?: number; onPick?: (i: number) => void }) {
   if (!bars.length) return null;
   const hi = Math.max(1, ...bars.map((b) => b.total));
   return (
-    <div className="stackbars" role="img" aria-label={label} style={{ "--plot-h": `${height}px` } as CSSProperties}>
+    <div className="stackbars" role={onPick ? "group" : "img"} aria-label={label} style={{ "--plot-h": `${height}px` } as CSSProperties}>
       {bars.map((b, i) => (
-        <div key={i} className="stackbar-col">
+        <div key={i} className={`stackbar-col${onPick ? " stackbar-pick" : ""}`} onClick={onPick && (() => onPick(i))}>
           <div className="stackbar-plot">
             <div className="stackbar-stack" style={{ height: `${(b.total / hi) * 100}%` }} title={`${b.total} findings`}>
               {b.segments.filter((seg) => seg.value > 0).map((seg) => (
@@ -68,7 +68,7 @@ export function StackedBars({ bars, label, height = 150 }: { bars: StackBar[]; l
               ))}
             </div>
           </div>
-          <span className="stackbar-x">{b.label}</span>
+          {onPick ? <button type="button" className="stackbar-x linklike" aria-label={`${b.label}: ${b.total} findings. Open that scan`} onClick={(e) => { e.stopPropagation(); onPick(i); }}>{b.label}</button> : <span className="stackbar-x">{b.label}</span>}
         </div>
       ))}
     </div>

@@ -19,7 +19,7 @@ import { WhatChanged } from "./ChangeGlance";
 import { ExposedServices } from "./EntityDrawer";
 import { ExposureBoard } from "./ExposureBoard";
 import { ThreatBoard } from "./ThreatBoard";
-import { FindingRows, openFindings } from "./OverviewDrawers";
+import { FindingRows, NotCollected, openFindings } from "./OverviewDrawers";
 import { SurfaceMap } from "./SurfaceMap";
 import { Trends } from "./Trends";
 import { usePrefs } from "../../designs";
@@ -469,8 +469,8 @@ function CoverageCard({ o, assets, scanId, go, note }: { o: Overview; assets: As
       {srcs.map((x) => (
         <li key={x.short} className="src" title={x.detail ?? x.name}>
           <span className={`chip-ico${x.ok ? "" : " off"}`}>{x.short}</span>
-          <span>{x.name}{x.why || x.active ? <span className="muted small"> — {x.why ?? "active, opt-in"}</span> : null}
-            {!x.ok && x.detail && <span className="muted small src-detail">{x.detail}</span>}</span>
+          <details className="src-more" open={!x.ok}><summary>{x.name}{x.why || x.active ? <span className="muted small"> — {x.why ?? "active, opt-in"}</span> : null}</summary>
+            <p className="muted small">{x.detail ?? x.name}{x.ok ? " It answered in this scan." : ""}</p></details>
         </li>
       ))}
     </ul>
@@ -497,7 +497,7 @@ function CoverageCard({ o, assets, scanId, go, note }: { o: Overview; assets: As
       {missed.length > 0 && (
         <div className="small">
           <p><strong>Not collected in this run.</strong> {NO_RESULT}</p>
-          <ul className="cov-gaps" aria-label="Not collected">{missed.map((x) => <li key={x}>{x}</li>)}</ul>
+          <ul className="cov-gaps" aria-label="Not collected">{missed.map((x) => <li key={x}><NotCollected what={x} /></li>)}</ul>
         </div>
       )}
       {off.length > 0 && (
@@ -824,7 +824,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
         {split ? props.changes(winSeries) : (
           <>
             {o.previous && <WhatChanged scanId={props.scanId} go={props.go} onEntity={props.onEntity} />}
-            <Trends series={winSeries} />
+            <Trends scanId={props.scanId} series={winSeries} />
           </>
         )}
       </>

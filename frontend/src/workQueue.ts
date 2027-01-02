@@ -14,7 +14,7 @@ import { openHostsOf, SEVS } from "./transforms";
 
 export type QueueHost = Pick<TriageHost, "host" | "decision" | "owner" | "team" | "ticket" | "ticket_state" | "ticket_at" | "work">;
 /** An earlier finding this scan didn't look for (`/changes`, findings.not_checked), so neither open nor fixed. */
-export interface NotChecked { area: string; severity: string; title: string; host: string | null; tool: string; reason?: string; why?: string; top_priority?: boolean; last_seen?: string }
+export interface NotChecked { area: string; severity: string; title: string; host: string | null; tool: string; reason?: string; why?: string; top_priority?: boolean; last_seen?: string; finding_id?: number; scan_id?: string }
 /** `reason` says why it is where it is: "Late by 3 days", "Known to be exploited". A Finding (it has an `id`) also carries `risk_band` and
  *  `kev`, to show beside it; a NotChecked has only its `severity`. */
 export type Placed =

@@ -48,7 +48,7 @@ function IdentifyProgress({ hosts }: { hosts: TriageHost[] }) {
 const stageColor = (i: number) => (WORK_STAGES[i].id === "closed" ? "var(--good)" : shade(i));
 
 /** The order of work (#205): how many hosts are at each step. A step is a filter; overdue is counted from the SLA clock. */
-function StageStrip({ hosts, stage, onStage, lens, onLens }: { hosts: TriageHost[]; stage: string; onStage: (s: string) => void; lens: Lens; onLens: (l: Lens) => void }) {
+function StageStrip({ hosts, stage, onStage, lens, onLens, late, onLate }: { late: boolean; onLate: () => void; hosts: TriageHost[]; stage: string; onStage: (s: string) => void; lens: Lens; onLens: (l: Lens) => void }) {
   const n = (s: string) => hosts.filter((h) => h.work?.stage === s).length;
   const overdue = hosts.filter((h) => h.work?.sla?.overdue && h.work.stage !== "closed").length;
   return (
@@ -61,7 +61,7 @@ function StageStrip({ hosts, stage, onStage, lens, onLens }: { hosts: TriageHost
           {s.id !== "closed" && s.id !== "waiting" ? `${i + 1} ` : ""}{s.label} <span className="chip-n">{n(s.id)}</span>
         </button>
       ))}
-      {overdue > 0 && <span className="tag tag-bad stage-overdue" title="Past the SLA for their priority">{overdue} overdue</span>}
+      {overdue > 0 && <button type="button" className="tag tag-bad stage-overdue" aria-pressed={late} title="Past the SLA for their priority" onClick={onLate}>{overdue} overdue</button>}
     </div>
   );
 }
@@ -262,7 +262,7 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
       )}
       {work && !!err && <LoadError compact what="the hosts again, so this list may be out of date" error={err} onRetry={load} />}
       <IdentifyProgress hosts={hosts} />
-      <StageStrip hosts={hosts} stage={stage} onStage={setStage} lens={lens} onLens={setLens} />
+      <StageStrip hosts={hosts} stage={stage} onStage={setStage} lens={lens} onLens={setLens} late={wf.overdue} onLate={() => { setWf({ ...wf, overdue: !wf.overdue }); setLens("host"); }} />
       <WorkFilterBar stage={stage} wf={wf} onStage={setStage} onWf={setWf} />
       <div className="toolbar wrap">
         <input className="search" placeholder="Filter" aria-label="Filter hosts" value={q} onChange={(e) => setQ(e.target.value)} />

@@ -1,14 +1,14 @@
 // The top of the Risk dashboard: the verdict, the numbers behind it, the likeliest attack path, the trend, observed against
 // theoretical findings, and the services the internet can reach. Numbers and charts first; the explainers sit below and each number
 // opens the explainer, the list, or the tab it comes from. Everything is counted from data the other tabs already load.
-import { Fragment } from "react";
 import type { ReactNode } from "react";
 import { Asset, AttackPath, Changes, Finding, NavLink, Overview, ScanHistoryPoint } from "../../api";
 import { gap, RATING_WORD, STOPPED, verdict } from "../../briefing";
 import { Button, Card, Empty } from "../../components/ui";
 import { countFixed, fixedText, observedVsTheoretical, openLine, servicesSummary } from "../../transforms";
 import { LikelihoodChip, PathChain, SevChip, useCrowns } from "./AttackPathCards";
-import { CAT_LABEL, everyFinding, OpenEntity, pushView } from "./shared";
+import { scanFindings } from "./ChangeGlance";
+import { CAT_LABEL, clickRow, everyFinding, OpenEntity, pushView } from "./shared";
 
 const RAG_GLYPH: Record<string, string> = { red: "✖", amber: "!", green: "✔", unsure: "?" };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -89,7 +89,7 @@ export function FeaturedPath(props: { paths: AttackPath[]; total: number; scanId
   );
 }
 
-export function TrendCard(props: { history: ScanHistoryPoint[] }) {
+export function TrendCard(props: { scanId: string; history: ScanHistoryPoint[] }) {
   const W = 640, H = 170, { pts, path } = openLine(props.history, W, H, 36);
   if (pts.length < 2) return <Card title="Open findings over time"><Empty>A trend needs at least two scans of this target.</Empty></Card>;
   const last = pts[pts.length - 1].p, first = pts[0].p;
@@ -99,13 +99,13 @@ export function TrendCard(props: { history: ScanHistoryPoint[] }) {
       <svg className="rt-trend" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
         <path d={path} fill="none" stroke="var(--accent)" strokeWidth="2.4" strokeLinejoin="round" />
         {pts.map(({ x, y, p }, i) => (
-          <Fragment key={p.scan_id}>
+          <g key={p.scan_id} className={scanFindings(p.scan_id, props.scanId) && "rt-trend-pt"} onClick={scanFindings(p.scan_id, props.scanId)}>{/* a mouse shortcut: the table under it has the buttons */}
             {p.fixed > 0 && <line x1={x} x2={x} y1={14} y2={H - 22} stroke="var(--good)" strokeDasharray="3 3" />}
             <circle cx={x} cy={y} r={i === pts.length - 1 ? 5 : 3.5} fill={i === pts.length - 1 ? "var(--accent)" : "var(--panel)"} stroke="var(--accent)" strokeWidth="2" />
             <text x={x} y={y - 10} textAnchor="middle" className="rt-trend-n">{p.open}</text>
             {p.fixed > 0 && <text x={x} y={11} textAnchor="middle" className="rt-trend-fix">✔ {p.fixed}</text>}
             <text x={x} y={H - 6} textAnchor="middle" className="rt-trend-l">{day(p.date)}</text>
-          </Fragment>
+          </g>
         ))}
       </svg>
       <div className="table-wrap" role="region" aria-label="Each scan's findings" tabIndex={0}>
@@ -117,8 +117,8 @@ export function TrendCard(props: { history: ScanHistoryPoint[] }) {
           </thead>
           <tbody>
             {props.history.map((p) => (
-              <tr key={p.scan_id}>
-                <th scope="row">{day(p.date)}</th><td>{p.on_ticket}</td><td>{p.open - p.on_ticket}</td><td className={p.new ? "rt-up" : "muted"}>{p.new}</td>
+              <tr key={p.scan_id} onClick={clickRow}>
+                <th scope="row">{scanFindings(p.scan_id, props.scanId) ? <button type="button" className="linklike row-open" aria-label={`${day(p.date)}: open that scan's findings`} onClick={scanFindings(p.scan_id, props.scanId)}>{day(p.date)}</button> : day(p.date)}</th><td>{p.on_ticket}</td><td>{p.open - p.on_ticket}</td><td className={p.new ? "rt-up" : "muted"}>{p.new}</td>
                 {(["ticket", "hand", "none"] as const).map((k) => <td key={k} className={p.fixed_by[k] ? "rt-down" : "muted"}>{p.fixed_by[k]}</td>)}
               </tr>
             ))}

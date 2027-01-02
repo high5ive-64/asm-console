@@ -30,7 +30,7 @@ export function ExposureBoard({ scanId, ...open }: { scanId: string } & Open) {
   if (error && !data) return <CardLoadError title="Every type of exposure" what="the types of exposure" err={error} retry={reload} />;
   if (!data) return null;
   return (
-    <Card title="Every type of exposure" className="exb">
+    <Card title={<span id="exposure-types" tabIndex={-1}>Every type of exposure</span>} className="exb">
       <TypeBoard rows={data.exposures} what="exposure" unit="host" {...open} />
       <p className="muted small">This app has no check for: {data.no_check.map((x) => x[0].toLowerCase() + x.slice(1)).join(", ")}.</p>
     </Card>

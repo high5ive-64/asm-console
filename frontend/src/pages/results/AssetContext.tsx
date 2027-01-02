@@ -4,7 +4,7 @@
 import { useRef, useState } from "react";
 import { api, ApiError, BriefContext, ContextLine } from "../../api";
 import { Button, Chip, useToast } from "../../components/ui";
-import { OpenEntity } from "./shared";
+import { OpenEntity, pushView } from "./shared";
 
 const TAG: Record<ContextLine["kind"], { text: string; title: string }> = {
   fact: { text: "fact", title: "A DNS, ASN or TLS record the scan read" },
@@ -14,12 +14,20 @@ const TAG: Record<ContextLine["kind"], { text: string; title: string }> = {
 };
 const SOURCE = { manual: "added here", csv: "CSV import", servicenow: "ServiceNow" };
 
-function Line(props: { l: ContextLine; onEntity: OpenEntity; confirm?: () => void; remove?: () => void }) {
-  const { l } = props;
+/** The DNS records a line sums up, as a filter of the DNS tab. */
+const dnsOf = (label: string, host: string): Record<string, string> | undefined => {
+  const zone = /^Name servers for (\S+):/.exec(label)?.[1];
+  return zone ? { q: zone, type: "NS" } : label.startsWith("DNS: ") ? { q: host } : label.startsWith("Mail handled by ") ? { type: "MX" } : undefined;
+};
+
+function Line(props: { l: ContextLine; on: string; onEntity: OpenEntity; confirm?: () => void; remove?: () => void }) {
+  const { l } = props, dns = l.kind === "fact" ? dnsOf(l.label, props.on) : undefined;
   return (
     <li className="ctx-line">
       <span className="ctx-text">
-        {l.host ? <button type="button" className="linklike" onClick={() => props.onEntity("host", l.host!)}>{l.label}</button> : l.label}
+        {l.host ? <button type="button" className="linklike" onClick={() => props.onEntity("host", l.host!)}>{l.label}</button>
+          : l.path ? <button type="button" className="linklike ta-left" onClick={() => props.onEntity("path", l.path!)}>{l.label}</button>
+          : dns ? <button type="button" className="linklike ta-left" title={dns.q ? "Show the records" : "Show this scan's mail records"} onClick={() => pushView({ tab: "dns", filter: dns })}>{l.label}</button> : l.label}
         {l.crown && <> <Chip tone="warn" size="sm">crown jewel</Chip></>}
         {l.third_party && <> <Chip size="sm">third party</Chip></>}
         {l.kind === "declared" && (l.note || l.source) && <span className="muted small"> · {[l.note, l.source && SOURCE[l.source]].filter(Boolean).join(" · ")}</span>}
@@ -60,7 +68,7 @@ export function AssetContext(props: { host: string; ctx: BriefContext; onEntity:
   const list = (lines: ContextLine[], up: boolean, empty: string) => (
     <ul className="ctx-list">
       {lines.map((l) => (
-        <Line key={`${l.kind}${l.label}${l.rel ?? ""}`} l={l} onEntity={props.onEntity}
+        <Line on={host} key={`${l.kind}${l.label}${l.rel ?? ""}`} l={l} onEntity={props.onEntity}
           confirm={l.kind === "web" && (up ? l.target : l.host) ? () => confirm(l, up) : undefined}
           remove={l.kind === "declared" ? () => remove(l) : undefined} />
       ))}

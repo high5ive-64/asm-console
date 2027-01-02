@@ -1,6 +1,8 @@
 // Findings over time: one bar per scan, and the same numbers as a line behind a fold.
 import { AreaTrend, StackedBars } from "../../components/Charts";
 import { Card, Empty, fmtDate } from "../../components/ui";
+import { capabilities } from "../../api";
+import { scanFindings } from "./ChangeGlance";
 import { SeriesPoint } from "./shared";
 
 export function trendOf(series: SeriesPoint[]) {
@@ -35,12 +37,12 @@ function TrendCard({ series }: { series: SeriesPoint[] | null }) {
   );
 }
 
-export function Trends({ series }: { series: SeriesPoint[] | null }) {
+export function Trends({ scanId, series }: { scanId: string; series: SeriesPoint[] | null }) {
   if (!series || series.length < 2) return <TrendCard series={series} />;
   const { latest, text } = trendOf(series);
   return (
     <>
-      <VulnTrendsCard series={series} />
+      <VulnTrendsCard scanId={scanId} series={series} />
       <details className="secondary-detail">
         <summary>The same numbers as one line <span className="small">{latest.toLocaleString()} finding{latest === 1 ? "" : "s"} rated low or higher, {text}</span></summary>
         <div className="secondary-body"><TrendCard series={series} /></div>
@@ -49,7 +51,7 @@ export function Trends({ series }: { series: SeriesPoint[] | null }) {
   );
 }
 
-function VulnTrendsCard({ series }: { series: SeriesPoint[] | null }) {
+function VulnTrendsCard({ scanId, series }: { scanId: string; series: SeriesPoint[] | null }) {
   if (!series || series.length < 2) return null;
   const bars = series.map((s) => {
     const sev = s.severity || {};
@@ -70,7 +72,7 @@ function VulnTrendsCard({ series }: { series: SeriesPoint[] | null }) {
   });
   return (
     <Card title="Findings over time — by severity">
-      <StackedBars bars={bars} label={`Findings per scan, by severity. ${bars.map((b) => `${b.label}: ${b.total} (${[...b.segments].reverse().map((x) => `${x.value} ${x.key}`).join(", ")})`).join("; ")}`} />
+      <StackedBars bars={bars} onPick={capabilities().files ? (i) => scanFindings(series[i].id, scanId)?.() : undefined} label={`Findings per scan, by severity. ${bars.map((b) => `${b.label}: ${b.total} (${[...b.segments].reverse().map((x) => `${x.value} ${x.key}`).join(", ")})`).join("; ")}`} />
       <div className="chart-legend small muted">
         <span><i className="lg seg-crit" />critical</span>
         <span><i className="lg seg-high" />high</span>

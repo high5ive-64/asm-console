@@ -320,7 +320,7 @@ test("one trend chart shows, with its numbers for a screen reader; the line is b
   await page.emulateMedia({ reducedMotion: "reduce" });
   await look(page, "rail");
   await page.goto(`/scans/${LATEST}?sec=change`);
-  await expect(page.getByRole("img", { name: /^Findings per scan, by severity\. .*: 24 \(1 critical, 9 high, 10 medium, 4 low\)$/ })).toBeVisible();
+  await expect(page.getByRole("group", { name: /^Findings per scan, by severity\. .*: 24 \(1 critical, 9 high, 10 medium, 4 low\)$/ })).toBeVisible();
   const line = page.locator(".area-trend"), fold = page.locator("summary", { hasText: "The same numbers as one line" });
   await expect(line).toBeHidden();
   await expect(fold).toContainText(/24 findings rated low or higher, 10 more than/);
@@ -401,7 +401,7 @@ test("the sections work in the public demo", async ({ page }) => {
   await look(page, "rail");
   const demo = `http://127.0.0.1:${process.env.ASM_E2E_DEMO_PORT || "8491"}/index.html`;
   await page.goto(`${demo}?sec=hygiene#/c/kestrel`);
-  await card(page, COVERAGE).locator("summary", { hasText: "Public cloud storage" }).click();
+  await card(page, COVERAGE).locator("summary", { hasText: "Public cloud storage (S3, GCS" }).click();
   await expect(card(page, COVERAGE)).toContainText("Looks for storage buckets named after your brand");
   await page.goto(`${demo}?sec=exposure#/c/kestrel`);
   const cell = page.locator(".hcell-btn").first(), n = await cell.textContent();

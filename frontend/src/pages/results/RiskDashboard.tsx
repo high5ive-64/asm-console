@@ -45,7 +45,7 @@ export function RiskDashboard(props: { scanId: string; go: (l: NavLink) => void;
       <Hero o={o} open={openCount} changes={changes} changesError={changesError} overdue={age.overdue.length} overdueTicketed={age.overdue.filter((f) => f.on_ticket).length} oldest={age.oldest} pathCount={pd?.summary.total ?? 0} go={go} reveal={reveal} />
       {pd ? <FeaturedPath paths={likely} total={pd.summary.total} scanId={scanId} onEntity={onEntity} /> : <Card title="Attack path"><Empty>Loading…</Empty></Card>}
       <div className="rd-grid">
-        <TrendCard history={o.history ?? []} />
+        <TrendCard scanId={props.scanId} history={o.history ?? []} />
         <ObservedCard findings={findings} go={go} />
       </div>
       {assets ? <ServicesCard assets={assets} onEntity={onEntity} go={go} /> : <Card title="What the internet can see"><Empty>Loading…</Empty></Card>}

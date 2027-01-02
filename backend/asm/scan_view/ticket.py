@@ -75,7 +75,7 @@ def build_ticket_context(db: DB, sid: str, host: str) -> dict:
         counts[i["severity"]] = counts.get(i["severity"], 0) + 1
     kill_chain = refs.attack_coverage([{"group": f["group"], "area": f["area"], "source_tool": f["source_tool"]} for f in on_host])
 
-    paths = [{"title": p["title"], "category": p["category"], "severity": p["severity"], "likelihood": p["likelihood"],
+    paths = [{"id": p["id"], "title": p["title"], "category": p["category"], "severity": p["severity"], "likelihood": p["likelihood"],
               "steps": [{"technique": s["technique"], "description": s["description"], "mitre": refs.mitre_links(s["mitre"])}
                         for s in p["steps"]],
               "recommendation": p["recommendation"], **refs.path_framing(p["category"], p["likelihood"])}

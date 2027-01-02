@@ -4,7 +4,7 @@ import { api, apiBlob, capabilities, ApiError, NavLink, ReportPreview } from "..
 import { Chip, Button, Card, Empty, fmtDate, LoadError, useToast } from "../../components/ui";
 import { Glance, sevSegs } from "../../components/Glance";
 import { useScan } from "../../scanData";
-import { isClosed, pickFindings } from "./shared";
+import { everyFinding, isClosed, pickFindings } from "./shared";
 
 // ---- reports (M6: board-ready PDF export with a review step) -----------------------------------
 const KIND_META: Record<string, { reader: string; leaves: boolean; desc: string; audience: string; download?: boolean }> = {
@@ -22,6 +22,13 @@ const KIND_META: Record<string, { reader: string; leaves: boolean; desc: string;
     download: true,
   },
 };
+
+/** Where the app shows what a section of the report is built from, by the words it starts with. */
+const sections = (): [string, NavLink][] => [
+  ["Executive summary", { tab: "risk", filter: {} }], ["What changed", { tab: "changes", filter: {} }], ["Detailed findings", { tab: "findings", filter: everyFinding() }],
+  ["CVE register", { tab: "findings", filter: { area: "vulns" } }], ["Attack paths", { tab: "paths", filter: {} }], ["AI-agent", { tab: "assets", filter: { tag: "agent" } }], ["Appendices", { tab: "assets", filter: {} }],
+];
+const sectionLink = (s: string) => sections().find(([start]) => s.startsWith(start))?.[1];
 
 export function ReportsTab(props: { scanId: string; go: (l: NavLink) => void }) {
   const open = useScan(props.scanId, "/findings", pickFindings).data?.filter((f) => !isClosed(f));
@@ -121,7 +128,7 @@ export function ReportsTab(props: { scanId: string; go: (l: NavLink) => void }) 
             </div>
             <ul className="report-contents">
               {prev.sections.map((s, i) => (
-                <li key={i}>{s}</li>
+                <li key={i}>{sectionLink(s) ? <button type="button" className="linklike ta-left" onClick={() => props.go(sectionLink(s)!)}>{s}</button> : s}</li>
               ))}
             </ul>
             <label className={`report-redact ${forcedRedact ? "muted" : ""}`}>

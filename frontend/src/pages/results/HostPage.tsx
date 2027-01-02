@@ -48,7 +48,7 @@ export function HostPage(props: { scanId: string; host: string; go: (l: NavLink)
           {work?.priority && <span className={`tag tag-${priorityTone(work.priority)} tag-strong`}>{work.priority}</span>}
           {work?.priority && <span className={work.sla?.overdue ? "sla-over" : "muted"}>{slaText(work.sla)}</span>}
           <span>{t?.owner || t?.team ? [t.owner, t.team].filter(Boolean).join(" · ") : <span className="muted">No owner yet</span>}</span>
-          {t?.ticket && <a href={t.ticket} target="_blank" rel="noreferrer">Ticket {ticketLabel(t.ticket)}{t.ticket_state ? ` (${t.ticket_state})` : ""}</a>}
+          {t?.ticket && (t.ticket.startsWith("http") ? <a href={t.ticket} target="_blank" rel="noreferrer">Ticket {ticketLabel(t.ticket)}{t.ticket_state ? ` (${t.ticket_state})` : ""}</a> : <span>Ticket {t.ticket}</span>)}
           {t && <Button small kind="primary" onClick={() => setDeciding(true)}>Decide…</Button>}
         </div>
         {!!work?.why.length && <p className="muted small">Why it ranks here: {work.why.join(" · ")}</p>}
@@ -77,8 +77,8 @@ export function HostPage(props: { scanId: string; host: string; go: (l: NavLink)
       <Card title="History">
         <ul>
           {a?.first_seen && <li>First seen {fmtDate(a.first_seen)} ({agePhrase(a.first_seen)})</li>}
-          {t?.decision && <li>Marked “{decisions[t.decision] ?? t.decision}”{t.decided_at ? ` on ${fmtDate(t.decided_at)}` : ""}{t.note ? `: ${t.note}` : ""}</li>}
-          {t?.ticket_at && <li>Ticket linked {fmtDate(t.ticket_at)}</li>}
+          {t?.decision && <li><button type="button" className="linklike ta-left" onClick={() => setDeciding(true)}>Marked “{decisions[t.decision] ?? t.decision}”{t.decided_at ? ` on ${fmtDate(t.decided_at)}` : ""}{t.note ? `: ${t.note}` : ""}</button></li>}
+          {t?.ticket_at && <li>{t.ticket?.startsWith("http") ? <a href={t.ticket} target="_blank" rel="noreferrer">Ticket linked {fmtDate(t.ticket_at)}</a> : <button type="button" className="linklike ta-left" onClick={() => setDeciding(true)}>Ticket linked {fmtDate(t.ticket_at)}</button>}</li>}
         </ul>
         {!a?.first_seen && !t?.decision && !t?.ticket_at && <p className="muted">Nothing recorded yet.</p>}
       </Card>

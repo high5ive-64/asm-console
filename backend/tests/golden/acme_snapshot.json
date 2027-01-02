@@ -14153,11 +14153,13 @@
     "downstream": [
      {
       "kind": "shared",
-      "label": "On the attack path: Email spoofing / lookalike into a phishing or agent-injection attack"
+      "label": "On the attack path: Email spoofing / lookalike into a phishing or agent-injection attack",
+      "path": "phish-agent"
      },
      {
       "kind": "shared",
-      "label": "On the attack path: Direct-to-origin denial of service"
+      "label": "On the attack path: Direct-to-origin denial of service",
+      "path": "ddos-direct"
      }
     ],
     "facts": [
@@ -14567,6 +14569,7 @@
    "paths": [
     {
      "category": "phishing",
+     "id": "phish-agent",
      "impact": "Credential theft and business-email-compromise against staff, customers and suppliers; a lookalike can also feed poisoned content to agents.",
      "likelihood": "observed",
      "likelihood_reason": "The enabling weakness was directly observed in this scan's evidence.",
@@ -14638,6 +14641,7 @@
     },
     {
      "category": "ddos",
+     "id": "ddos-direct",
      "impact": "Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks.",
      "likelihood": "plausible",
      "likelihood_reason": "The enabling weaknesses were observed individually; the chain is a realistic composition of them.",
@@ -14870,11 +14874,13 @@
     "downstream": [
      {
       "kind": "shared",
-      "label": "On the attack path: Open agent/MCP endpoint: agent"
+      "label": "On the attack path: Open agent/MCP endpoint: agent",
+      "path": "mcp-open-agent"
      },
      {
       "kind": "shared",
-      "label": "On the attack path: Direct-to-origin denial of service"
+      "label": "On the attack path: Direct-to-origin denial of service",
+      "path": "ddos-direct"
      }
     ],
     "facts": [
@@ -15261,6 +15267,7 @@
    "paths": [
     {
      "category": "agent-abuse",
+     "id": "mcp-open-agent",
      "impact": "An attacker acts through a trusted agent identity: data exfiltration via agent tools, actions taken on behalf of the organisation, and lateral movement into systems the agent can reach.",
      "likelihood": "plausible",
      "likelihood_reason": "The enabling weaknesses were observed individually; the chain is a realistic composition of them.",
@@ -15316,6 +15323,7 @@
     },
     {
      "category": "ddos",
+     "id": "ddos-direct",
      "impact": "Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks.",
      "likelihood": "plausible",
      "likelihood_reason": "The enabling weaknesses were observed individually; the chain is a realistic composition of them.",
@@ -15541,7 +15549,8 @@
     "downstream": [
      {
       "kind": "shared",
-      "label": "On the attack path: Direct-to-origin denial of service"
+      "label": "On the attack path: Direct-to-origin denial of service",
+      "path": "ddos-direct"
      }
     ],
     "facts": [
@@ -15593,6 +15602,7 @@
    "paths": [
     {
      "category": "ddos",
+     "id": "ddos-direct",
      "impact": "Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks.",
      "likelihood": "plausible",
      "likelihood_reason": "The enabling weaknesses were observed individually; the chain is a realistic composition of them.",
@@ -15779,11 +15789,13 @@
     "downstream": [
      {
       "kind": "shared",
-      "label": "On the attack path: Known-exploited CVE as a breach entry point (billing.acme.com)"
+      "label": "On the attack path: Known-exploited CVE as a breach entry point (billing.acme.com)",
+      "path": "kev-71"
      },
      {
       "kind": "shared",
-      "label": "On the attack path: Direct-to-origin denial of service"
+      "label": "On the attack path: Direct-to-origin denial of service",
+      "path": "ddos-direct"
      }
     ],
     "facts": [
@@ -16280,6 +16292,7 @@
    "paths": [
     {
      "category": "breach",
+     "id": "kev-71",
      "impact": "Initial access to the environment, from which an attacker can escalate and move laterally toward sensitive data.",
      "likelihood": "observed",
      "likelihood_reason": "The enabling weakness was directly observed in this scan's evidence.",
@@ -16338,6 +16351,7 @@
     },
     {
      "category": "ddos",
+     "id": "ddos-direct",
      "impact": "Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks.",
      "likelihood": "plausible",
      "likelihood_reason": "The enabling weaknesses were observed individually; the chain is a realistic composition of them.",
@@ -16551,7 +16565,8 @@
     "downstream": [
      {
       "kind": "shared",
-      "label": "On the attack path: Subdomain takeover of a trusted name (legacy.acme.com)"
+      "label": "On the attack path: Subdomain takeover of a trusted name (legacy.acme.com)",
+      "path": "takeover-79"
      }
     ],
     "facts": [
@@ -16674,6 +16689,7 @@
    "paths": [
     {
      "category": "phishing",
+     "id": "takeover-79",
      "impact": "Credential theft and business-email-compromise against staff, customers and suppliers; a lookalike can also feed poisoned content to agents.",
      "likelihood": "observed",
      "likelihood_reason": "The enabling weakness was directly observed in this scan's evidence.",
@@ -17007,11 +17023,13 @@
     "downstream": [
      {
       "kind": "shared",
-      "label": "On the attack path: Known-exploited CVE as a breach entry point (portal.acme.com)"
+      "label": "On the attack path: Known-exploited CVE as a breach entry point (portal.acme.com)",
+      "path": "kev-70"
      },
      {
       "kind": "shared",
-      "label": "On the attack path: Direct-to-origin denial of service"
+      "label": "On the attack path: Direct-to-origin denial of service",
+      "path": "ddos-direct"
      }
     ],
     "facts": [
@@ -17555,6 +17573,7 @@
    "paths": [
     {
      "category": "breach",
+     "id": "kev-70",
      "impact": "Initial access to the environment, from which an attacker can escalate and move laterally toward sensitive data.",
      "likelihood": "observed",
      "likelihood_reason": "The enabling weakness was directly observed in this scan's evidence.",
@@ -17613,6 +17632,7 @@
     },
     {
      "category": "ddos",
+     "id": "ddos-direct",
      "impact": "Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks.",
      "likelihood": "plausible",
      "likelihood_reason": "The enabling weaknesses were observed individually; the chain is a realistic composition of them.",
@@ -17839,11 +17859,13 @@
     "downstream": [
      {
       "kind": "shared",
-      "label": "On the attack path: Known-exploited CVE as a breach entry point (staging.acme.com)"
+      "label": "On the attack path: Known-exploited CVE as a breach entry point (staging.acme.com)",
+      "path": "kev-72"
      },
      {
       "kind": "shared",
-      "label": "On the attack path: Direct-to-origin denial of service"
+      "label": "On the attack path: Direct-to-origin denial of service",
+      "path": "ddos-direct"
      }
     ],
     "facts": [
@@ -18246,6 +18268,7 @@
    "paths": [
     {
      "category": "breach",
+     "id": "kev-72",
      "impact": "Initial access to the environment, from which an attacker can escalate and move laterally toward sensitive data.",
      "likelihood": "observed",
      "likelihood_reason": "The enabling weakness was directly observed in this scan's evidence.",
@@ -18304,6 +18327,7 @@
     },
     {
      "category": "ddos",
+     "id": "ddos-direct",
      "impact": "Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks.",
      "likelihood": "plausible",
      "likelihood_reason": "The enabling weaknesses were observed individually; the chain is a realistic composition of them.",
@@ -18520,11 +18544,13 @@
     "downstream": [
      {
       "kind": "shared",
-      "label": "On the attack path: Known-exploited CVE as a breach entry point (vpn.acme.com)"
+      "label": "On the attack path: Known-exploited CVE as a breach entry point (vpn.acme.com)",
+      "path": "kev-80"
      },
      {
       "kind": "shared",
-      "label": "On the attack path: Direct-to-origin denial of service"
+      "label": "On the attack path: Direct-to-origin denial of service",
+      "path": "ddos-direct"
      }
     ],
     "facts": [
@@ -18756,6 +18782,7 @@
    "paths": [
     {
      "category": "breach",
+     "id": "kev-80",
      "impact": "Initial access to the environment, from which an attacker can escalate and move laterally toward sensitive data.",
      "likelihood": "observed",
      "likelihood_reason": "The enabling weakness was directly observed in this scan's evidence.",
@@ -18814,6 +18841,7 @@
     },
     {
      "category": "ddos",
+     "id": "ddos-direct",
      "impact": "Volumetric or application-layer denial of service against the unprotected origin, and WAF bypass for other attacks.",
      "likelihood": "plausible",
      "likelihood_reason": "The enabling weaknesses were observed individually; the chain is a realistic composition of them.",

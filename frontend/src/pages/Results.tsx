@@ -77,9 +77,13 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
     window.dispatchEvent(new Event("asm-view"));   // the sidebar follows (#181)
     window.scrollTo({ top: 0 });
   }, []);
+  // detail pane: a back-stack of entities (finding / host / path), so every drill-in pops out here and
+  // keeps a breadcrumb trail back to the overview
+  const [detail, setDetail] = useState<Entity[]>([]);
   useEffect(() => {   // Back / Forward between views of this scan, and the sidebar choosing a section (#181)
-    const onPop = () => {
+    const onPop = (e: PopStateEvent) => {
       const v = readView();
+      if (!e.isTrusted) setDetail([]);   // a link in a drawer leads out of it (pushView). The Back button leaves it open: it may hold unsaved typing
       setSec(v.sec ?? "posture");
       const f = JSON.stringify(v.filter);
       if (v.tab === shown.current.tab && f === shown.current.filter) return;   // only the Overview section changed: no remount
@@ -91,9 +95,6 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
-  // detail pane: a back-stack of entities (finding / host / path), so every drill-in pops out here and
-  // keeps a breadcrumb trail back to the overview
-  const [detail, setDetail] = useState<Entity[]>([]);
   const openEntity = useCallback((kind: EntityKind, id: string | number, sibs?: (string | number)[]) => {
     const e: Entity = { kind, id: String(id), sibs: sibs && sibs.length > 1 ? sibs.map(String) : undefined };
     setDetail((s) => (s.length && s[s.length - 1].kind === e.kind && s[s.length - 1].id === e.id ? s : [...s, e]));
@@ -177,7 +178,7 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
       {tab === "finding" && <FindingPage key={nav} scanId={props.scan.id} initial={filter} go={go} onEntity={openEntity} last={last} onLast={setLast} draft={drafts[Number(filter.id)] ?? null} onDraft={putDraft(Number(filter.id))} />}
       {tab === "dashboard" && <WorkDashboard key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
       {tab === "triage" && <TriageTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
-      {tab === "dns" && <DnsTab key={nav} scanId={props.scan.id} onEntity={openEntity} />}
+      {tab === "dns" && <DnsTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
       {tab === "files" && <FilesTab key={nav} scanId={props.scan.id} initial={filter} />}
       {tab === "reports" && <ReportsTab key={nav} scanId={props.scan.id} go={go} />}
       </ErrorBoundary>
