@@ -179,7 +179,7 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
       {tab === "triage" && <TriageTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}
       {tab === "dns" && <DnsTab key={nav} scanId={props.scan.id} onEntity={openEntity} />}
       {tab === "files" && <FilesTab key={nav} scanId={props.scan.id} initial={filter} />}
-      {tab === "reports" && <ReportsTab key={nav} scanId={props.scan.id} />}
+      {tab === "reports" && <ReportsTab key={nav} scanId={props.scan.id} go={go} />}
       </ErrorBoundary>
       {detail.length > 0 && (
         <EntityDrawer

@@ -3,6 +3,7 @@ import { Fragment, useEffect, useState } from "react";
 import { api, apiBlob, ApiError, FileEntry } from "../../api";
 import { Empty, fmtDate } from "../../components/ui";
 import { useStages } from "../../stages";
+import { Glance, shade } from "../../components/Glance";
 import { fileUrl } from "./shared";
 
 const PREVIEW_TEXT = /\.(txt|log|json|ya?ml|csv|tsv|md|xml|nmap|conf)$/i;
@@ -45,10 +46,18 @@ export function FilesTab(props: { scanId: string; initial: Record<string, string
   const about = (e: FileEntry) => (e.dir ? (reg?.stages ?? []).filter((s) => s.folder === e.path || writesTo(s.key, e.path)).map((s) => s.title).join(" · ") : "");
   const crumbs = path ? path.split("/") : [];
   const fmtSize = (n: number | null) => (n === null ? "" : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+  const folders = (entries ?? []).filter((e) => e.dir && e.children).sort((a, b) => (b.children ?? 0) - (a.children ?? 0));
+  const items = folders.reduce((n, e) => n + (e.children ?? 0), 0);
   return (
+    <div className="stack">
+    {!path && (
+      <Glance name="Files by folder" onPick={(p) => { setPath(p); setFile(null); document.getElementById("file-crumbs")?.focus(); }} segs={folders.map((e, i) => ({ key: e.path, label: e.name, value: e.children ?? 0, color: shade(i) }))}>
+        <b>{items}</b> item{items === 1 ? "" : "s"} in {folders.length} folder{folders.length === 1 ? "" : "s"}. Each folder holds what one part of the scan wrote.
+      </Glance>
+    )}
     <div className="files">
       <div className="files-list">
-        <div className="crumbs">
+        <div className="crumbs" id="file-crumbs" tabIndex={-1}>
           <button className="linklike" onClick={() => setPath("")}>
             run folder
           </button>
@@ -115,6 +124,7 @@ export function FilesTab(props: { scanId: string; initial: Record<string, string
           </>
         )}
       </div>
+    </div>
     </div>
   );
 }

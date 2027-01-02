@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, Scan, SecretStatus } from "../api";
 import { Chip, Button, Card, Empty, fmtDate, Link } from "../components/ui";
+import { Glance, sevSegs } from "../components/Glance";
 import { navigate } from "../router";
 import { daysAgo } from "../transforms";
 
@@ -90,9 +91,10 @@ export function HomePage() {
 }
 
 /** How old the newest result is and what in it needs you, from the figures the list below already has. */
-function LatestScan({ scan, hist }: { scan: Scan; hist: { rag: string; values: Record<string, number> } }) {
+function LatestScan({ scan, hist }: { scan: Scan; hist: { rag: string; values: Record<string, number>; severity: Record<string, number> } }) {
   const { high_findings: high, unknown_hosts: unknown } = hist.values;
   const at = `/scans/${scan.id}`;
+  const total = Object.values(hist.severity).reduce((n, v) => n + v, 0);
   return (
     <section className="card" aria-label="Latest scan">
       <div className="card-body">
@@ -101,6 +103,9 @@ function LatestScan({ scan, hist }: { scan: Scan; hist: { rag: string; values: R
           <span className={`rag-pill rag-pill-${hist.rag}`}>{hist.rag}</span>
           <span className="muted">Last scanned {fmtDate(scan.started_at ?? scan.finished_at)}, {daysAgo(scan.started_at ?? scan.finished_at!)}.</span>
         </div>
+        <Glance name="Open findings by severity" segs={sevSegs((s) => hist.severity[s] ?? 0)} onPick={(s) => navigate(`${at}?tab=findings&severity=${s}`)}>
+          <b>{total}</b> open finding{total === 1 ? "" : "s"} in the latest scan.
+        </Glance>
         <p className="mb-0">
           {high || unknown ? (
             <>

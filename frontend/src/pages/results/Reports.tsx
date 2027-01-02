@@ -1,7 +1,10 @@
 // The Reports tab (Outputs): generated reports and their previews.
 import { useEffect, useState } from "react";
-import { api, apiBlob, capabilities, ApiError, ReportPreview } from "../../api";
+import { api, apiBlob, capabilities, ApiError, NavLink, ReportPreview } from "../../api";
 import { Chip, Button, Card, Empty, fmtDate, LoadError, useToast } from "../../components/ui";
+import { Glance, sevSegs } from "../../components/Glance";
+import { useScan } from "../../scanData";
+import { isClosed, pickFindings } from "./shared";
 
 // ---- reports (M6: board-ready PDF export with a review step) -----------------------------------
 const KIND_META: Record<string, { reader: string; leaves: boolean; desc: string; audience: string; download?: boolean }> = {
@@ -20,7 +23,8 @@ const KIND_META: Record<string, { reader: string; leaves: boolean; desc: string;
   },
 };
 
-export function ReportsTab(props: { scanId: string }) {
+export function ReportsTab(props: { scanId: string; go: (l: NavLink) => void }) {
+  const open = useScan(props.scanId, "/findings", pickFindings).data?.filter((f) => !isClosed(f));
   const [kind, setKind] = useState<string>("master");
   const choice = `${props.scanId}/${kind}`;
   const [loaded, setLoaded] = useState<{ choice: string; preview: ReportPreview } | null>(null);
@@ -73,6 +77,11 @@ export function ReportsTab(props: { scanId: string }) {
   const kinds = prev?.kinds ?? Object.keys(KIND_META).map((k) => ({ kind: k, title: "" }));
   return (
     <div className="stack">
+      {open && (
+        <Glance name="Open findings by severity" segs={sevSegs((s) => open.filter((f) => f.severity === s).length)} onPick={(s) => props.go({ tab: "findings", filter: { severity: s } })}>
+          The report is built from this scan&apos;s <b>{open.length}</b> open finding{open.length === 1 ? "" : "s"}.
+        </Glance>
+      )}
       <div className="banner banner-info small">
         <strong>Review before you share.</strong> Pick a report, check the summary of what it will contain, then generate the PDF. Reports are built
         from the same data as this dashboard, so nothing here will disagree with the figures above.

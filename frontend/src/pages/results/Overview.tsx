@@ -2,6 +2,7 @@
 import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Radar, Heatmap, Gauge, Ring, SegBar, Sparkline } from "../../components/Charts";
+import { Glance } from "../../components/Glance";
 import { navigate } from "../../router";
 import { api, ApiError, AttackPathsResponse, Asset, Changes, EmailsResponse, EmailCheckResult, FindingsResponse, NewHost, SignInPage, Tenant, ThirdParty, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
 import { gap, RATING_WORD, verdict } from "../../briefing";
@@ -443,6 +444,18 @@ function sourcesOf(o: Overview): { passive: Src[]; active: Src[] } {
   return { passive: all.filter((x) => !x.active), active: all.filter((x) => x.active) };
 }
 
+/** The same sources as the coverage card, which every part of it opens. */
+function SourcesGlance({ o }: { o: Overview }) {
+  const all = (o.sources ?? []) as Src[], ok = all.filter((x) => x.ok).length, off = all.filter((x) => !x.ok && x.why?.startsWith("turned off")).length;
+  return (
+    <Glance name="Sources this scan used" onPick={() => landOn("ov-coverage", { focus: true })} segs={[
+      { key: "ok", label: "answered", value: ok, color: "var(--good)" }, { key: "off", label: "turned off", value: off, color: "var(--neutral)" },
+      { key: "missing", label: "no result", value: all.length - ok - off, color: "var(--warn)" }]}>
+      <b>{ok} of {all.length}</b> sources answered.{ok < all.length && " What the others would have found is unknown."}
+    </Glance>
+  );
+}
+
 /** What the scan collected and what it couldn't, in one card. `note`: also count the findings it didn't check, where the briefing isn't on the page to say so. */
 function CoverageCard({ o, assets, scanId, go, note }: { o: Overview; assets: Asset[] | null; scanId: string; go: (l: NavLink) => void; note: boolean }) {
   const stages = useStages()?.stages;   // each stage's own description says what it would have looked for
@@ -818,6 +831,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
     ),
     hygiene: (
       <>
+        <SourcesGlance o={o} />
         <NewHostsCard key={props.scanId} scanId={props.scanId} />
         <CoverageCard o={o} assets={assets} scanId={props.scanId} go={props.go} note={sectioned && !chapters} />
         <EmailPostureCard scanId={props.scanId} go={props.go} />

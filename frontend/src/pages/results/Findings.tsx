@@ -8,6 +8,7 @@ import { Chip, Button, Empty, fmtDate, LoadError, SortTh, useToast } from "../..
 import { Sort, sortRows } from "../../tableSort";
 import { DismissForm, FpReasonText } from "./DismissForm";
 import { WorkChips } from "./WorkState";
+import { Dot, Glance, SEV_COLOR, sevSegs } from "../../components/Glance";
 import { AREA_LABEL, EmailPostureCard, Evidence, FactChips, HostProgress, NotCheckedNote, NoteBox, REGRESSION_TIP, RiskChip, SEVS, SEV_TONE, STATUS_LABEL, TAG_LABEL, agePhrase, isClosed, useUrlFilter } from "./shared";
 
 type Group = { key: string; title: string; severity: string; area: string; tool: string; items: Finding[] };
@@ -98,8 +99,12 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
     <DismissForm key={at} scanId={props.scanId} items={dismiss.items} after={summary} onOpen={(id) => openDetail(id)} onClose={() => setDismiss(null)} />
   );
 
+  const live = all.filter((f) => !isClosed(f)), flip = (s: string) => { const n = new Set(sev); if (!n.delete(s)) n.add(s); setSev(n); };
   return (
     <div className="stack">
+      <Glance bare name="Open findings by severity" segs={sevSegs((s) => live.filter((f) => f.severity === s).length)} on={(s) => sev.has(s)} onPick={(s) => { flip(s); setStatus("open"); }}>
+        <b>{live.length}</b> open finding{live.length === 1 ? "" : "s"}, {live.filter((f) => f.severity === "critical" || f.severity === "high").length} of them critical or high.
+      </Glance>
       <div className="toolbar wrap">
         <input className="search" aria-label="Search findings" placeholder="Search title or host…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="chips">
@@ -108,14 +113,9 @@ export function FindingsTab(props: { scanId: string; initial: Record<string, str
               key={s}
               className={`chip sev-${s} ${sev.has(s) ? "on" : ""}`}
               aria-pressed={sev.has(s)}
-              onClick={() => {
-                const n = new Set(sev);
-                if (n.has(s)) n.delete(s);
-                else n.add(s);
-                setSev(n);
-              }}
+              onClick={() => flip(s)}
             >
-              {s} <span className="chip-n">{all.filter((f) => f.severity === s && !isClosed(f)).length}</span>
+              <Dot color={SEV_COLOR[s]} />{s} <span className="chip-n">{live.filter((f) => f.severity === s).length}</span>
             </button>
           ))}
         </span>

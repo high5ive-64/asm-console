@@ -4,23 +4,30 @@ import { AttackPath, AttackPathsResponse, GraphSummary, NavLink } from "../../ap
 import { useScan } from "../../scanData";
 import { Chip, Card, Empty } from "../../components/ui";
 import { sharedStart } from "../../transforms";
+import { Glance } from "../../components/Glance";
 import { BreakIt } from "./AttackPathCards";
 import { mitreChips, tagChip } from "./EntityDrawer";
 import { CAT_LABEL, SEV_TONE } from "./shared";
 
+const LIKELIHOODS = [["observed", "var(--bad)"], ["plausible", "var(--warn)"], ["theoretical", "var(--muted)"]];
 const LIK_TONE: Record<string, "bad" | "warn" | "muted"> = { observed: "bad", plausible: "warn", theoretical: "muted" };
 
 export function AttackPathsTab(props: { scanId: string; go: (l: NavLink) => void }) {
   const data = useScan<AttackPathsResponse>(props.scanId, "/attack-paths").data ?? null;
   const graph = useScan<GraphSummary>(props.scanId, "/graph").data ?? null;
   const [cat, setCat] = useState<string>("");
+  const [lik, setLik] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
   if (!data) return <Empty>Loading…</Empty>;
   if (data.paths.length === 0) return <Empty>No attack paths derived — nothing in this scan chains into one yet.</Empty>;
-  const paths = cat ? data.paths.filter((p) => p.category === cat) : data.paths;
-  const s = data.summary, start = cat ? null : sharedStart(data.paths);
+  const paths = data.paths.filter((p) => (!cat || p.category === cat) && (!lik || p.likelihood === lik));
+  const s = data.summary, start = cat || lik ? null : sharedStart(data.paths);
   return (
     <div className="stack">
+      <Glance name="Attack paths by likelihood" on={(k) => k === lik} onPick={(k) => setLik(k === lik ? "" : k)}
+        segs={LIKELIHOODS.map(([key, color]) => ({ key, label: key, color, value: data.paths.filter((p) => p.likelihood === key).length }))}>
+        <b>{data.paths.filter((p) => p.likelihood === "observed").length} of {s.total}</b> attack paths start from a weakness the scan saw.
+      </Glance>
       <div className="banner banner-info small">
         <strong>Theoretical paths for prioritisation.</strong> Each chains exposure the scan already found — nothing was attempted against your
         systems. "Observed" means the enabling weakness was seen; "plausible" and "theoretical" are weaker signals. Verify before acting.
@@ -53,6 +60,7 @@ export function AttackPathsTab(props: { scanId: string; go: (l: NavLink) => void
           <b>{start.n === s.total ? `All ${start.n}` : `${start.n} of the ${s.total}`} start the same way:</b> {start.technique}.
         </p>
       )}
+      {paths.length === 0 && <Empty>No attack path is both.</Empty>}
       <div className="paths">
         {paths.map((p) => (
           <PathCard key={p.id} p={p} open={open.has(p.id)} toggle={() => {

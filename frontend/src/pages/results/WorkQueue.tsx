@@ -15,6 +15,7 @@ import type { ListPlace } from "../../viewState";
 import { useStages } from "../../stages";
 import { fmtHosts, SEVS } from "../../transforms";
 import { Placed, QueueHost, QueueView, workQueue } from "../../workQueue";
+import { Dot, Glance, SEV_COLOR, sevSegs } from "../../components/Glance";
 import { SevChip } from "./AttackPathCards";
 import { DecisionPanel, Draft, KEY, OpenTicket } from "./DecisionPanel";
 import type { FindingDraft } from "./FindingPage";
@@ -333,6 +334,7 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
 
   const count = (n: number) => (busy ? "…" : n);
   const sevs = new Set(severity ? severity.split(",") : []);
+  const flip = (s: string) => put({ severity: SEVS.filter((x) => (x === s ? !sevs.has(x) : sevs.has(x))).join(",") });
   const drawnRows = drawn.map((g, i) => named[i].slice(0, g.rows.length));
   const selectable = new Set(drawnRows.flat().flatMap((l) => idOf(l.p) ?? [])).size;
   const hidden = [...sel].filter((id) => !drawnRows.some((g) => g.some((l) => idOf(l.p) === id))).length;
@@ -370,13 +372,16 @@ export function WorkQueue(props: { scan: Scan; initial: Filter; onOpen: ListProp
       )
       : !all || !queue ? <Empty>Loading…</Empty> : (
         <>
+          {!busy && <Glance bare name="Findings by severity" segs={sevSegs((s) => all.filter((p) => p.item.severity === s).length)} on={(s) => sevs.has(s)} onPick={flip}>
+            <b>{all.filter((p) => p.item.severity === "critical" || p.item.severity === "high").length} of {all.length}</b> here {all.length === 1 ? "is" : "are"} critical or high.
+          </Glance>}
           <div className="toolbar wrap">
             <input className="search" aria-label="Search findings" placeholder="Search title or host…" value={q} onChange={(e) => put({ q: e.target.value })} />
             <span className="chips">
               {SEVS.map((s) => (
                 <button key={s} type="button" className={`chip sev-${s} ${sevs.has(s) ? "on" : ""}`} aria-pressed={sevs.has(s)}
-                  onClick={() => put({ severity: SEVS.filter((x) => (x === s ? !sevs.has(x) : sevs.has(x))).join(",") })}>
-                  {s} <span className="chip-n">{count(all.filter((p) => p.item.severity === s).length)}</span>
+                  onClick={() => flip(s)}>
+                  <Dot color={SEV_COLOR[s]} />{s} <span className="chip-n">{count(all.filter((p) => p.item.severity === s).length)}</span>
                 </button>
               ))}
             </span>
