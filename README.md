@@ -111,7 +111,7 @@ The briefing comes first: the RAG verdict and [why](#the-rag-verdict), three thi
 
 Below it are the number cards (an arrow means a count changed since the previous scan, and the text says how; an earlier rating is named, not called better or worse, because the two scans may not have checked the same things), the rest of the worst findings, and 16 counts folded under **At a glance**. Then, in the same order in every layout:
 
-- **Exposure:** open services, asset classes, an area × severity heatmap, the surface map (where risk concentrates, how it chains, every attack path) and the agent / MCP inventory.
+- **Exposure:** the surface map first (how risk chains, where it concentrates, every attack path in detail), then open services, asset classes, an area × severity heatmap and the agent / MCP inventory.
 - **Threats:** CVEs by how well their version is confirmed, and ATT&CK tactic coverage.
 - **Change:** what is new, came back, was resolved or wasn't checked, and findings over time.
 - **Hygiene:** new hosts to decide on, what the scan saw and couldn't (with the reason for each gap: no key, turned off, or a module that didn't load), email security, sign-in pages, third parties, the Microsoft tenant, discovered emails and technologies.

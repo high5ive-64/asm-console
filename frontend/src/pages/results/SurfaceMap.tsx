@@ -90,7 +90,9 @@ export function SurfaceMap(props: { scanId: string; issues: ScanIssue[] | null; 
   }, []);
   const title = <span id="ov-map" tabIndex={-1}>Surface map</span>;   // the loading card has it too, to land on
   if (loading) return <Card title={title}><Empty>Loading…</Empty></Card>;
-  if (issues.length === 0) return null;
+  if (issues.length === 0 && paths.length === 0) return (
+    <Card className="ov-surface" title={title}><Empty>No open findings or attack paths to map. Checks that were off or didn't finish are listed under Hygiene.</Empty></Card>
+  );
 
   return (
     <Card
@@ -100,7 +102,7 @@ export function SurfaceMap(props: { scanId: string; issues: ScanIssue[] | null; 
         <div className="smap-tabs">
           <button className={mode === "tree" ? "on" : ""} onClick={() => setMode("tree")}>Treemap</button>
           <button className={mode === "graph" ? "on" : ""} onClick={() => setMode("graph")}>Attack graph</button>
-          <button className={mode === "paths" ? "on" : ""} onClick={() => setMode("paths")}>Attack paths <span className="smap-new">New</span></button>
+          <button className={mode === "paths" ? "on" : ""} onClick={() => setMode("paths")}>Attack paths detailed</button>
         </div>
       }
     >
@@ -118,7 +120,7 @@ export function SurfaceMap(props: { scanId: string; issues: ScanIssue[] | null; 
       )}
       {mode === "tree"
         ? (shown.length === 0
-            ? <Empty>No issues at this severity. Lower the threshold to see more.</Empty>
+            ? <Empty>{issues.length === 0 ? "No open findings to draw." : "No issues at this severity. Lower the threshold to see more."}</Empty>
             : <Treemap issues={shown} onEntity={props.onEntity} onMore={() => props.onEntity("more", minSev)} />)
         : mode === "paths"
           ? <AttackPathCards paths={paths!} scanId={props.scanId} onEntity={props.onEntity} />
