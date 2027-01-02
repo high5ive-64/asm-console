@@ -20,7 +20,7 @@ from ...runner import StageCancelled
 from ...safe_http import pinned_opener, public_ip
 from ...scope import in_scope
 from ..context import Ctx, StageSkip
-from ..intake import _clear, _finding
+from ..intake import _busy, _clear, _finding
 
 TOOL = "buckets"
 SUFFIXES = ("assets", "backup", "backups", "dev", "prod", "staging", "static", "media", "public", "data", "files",
@@ -130,7 +130,11 @@ async def st_buckets(c: Ctx) -> dict:
         raise StageSkip("no usable root domain to derive bucket names from")
     log_path = c.file("buckets/probe-log.jsonl")
 
+    unanswered = 0                                   # a request that failed says nothing about its bucket (#594)
+
     def log(entry: dict) -> None:
+        nonlocal unanswered
+        unanswered += entry["status"] is None or _busy(entry["status"])
         with log_path.open("a") as f:
             f.write(json.dumps(entry) + "\n")
 
@@ -138,4 +142,4 @@ async def st_buckets(c: Ctx) -> dict:
     for name in names:                               # one at a time
         hits += [(named[name], name, h) for h in await _probe(c, log, name)]
     _record(c, hits)
-    return {"names": len(names), "listable": len(hits)}
+    return {"names": len(names), "listable": len(hits), "unanswered": unanswered}

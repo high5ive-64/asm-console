@@ -270,6 +270,7 @@ def stage_summary(key: str, c: dict) -> dict:
             "lookalikes": {"registered": 1 + (c["n"] >= 2), "with_mx": int(c["n"] >= 2)},
             "ports": {"ips_checked": c["ips"], "ips_with_ports": 4, "shared_platform_ips": 1, "open_ports": 7 + c["n"],
                       "risky_services": 1 + (c["n"] >= 2)},
+            "tech": {"hosts_fetched": c["live"], "unanswered": 0},
             "tls": {"hosts": c["live"], "expired": int(c["n"] <= 2), "expiring_30d": int(c["n"] >= 3), "self_signed": 0,
                     "mismatched": 0, "legacy_tls": 0},
             "webfiles": {"hosts": c["live"], "robots_paths": 0, "security_txt": 1, "exposed_files": 0 if c["n"] < 2 else 1 + (c["n"] >= 3)},

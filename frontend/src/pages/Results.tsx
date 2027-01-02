@@ -48,7 +48,7 @@ const moveTab = (e: KeyboardEvent<HTMLElement>) => {
 
 /** `head` is the scan's title and `actions` what its More menu holds; the header puts both in one row with the search (#518).
  *  `children` go between that row and the tabs. */
-export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNode; children?: ReactNode }) {
+export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNode; onRun?: () => void; children?: ReactNode }) {
   const narrow = useNarrow();
   const prefs = usePrefs(), work = prefs.work !== false;
   const split = useContext(SectionsCtx) && prefs.layout !== "chapters";   // the sidebar opens one Overview section at a time
@@ -164,7 +164,7 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
         </nav>
       )}
       <ErrorBoundary resetKey={tab}>
-      {tab === "overview" && <OverviewTab key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} sec={sec} changes={changes} />}
+      {tab === "overview" && <OverviewTab key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} sec={sec} changes={changes} onRun={props.onRun} />}
       {tab === "risk" && <RiskDashboard key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
       {tab === "ai" && <AiScanTab key={nav} scanId={props.scan.id} go={go} />}
       {tab === "changes" && (split ? <OverviewTab key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} sec="change" changes={changes} /> : changes())}

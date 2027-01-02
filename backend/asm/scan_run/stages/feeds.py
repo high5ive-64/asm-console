@@ -60,7 +60,7 @@ async def st_feeds(c: Ctx) -> dict:
     leakix, netlas = c.secrets.get("leakix"), c.secrets.get("netlas")
     if not leakix and not netlas:
         raise StageSkip("no LeakIX or Netlas key saved (both have free tiers)")
-    counts: dict[str, Any] = {"leakix_leaks": 0, "leakix_services": 0, "netlas_records": 0, "netlas_requests": 0, "hosts_not_in_scope": 0}
+    counts: dict[str, Any] = {"leakix_leaks": 0, "leakix_services": 0, "netlas_records": 0, "netlas_requests": 0, "hosts_not_in_scope": 0, "unanswered": 0}
     unknown: dict[str, set[str]] = {}
     db = c.db()
     try:
@@ -82,6 +82,7 @@ async def st_feeds(c: Ctx) -> dict:
                 if code == 404:
                     data = {}
                 else:
+                    counts["unanswered"] += 1      # LeakIX alone reports leaks, so only its silence hides one
                     c.runner.event("feeds", f"LeakIX {d}: {exc}" + (" (daily free quota used up?)" if code == 429 else ""), "warn")
                     continue
             raw[f"leakix:{d}"] = data

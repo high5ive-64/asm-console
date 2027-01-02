@@ -91,6 +91,12 @@ def test_private_missing_and_non_listing_buckets_record_nothing(run):
     assert not any("acme-assets.s3" in u and m == "GET" for m, u in calls)
 
 
+def test_requests_without_a_real_answer_are_counted(run):
+    """No answer, or a busy one, says nothing about the bucket, so the summary must not read as a clean check (#594)."""
+    summary, rows, *_ = run({"https://acme.s3.amazonaws.com/": (None, ""), "https://acme-dev.s3.amazonaws.com/": (503, "")})
+    assert rows == [] and summary["unanswered"] == 3      # acme's HEAD, acme-dev's HEAD and its list request
+
+
 def test_azure_is_only_tried_when_the_account_resolves_and_everything_is_pinned(run):
     pinned = []
     def resolves(host):

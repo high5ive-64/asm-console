@@ -980,6 +980,12 @@ export interface EolInfo {
 export interface HarvestedEmail { email: string; host: string | null; sources: string[] }
 /** A host whose front page asks for a sign-in; second_step false means "not seen", not "none". */
 export interface SignInPage { host: string; kind: "remote" | "form" | "prompt" | "provider"; name: string | null; second_step: boolean }
+export type ExposureState = "found" | "none" | "no_record" | "partial" | "failed" | "pending" | "not_set_up" | "off" | "nothing_to_check" | "not_in_scan";
+/** One type of exposure, found or not. Only "none" means every check behind it looked; `items` are worst first, `count` is hosts. */
+export interface ExposureRow {
+  key: string; group: string; label: string; state: ExposureState; reason: string; count: number; severity: string | null;
+  items: { host: string; finding: number | null; severity: string | null; text: string }[];
+}
 /** A host a re-scan found under an approved root domain; decision is null until a person decides. */
 export interface NewHost { host: string; grp: "resolves" | "third_party"; reasons: string[]; first_seen: string; decision: "included" | "excluded" | null }
 /** One supplier domain, what it's used for (most serious first) and by which hosts (the first 5). */

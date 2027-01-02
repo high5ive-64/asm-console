@@ -794,7 +794,7 @@ function gapsIn(s: StageState): string[] {
   const sm = s.summary || {};
   const list = (k: string) => (Array.isArray(sm[k]) ? (sm[k] as unknown[]).join(", ") : "");
   return [
-    ...Object.entries(sm).filter(([k, v]) => typeof v === "number" && v > 0 && /not_checked$|^hosts_failed$|^hosts_partly_read$|^not_looked_up$|^not_listed$|^epss_unavailable$/.test(k)).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`),
+    ...Object.entries(sm).filter(([k, v]) => typeof v === "number" && v > 0 && /not_checked$|^hosts_failed$|^unanswered$|^hosts_partly_read$|^not_looked_up$|^not_listed$|^epss_unavailable$/.test(k)).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`),
     list("over_limit") && `left out: ${list("over_limit")}`,
     list("no_key") && `no key: ${list("no_key")}`,
     s.key === "service_auth" && Number(sm.unknown) > 0 && `couldn't tell whether a login is needed: ${sm.unknown}`,

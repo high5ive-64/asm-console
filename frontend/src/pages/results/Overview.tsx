@@ -16,6 +16,7 @@ import { AiOverviewTeaser } from "./AiCards";
 import { Briefing, WorkRow, WorkRows } from "./Briefing";
 import { WhatChanged } from "./ChangeGlance";
 import { ExposedServices } from "./EntityDrawer";
+import { ExposureBoard } from "./ExposureBoard";
 import { FindingRows, openFindings } from "./OverviewDrawers";
 import { SurfaceMap } from "./SurfaceMap";
 import { Trends } from "./Trends";
@@ -656,7 +657,7 @@ function OverviewSkeleton() {
   );
 }
 
-export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity; sec?: OvSec; changes: (series: SeriesPoint[] | null) => ReactNode }) {
+export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity; sec?: OvSec; changes: (series: SeriesPoint[] | null) => ReactNode; onRun?: () => void }) {
   const sectioned = useContext(SectionsCtx);
   const chapters = usePrefs().layout === "chapters";
   const split = sectioned && !chapters;   // one section at a time: Change is the whole page, not a summary of it
@@ -786,6 +787,7 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
     exposure: (
       <>
         <SurfaceMap scanId={props.scanId} issues={issues} go={props.go} onEntity={props.onEntity} />
+        <ExposureBoard scanId={props.scanId} onEntity={props.onEntity} onRun={props.onRun} />
         <div className="ov-trends">
           <ExposedServices assets={assets} onEntity={props.onEntity} />
           <ExposureClassCard assets={assets} findings={findings} onEntity={props.onEntity} />

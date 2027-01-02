@@ -75,6 +75,14 @@ def sign_in_page(host: str, page: dict) -> dict | None:
     return {"kind": "remote" if product else "form", "name": product, "second_step": bool(_SECOND_STEP.search(look["body"]))}
 
 
+def has_list(run_dir: Path) -> bool:
+    """Whether the scan kept a list that can be read: without one, no page says nothing."""
+    try:
+        return isinstance(json.loads((run_dir / FILE).read_text(encoding="utf-8")), dict)
+    except (OSError, ValueError, RecursionError):
+        return False
+
+
 def saved_pages(run_dir: Path) -> list[dict]:
     """The scan's list, remote access first; empty when the stage hasn't run or the file can't be read."""
     try:

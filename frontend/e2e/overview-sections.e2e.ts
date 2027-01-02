@@ -21,7 +21,7 @@ const fits = async (page: Page) => expect(await page.evaluate(() => document.doc
 const drawer = (page: Page) => page.getByRole("dialog", { name: "Detail" });
 const top = async (l: Locator) => { await expect(l).toBeVisible(); return (await l.boundingBox())!.y; };
 const ORDER: Record<string, (string | RegExp)[]> = {
-  exposure: ["Surface map", "Exposed services", "Findings by area × severity", /^Agent \/ NHI surface/],
+  exposure: ["Surface map", "Every type of exposure", "Exposed services", "Findings by area × severity", /^Agent \/ NHI surface/],
   threats: ["CVE confidence", "ATT&CK coverage"],
   change: [/^What changed since/, "Findings over time — by severity"],
   hygiene: [/^New hosts to decide on/, COVERAGE, "Email security posture", /^Sign-in pages/, /^Third parties/, "Microsoft tenant", /^Discovered emails/],
@@ -35,6 +35,39 @@ for (const layout of ["rail", "sidebar"]) test(`${layout}: an old link to Change
   await expect(card(page, "Gone and new")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Change/ })).toHaveAttribute("aria-current", "true");
   await expect(page.locator(".subtabs")).toHaveCount(0);
+});
+
+test("every type of exposure is listed: a found one opens its items, an empty one says why and leads to the run steps", async ({ page }) => {
+  await look(page, "rail");
+  await page.goto(`/scans/${LATEST}?sec=exposure`);
+  const board = card(page, "Every type of exposure"), tile = (name: RegExp) => board.getByRole("button", { name });
+  await expect(board.locator(".exb-tile")).toHaveCount(29);
+  await expect(tile(/^Databases and caches/)).toContainText("1 host");
+  await expect(tile(/^Message queues/)).toContainText("No record");
+  await expect(tile(/^Leaks seen by other scanners/)).toContainText("Not set up");
+  await tile(/^Databases and caches/).click();
+  await board.getByRole("button", { name: /^billing\.acme\.com PostgreSQL exposed/ }).click();
+  await expect(drawer(page)).toContainText("PostgreSQL exposed on port 5432");
+  await page.keyboard.press("Escape");
+  await tile(/^SSH/).click();
+  await board.getByRole("button", { name: /Port 22$/ }).click();
+  await expect(drawer(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await tile(/^Cloud storage buckets/).click();
+  await expect(board.getByRole("region", { name: "Cloud storage buckets" })).toContainText("Turned off for this scan.");
+  await board.getByRole("button", { name: "Open the scan's run steps" }).click();
+  await expect(page.getByText("Public cloud storage (S3, GCS, Azure)").first()).toBeVisible();
+});
+
+test("the types of exposure that couldn't be loaded say so, and fit a phone", async ({ page }) => {
+  await look(page, "rail");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/scans/${LATEST}?sec=exposure`);
+  await expect(card(page, "Every type of exposure")).toBeVisible();
+  await fits(page);
+  await page.route("**/catalogue", (r) => r.fulfill({ status: 500, json: { error: "no" } }));
+  await page.reload();
+  await expect(card(page, "Every type of exposure").getByRole("button", { name: /again|retry/i })).toBeVisible();
 });
 
 test("the in-app demo has every section and the Changes tab, though the sidebar lists neither there", async ({ page }) => {

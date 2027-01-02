@@ -94,7 +94,13 @@ def test_the_tech_stage_saves_the_list_with_no_extra_request_and_no_finding(tmp_
     c = SimpleNamespace(scan_id="s1", db=lambda: DB(path), file=file, light_hosts=list(answers), dns_hosts=[], roots=["acme.com"], exclusions=[], late_hosts={},
                         first=lambda s, items, n, what: items[:n], providers=SimpleNamespace(http_page=http_page),
                         runner=SimpleNamespace(event=lambda *a: None, wait_while_paused=nothing, cancelled=False))
-    assert asyncio.run(tech.st_tech(c))["sign_in_pages"] == 2
+    summary = asyncio.run(tech.st_tech(c))
+    assert summary["sign_in_pages"] == 2 and summary["unanswered"] == 1      # down.acme.com
+    answers["vpn.acme.com"] = {**answers["vpn.acme.com"], "status": 503}
+    assert asyncio.run(tech.st_tech(c))["unanswered"] == 2                   # a busy page says nothing about its sign-in
+    answers["vpn.acme.com"]["status"] = 200
+    calls.clear()
+    asyncio.run(tech.st_tech(c))
     assert saved_pages(tmp_path) == [{"host": "vpn.acme.com", "kind": "remote", "name": "Palo Alto GlobalProtect", "second_step": False},
                                      {"host": HOST, "kind": "form", "name": None, "second_step": False}]           # remote access first
     db = DB(path)

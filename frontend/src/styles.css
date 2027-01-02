@@ -680,6 +680,24 @@ h3.opt-divider { font-size: 14px; margin: 14px 0 0; }
 @media (max-width: 1099px) { .triage-split { grid-template-columns: 1fr; } .triage-pane { display: none; } }
 
 /* ---- surface map (treemap + attack graph) --------------------------------------------------- */
+.exb-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; color: var(--muted); }
+.exb-key i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
+.exb-group { margin-top: 16px; }
+.exb-group h3 { margin: 0 0 8px; font-size: 13px; }
+.exb-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 8px; }
+.exb-tile { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; text-align: left; font: inherit; font-size: 13px; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-left: 4px solid var(--muted); border-radius: 8px; cursor: pointer; }
+.exb-tile:hover, .exb-tile[aria-expanded="true"] { border-color: var(--accent); }
+.exb-state { font-weight: 600; color: var(--muted); }
+.exb-why { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.exb-bad { border-left-color: var(--bad); background: var(--bad-bg); } .exb-bad .exb-state { color: var(--bad); }
+.exb-warn { border-left-color: var(--warn); background: var(--warn-bg); } .exb-warn .exb-state { color: var(--warn); }
+.exb-info { border-left-color: var(--info); background: var(--info-bg); } .exb-info .exb-state { color: var(--info); }
+.exb-good { border-left-color: var(--good); }
+.exb-unlisted { border-left-color: color-mix(in srgb, var(--good) 45%, var(--muted)); }
+.exb .segbar { max-width: none; width: 100%; }
+.exb-detail { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.exb-detail ul { margin: 0; padding: 0; list-style: none; }
+.exb-detail li { padding: 3px 0; } .exb-detail li button { text-align: left; overflow-wrap: anywhere; }
 .smap-tabs { display: inline-flex; gap: 4px; }
 .smap-tabs button { background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); padding: 4px 12px; border-radius: 7px; font-weight: 600; font-size: 12.5px; cursor: pointer; }
 .smap-tabs button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
