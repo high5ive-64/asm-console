@@ -5,6 +5,7 @@ import { Card, Empty, LoadError, SortTh } from "../../components/ui";
 import { useScan } from "../../scanData";
 import { Sort, sortRows } from "../../tableSort";
 import { dnsMarks } from "../../transforms";
+import { Glance, shade } from "../../components/Glance";
 import { OpenEntity, SEV_TONE, TAG_LABEL, clickRow, pickFindings } from "./shared";
 
 const markLabel = (f: Finding) => TAG_LABEL[["takeover", "spf_broken"].find((t) => f.tags.includes(t)) ?? ""] ?? f.group;
@@ -23,19 +24,19 @@ export function DnsTab(props: { scanId: string; onEntity: OpenEntity }) {
     data.records.filter((d) => (!type || d.rtype === type) && (!ql || d.host.toLowerCase().includes(ql) || d.value.toLowerCase().includes(ql))),
     sort, { host: (d) => d.host, type: (d) => d.rtype, value: (d) => d.value },
   );
-  const types = Object.keys(data.types).sort();
+  const types = Object.entries(data.types).sort((a, b) => b[1] - a[1]);
+  const hosts = new Set(data.records.map((d) => d.host)).size;
   return (
     <Card title={`DNS records (${data.total})`}>
+      <Glance name="Records by type" on={(k) => k === type} onPick={(k) => setType(k === type ? "" : k)} segs={types.map(([key, value], i) => ({ key, label: key, value, color: shade(i) }))}>
+        <b>{data.total}</b> record{data.total === 1 ? "" : "s"} on {hosts} host{hosts === 1 ? "" : "s"}.
+      </Glance>
       <p className="muted small" style={{ marginTop: 0, marginBottom: 10 }}>Every resolved record across the scan — A/AAAA, CNAME chains, NS/MX delegations, TXT (SPF, DKIM, verification) and CAA. Select a row for its host.
         {marks && <>{" "}<b>{marks.size} record{marks.size === 1 ? " has" : "s have"} an open finding about {marks.size === 1 ? "it" : "them"}.</b> No mark doesn't mean a record is safe.</>}
         {!!findings.error && " The findings couldn't be loaded, so no record is marked."}
       </p>
       <div className="inline wrap" style={{ gap: 8, marginBottom: 10 }}>
         <input className="search" aria-label="Filter DNS records" placeholder="Filter host or value…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button className={"chip" + (type === "" ? " chip-on" : "")} onClick={() => setType("")}>All</button>
-        {types.map((t) => (
-          <button key={t} className={"chip mono" + (type === t ? " chip-on" : "")} onClick={() => setType(type === t ? "" : t)}>{t} · {data.types[t]}</button>
-        ))}
       </div>
       {rows.length === 0 ? (
         <Empty>No matching DNS records.</Empty>

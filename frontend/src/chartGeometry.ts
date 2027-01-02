@@ -1,6 +1,6 @@
 // Pure geometry for the gauge, ring and sparkline (#179), kept apart from the SVG so it can be unit-tested.
 
-export interface Seg { key: string; value: number; color: string; label: string }
+export interface Seg { key: string; value: number; color: string; label: string; /** shown in place of the value */ note?: string }
 
 /** Where each ring segment starts and how long it is, as stroke-dasharray values on a circle of circumference `c`.
  *  Negative and non-finite values count as 0; an all-zero ring has no segments. `gap` is left between neighbours. */

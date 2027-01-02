@@ -1,16 +1,21 @@
 // The IPs tab (Inventory).
 import { Fragment, useMemo, useState } from "react";
-import { IpsResponse } from "../../api";
+import { IpRow, IpsResponse } from "../../api";
 import { Chip, Empty, LoadError, SortTh } from "../../components/ui";
 import { useScan } from "../../scanData";
 import { ipKey, Sort, sortRows } from "../../tableSort";
 import { openIdsByHost } from "../../transforms";
+import { Glance, shade } from "../../components/Glance";
 import { OpenEntity, clickRow, pickFindings } from "./shared";
+
+/** Whose address it is: yours, or the shared platform it sits on. */
+const providerOf = (r: IpRow) => (r.shared ? r.owner ?? "Shared platform" : "Yours");
 
 export function IpsTab(props: { scanId: string; onEntity: OpenEntity; initial?: Record<string, string | boolean> }) {
   const initialQ = typeof props.initial?.q === "string" ? props.initial.q : "";
   const [q, setQ] = useState(initialQ);
   const [onlyOwn, setOnlyOwn] = useState(!initialQ);
+  const [provider, setProvider] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort<"ip" | "hosts" | "findings" | "netblock"> | null>(null);
   const { data, error: err, reload } = useScan<IpsResponse>(props.scanId, "/ips");
@@ -25,11 +30,18 @@ export function IpsTab(props: { scanId: string; onEntity: OpenEntity; initial?: 
   if (!data) return <Empty>Loading…</Empty>;
   const ql = q.trim().toLowerCase();
   const rows = sortRows(
-    data.ips.filter((r) => (!onlyOwn || !r.shared) && (!ql || r.ip.includes(ql) || r.hosts.some((h) => h.includes(ql)) || (r.owner ?? "").toLowerCase().includes(ql))),
+    data.ips.filter((r) => (provider ? providerOf(r) === provider : !onlyOwn || !r.shared) && (!ql || r.ip.includes(ql) || r.hosts.some((h) => h.includes(ql)) || (r.owner ?? "").toLowerCase().includes(ql))),
     sort, { ip: (r) => ipKey(r.ip), hosts: (r) => r.host_count, findings: (r) => openOn?.get(r.ip) ?? 0, netblock: (r) => r.netblock ?? "" },
   );
+  const by = new Map<string, number>();
+  for (const r of data.ips) by.set(providerOf(r), (by.get(providerOf(r)) ?? 0) + 1);
+  const providers = [...by].sort((a, b) => Number(b[0] === "Yours") - Number(a[0] === "Yours") || b[1] - a[1]);
   return (
     <div className="stack">
+      <Glance name="Addresses by provider" on={(k) => k === provider} onPick={(k) => setProvider(k === provider ? "" : k)}
+        segs={providers.map(([key, value], i) => ({ key, label: key, value, color: shade(i) }))}>
+        <b>{data.summary.own} of {data.summary.total}</b> addresses are yours{data.summary.shared > 0 ? "; the rest belong to a shared platform" : ""}.
+      </Glance>
       <p className="muted small">
         {data.summary.own} of your own IPs · {data.summary.shared} on shared platforms · {data.summary.multi_host} carry more than one host. Shared-platform IPs
         (AWS, Cloudflare…) are the provider's, not yours.
@@ -39,7 +51,7 @@ export function IpsTab(props: { scanId: string; onEntity: OpenEntity; initial?: 
       <div className="toolbar wrap">
         <input className="search" aria-label="Search IPs" placeholder="Search IP, host or owner…" value={q} onChange={(e) => setQ(e.target.value)} />
         <label className="check small">
-          <input type="checkbox" checked={onlyOwn} onChange={(e) => setOnlyOwn(e.target.checked)} /> Hide shared-platform IPs
+          <input type="checkbox" checked={onlyOwn && (!provider || provider === "Yours")} onChange={(e) => { setOnlyOwn(e.target.checked); setProvider(""); }} /> Hide shared-platform IPs
         </label>
         <span className="spacer" />
         <span className="muted small">

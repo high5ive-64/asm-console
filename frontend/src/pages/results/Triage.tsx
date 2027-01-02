@@ -5,6 +5,7 @@ import { usePrefs } from "../../designs";
 import { invalidateScan } from "../../scanData";
 import { Chip, Button, Empty, LoadError, OutcomeChip, SortTh, useToast } from "../../components/ui";
 import { Sort, sortRows } from "../../tableSort";
+import { Glance, shade } from "../../components/Glance";
 import { AiTriageHints } from "./AiCards";
 import { TicketPanel, TicketState, ticketLabel } from "./TicketPanel";
 import { matchesWork, missingIdentity, narrowFixes, priorityRank, priorityTone, urgentFirst, WORK_STAGES } from "../../transforms";
@@ -43,6 +44,8 @@ function IdentifyProgress({ hosts }: { hosts: TriageHost[] }) {
     </div>
   );
 }
+
+const stageColor = (i: number) => (WORK_STAGES[i].id === "closed" ? "var(--good)" : shade(i));
 
 /** The order of work (#205): how many hosts are at each step. A step is a filter; overdue is counted from the SLA clock. */
 function StageStrip({ hosts, stage, onStage, lens, onLens }: { hosts: TriageHost[]; stage: string; onStage: (s: string) => void; lens: Lens; onLens: (l: Lens) => void }) {
@@ -238,6 +241,10 @@ export function TriageTab(props: { scanId: string; initial: Record<string, strin
 
   return (
     <div className="stack">
+      <Glance name="Hosts by step" on={(k) => k === stage} onPick={(k) => setStage(k === stage ? "all" : k)}
+        segs={WORK_STAGES.map((s, i) => ({ key: s.id, label: s.label, color: stageColor(i), value: hosts.filter((h) => h.work?.stage === s.id).length }))}>
+        <b>{hosts.filter((h) => h.work?.stage !== "closed").length} of {hosts.length}</b> hosts in this scan still have a step to do.
+      </Glance>
       <p className="mb-0">A host decision says whose the host is, how critical it is and who fixes it. It applies to all the host&rsquo;s findings but doesn&rsquo;t close any of them. When the next scan completes, it carries over if that scan found the host again.</p>
       <p className="muted small">
         Every host in scope, with its asset status. Hosts not in your CMDB need a status: until they get one they count as unknown assets (amber),

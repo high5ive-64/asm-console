@@ -2,6 +2,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { Asset, NavLink } from "../../api";
 import { Chip, Button, Empty, LoadError } from "../../components/ui";
+import { Glance, sevSegs } from "../../components/Glance";
 import { AssetStatus, EntityChip, HostingChips, NONE, OpenEntity, RiskChip, SEVS, SEV_TONE, TlsChip, clickRow, fileUrl, pickTriage, useUrlFilter, pickFindings } from "./shared";
 import { useScan } from "../../scanData";
 import { findingLabels, findingsOn, hostSummary } from "../../transforms";
@@ -17,6 +18,9 @@ const ASSET_FILTERS: { key: string; label: string; test: (a: Asset) => boolean }
   { key: "shots", label: "Has screenshot", test: (a) => !!a.screenshot },
   { key: "agent", label: "AI-agent / MCP", test: (a) => (a.tags ?? []).some((t) => ["mcp", "agent", "ai", "twin"].includes(t)) },
 ];
+
+/** Its worst open finding; "none" when it has none. */
+const worstOf = (a: Asset) => SEVS.find((s) => a.findings[s]) ?? "none";
 
 /** An asset's status as Host decisions files it (#104): the status set there, else "cmdb" or "undecided" (Needs review). */
 const assetStatusKey = (a: Asset) => a.triage || (a.in_cmdb ? "cmdb" : "undecided");
@@ -34,6 +38,7 @@ export function AssetsTab(props: { scanId: string; initial: Record<string, strin
   );
   const [q, setQ] = useUrlFilter("q", typeof props.initial.q === "string" ? props.initial.q : "");
   const [status, setStatus] = useUrlFilter("status", typeof props.initial.status === "string" ? props.initial.status : "");
+  const [worst, setWorst] = useUrlFilter("worst", [...SEVS, "none"].find((s) => s === props.initial.worst) ?? "");
   const [sort, setSort] = useState<"host" | "issues" | "expiry">("issues");
   const [limit, setLimit] = useState(100);
   const triage = useScan(props.scanId, "/triage", pickTriage, NONE).data;
@@ -44,12 +49,13 @@ export function AssetsTab(props: { scanId: string; initial: Record<string, strin
     const sevScore = (a: Asset) => (a.findings.critical ?? 0) * 1000 + (a.findings.high ?? 0) * 100 + (a.findings.medium ?? 0) * 10 + (a.findings.low ?? 0);
     return assets
       .filter((a) => ASSET_FILTERS.every((f) => !on.has(f.key) || f.test(a)))
+      .filter((a) => !worst || worstOf(a) === worst)
       .filter((a) => !status || assetStatusKey(a) === status)
       .filter((a) => !ql || a.host.includes(ql) || a.ips.some((ip) => ip.includes(ql)) || a.tech.some((t) => t.toLowerCase().includes(ql)))
       .sort((a, b) =>
         sort === "host" ? a.host.localeCompare(b.host) : sort === "expiry" ? (a.tls_expiry ?? "9999").localeCompare(b.tls_expiry ?? "9999") : sevScore(b) - sevScore(a) || a.host.localeCompare(b.host)
       );
-  }, [assets, on, q, sort, status]);
+  }, [assets, on, q, sort, status, worst]);
   if (err) return <LoadError what="the assets" error={err} onRetry={reload} />;
   if (!assets) return <Empty>Loading…</Empty>;
   const shots = assets.some((a) => a.screenshot && fileUrl(props.scanId, a.screenshot));
@@ -59,8 +65,13 @@ export function AssetsTab(props: { scanId: string; initial: Record<string, strin
     else n.add(k);
     setOn(n);
   };
+  const withWorst = (s: string) => assets.filter((a) => worstOf(a) === s).length, serious = withWorst("critical") + withWorst("high");
   return (
     <div className="stack">
+      <Glance name="Hosts by worst open finding" on={(k) => k === worst} onPick={(k) => setWorst(k === worst ? "" : k)}
+        segs={[...sevSegs(withWorst), { key: "none", label: "no open finding", value: withWorst("none"), color: "var(--neutral)" }]}>
+        <b>{serious} of {assets.length}</b> hosts {serious === 1 ? "has" : "have"} a critical or high finding open.
+      </Glance>
       <div className="toolbar wrap">
         <input className="search" placeholder="Search" aria-label="Search this scan by host, IP or technology" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="chips">

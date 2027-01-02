@@ -5,6 +5,7 @@ import { notCheckedText } from "../../briefing";
 import { Button, Card, Chip, Empty, LoadError, fmtDate } from "../../components/ui";
 import { useScan } from "../../scanData";
 import { findingLabels, findingsOn, priorityTone, slaText, ticketLabel } from "../../transforms";
+import { Glance, sevSegs } from "../../components/Glance";
 import { AssetContext } from "./AssetContext";
 import { HostSummary } from "./HostSummary";
 import { HostWindow } from "./HostWindow";
@@ -19,6 +20,7 @@ export function HostPage(props: { scanId: string; host: string; go: (l: NavLink)
   const brief = useScan<Brief>(scanId, `/triage/brief?host=${encodeURIComponent(host)}`);
   const unchecked = useScan<Changes>(scanId, "/changes").data?.findings?.not_checked?.filter((f) => f.host === host).length ?? 0;
   const [deciding, setDeciding] = useState(false);
+  const [sev, setSev] = useState("");
   const back = <button type="button" className="linklike" onClick={() => go({ tab: "assets", filter: {} })}>‹ Back to Hosts</button>;
   const failed = [assets, findings].find((r) => r.error);
   if (failed) return <LoadError what="this host" error={failed.error} onRetry={failed.reload} />;
@@ -27,6 +29,7 @@ export function HostPage(props: { scanId: string; host: string; go: (l: NavLink)
   if (!a && !t) return <div className="stack">{back}<Empty>This scan has no host by that name.</Empty></div>;
   const { open, resolved } = findingsOn(findings.data, [host]);
   open.sort((x, y) => SEVS.indexOf(x.severity) - SEVS.indexOf(y.severity));
+  const shown = open.some((f) => f.severity === sev) ? open.filter((f) => f.severity === sev) : open;      // the last one of that severity can close while it is picked
   const labels = findingLabels([...open, ...resolved.map((r) => r.f)]);
   const row = (f: (typeof open)[number], sibs: number[], note?: string) => (
     <div key={f.id}>
@@ -51,7 +54,10 @@ export function HostPage(props: { scanId: string; host: string; go: (l: NavLink)
         {!!work?.why.length && <p className="muted small">Why it ranks here: {work.why.join(" · ")}</p>}
       </Card>
       <Card title={`Open findings (${open.length})`}>
-        {open.length ? <div className="reflist">{open.map((f) => row(f, open.map((x) => x.id)))}</div> : <p className="muted">No open findings on this host.</p>}
+        <Glance name="Open findings by severity" segs={sevSegs((s) => open.filter((f) => f.severity === s).length)} on={(s) => s === sev && shown !== open} onPick={(s) => setSev(s === sev ? "" : s)}>
+          <b>{open.filter((f) => f.severity === "critical" || f.severity === "high").length} of {open.length}</b> {open.length === 1 ? "is" : "are"} critical or high.
+        </Glance>
+        {shown.length ? <div className="reflist">{shown.map((f) => row(f, shown.map((x) => x.id)))}</div> : <p className="muted">No open findings on this host.</p>}
         {!!unchecked && (
           <div className="covgap">
             {notCheckedText(unchecked)}{" "}

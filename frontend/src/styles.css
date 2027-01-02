@@ -1321,6 +1321,13 @@ ul.cov { list-style: none; margin: 8px 0 0; padding: 0; }
 .segbar { width: 84px; }
 .segbar-track { display: flex; gap: 3px; height: 10px; }
 .segbar-seg { min-width: 6px; border-radius: 3px; }
+button.segbar-seg { padding: 0; border: 0; cursor: pointer; flex-basis: 0; } button.segbar-seg:hover { filter: brightness(1.15); }
+.segbar-off { opacity: .3; }
+.glance { display: grid; gap: 10px; }
+.card .glance { margin-bottom: 12px; }
+.glance .segbar { width: 100%; } .glance .segbar-track { height: 16px; }
+.glance-say { margin: 0; font-size: 15px; }
+.glance-dot { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; }
 .spark { width: 100%; height: 24px; display: block; margin: -4px 0 10px; }
 .covhead { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
 @media (prefers-reduced-motion: no-preference) { .ring circle:nth-child(n+2) { transition: stroke-dasharray .5s ease; } }

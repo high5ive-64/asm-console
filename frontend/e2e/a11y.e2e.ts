@@ -72,9 +72,10 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
     await p.goto(`/scans/${LATEST}?tab=risk`);
     for (const s of await p.getByTestId("risk-dashboard").locator("details > summary").all()) await s.click();
   } },
-  { name: "results-dns", open: async (p) => {   // #520: a filter chip is always selected here ("All" to start with)
+  { name: "results-dns", open: async (p) => {   // #520: with a filter chip selected
     await p.goto(`/scans/${LATEST}?tab=dns`);
-    await expect(p.locator(".chip-on")).toBeVisible();
+    await p.locator(".glance .chip").first().click();
+    await expect(p.locator(".glance .chip.on")).toBeVisible();
     // axe can't measure text over a gradient, which Emerald and Violet cards have: put the plain panel colour behind it
     await p.locator("section.card").evaluateAll((els) => els.forEach((e) => { (e as HTMLElement).style.background = "var(--panel)"; }));
   } },

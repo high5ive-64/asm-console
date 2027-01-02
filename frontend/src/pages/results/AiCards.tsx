@@ -87,15 +87,16 @@ export function AiOverviewTeaser(props: { scanId: string; go: (l: NavLink) => vo
   );
 }
 
-export function AiReportCard(props: { scanId: string; go?: (l: NavLink) => void }) {
+export function AiReportCard(props: { scanId: string; go?: (l: NavLink) => void; onOutputs?: (o: AiOutput[]) => void }) {
+  const { onOutputs } = props;
   const [outputs, setOutputs] = useState<AiOutput[] | null>(null);
   const [busy, setBusy] = useState<string>("");
   const assetList = useScan(props.scanId, "/assets", pickAssets, NONE).data;
   const hosts = useMemo(() => (assetList ?? []).map((a) => a.host), [assetList]);
   const toast = useToast();
   const load = useCallback(() => {
-    api<{ outputs: AiOutput[] }>(`/api/scans/${props.scanId}/ai`).then((r) => setOutputs(r.outputs)).catch(() => setOutputs([]));
-  }, [props.scanId]);
+    api<{ outputs: AiOutput[] }>(`/api/scans/${props.scanId}/ai`).then((r) => { setOutputs(r.outputs); onOutputs?.(r.outputs); }).catch(() => setOutputs([]));
+  }, [props.scanId, onOutputs]);
   useEffect(() => { load(); }, [load]);
   const byFeature = (f: string) => outputs?.find((o) => o.feature === f);
   const gen = async (f: string) => {
@@ -130,7 +131,7 @@ export function AiReportCard(props: { scanId: string; go?: (l: NavLink) => void 
         const o = byFeature(f);
         const label = f === "board_narrative" ? "Board narrative" : "Technical appendix";
         return (
-          <div key={f} className="stack ai-feature">
+          <div key={f} id={`ai-${f}`} tabIndex={-1} className="stack ai-feature">
             <div className="toolbar" style={{ justifyContent: "space-between" }}>
               <strong>{label}</strong>
               <span className="inline">

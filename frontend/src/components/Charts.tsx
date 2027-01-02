@@ -232,13 +232,18 @@ export function Ring({ segs, centre, label }: { segs: Seg[]; centre?: string; la
   );
 }
 
-/** Horizontal bar split into proportional segments, with a small legend under it. */
-export function SegBar({ segs, label }: { segs: Seg[]; label: string }) {
+/** Horizontal bar split into proportional segments. With onPick a click on one picks it: a mouse shortcut for the buttons
+ *  that name the same parts beside it, so it stays out of the tab order. `on`: the picked ones; the rest fade. */
+export function SegBar({ segs, label, on, onPick }: { segs: Seg[]; label: string; on?: (key: string) => boolean; onPick?: (key: string) => void }) {
+  const picked = !!on && segs.some((s) => on(s.key));
   const total = segs.reduce((n, s) => n + (s.value > 0 ? s.value : 0), 0);
   return (
-    <div className="segbar" role="img" aria-label={label}>
+    <div className="segbar" role={onPick ? undefined : "img"} aria-label={onPick ? undefined : label}>
       <div className="segbar-track" aria-hidden="true">
-        {total > 0 && segs.filter((s) => s.value > 0).map((s) => <span key={s.key} className="segbar-seg" style={{ flexGrow: s.value, background: s.color }} />)}
+        {total > 0 && segs.filter((s) => s.value > 0).map((s) => {
+          const look = { className: `segbar-seg${picked && !on?.(s.key) ? " segbar-off" : ""}`, style: { flexGrow: s.value, background: s.color }, title: onPick && `${s.label}: ${s.note ?? s.value}` };
+          return onPick ? <button key={s.key} type="button" tabIndex={-1} onClick={() => onPick(s.key)} {...look} /> : <span key={s.key} {...look} />;
+        })}
       </div>
     </div>
   );
