@@ -271,11 +271,12 @@ def simulate(db: DB, sid: str) -> dict:
     g = build_graph(db, sid)
     f = _findings(db, sid)
     paths: list[dict] = []
+    failed = 0
     for scenario in SCENARIOS:
         try:
             paths += scenario(db, sid, g, f)
         except Exception:                 # one scenario must never break the rest
-            continue
+            failed += 1
     paths.sort(key=lambda p: -p["score"])
     by_cat: dict[str, int] = {c: 0 for c in CATEGORIES}
     by_agent: dict[str, int] = {}
@@ -286,4 +287,4 @@ def simulate(db: DB, sid: str) -> dict:
     agent_paths = sum(1 for p in paths if p["category"] == "agent-abuse" or p["agent_tags"])
     return {"paths": paths, "summary": {"total": len(paths), "agent_related": agent_paths,
             "by_category": by_cat, "by_agent_tag": by_agent,
-            "top_severity": paths[0]["severity"] if paths else None}}
+            "top_severity": paths[0]["severity"] if paths else None}, **({"failed": failed} if failed else {})}

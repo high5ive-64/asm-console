@@ -297,8 +297,8 @@ def test_full_pipeline(authed, tools):
     assert by["ports"]["summary"]["risky_services"] >= 1          # 3389 on a non-CDN IP
     assert by["email"]["summary"] == {"domains": 1, "dmarc_reject": 0}
     assert by["gau"]["summary"] == {"historical_urls": 3, "interesting": 2}   # notacme.com dropped
-    assert by["lookalikes"]["summary"] == {"registered": 2, "with_mx": 1}
-    assert by["hibp"]["summary"] == {"known_breaches": 0, "exposed_accounts": 2, "domains": 1, "sources": ["XposedOrNot", "HIBP"]}
+    assert by["lookalikes"]["summary"] == {"registered": 2, "with_mx": 1, "unanswered": 0}
+    assert by["hibp"]["summary"] == {"known_breaches": 0, "exposed_accounts": 2, "domains": 1, "sources": ["XposedOrNot", "HIBP"], "unanswered": 1}      # the stub has no XposedOrNot
     assert by["cloud"]["summary"]["ips_checked"] == 1
 
     m = client.get(f"/api/scans/{sid}/metrics").json()["metrics"]

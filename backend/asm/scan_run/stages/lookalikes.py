@@ -56,4 +56,4 @@ async def st_lookalikes(c: Ctx) -> dict:
             db.close()
     if len(unread) == len(c.roots):
         raise StageFailed("dnstwist's output could not be read")
-    return {"registered": reg, "with_mx": with_mx}
+    return {"registered": reg, "with_mx": with_mx, "unanswered": len(unread)}

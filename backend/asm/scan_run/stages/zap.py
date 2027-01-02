@@ -87,6 +87,7 @@ def zap_targets(c: Ctx) -> list[str]:
     c.results["zap_from_tls"] = info["from_tls"]
     c.results["zap_skipped_dead"] = info["dead_ends"]
     crawlable = len(info["candidates"]) - info["dead_ends"]
+    c.results["zap_not_picked"] = sum(not i["selected"] and (i["root"] or not i["note"]) for i in info["candidates"]) if info["selected"] != info["recommended"] else 0
     c.over_limit.pop("zap", None)                    # asked again once a person has picked, and that answer counts
     if info["selected"] == info["recommended"] and crawlable > len(info["selected"]):     # a person's own pick isn't a limit
         c.left_out("zap", f"{crawlable - len(info['selected'])} of {crawlable} hosts in the ZAP crawl")
@@ -441,4 +442,4 @@ async def st_zap(c: Ctx) -> dict:
                     counts["alerts"] += 1
     finally:
         db.close()
-    return {**counts, **({"not_crawled": not_crawled} if not_crawled else {}), **unheard(missed, asked)}      # so a comparison doesn't call their findings fixed
+    return {**counts, **({"not_picked": n} if (n := c.results.get("zap_not_picked")) else {}), **({"not_crawled": not_crawled} if not_crawled else {}), **unheard(missed, asked)}      # so a comparison doesn't call their findings fixed

@@ -6,6 +6,7 @@ import pytest
 
 from asm import runner as rmod
 from asm.db import DB, migrate
+from asm.runner import StageFailed
 from asm.scan_run.context import Ctx
 from asm.scan_run.intake import _upsert_asset
 from asm.scan_run.stages import _common, takeover, tls_deep
@@ -320,3 +321,18 @@ def test_re_enrichment_records_the_hosts_it_reached(make, monkeypatch):      # #
     monkeypatch.setattr(bl, "_bbot_pass", bbot)
     asyncio.run(bl.st_reenrich(c))
     assert c.reached == {"reenrich": {"web": ["own.acme.com"], "ip": ["own.acme.com"]}}
+
+
+def test_a_failed_zone_check_is_in_the_summary(make, monkeypatch):
+    """Or the takeover row reads as clean for names only the zones hold (#597)."""
+    c = make({"www.acme.com": SAAS})
+    c.secrets, c.options = {"cloud_cloudflare": "t"}, {**c.options, "takeover_deep": False}
+
+    async def reaper(_c, tag, args):
+        if tag != "dnsreaper":
+            raise StageFailed("no")
+        return []
+    monkeypatch.setattr(takeover, "_dnsreaper_run", reaper)
+    assert asyncio.run(takeover.st_takeover(c))["zones_failed"] is True
+    c.secrets = {}
+    assert "zones_failed" not in asyncio.run(takeover.st_takeover(c))

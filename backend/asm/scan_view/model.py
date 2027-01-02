@@ -262,7 +262,7 @@ def _overview(v: ScanView) -> dict:
     vuln_matrix = {c: {s: 0 for s in SEV_ORDER} for c in VCONF_ORDER}
     for x in f:
         vc = x["confidence"]
-        if vc:
+        if vc and x["area"] == "vulns":      # the card and its list are of CVEs (#563)
             vuln_matrix[vc][x["severity"]] += 1
     vuln_act_now = vuln_matrix["confirmed"]["critical"] + vuln_matrix["confirmed"]["high"]
     # AI-agent / MCP surface: live hosts whose name marks them as agent, MCP, model or digital-twin infrastructure

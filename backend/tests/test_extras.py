@@ -256,7 +256,7 @@ def test_new_stages_end_to_end(authed, xtools, monkeypatch):
     assert "--portcheck" not in args and by["squat"]["summary"]["new_vs_dnstwist"] == 1
     # urlscan: the lookalike with live pages, and a host not in scope
     assert by["urlscan"]["summary"]["live_lookalikes"] >= 1 and by["urlscan"]["summary"]["hosts_not_in_scope"] == 1
-    assert by["spiderfoot"]["summary"] == {"events": 3, "new_hosts": 1, "findings": 1}
+    assert by["spiderfoot"]["summary"] == {"events": 3, "new_hosts": 1, "findings": 1, "unanswered": 0}
 
     db = state.db()
     try:

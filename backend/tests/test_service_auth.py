@@ -143,7 +143,7 @@ def test_stage_records_only_the_unauthenticated_service_and_logs_every_greeting(
         out = await sa.st_service_auth(ctx)
         await t
         return out
-    assert asyncio.run(go()) == {"checked": 2, "unauthenticated": 1, "auth_required": 1, "unknown": 0}
+    assert asyncio.run(go()) == {"checked": 2, "unauthenticated": 1, "auth_required": 1, "unknown": 0, "undecided": 0}
     assert len(sent) == 2                                                    # port 22 is not a data service: never touched
     db = ctx.db()
     try:
@@ -227,3 +227,15 @@ def test_a_reply_shorter_than_its_content_length_is_no_answer(monkeypatch, lengt
 def test_not_implemented_is_a_real_answer(monkeypatch):      # #455
     fake_net(monkeypatch, {9200: (501, b"")})
     assert not sa._unanswered(sa.probe(IP, 9200, "ua")[1])
+
+
+def test_a_service_that_answers_without_showing_its_login_is_undecided(ctx, monkeypatch):
+    fake_net(monkeypatch, {6379: b"hello\r\n", 9200: (200, b"{}")})
+
+    async def go():
+        t = asyncio.create_task(_confirm())
+        out = await sa.st_service_auth(ctx)
+        await t
+        return out
+    out = asyncio.run(go())
+    assert (out["unknown"], out["undecided"]) == (2, 2)        # not a Redis reply, and HTTP 200 without the banner

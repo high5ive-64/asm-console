@@ -3,6 +3,7 @@ build_*_view per endpoint. Routes call these; they don't re-derive anything.
 """
 from __future__ import annotations
 
+from .. import confidence
 from .. import findings as fmod
 from .. import report_refs as refs
 from .. import risk
@@ -460,7 +461,7 @@ def build_finding_view(db: DB, sid: str, fid: int, run_dir_of, data_dir=None) ->
         "guidance": {"what": guide.get("what", ""), "why": guide.get("why", ""), "fix": guide.get("fix", "")},
         "references": references,
         "raw": {"evidence": row["evidence_ref"], "tool": row["source_tool"], "files_path": hint, "file": raw_file or None},
-        "version_confidence": row["confidence"],
+        "version_confidence": row["confidence"], "confidence": dict(zip(("level", "why"), confidence.of_finding(row), strict=True)),
         "evidence": build_evidence(row, run_dir),
         "members": [{"id": m["id"], "severity": m["severity"], "title": m["title"],
                      "host": m["host"], "evidence_ref": m.get("evidence_ref"), "top_priority": fmod.top_priority(m)} for m in members],
@@ -556,7 +557,7 @@ def build_findings_view(db: DB, sid: str) -> dict:
             if r["issue"] not in issue_rk:
                 issue_rk[r["issue"]] = _issue_risk(open_by_issue[r["issue"]], crit, abh, risky, takeover, weights)
             rk = issue_rk[r["issue"]]
-        out.append({**{k: r[k] for k in keep}, "top_priority": fmod.top_priority(r), "version_confidence": r["confidence"], "exploit": ex,
+        out.append({**{k: r[k] for k in keep}, "top_priority": fmod.top_priority(r), "version_confidence": r["confidence"], "confidence": dict(zip(("level", "why"), confidence.of_finding(r), strict=True)), "exploit": ex,
                     "hosts_first_seen": reached.get(r["id"], {}), "urgent_since": urgent.get(r["id"]),
                     "attack": refs.attack_for(r["group"], r["area"], r["source_tool"]),
                     "risk": rk["score"], "risk_band": rk["band"], "risk_reasons": rk["reasons"],

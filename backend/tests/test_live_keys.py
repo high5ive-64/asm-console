@@ -1,6 +1,8 @@
 """#464: a key removed or replaced in Settings reaches a running scan's stages, not only BBOT's file."""
 import asyncio
 import json
+import urllib.error
+from email.message import Message
 from types import SimpleNamespace
 
 import pytest
@@ -188,3 +190,25 @@ def test_censys_uses_the_replaced_token_and_stops_when_it_is_removed(tmp_path, m
     monkeypatch.setattr(censys, "_fetch", fetch)
     _, counts = asyncio.run(censys.lookup(c, ["192.0.2.1", "192.0.2.2", "192.0.2.3"]))
     assert used == ["old", "new"] and counts["censys_unasked"] == ["192.0.2.3"]
+
+
+def test_failed_lookups_are_counted(tmp_path, monkeypatch):
+    """A lookup that got no answer must not read as a clean one (#597)."""
+    _no_sleep(monkeypatch)
+
+    def reply(url, secrets):
+        raise TimeoutError
+    c, _ = _ctx(tmp_path, {"hibp": "k", "xposedornot": "k", "leakix": "k", "netlas": "k"}, reply)
+    assert asyncio.run(hibp.st_hibp(c))["unanswered"] == 5                   # two for each domain, one for the domain key
+    assert asyncio.run(urlscan.st_urlscan(c))["unanswered"] == 2
+    counts = asyncio.run(feeds.st_feeds(c))
+    assert (counts["unanswered"], counts["netlas_unanswered"]) == (2, 2)
+
+
+def test_a_404_from_the_breach_list_is_an_answer(tmp_path, monkeypatch):
+    _no_sleep(monkeypatch)
+
+    def reply(url, secrets):
+        raise urllib.error.HTTPError(url, 404, "no", Message(), None)
+    c, _ = _ctx(tmp_path, {}, reply)
+    assert asyncio.run(hibp.st_hibp(c))["unanswered"] == 0

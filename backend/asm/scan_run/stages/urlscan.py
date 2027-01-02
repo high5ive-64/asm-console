@@ -12,7 +12,7 @@ from ._common import _http_code, _under
 
 
 async def st_urlscan(c: Ctx) -> dict:
-    counts = {"searches": 0, "pages_on_your_domains": 0, "hosts_not_in_scope": 0, "live_lookalikes": 0}
+    counts = {"searches": 0, "pages_on_your_domains": 0, "hosts_not_in_scope": 0, "live_lookalikes": 0, "unanswered": 0}
     seen_hosts: set[str] = set()
     raw = {}
 
@@ -26,6 +26,7 @@ async def st_urlscan(c: Ctx) -> dict:
                                                headers={"API-Key": key} if key else {}, timeout=60) or {}
         except Exception as exc:
             code = _http_code(exc)
+            counts["unanswered"] += 1
             c.runner.event("urlscan", f"urlscan search '{q}': {exc}" + (" (rate limit; a free key raises it)" if code == 429 else ""),
                            "warn")
             return []

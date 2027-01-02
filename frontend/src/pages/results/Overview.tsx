@@ -17,6 +17,7 @@ import { Briefing, WorkRow, WorkRows } from "./Briefing";
 import { WhatChanged } from "./ChangeGlance";
 import { ExposedServices } from "./EntityDrawer";
 import { ExposureBoard } from "./ExposureBoard";
+import { ThreatBoard } from "./ThreatBoard";
 import { FindingRows, openFindings } from "./OverviewDrawers";
 import { SurfaceMap } from "./SurfaceMap";
 import { Trends } from "./Trends";
@@ -83,7 +84,7 @@ function VulnMatrix(props: { m: Overview["vuln_matrix"]; findings: Finding[] | n
       {cves.length > 0 && (
         <div className="card-part">
           <h3>Open findings that name a CVE ({cves.length})</h3>
-          <p className="muted small mt-0">The table counts every finding with a confidence; this list only those that name a CVE, so the numbers can differ.</p>
+          <p className="muted small mt-0">The table counts every vulnerability finding; this list only those that name a CVE, so the numbers can differ.</p>
           <FindingRows fs={cves} onEntity={props.onEntity} />
         </div>
       )}
@@ -797,10 +798,13 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
       </>
     ),
     threats: (
-      <div className="ov-trends">
-        {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} findings={findings} onEntity={props.onEntity} go={props.go} />}
-        <RadarCard scanId={props.scanId} onEntity={props.onEntity} />
-      </div>
+      <>
+        <ThreatBoard scanId={props.scanId} onEntity={props.onEntity} onRun={props.onRun} />
+        <div className="ov-trends">
+          {o.vuln_matrix && <VulnMatrix m={o.vuln_matrix} findings={findings} onEntity={props.onEntity} go={props.go} />}
+          <RadarCard scanId={props.scanId} onEntity={props.onEntity} />
+        </div>
+      </>
     ),
     change: (
       <>

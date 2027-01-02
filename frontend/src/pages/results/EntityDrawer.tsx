@@ -964,7 +964,7 @@ export function FindingHeaderShort({ d }: { d: FindingDetail }) {
       <div className="dtitle"><Chip tone={SEV_TONE[d.severity]}>{d.severity}</Chip> {d.group}</div>
       <div className="inline wrap small mt-6">
         <RiskChip score={d.risk} band={d.risk_band} reasons={d.risk_reasons} prefix="Risk " />
-        {d.version_confidence && <ConfBadge c={d.version_confidence} />}
+        {d.confidence && <ConfBadge c={d.confidence.level} why={d.confidence.why} cve={d.area === "vulns"} />}
         {d.kev && <span className="chip sev-critical">CISA KEV</span>}
         {overdueText(d) && <span className="chip sev-critical" title="Open longer than the remediation SLA set in Settings">{overdueText(d)}</span>}
         {d.cves.filter((c) => !namedIn(d.group, c)).map((c) => <span key={c} className="chip mono">{c}</span>)}
@@ -1013,7 +1013,7 @@ export function FindingHeader(props: { d: FindingDetail; paths: KillChainRef[] |
       </div>
       <div className="inline wrap small mt-6">
         <LikelihoodChip paths={paths} />
-        {d.version_confidence && <ConfBadge c={d.version_confidence} />}
+        {d.confidence && <ConfBadge c={d.confidence.level} why={d.confidence.why} cve={d.area === "vulns"} />}
         {d.kev && <span className="chip sev-critical">CISA KEV</span>}
         {d.cves.map((c) => (
           <span key={c} className="chip mono">
