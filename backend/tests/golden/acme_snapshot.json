@@ -2049,6 +2049,436 @@
     "total": 8
    }
   },
+  "/catalogue": {
+   "exposures": [
+    {
+     "count": 0,
+     "group": "Data",
+     "items": [],
+     "key": "storage",
+     "label": "Cloud storage buckets",
+     "reason": "Turned off for this scan",
+     "severity": null,
+     "state": "off"
+    },
+    {
+     "count": 1,
+     "group": "Data",
+     "items": [
+      {
+       "finding": 76,
+       "host": "billing.acme.com",
+       "severity": "high",
+       "text": "PostgreSQL exposed on port 5432"
+      }
+     ],
+     "key": "databases",
+     "label": "Databases and caches",
+     "reason": "",
+     "severity": "high",
+     "state": "found"
+    },
+    {
+     "count": 0,
+     "group": "Data",
+     "items": [],
+     "key": "queues",
+     "label": "Message queues",
+     "reason": "Shodan has no record of one. That doesn't prove none is open. Would tell more: Confirm open ports (naabu, active)",
+     "severity": null,
+     "state": "no_record"
+    },
+    {
+     "count": 0,
+     "group": "Data",
+     "items": [],
+     "key": "file_sharing",
+     "label": "File sharing (SMB, NFS, FTP)",
+     "reason": "Shodan has no record of one. That doesn't prove none is open. Would tell more: Confirm open ports (naabu, active)",
+     "severity": null,
+     "state": "no_record"
+    },
+    {
+     "count": 1,
+     "group": "Data",
+     "items": [
+      {
+       "finding": 77,
+       "host": "staging.acme.com",
+       "severity": "high",
+       "text": "Exposed Git repository config"
+      },
+      {
+       "finding": 78,
+       "host": "staging.acme.com",
+       "severity": "high",
+       "text": "Exposed environment file (.env)"
+      }
+     ],
+     "key": "web_files",
+     "label": "Files that shouldn't be public",
+     "reason": "",
+     "severity": "high",
+     "state": "found"
+    },
+    {
+     "count": 0,
+     "group": "Data",
+     "items": [],
+     "key": "leaks",
+     "label": "Leaks seen by other scanners",
+     "reason": "Skipped: no LeakIX or Netlas key saved (both have free tiers)",
+     "severity": null,
+     "state": "not_set_up"
+    },
+    {
+     "count": 0,
+     "group": "Sign-in",
+     "items": [],
+     "key": "sso",
+     "label": "Single sign-on",
+     "reason": "No front page sends people to a known sign-in provider",
+     "severity": null,
+     "state": "none"
+    },
+    {
+     "count": 1,
+     "group": "Sign-in",
+     "items": [
+      {
+       "finding": null,
+       "host": "vpn.acme.com",
+       "severity": null,
+       "text": "OpenVPN"
+      }
+     ],
+     "key": "vpn",
+     "label": "VPN and remote access",
+     "reason": "",
+     "severity": null,
+     "state": "found"
+    },
+    {
+     "count": 2,
+     "group": "Sign-in",
+     "items": [
+      {
+       "finding": null,
+       "host": "billing.acme.com",
+       "severity": null,
+       "text": "Sign-in page"
+      },
+      {
+       "finding": null,
+       "host": "portal.acme.com",
+       "severity": null,
+       "text": "Sign-in page"
+      }
+     ],
+     "key": "passwords",
+     "label": "Password forms",
+     "reason": "",
+     "severity": null,
+     "state": "found"
+    },
+    {
+     "count": 0,
+     "group": "Sign-in",
+     "items": [],
+     "key": "prompts",
+     "label": "Browser sign-in prompts",
+     "reason": "None on a front page",
+     "severity": null,
+     "state": "none"
+    },
+    {
+     "count": 0,
+     "group": "Administration",
+     "items": [],
+     "key": "admin_pages",
+     "label": "Admin pages",
+     "reason": "Turned off for this scan",
+     "severity": null,
+     "state": "off"
+    },
+    {
+     "count": 1,
+     "group": "Administration",
+     "items": [
+      {
+       "finding": null,
+       "host": "staging.acme.com",
+       "severity": null,
+       "text": "Port 22"
+      }
+     ],
+     "key": "ssh",
+     "label": "SSH",
+     "reason": "",
+     "severity": null,
+     "state": "found"
+    },
+    {
+     "count": 0,
+     "group": "Administration",
+     "items": [],
+     "key": "remote_desktop",
+     "label": "Remote desktop (RDP, VNC)",
+     "reason": "Shodan has no record of one. That doesn't prove none is open. Would tell more: Confirm open ports (naabu, active)",
+     "severity": null,
+     "state": "no_record"
+    },
+    {
+     "count": 0,
+     "group": "Administration",
+     "items": [],
+     "key": "remote_shell",
+     "label": "Telnet and WinRM",
+     "reason": "Shodan has no record of one. That doesn't prove none is open. Would tell more: Confirm open ports (naabu, active)",
+     "severity": null,
+     "state": "no_record"
+    },
+    {
+     "count": 0,
+     "group": "Administration",
+     "items": [],
+     "key": "other_web",
+     "label": "Web pages on unusual ports",
+     "reason": "Shodan has no record of one. That doesn't prove none is open. Would tell more: Confirm open ports (naabu, active)",
+     "severity": null,
+     "state": "no_record"
+    },
+    {
+     "count": 0,
+     "group": "Administration",
+     "items": [],
+     "key": "containers",
+     "label": "Docker and Kubernetes",
+     "reason": "Shodan has no record of one. That doesn't prove none is open. Would tell more: Confirm open ports (naabu, active), Data-service authentication check (active)",
+     "severity": null,
+     "state": "no_record"
+    },
+    {
+     "count": 0,
+     "group": "Applications",
+     "items": [],
+     "key": "apis",
+     "label": "API descriptions and GraphQL",
+     "reason": "Turned off for this scan",
+     "severity": null,
+     "state": "off"
+    },
+    {
+     "count": 0,
+     "group": "Applications",
+     "items": [],
+     "key": "saml",
+     "label": "SAML metadata",
+     "reason": "Turned off for this scan",
+     "severity": null,
+     "state": "off"
+    },
+    {
+     "count": 1,
+     "group": "Applications",
+     "items": [
+      {
+       "finding": 95,
+       "host": "agent.acme.com",
+       "severity": "high",
+       "text": "MCP server lists its tools without authentication (4 tools)"
+      }
+     ],
+     "key": "agents",
+     "label": "AI agents and MCP servers",
+     "reason": "",
+     "severity": "high",
+     "state": "found"
+    },
+    {
+     "count": 0,
+     "group": "Applications",
+     "items": [],
+     "key": "js_keys",
+     "label": "Keys in your sites' JavaScript",
+     "reason": "Turned off for this scan",
+     "severity": null,
+     "state": "off"
+    },
+    {
+     "count": 1,
+     "group": "Applications",
+     "items": [
+      {
+       "finding": null,
+       "host": "mail.acme.com",
+       "severity": null,
+       "text": "Port 25"
+      },
+      {
+       "finding": null,
+       "host": "mail.acme.com",
+       "severity": null,
+       "text": "Port 587"
+      }
+     ],
+     "key": "mail",
+     "label": "Mail servers",
+     "reason": "",
+     "severity": null,
+     "state": "found"
+    },
+    {
+     "count": 0,
+     "group": "Code",
+     "items": [],
+     "key": "code_secrets",
+     "label": "Secrets in GitHub repositories",
+     "reason": "Turned off for this scan",
+     "severity": null,
+     "state": "off"
+    },
+    {
+     "count": 1,
+     "group": "Names and trust",
+     "items": [
+      {
+       "finding": 79,
+       "host": "legacy.acme.com",
+       "severity": "high",
+       "text": "Dangling CNAME to acme-legacy.herokuapp.com, possible subdomain takeover"
+      }
+     ],
+     "key": "takeover",
+     "label": "Subdomain takeover",
+     "reason": "",
+     "severity": "high",
+     "state": "found"
+    },
+    {
+     "count": 4,
+     "group": "Names and trust",
+     "items": [
+      {
+       "finding": 82,
+       "host": "vpn.acme.com",
+       "severity": "medium",
+       "text": "TLS certificate expires within 30 days"
+      },
+      {
+       "finding": 83,
+       "host": "acme.com",
+       "severity": "low",
+       "text": "TLS (HSTS): not offered"
+      },
+      {
+       "finding": 83,
+       "host": "billing.acme.com",
+       "severity": "low",
+       "text": "TLS (HSTS): not offered"
+      },
+      {
+       "finding": 83,
+       "host": "portal.acme.com",
+       "severity": "low",
+       "text": "TLS (HSTS): not offered"
+      }
+     ],
+     "key": "certificates",
+     "label": "Certificates and TLS",
+     "reason": "",
+     "severity": "medium",
+     "state": "found"
+    },
+    {
+     "count": 0,
+     "group": "Names and trust",
+     "items": [],
+     "key": "domain_expiry",
+     "label": "Domain registration",
+     "reason": "This check was added to the app after this scan ran",
+     "severity": null,
+     "state": "not_in_scan"
+    },
+    {
+     "count": 1,
+     "group": "Names and trust",
+     "items": [
+      {
+       "finding": 84,
+       "host": "acme.com",
+       "severity": "medium",
+       "text": "DMARC policy is p=none: spoofed mail is not blocked"
+      },
+      {
+       "finding": 85,
+       "host": "acme.com",
+       "severity": "medium",
+       "text": "SPF needs flattening: 12 DNS lookups (limit 10)"
+      },
+      {
+       "finding": 86,
+       "host": "acme.com",
+       "severity": "low",
+       "text": "No valid MTA-STS policy: mail to you can be downgraded to plaintext"
+      },
+      {
+       "finding": 87,
+       "host": "acme.com",
+       "severity": "info",
+       "text": "No TLS-RPT record (SMTP TLS failure reports)"
+      }
+     ],
+     "key": "spoofing",
+     "label": "Email spoofing",
+     "reason": "",
+     "severity": "medium",
+     "state": "found"
+    },
+    {
+     "count": 0,
+     "group": "Names and trust",
+     "items": [],
+     "key": "private_dns",
+     "label": "Private addresses in public DNS",
+     "reason": "Nothing found",
+     "severity": null,
+     "state": "none"
+    },
+    {
+     "count": 1,
+     "group": "Names and trust",
+     "items": [
+      {
+       "finding": null,
+       "host": "legacy.acme.com",
+       "severity": null,
+       "text": "From its name"
+      }
+     ],
+     "key": "legacy",
+     "label": "Old and retired hosts",
+     "reason": "",
+     "severity": null,
+     "state": "found"
+    },
+    {
+     "count": 0,
+     "group": "Industrial",
+     "items": [],
+     "key": "industrial",
+     "label": "Industrial control (Modbus, S7, BACnet)",
+     "reason": "Shodan has no record of one. That doesn't prove none is open. Would tell more: Confirm open ports (naabu, active)",
+     "severity": null,
+     "state": "no_record"
+    }
+   ],
+   "no_check": [
+    "Mobile apps",
+    "Public container images",
+    "Servers hidden behind a CDN that answer directly"
+   ]
+  },
   "/changes": {
    "against": {
     "finished_at": "2026-11-30T10:12:05+00:00",

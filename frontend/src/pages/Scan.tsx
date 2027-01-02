@@ -221,7 +221,7 @@ export function ScanPage(props: { id: string }) {
       {inRun && view === 4 && <RunSetupView scan={scan} section="options" />}
       {inRun && view === 5 && <RunSetupView scan={scan} section="all" />}
       {inRun && shown === 6 && view !== null && <LiveRun scan={scan} reload={load} onReview={() => setView(null)} />}
-      {results && <Results key={scan.id} scan={scan} head={head} actions={actions}>{steps}</Results>}
+      {results && <Results key={scan.id} scan={scan} head={head} actions={actions} onRun={() => setView(6)}>{steps}</Results>}
 
       {view === null && (
         <>

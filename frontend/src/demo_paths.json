@@ -4,7 +4,7 @@
     "",
     "/overview",
     "/tenants", "/third-parties", "/new-hosts",
-    "/sign-in-pages",
+    "/sign-in-pages", "/catalogue",
     "/assets",
     "/ips",
     "/dns",

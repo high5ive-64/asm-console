@@ -28,13 +28,13 @@ from . import findings as fmod
 from .findings import STATUSES as FINDING_STATUSES
 from . import risk
 from .scan_view import (
-    SCREENSHOT_EXT, SEV_ORDER, TRIAGE_DECISIONS, ScanView, build_assets_view, build_export_view, build_finding_view,
+    SCREENSHOT_EXT, SEV_ORDER, TRIAGE_DECISIONS, ScanView, build_assets_view, build_catalogue, build_export_view, build_finding_view,
     build_findings_view, build_ips_view, build_triage_view, compute_changes, load_with_previous,
     group_title, overview_summary, previous_scan, scan_history, scan_row,
 )
 from . import eol as eolmod
 from .scope import in_scope
-from .signin import saved_pages
+from .signin import has_list, saved_pages
 from .tenants import entra_tenants
 from . import third_parties
 
@@ -977,6 +977,27 @@ def routes(state) -> list[Route]:
             return err(404, "scan not found")
         return JSONResponse({"pages": await run_in_threadpool(saved_pages, _run_dir(scan))})
 
+    async def catalogue_view(request: Request) -> Response:
+        """Every kind of exposure the app looks for, each found, clean, or with why it can't tell (#594)."""
+        db = state.db()
+        try:
+            view = ScanView.load(db, request.path_params["id"])
+        finally:
+            db.close()
+        if view is None:
+            return err(404, "scan not found")
+        run_dir = _run_dir(view.scan)
+        shared: set[str] | None = set()
+        try:
+            listed = json.loads((run_dir / "services" / "shared_ips.json").read_text(encoding="utf-8"))
+            shared = {str(ip) for ip in listed} if isinstance(listed, list) else None
+        except FileNotFoundError:          # the scan never listed any
+            pass
+        except (OSError, ValueError):
+            shared = None
+        pages = await run_in_threadpool(saved_pages, run_dir) if has_list(run_dir) else None
+        return JSONResponse(build_catalogue(view, pages, shared))
+
     async def tenants_view(request: Request) -> Response:
         """Microsoft tenants BBOT found, each with its domains that this scan's scope leaves out."""
         sid = request.path_params["id"]
@@ -1194,6 +1215,7 @@ def routes(state) -> list[Route]:
         Route("/api/tech/eol", tech_eol, methods=["GET"]),
         Route("/api/scans/{id:str}/emails", emails_view, methods=["GET"]),
         Route("/api/scans/{id:str}/sign-in-pages", sign_in_pages, methods=["GET"]),
+        Route("/api/scans/{id:str}/catalogue", catalogue_view, methods=["GET"]),
         Route("/api/scans/{id:str}/tenants", tenants_view, methods=["GET"]),
         Route("/api/scans/{id:str}/third-parties", third_parties_view, methods=["GET"]),
         Route("/api/scans/{id:str}/emails/check", emails_check, methods=["POST"]),

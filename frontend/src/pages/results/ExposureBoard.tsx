@@ -1,0 +1,84 @@
+// Every type of exposure the app looks for, found or not: what was found opens, and an empty one says why it is empty (#594).
+import { useState } from "react";
+import type { ExposureRow, ExposureState } from "../../api";
+import { SegBar } from "../../components/Charts";
+import { Button, Card } from "../../components/ui";
+import { navigate } from "../../router";
+import { useScan } from "../../scanData";
+import { Capped, CardLoadError, OpenEntity } from "./shared";
+
+const STATE: Record<ExposureState, string> = {
+  found: "Found", none: "Nothing found", no_record: "No record", partial: "Not fully checked", failed: "Didn't finish", pending: "Not run yet", not_set_up: "Not set up", off: "Turned off",
+  nothing_to_check: "Nothing to check", not_in_scan: "Not in this scan",
+};
+const toneOf = (r: ExposureRow): string => (r.state === "found" ? (r.severity === "critical" || r.severity === "high" ? "bad" : r.severity ? "warn" : "info") : r.state === "none" ? "good" : r.state === "no_record" ? "unlisted" : "muted");
+const TONES = [
+  { key: "bad", label: "with a critical or high finding", color: "var(--bad)" },
+  { key: "warn", label: "with a lesser finding", color: "var(--warn)" },
+  { key: "info", label: "seen, with no finding", color: "var(--info)" },
+  { key: "good", label: "nothing found", color: "var(--good)" },
+  { key: "unlisted", label: "not in Shodan's records", color: "color-mix(in srgb, var(--good) 45%, var(--muted))" },
+  { key: "muted", label: "can't tell", color: "var(--muted)" },
+];
+
+/** onRun opens the scan's Run step; undefined where there is none (the demos). */
+export function ExposureBoard({ scanId, onEntity, onRun }: { scanId: string; onEntity: OpenEntity; onRun?: () => void }) {
+  const { data, error, reload } = useScan<{ exposures: ExposureRow[]; no_check: string[] }>(scanId, "/catalogue");
+  const [open, setOpen] = useState<string | null>(null);
+  if (error && !data) return <CardLoadError title="Every type of exposure" what="the types of exposure" err={error} retry={reload} />;
+  if (!data) return null;
+  const rows = data.exposures, segs = TONES.map((t) => ({ ...t, value: rows.filter((r) => toneOf(r) === t.key).length }));
+  const groups = [...new Set(rows.map((r) => r.group))];
+  const order = (r: ExposureRow) => TONES.findIndex((t) => t.key === toneOf(r));
+  return (
+    <Card title="Every type of exposure" className="exb">
+      <SegBar segs={segs} label={`${rows.length} types of exposure: ${segs.filter((s) => s.value).map((s) => `${s.value} ${s.label}`).join(", ")}`} />
+      <p className="exb-key small" aria-hidden="true">{segs.filter((s) => s.value).map((s) => <span key={s.key}><i style={{ background: s.color }} />{s.value} {s.label}</span>)}</p>
+      {groups.map((g) => {
+        const mine = rows.filter((r) => r.group === g).sort((a, b) => order(a) - order(b)), shown = mine.find((r) => r.key === open);
+        return (
+          <section key={g} className="exb-group" aria-label={g}>
+            <h3>{g}</h3>
+            <div className="exb-tiles">
+              {mine.map((r) => (
+                <button key={r.key} type="button" className={`exb-tile exb-${toneOf(r)}`} aria-expanded={r.key === open} onClick={() => setOpen(r.key === open ? null : r.key)}>
+                  <strong>{r.label}</strong>
+                  <span className="exb-state">{r.state === "found" ? `${r.count} host${r.count === 1 ? "" : "s"}` : STATE[r.state]}</span>
+                  {r.reason && r.state !== "off" && r.reason !== STATE[r.state] && <span className="exb-why small">{r.reason}</span>}
+                </button>
+              ))}
+            </div>
+            {shown && <Detail key={shown.key} r={shown} onEntity={onEntity} onRun={onRun} />}
+          </section>
+        );
+      })}
+      <p className="muted small">This app has no check for: {data.no_check.map((x) => x[0].toLowerCase() + x.slice(1)).join(", ")}.</p>
+    </Card>
+  );
+}
+
+function Detail({ r, onEntity, onRun }: { r: ExposureRow; onEntity: OpenEntity; onRun?: () => void }) {
+  const ids = r.items.flatMap((i) => (i.finding === null ? [] : [i.finding]));
+  return (
+    <div className="exb-detail" role="region" aria-label={r.label}>
+      {r.reason && <p className="small">{r.reason}{/[.]$/.test(r.reason) ? "" : "."}</p>}
+      <Capped items={r.items} step={10}>{(items) => (
+        <ul>
+          {items.map((i, n) => (
+            <li key={n}>
+              <button type="button" className="linklike" onClick={() => (i.finding === null ? onEntity("host", i.host) : onEntity("finding", i.finding, ids))}>
+                <span className="mono">{i.host}</span> {i.text}{i.severity ? ` (${i.severity})` : ""}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}</Capped>
+      {!["found", "none", "no_record"].includes(r.state) && onRun && (
+        <div className="row">
+          {r.state === "not_set_up" && <Button small onClick={() => navigate("/settings")}>Open Settings</Button>}
+          <Button small onClick={onRun}>Open the scan's run steps</Button>
+        </div>
+      )}
+    </div>
+  );
+}
