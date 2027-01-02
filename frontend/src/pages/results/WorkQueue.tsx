@@ -5,6 +5,7 @@ import { memo, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRe
 import type { Dispatch, MouseEvent, ReactNode, SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import type { Changes, Finding, FindingsResponse, NavLink, Overview, Scan, TriageHost, WorkFix } from "../../api";
+import { capabilities } from "../../api";
 import { gap } from "../../briefing";
 import { Button, Chip, Empty, LoadError, useMenu, useToast } from "../../components/ui";
 import { Choice, choicesFor, Decided, leaveOut } from "../../decision";
@@ -44,6 +45,7 @@ interface RowActs { focus: (row: string) => void; press: (row: string) => void; 
 
 const Row = memo(function Row({ p, rowKey, hosts, current, selected, noted, keys, acts }: { p: Placed; rowKey: string; hosts: ReadonlyMap<string, QueueHost>; current: boolean; selected: boolean; noted: boolean; keys: boolean; acts: RowActs }) {
   const f = "id" in p.item ? p.item : null, old = "id" in p.item ? null : p.item;
+  const oldUrl = old?.finding_id !== undefined && old.scan_id && capabilities().files ? `/scans/${old.scan_id}?tab=finding&id=${old.finding_id}` : undefined;
   const on = rowHosts(p, hosts), { names, none } = ownersOf(on, hosts);
   const uid = useId();   // two rows can have the same title: the button is described by what tells them apart
   const more = f?.cves?.filter((c) => !f.title.includes(c)) ?? [];
@@ -63,7 +65,7 @@ const Row = memo(function Row({ p, rowKey, hosts, current, selected, noted, keys
           {more.length > 0 && <span className="small muted">{more.slice(0, 3).join(", ")}{more.length > 3 && ` +${more.length - 3}`}</span>}
           {noted && <span className="small q-noted">Your note here isn't saved yet.</span>}
           {f && current && <button type="button" className="linklike small q-go" onClick={acts.decide}>Go to the decision</button>}
-          {old && <span className="small muted">From an earlier scan{old.last_seen && `, last seen ${day(old.last_seen)}`}</span>}
+          {old && <span className="small muted">{oldUrl ? <a href={oldUrl} target="_blank" rel="noreferrer" aria-label={`Open “${old.title}” in the earlier scan, in a new tab`} title="Opens in a new tab">From an earlier scan</a> : "From an earlier scan"}{old.last_seen && `, last seen ${day(old.last_seen)}`}</span>}{/* a new tab: the list keeps its place and any unsaved notes */}
         </div>
         <span className="fgroup-facts small">
           {f?.kev && <Chip tone="bad">Known exploited</Chip>}

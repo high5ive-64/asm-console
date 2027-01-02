@@ -304,7 +304,7 @@ test.describe("with the switch on", () => {
     for (const v of ["Needs you", "Not checked"]) {
       await view(page, v).click();
       await expect(row).toContainText("From an earlier scan, last seen 9 Mar 2025");
-      await expect(row.getByRole("button")).toHaveCount(0);   // this scan has no page for it
+      await expect(row.getByRole("button")).toHaveCount(0);   // this scan has no page for it: its link goes to the scan that has
     }
     await expect(page.locator(".covgap")).toHaveCount(0);     // the view is the list that line points to
   });

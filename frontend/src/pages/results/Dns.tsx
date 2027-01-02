@@ -10,9 +10,9 @@ import { OpenEntity, SEV_TONE, TAG_LABEL, clickRow, pickFindings } from "./share
 
 const markLabel = (f: Finding) => TAG_LABEL[["takeover", "spf_broken"].find((t) => f.tags.includes(t)) ?? ""] ?? f.group;
 
-export function DnsTab(props: { scanId: string; onEntity: OpenEntity }) {
-  const [q, setQ] = useState("");
-  const [type, setType] = useState("");
+export function DnsTab(props: { scanId: string; onEntity: OpenEntity; initial?: Record<string, string | boolean> }) {
+  const [q, setQ] = useState(String(props.initial?.q ?? ""));
+  const [type, setType] = useState(String(props.initial?.type ?? ""));
   const [sort, setSort] = useState<Sort<"host" | "type" | "value"> | null>(null);
   const { data, error: err, reload } = useScan<DnsResponse>(props.scanId, "/dns");   // a failure is not "no records"
   const findings = useScan(props.scanId, "/findings", pickFindings);

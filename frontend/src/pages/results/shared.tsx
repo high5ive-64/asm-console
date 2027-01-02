@@ -7,6 +7,7 @@ import { useScan } from "../../scanData";
 import { SEVS, hostsOf } from "../../transforms";
 import { Button, Card, Chip, LoadError, Tone } from "../../components/ui";
 // the open view of a scan (tab, filters, Overview section) lives in ../../viewState so the sidebar can use it too
+import { pushView } from "../../viewState";
 export { OV_SECTIONS, SectionsCtx, backToList, everyFinding, leaveList, listPlace, pushView, readView, setResultsOpen, tabLabel, useResultsOpen, useViewParams, viewUrl } from "../../viewState";
 export type { OvSec, View } from "../../viewState";
 
@@ -413,7 +414,7 @@ export function HostEvidencePanel({ d, risky, onEntity }: { d: HostEvidence; ris
   const toned = Object.keys(d.tech_severity ?? {}).length + Object.keys(d.port_severity ?? {}).length > 0;
   return (
     <div className="triage-detail">
-      {d.ips.length > 0 && <Row label="Resolves to"><span className="mono">{d.ips.join(", ")}</span></Row>}
+      {d.ips.length > 0 && <Row label="Resolves to"><span className="xlinks">{d.ips.map((ip) => <button key={ip} type="button" className="linklike mono" title="Show this address" onClick={() => pushView({ tab: "ips", filter: { q: ip } })}>{ip}</button>)}</span></Row>}
       {d.cname.length > 0 && <Row label="CNAME">{d.cname.join(", ")}</Row>}
       {d.ptr.length > 0 && <Row label="Reverse DNS">{d.ptr.join(", ")}</Row>}
       {d.provider && <Row label="Hosting / edge">{d.provider}</Row>}

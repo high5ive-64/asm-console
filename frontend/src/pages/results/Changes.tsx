@@ -1,22 +1,30 @@
 // The Change page (Overview): what is new, resolved or back since the previous scan. A picture first, then every list.
 import { Fragment, useEffect, useState } from "react";
-import { api, ChangeFinding, Changes, NavLink } from "../../api";
+import { api, capabilities, ChangeFinding, Changes, NavLink, Overview } from "../../api";
 import { toolLabel } from "../../stages";
 import { Chip, Card, Empty, fmtDate, LoadError } from "../../components/ui";
 import { FIXED_BY } from "../../transforms";
 import { landOn } from "../../landing";
 import { useScan } from "../../scanData";
-import { ChangeChart, ChipItem, ChipList, earlier, hostOpener, LiveHosts } from "./ChangeGlance";
-import { Capped, NONE, OpenEntity, pickSeries, readView, SEV_TONE, SeriesPoint } from "./shared";
+import { ChangeChart, ChipItem, ChipList, earlier, Headline, hostOpener, LiveHosts } from "./ChangeGlance";
+import { Capped, NONE, OpenEntity, pickAssets, pickSeries, readView, SEV_TONE, SeriesPoint } from "./shared";
 import { Trends } from "./Trends";
 
 type Group = [id: string, title: string, items: ChipItem[]];
 const heading = (id: string, text: string) => <span id={`chg-${id}`} tabIndex={-1}>{text}</span>;   // where a bar of the chart lands
+const toList = (show: string) => landOn(show === "not_checked" ? "not-checked" : `chg-${show}`, { focus: true });
+/** Where a measure with no number card of its own is listed. */
+const MEASURES: Record<string, NavLink> = {
+  regressions: { tab: "findings", filter: { tag: "regression" } }, likely_exploited: { tab: "findings", filter: { tag: "likely_exploited" } },
+  lookalikes_with_mx: { tab: "findings", filter: { tag: "lookalike_mx" } },
+};
 
 /** `series`: the scans the page's own window picks, where it has one. */
 export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity; series?: SeriesPoint[] | null }) {
   const scans = useScan(props.scanId, "/series", pickSeries, NONE).data ?? null;
   const [against, setAgainst] = useState<string>("");
+  const known = useScan(props.scanId, "/assets", pickAssets).data;
+  const tiles = useScan<Overview>(props.scanId, "/overview").data?.cards;
   const [c, setC] = useState<Changes | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [tries, setTries] = useState(0);
@@ -28,12 +36,16 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void; on
   useEffect(() => {   // the "See which, and why" link (#517) and the bars of the Overview's chart; not after choosing another scan to compare with
     const show = readView().filter.show;
     if (!c || against || typeof show !== "string") return;
-    landOn(show === "not_checked" ? "not-checked" : `chg-${show}`, { focus: true });
+    toList(show);
   }, [c, against]);
   if (err) return <LoadError what="the changes" error={err} onRetry={() => setTries((n) => n + 1)} />;
   if (!c) return <Empty>Loading…</Empty>;
-  const trends = <Trends series={props.series !== undefined ? props.series : scans?.slice(-4) ?? null} />;
+  const trends = <Trends scanId={props.scanId} series={props.series !== undefined ? props.series : scans?.slice(-4) ?? null} />;
   if (!c.against) return <div className="stack"><Empty>No earlier finished scan of this domain to compare with. Run another scan later to see what changed.</Empty>{trends}</div>;
+  const measure = (k: string) => {
+    const words = k.replace(/_/g, " "), link = MEASURES[k] ?? tiles?.find((x) => x.key === k)?.link;
+    return link && (link.tab !== "files" || capabilities().files) ? <button type="button" className="linklike ta-left" onClick={() => props.go(link)}>{words}</button> : words;
+  };
   const openHost = hostOpener(c, props.onEntity);
   const openFinding = (f: ChangeFinding) => (f.finding_id === undefined ? () => props.go({ tab: "findings", filter: { q: f.host ?? f.title } })
     : f.scan_id === props.scanId ? () => props.go({ tab: "finding", filter: { id: String(f.finding_id) } }) : earlier(f.scan_id, `tab=finding&id=${f.finding_id}`));
@@ -93,8 +105,10 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void; on
       text: x.ip + (x.hosts.some((h) => h !== x.ip) ? ` (${x.hosts.join(", ")})` : "") + (x.moved ? ", moved within the same cloud" : ""),
       open: () => props.go({ tab: "ips", filter: { q: x.ip } }) }))],
     ["ips-down", "Public IP addresses no longer seen", (c.ips?.removed ?? []).map((ip) => ({ text: ip, open: earlier(c.against!.id, `tab=ips&q=${encodeURIComponent(ip)}`) }))],
-    ...(c.certs?.length ? [["certs", "New certificates", [...new Set(c.certs.map((x) =>
-      `${x.names.join(", ")} (${x.issuer}, ${x.logged.slice(0, 10)})` + (x.new_issuer ? ", issuer not seen before" : "")))].map((text) => ({ text }))] as Group] : []),
+    ...(c.certs?.length ? [["certs", "New certificates", [...new Map(c.certs.map((x) => {
+      const host = x.names.find((n) => known?.some((a) => a.host === n));   // a name only the certificate has can't be opened
+      return [`${x.names.join(", ")} (${x.issuer}, ${x.logged.slice(0, 10)})` + (x.new_issuer ? ", issuer not seen before" : ""), host && openHost(host)] as const;
+    }))].map(([text, open]) => ({ text, open: open || undefined }))] as Group] : []),
     ...portGroups,
     ...(portsUnchecked.length ? [["ports-left", "Ports not checked in this scan", portsUnchecked.map((p) => at(p))] as Group] : []),
   ];
@@ -127,16 +141,12 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void; on
         )}
       </div>
       <LiveHosts c={c} onEntity={props.onEntity} />
-      <Card title="Gone and new"><ChangeChart c={c} onPick={(list) => landOn(`chg-${list}`, { focus: true })} /></Card>
+      <Card title="Gone and new"><ChangeChart c={c} onPick={toList} /></Card>
       {trends}
       <Card title="Summary">
-        <ul className="headline">
-          {c.headline?.map((h, i) => (
-            <li key={i}>{h}</li>
-          ))}
-        </ul>
+        <Headline c={c} onPick={toList} />
         {c.metrics && Object.keys(c.metrics).length > 0 && (
-          <table className="table compact gap-top">
+          <table className="table compact gap-top chg-measures">
             <thead>
               <tr>
                 <th>Measure</th>
@@ -147,7 +157,7 @@ export function ChangesTab(props: { scanId: string; go: (l: NavLink) => void; on
             <tbody>
               {Object.entries(c.metrics).map(([k, v]) => (
                 <tr key={k}>
-                  <td>{k.replace(/_/g, " ")}</td>
+                  <td>{measure(k)}</td>
                   <td>{v.before ?? "—"}</td>
                   <td>{v.after}</td>
                 </tr>

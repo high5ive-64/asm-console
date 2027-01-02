@@ -814,6 +814,8 @@ export interface ContextLine {
   label: string;
   /** A host in this scan, so the line can open it. */
   host?: string;
+  /** The attack path the line names, to open it. */
+  path?: string;
   crown?: boolean;
   third_party?: boolean;
   /** Declared and web lines: the name to remove or promote. */

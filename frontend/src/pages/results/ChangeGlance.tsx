@@ -3,12 +3,16 @@ import { capabilities, Changes, NavLink } from "../../api";
 import { Button, Card, fmtDate } from "../../components/ui";
 import { navigate } from "../../router";
 import { useScan } from "../../scanData";
-import { ChangeRow, changeRows } from "../../transforms";
-import { Capped, CardLoadError, OpenEntity } from "./shared";
+import { ChangeRow, changeRows, headlineList } from "../../transforms";
+import { Capped, CardLoadError, everyFinding, OpenEntity, pushView } from "./shared";
 
 /** Opens a view of an earlier scan, or undefined where only this one can be read (the demo). */
 export const earlier = (scanId: string | undefined, query: string) =>
   scanId && capabilities().files ? () => navigate(`/scans/${scanId}?${query}`) : undefined;
+
+/** Opens all the findings of one of the target's scans, from the scan on screen. */
+export const scanFindings = (id: string, onScreen: string) =>
+  id === onScreen ? () => pushView({ tab: "findings", filter: everyFinding() }) : earlier(id, new URLSearchParams({ tab: "findings", ...everyFinding() }).toString());
 
 /** Opens a host where there is a record of it: in this scan, or in the one compared with. */
 export const hostOpener = (c: Changes, onEntity: OpenEntity) => {
@@ -24,6 +28,15 @@ export function ChipList({ items }: { items: ChipItem[] }) {
         {shown.map((x) => <li key={x.text}>{x.open ? <button type="button" className="chip mono" onClick={x.open}>{x.text}</button> : <span className="chip chip-still mono">{x.text}</span>}</li>)}
       </ul>
     )}</Capped>
+  );
+}
+
+/** The summary lines; each opens the list it counts. */
+export function Headline({ c, onPick }: { c: Changes; onPick: (list: string) => void }) {
+  return (
+    <ul className="headline">
+      {c.headline?.map((h, i) => { const list = headlineList(h, c); return <li key={i}>{list ? <button type="button" className="linklike ta-left" onClick={() => onPick(list)}>{h}</button> : h}</li>; })}
+    </ul>
   );
 }
 
@@ -78,7 +91,7 @@ export function WhatChanged(props: { scanId: string; go: (l: NavLink) => void; o
     <>
       <Card title={`What changed since ${fmtDate(c.against.finished_at)}`} actions={<Button small kind="ghost" onClick={() => props.go({ tab: "changes", filter: {} })}>Details</Button>}>
         <ChangeChart c={c} onPick={(show) => props.go({ tab: "changes", filter: { show } })} />
-        <ul className="headline">{c.headline.map((h, i) => <li key={i}>{h}</li>)}</ul>
+        <Headline c={c} onPick={(show) => props.go({ tab: "changes", filter: { show } })} />
       </Card>
       <LiveHosts c={c} onEntity={props.onEntity} />
     </>

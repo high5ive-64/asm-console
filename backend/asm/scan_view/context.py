@@ -140,7 +140,7 @@ def build_context(db: DB, sid: str, host: str, view, *, co_hosted: list[dict], p
             if o["host"] != host and json.loads(o["tls"] or "{}").get("subject_cn") == cn:
                 down.append(_line("shared", f"Same certificate ({cn}): {o['host']}", host=o["host"]))
     for p in paths[:5]:
-        down.append(_line("shared", f"On the attack path: {p['title']}"))
+        down.append(_line("shared", f"On the attack path: {p['title']}", path=p["id"]))
     for r in db.all("SELECT host, GROUP_CONCAT(DISTINCT kind) AS kinds FROM web_refs WHERE scan_id = ? AND target = ? AND host != ? "
                     "GROUP BY host ORDER BY host LIMIT ?", sid, host, host, MAX_WEB):
         down.append(_line("web", f"Referenced by {r['host']} ({r['kinds'].replace(',', ', ')})", host=r["host"] if r["host"] in known else None))
