@@ -7,7 +7,7 @@ import { LATEST } from "./helpers";
 // Read-only against the latest seeded scan.
 const LAYOUTS = ["rail", "sidebar", "chapters", "original"];
 const COLOURS = ["classic", "emerald", "violet", "amber"];
-const WORK = ["Dashboard", "Findings", "Host decisions", "Changes"];
+const WORK = ["Dashboard", "Findings", "Host decisions"];
 
 const look = (page: Page, layout: string, color = "amber") => page.addInitScript((p) => localStorage.setItem("asm-theme-prefs", p),
   JSON.stringify({ layout, color, rail: "hover", work: false }));
@@ -84,13 +84,13 @@ test("old links keep their filters, and Back and Forward move the selected tab",
     await expect(control, query).toBeVisible();
     expect(await rows(page).count(), query).toBeLessThan(all);
   }
-  await tab(page, "Changes").click();
-  await expect(tab(page, "Changes")).toHaveAttribute("aria-selected", "true");
+  await tab(page, "Findings").click();
+  await expect(tab(page, "Findings")).toHaveAttribute("aria-selected", "true");
   await page.goBack();
   await isOpen(page);
   await expect(page.getByLabel("Ticket status")).toHaveValue("closed");
   await page.goForward();
-  await expect(tab(page, "Changes")).toHaveAttribute("aria-selected", "true");
+  await expect(tab(page, "Findings")).toHaveAttribute("aria-selected", "true");
 });
 
 test("links on other pages name the tab and open it", async ({ page }) => {
@@ -114,16 +114,14 @@ test("the arrow keys, Home and End move along the tabs, and Enter opens one", as
   await page.keyboard.press("Enter");
   await isOpen(page);
   await expect(tab(page)).toBeFocused();
-  await page.keyboard.press("ArrowRight");
-  await expect(tab(page, "Changes")).toBeFocused();
   await page.keyboard.press("ArrowRight");          // past the end: back to the first
   await expect(tab(page, "Dashboard")).toBeFocused();
   await page.keyboard.press("ArrowLeft");
-  await expect(tab(page, "Changes")).toBeFocused();
+  await expect(tab(page)).toBeFocused();
   await page.keyboard.press("Home");
   await expect(tab(page, "Dashboard")).toBeFocused();
   await page.keyboard.press("End");
-  await expect(tab(page, "Changes")).toBeFocused();
+  await expect(tab(page)).toBeFocused();
   await isOpen(page);                               // moving alone opens nothing
   await page.goto(`/scans/${LATEST}?tab=triage`);
   await expect(page.getByRole("button", { name: "Suggest with AI" }).first()).toBeVisible();   // something after the bar to move to

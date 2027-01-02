@@ -47,6 +47,14 @@ def resolved(db, new, old):
     return {f["title"]: (f["fixed_by"], f["ticket_open"]) for f in compute_changes(db, new, old)["findings"]["resolved"]}
 
 
+def test_each_change_names_its_finding_and_the_scan_it_is_in(db):
+    (gone,), (fresh,) = scan(db, "old", "01", ["Exposed .env"]), scan(db, "new", "02", ["Exposed .git"])
+    f = compute_changes(db, "new", "old")["findings"]
+    assert not any("id" in x for xs in f.values() for x in xs)     # workQueue.ts would take it for an open finding
+    assert [(x["finding_id"], x["scan_id"]) for x in f["new"]] == [(fresh, "new")]
+    assert [(x["finding_id"], x["scan_id"]) for x in f["resolved"]] == [(gone, "old")]
+
+
 def last(db, sid):
     h = scan_history(db, dict(scan_row(db, sid)))[-1]
     return h["fixed"], h["fixed_by"], h["on_ticket"]

@@ -1,6 +1,6 @@
 // Pure display transforms over what the server sends: no fetching, no React. The server owns every derived
 // fact (issues, tags, counts); these only shape it for drawing.
-import type { ScanHistoryPoint, Asset, AttackPath, BriefIssue, ChangeFinding, DnsRecord, Finding, FixedBy, HostWork, Issue, TriageHost, WorkFix, WorkFixHost, WorkRow, WorkStage, WorkSummary } from "./api";
+import type { ScanHistoryPoint, Asset, AttackPath, BriefIssue, ChangeFinding, Changes, DnsRecord, Finding, FixedBy, HostWork, Issue, TriageHost, WorkFix, WorkFixHost, WorkRow, WorkStage, WorkSummary } from "./api";
 
 export const SEVS = ["critical", "high", "medium", "low", "info"];
 const SEV_BOOST: Record<string, number> = { critical: 100, high: 40, medium: 12, low: 3, info: 1 };
@@ -510,4 +510,26 @@ export function hostsChange(cards: { key: string; value: number; previous: numbe
  *  checked, and a scan that checks less can only look better. */
 export function earlierRating(rag: string, previous: { rag: string } | null): string | null {
   return previous && previous.rag !== rag && ["red", "amber", "green"].includes(previous.rag) ? `was ${previous.rag.toUpperCase()} in the previous scan` : null;
+}
+
+/** One line of the gained / lost chart. null: not known, which is not the same as none. `up` and `down` name the list each side opens. */
+export interface ChangeRow { key: string; label: string; gained: number | null; lost: number | null; up: string; down: string; words: [string, string]; note?: string; tone?: "risk" }
+export function changeRows(c: Changes): ChangeRow[] {
+  const f = c.findings, left = f?.not_checked?.length, back = f?.new.filter((x) => x.regression).length ?? 0;
+  const ports = c.ports?.not_checked?.length;
+  const n = (xs: unknown[] | undefined) => xs?.length ?? null;
+  const lost = (gone: number | null, unchecked: number | undefined) => (!gone && unchecked !== 0 ? null : gone);   // none gone, but some not looked for
+  const row = (key: string, label: string, d: { added: unknown[]; removed: unknown[] } | undefined): ChangeRow =>
+    ({ key, label, gained: n(d?.added), lost: n(d?.removed), up: `${key}-up`, down: `${key}-down`, words: ["new", "gone"] });
+  return [
+    row("live", "Live hosts", c.live),
+    row("hosts", "All hosts", c.hosts),
+    row("ips", "Public IPs", c.ips),
+    { key: "ports", label: "Open ports", gained: n(c.ports?.opened), lost: lost(n(c.ports?.closed), ports), up: "ports-up", down: "ports-down", words: ["opened", "closed"], tone: "risk",
+      ...(ports ? { note: `${ports} not checked` } : {}) },
+    { key: "findings", label: "Findings", gained: n(f?.new), lost: lost(n(f?.resolved), left), up: back ? "back" : "new", down: "resolved", words: ["new", "resolved"], tone: "risk",
+      note: [back ? `${back} came back` : "", left === undefined ? "not-checked count unknown" : left ? `${left} not checked` : ""].filter(Boolean).join(" · ") || undefined },
+    { key: "dns", label: "DNS records", gained: c.dns ? c.dns.filter((d) => d.change === "added").length : null, lost: c.dns ? c.dns.filter((d) => d.change === "removed").length : null,
+      up: "dns", down: "dns", words: ["added", "removed"] },
+  ];
 }

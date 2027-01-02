@@ -1,22 +1,24 @@
 // The Overview tab: posture, worklist, surface map and the summary cards.
 import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { AreaTrend, StackedBars, Radar, Heatmap, Gauge, Ring, SegBar, Sparkline } from "../../components/Charts";
+import { Radar, Heatmap, Gauge, Ring, SegBar, Sparkline } from "../../components/Charts";
 import { navigate } from "../../router";
 import { api, ApiError, AttackPathsResponse, Asset, Changes, EmailsResponse, EmailCheckResult, FindingsResponse, NewHost, SignInPage, Tenant, ThirdParty, Finding, Issue as ScanIssue, MitreCoverage, NavLink, Overview, ResultsTab, AgentsResponse, Schedule } from "../../api";
 import { gap, RATING_WORD, verdict } from "../../briefing";
 import { landOn } from "../../landing";
 import { useScan } from "../../scanData";
 import { AssetClass, CLASS_LABEL, inClass, rankIssues, tilesOf, worstFirst, findingsNetChange, hostsChange, earlierRating, TileChange } from "../../transforms";
-import { Chip, Button, Card, ConfirmButton, Empty, fmtDate, LoadError, useToast, useTwoClick } from "../../components/ui";
+import { Chip, Button, Card, ConfirmButton, fmtDate, LoadError, useToast, useTwoClick } from "../../components/ui";
 import { ValidUntilEdit } from "../../components/ValidUntilEdit";
 import { BROKE_OFF, NO_RESULT, stageInfo, useStages } from "../../stages";
 import { SCHEDULE_END_DATE_RULE, scheduleBlockText } from "../../scheduleText";
 import { AiOverviewTeaser } from "./AiCards";
 import { Briefing, WorkRow, WorkRows } from "./Briefing";
+import { WhatChanged } from "./ChangeGlance";
 import { ExposedServices } from "./EntityDrawer";
 import { FindingRows, openFindings } from "./OverviewDrawers";
 import { SurfaceMap } from "./SurfaceMap";
+import { Trends } from "./Trends";
 import { usePrefs } from "../../designs";
 import { everyFinding, AREA_LABEL, CardLoadError, ConfBadge, EmailPostureCard, NONE, NotCheckedNote, OV_SECTIONS, OpenEntity, OvSec, SEVS, SectionsCtx, SeriesPoint, VCONF_LABEL, VCONF_SUB, isClosed, pickAssets, pickFindings, pickSeries, pushView, readView, useCardData, useUrlFilter } from "./shared";
 
@@ -431,38 +433,6 @@ function DiscoveredEmails(props: { scanId: string }) {
   );
 }
 
-function trendOf(series: SeriesPoint[]) {
-  const points = series.map((s) => ({ label: s.finished_at ? fmtDate(s.finished_at) : "—", value: s.high_critical + s.medium + s.low }));
-  const latest = points[points.length - 1]?.value ?? 0, diff = latest - (points[0]?.value ?? 0);
-  return { points, latest, diff, text: diff === 0 ? "no change" : `${Math.abs(diff).toLocaleString()} ${diff > 0 ? "more" : "fewer"} than ${points[0].label}` };
-}
-
-function TrendCard({ series }: { series: SeriesPoint[] | null }) {
-  if (!series) return null;
-  const { points, latest, diff, text } = trendOf(series);
-  return (
-    <Card title="Findings — trend" className="gpanel-card">
-      {points.length < 2 ? (
-        <Empty>Only one scan so far — run another to chart the trend.</Empty>
-      ) : (
-        <div className="trendwrap">
-          <div className="trend-head">
-            <span className="trend-now">{latest.toLocaleString()}</span>
-            <span className={`trend-delta ${diff > 0 ? "worse" : diff < 0 ? "better" : ""}`}>
-              {diff !== 0 && <span aria-hidden="true">{diff > 0 ? "▲" : "▼"} </span>}{text}
-            </span>
-          </div>
-          <AreaTrend points={points} stroke="var(--g1)" fillFrom="var(--g1)" fillTo="var(--g2)" />
-          <div className="trend-axis small muted">
-            <span>{points[0].label}</span>
-            <span>{points[points.length - 1].label}</span>
-          </div>
-        </div>
-      )}
-    </Card>
-  );
-}
-
 type Src = { short: string; name: string; ok: boolean; why?: string | null; active?: boolean; detail?: string };
 
 /** The coverage card's sources, as the server derived them from the stage registry (it always sends them). */
@@ -532,53 +502,6 @@ function Gap({ title, why, looks }: { title: string; why?: string; looks?: strin
 }
 
 /** The findings of each scan: bars by severity, with the same totals as one line behind a fold. */
-function Trends({ series }: { series: SeriesPoint[] | null }) {
-  if (!series || series.length < 2) return <TrendCard series={series} />;
-  const { latest, text } = trendOf(series);
-  return (
-    <>
-      <VulnTrendsCard series={series} />
-      <details className="secondary-detail">
-        <summary>The same numbers as one line <span className="small">{latest.toLocaleString()} finding{latest === 1 ? "" : "s"} rated low or higher, {text}</span></summary>
-        <div className="secondary-body"><TrendCard series={series} /></div>
-      </details>
-    </>
-  );
-}
-
-function VulnTrendsCard({ series }: { series: SeriesPoint[] | null }) {
-  if (!series || series.length < 2) return null;
-  const bars = series.map((s) => {
-    const sev = s.severity || {};
-    const critical = sev.critical ?? 0;
-    const high = sev.high ?? Math.max(0, s.high_critical - critical);
-    const medium = sev.medium ?? s.medium ?? 0;
-    const low = sev.low ?? s.low ?? 0;
-    return {
-      label: s.finished_at ? fmtDate(s.finished_at) : "—",
-      total: critical + high + medium + low,
-      segments: [
-        { key: "low", value: low, className: "seg-low" },
-        { key: "medium", value: medium, className: "seg-med" },
-        { key: "high", value: high, className: "seg-high" },
-        { key: "critical", value: critical, className: "seg-crit" },
-      ],
-    };
-  });
-  return (
-    <Card title="Findings over time — by severity">
-      <StackedBars bars={bars} label={`Findings per scan, by severity. ${bars.map((b) => `${b.label}: ${b.total} (${[...b.segments].reverse().map((x) => `${x.value} ${x.key}`).join(", ")})`).join("; ")}`} />
-      <div className="chart-legend small muted">
-        <span><i className="lg seg-crit" />critical</span>
-        <span><i className="lg seg-high" />high</span>
-        <span><i className="lg seg-med" />medium</span>
-        <span><i className="lg seg-low" />low</span>
-      </div>
-    </Card>
-  );
-}
-
-
 function RadarCard({ scanId, onEntity }: { scanId: string; onEntity: OpenEntity }) {
   const { data: cov, err, retry } = useCardData<MitreCoverage>(`/api/scans/${scanId}/mitre`);
   if (err) return <CardLoadError title="ATT&CK coverage" what="the ATT&CK coverage" err={err} retry={retry} />;
@@ -733,9 +656,10 @@ function OverviewSkeleton() {
   );
 }
 
-export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity; sec?: OvSec }) {
+export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; onEntity: OpenEntity; sec?: OvSec; changes: (series: SeriesPoint[] | null) => ReactNode }) {
   const sectioned = useContext(SectionsCtx);
   const chapters = usePrefs().layout === "chapters";
+  const split = sectioned && !chapters;   // one section at a time: Change is the whole page, not a summary of it
   const overview = useScan<Overview>(props.scanId, "/overview");
   const o = overview.data ?? null;
   const findings = useScan(props.scanId, "/findings", pickFindings, NONE).data ?? null;
@@ -878,8 +802,12 @@ export function OverviewTab(props: { scanId: string; go: (l: NavLink) => void; o
     ),
     change: (
       <>
-        {o.previous && <WhatChanged scanId={props.scanId} go={props.go} />}
-        <Trends series={winSeries} />
+        {split ? props.changes(winSeries) : (
+          <>
+            {o.previous && <WhatChanged scanId={props.scanId} go={props.go} onEntity={props.onEntity} />}
+            <Trends series={winSeries} />
+          </>
+        )}
       </>
     ),
     hygiene: (
@@ -945,47 +873,5 @@ function Worklist({ rows, go }: { rows: WorkRow[]; go: (l: NavLink) => void }) {
         <button className="linklike small wl-more" onClick={() => go({ tab: "findings", filter: everyFinding() })}>+{extra} more — view all in Findings →</button>
       )}
     </Card>
-  );
-}
-
-// ---- changes since another scan ------------------------------------------------------------------
-
-function WhatChanged(props: { scanId: string; go: (l: NavLink) => void }) {
-  const { data: c, error: err, reload: retry } = useScan<Changes>(props.scanId, "/changes");
-  if (err) return <CardLoadError title="What changed" what="the changes" err={err} retry={retry} />;
-  if (!c?.against || !c.headline) return null;
-  return (
-    <Card
-      title={`What changed since ${fmtDate(c.against.finished_at)}`}
-      actions={
-        <Button small kind="ghost" onClick={() => props.go({ tab: "changes", filter: {} })}>
-          Details
-        </Button>
-      }
-    >
-      <ul className="headline">
-        {c.headline.map((h, i) => (
-          <li key={i}>{h}</li>
-        ))}
-      </ul>
-      <div className="change-stats">
-        <ChangeStat n={c.hosts?.added.length} label="new hosts" bad />
-        <ChangeStat n={c.ports?.opened.length} label="ports opened" bad />
-        <ChangeStat n={c.findings?.new.length} label="new findings" bad />
-        <ChangeStat n={c.findings?.new.filter((f) => f.regression).length} label="of them came back" bad />
-        <ChangeStat n={c.findings?.resolved.length} label="resolved" />
-        <ChangeStat n={c.findings?.not_checked?.length} label="not checked" neutral />
-      </div>
-    </Card>
-  );
-}
-
-/** `n` is undefined when the answer leaves it out, which is not the same as none. */
-function ChangeStat(props: { n: number | undefined; label: string; bad?: boolean; neutral?: boolean }) {
-  return (
-    <div className={`change-stat ${props.n && !props.neutral ? (props.bad ? "up" : "down") : ""}`}>
-      <span className="change-n">{props.n ?? "?"}</span>
-      <span className="small muted">{props.label}</span>
-    </div>
   );
 }

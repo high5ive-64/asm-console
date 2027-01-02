@@ -92,13 +92,13 @@ A finished scan has five sections. Each tab answers one question:
 | Section | Tab | The question it answers |
 |---|---|---|
 | **Overview** | Overview | How bad is it, and where do I start? |
+| | Changes | What is different from last time? |
 | **Inventory** | Hosts, IPs, DNS | What do we have exposed? |
 | **Risk** | Dashboard | Why is the rating what it is? |
 | | Attack paths | How could this be chained, and how do I break it? |
 | **Work** | Dashboard | What's due, what's stuck and who has what? |
 | | Findings | What is wrong, and is it real? |
 | | Host decisions | Whose is each host, and who owns it? |
-| | Changes | What is different from last time? |
 | **Outputs** | AI, Reports, Files | What do I hand on? |
 
 ![Overview: the briefing, with the verdict, where to start, what changed and what wasn't checked, above the number cards](screenshots/overview.jpg)
@@ -113,7 +113,7 @@ Below it are the number cards (an arrow means a count changed since the previous
 
 - **Exposure:** the surface map first (how risk chains, where it concentrates, every attack path in detail), then open services, asset classes, an area × severity heatmap and the agent / MCP inventory.
 - **Threats:** CVEs by how well their version is confirmed, and ATT&CK tactic coverage.
-- **Change:** what is new, came back, was resolved or wasn't checked, and findings over time.
+- **Change:** hosts that went live or stopped, a gone / new chart for hosts, addresses, ports, findings and DNS ("?" where the scan knows it didn't check; 0 can also mean a check was skipped), findings over time, then every list. A row opens its finding, in the earlier scan if this one no longer has it. Rail and Sidebar show all of it here; Chapters and Original show the picture, with the lists in the **Changes** tab.
 - **Hygiene:** new hosts to decide on, what the scan saw and couldn't (with the reason for each gap: no key, turned off, or a module that didn't load), email security, sign-in pages, third parties, the Microsoft tenant, discovered emails and technologies.
 
 ### Inventory

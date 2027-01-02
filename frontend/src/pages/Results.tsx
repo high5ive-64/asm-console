@@ -1,4 +1,4 @@
-import { Dispatch, KeyboardEvent, ReactNode, SetStateAction, useCallback, useEffect, useRef, useState } from "react";
+import { Dispatch, KeyboardEvent, ReactNode, SetStateAction, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api, capabilities, NavLink, ResultsTab, Scan, SearchResponse } from "../api";
 import type { Decided } from "../decision";
 import { usePrefs } from "../designs";
@@ -22,14 +22,14 @@ import { ReportsTab } from "./results/Reports";
 import { TriageTab } from "./results/Triage";
 import { WorkDashboard } from "./results/WorkDashboard";
 import { WorkQueue } from "./results/WorkQueue";
-import { Entity, EntityKind, OvSec, SEV_TONE, readView, setResultsOpen, tabLabel, viewUrl } from "./results/shared";
+import { Entity, EntityKind, OvSec, SEV_TONE, SectionsCtx, SeriesPoint, readView, setResultsOpen, tabLabel, viewUrl } from "./results/shared";
 
 const SECTIONS: { key: string; label: string; tabs: ResultsTab[] }[] = [
-  { key: "overview", label: "Overview", tabs: ["overview"] },
+  { key: "overview", label: "Overview", tabs: ["overview", "changes"] },
   { key: "inventory", label: "Inventory", tabs: ["assets", "ips", "dns", "host"] },
   { key: "risk", label: "Risk", tabs: ["risk", "paths"] },
   // a finding has its own page, with no sub-tab
-  { key: "work", label: "Work", tabs: ["dashboard", "findings", "triage", "changes", "finding"] },
+  { key: "work", label: "Work", tabs: ["dashboard", "findings", "triage", "finding"] },
   { key: "outputs", label: "Outputs", tabs: ["ai", "reports", "files"] },
 ];
 
@@ -50,7 +50,8 @@ const moveTab = (e: KeyboardEvent<HTMLElement>) => {
  *  `children` go between that row and the tabs. */
 export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   const narrow = useNarrow();
-  const work = usePrefs().work !== false;
+  const prefs = usePrefs(), work = prefs.work !== false;
+  const split = useContext(SectionsCtx) && prefs.layout !== "chapters";   // the sidebar opens one Overview section at a time
   useStages(); // tool labels come from the stage registry; re-render once it has loaded
   const [view0] = useState(readView);
   const [tab, setTab] = useState<ResultsTab>(view0.tab);
@@ -113,6 +114,7 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
     (ran.current && !running ? invalidateScan : refreshScan)(props.scan.id);
     ran.current = running;
   }, [running, runNav, props.scan.id]);
+  const changes = (series?: SeriesPoint[] | null) => <ChangesTab key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} series={series} />;
   const activeSection = SECTIONS.find((sec) => sec.tabs.includes(tab)) ?? SECTIONS[0];
   const share = (close?: () => void) => (
     <>
@@ -143,7 +145,7 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
           </button>
         ))}
       </nav>
-      {activeSection.tabs.filter((k) => !NO_SUBTAB.includes(k)).length > 1 && (
+      {!(split && activeSection.key === "overview") && activeSection.tabs.filter((k) => !NO_SUBTAB.includes(k)).length > 1 && (
         <nav className="tabs subtabs" role="tablist" aria-label={activeSection.label} onKeyDown={moveTab}>
           {activeSection.tabs
             .filter((k) => (k !== "files" || capabilities().files) && !NO_SUBTAB.includes(k))
@@ -162,10 +164,10 @@ export function Results(props: { scan: Scan; head: ReactNode; actions?: ReactNod
         </nav>
       )}
       <ErrorBoundary resetKey={tab}>
-      {tab === "overview" && <OverviewTab key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} sec={sec} />}
+      {tab === "overview" && <OverviewTab key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} sec={sec} changes={changes} />}
       {tab === "risk" && <RiskDashboard key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} />}
       {tab === "ai" && <AiScanTab key={nav} scanId={props.scan.id} go={go} />}
-      {tab === "changes" && <ChangesTab key={nav} scanId={props.scan.id} go={go} />}
+      {tab === "changes" && (split ? <OverviewTab key={nav} scanId={props.scan.id} go={go} onEntity={openEntity} sec="change" changes={changes} /> : changes())}
       {tab === "assets" && <AssetsTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} go={go} />}
       {tab === "host" && <HostPage key={nav} scanId={props.scan.id} host={String(filter.id ?? "")} go={go} onEntity={openEntity} onOpen={openFinding} />}
       {tab === "ips" && <IpsTab key={nav} scanId={props.scan.id} initial={filter} onEntity={openEntity} />}

@@ -12,7 +12,8 @@ const LINE = "Nothing new in:";
 const REGRESSIONS = "Regressions: resolved before, found again (1)";
 const NOT_CHECKED = "Not checked: neither fixed nor confirmed (1)";
 const line = (page: Page) => page.getByTestId("changes-empty");
-const titles = (page: Page) => page.locator("section.card h2").allTextContents();
+/** The cards from the summary on; the live hosts, the chart and the trend come before it. */
+const titles = async (page: Page) => { const all = await page.locator("section.card h2").allTextContents(); return all.slice(all.indexOf("Summary")); };
 const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
 /** Serve the seed's changes after `edit`. */
@@ -68,9 +69,50 @@ test("no list empty: no line, and the rest keep their order", async ({ page }) =
   await expect(card(page, "Ports closed (1)")).toBeVisible();
   expect(await titles(page)).toEqual(["Summary", REGRESSIONS, NOT_CHECKED, "New findings (1)", "Resolved with a ticket (2)",
     "Seen before: the earlier scan didn't finish their stage (1)", "Severity changed (1)", "DNS changes on existing hosts (1)",
-    "Hosts that appeared (1)", "Hosts that disappeared (1)", "Newly live (1)", "No longer live (1)", "New public IP addresses (1)",
+    "Hosts that appeared (1)", "Hosts that disappeared (1)", "New public IP addresses (1)",
     "Public IP addresses no longer seen (1)", "New certificates (1)", "Management ports newly open (1)", "Ports newly open (1)", "Ports closed (1)"]);
   await expect(line(page)).toHaveCount(0);
+});
+
+test("live hosts and the chart come first, and each bar opens its list", async ({ page }) => {
+  await serve(page, fill);
+  await page.goto(`/scans/${LATEST}?tab=changes`);
+  const all = page.locator("section.card h2"), chart = page.getByRole("group", { name: "Gone and new since the scan compared with" });
+  await expect(all.first()).toHaveText("Newly live (1)");
+  expect((await all.allTextContents()).slice(0, 4)).toEqual(["Newly live (1)", "No longer live (1)", "Gone and new", "Findings over time — by severity"]);
+  for (const [bar, list] of [["Live hosts: 1 new", "live-up"], ["All hosts: 1 gone", "hosts-down"], ["Public IPs: 1 new", "ips-up"], ["Open ports: 1 opened", "ports-up"],
+    ["Findings: 2 new", "back"], ["Findings: 2 resolved", "resolved"], ["DNS records: 1 added", "dns"]] as const) {
+    await chart.getByRole("button", { name: `${bar}. Show the list` }).click();
+    await expect(page.locator(`#chg-${list}`)).toBeFocused();
+    await expect(page.locator(`#chg-${list}`)).toBeInViewport();
+  }
+  await expect(chart.getByRole("img", { name: "DNS records: none removed" })).toBeVisible();
+});
+
+test("every row opens its own finding, one this scan no longer has in the earlier scan that does", async ({ page }) => {
+  const c: Required<Changes> = await (await page.request.get(`/api/scans/${LATEST}/changes`)).json();
+  for (const [title, f] of [["New findings (1)", c.findings.new.find((x) => !x.regression)!], ["Resolved with a ticket (2)", c.findings.resolved[0]], [NOT_CHECKED, c.findings.not_checked![0]]] as const) {
+    await page.goto(`/scans/${LATEST}?tab=changes`);
+    await card(page, title).getByRole("button").first().click();
+    await expect(page).toHaveURL(new RegExp(`/scans/${f.scan_id}\\?tab=finding&id=${f.finding_id}$`));
+    await expect(page.getByText(f.title.slice(0, 20)).first()).toBeVisible();
+  }
+  expect(c.findings.not_checked![0].scan_id).not.toBe(LATEST);
+});
+
+test("hosts, ports and addresses open what they name", async ({ page }) => {
+  await page.goto(`/scans/${LATEST}?tab=changes`);
+  await page.getByLabel("Compare with").selectOption(OLDEST);
+  const first = (t: RegExp) => card(page, t).locator(".chips button").first();
+  await first(/^Newly live/).click();
+  await expect(page.getByRole("dialog", { name: "Detail" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await first(/^New public IP addresses/).click();
+  await expect(page).toHaveURL(/tab=ips&q=/);
+  await page.goBack();
+  await page.getByLabel("Compare with").selectOption(OLDEST);
+  await first(/^Hosts that disappeared/).click();
+  await expect(page).toHaveURL(new RegExp(`/scans/${OLDEST}\\?tab=host&id=`));
 });
 
 test("findings that weren't checked keep the findings cards, and only those, out of the line", async ({ page }) => {
@@ -127,7 +169,7 @@ test("comparing with an older scan: its own lists in the same order, and no line
   await expect(card(page, /^Hosts that appeared \([1-9]\d*\)$/)).toBeVisible();
   await expect(page.getByLabel("Compare with")).toHaveValue(OLDEST);
   expect((await titles(page)).map((t) => t.replace(/ \([1-9]\d*\)$/, ""))).toEqual(["Summary", "New findings", "Resolved with a ticket",
-    "Resolved with no ticket", "Hosts that appeared", "Hosts that disappeared", "Newly live", "No longer live", "New public IP addresses",
+    "Resolved with no ticket", "Hosts that appeared", "Hosts that disappeared", "New public IP addresses",
     "Public IP addresses no longer seen", "Management ports newly open", "Ports newly open", "Ports closed"]);
   await expect(line(page)).toHaveCount(0);
 });
